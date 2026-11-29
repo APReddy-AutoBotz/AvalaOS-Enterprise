@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { TRUST, CONTACT_EMAIL, OPERATOR, UPDATED, inlineParts, pageText, updatedText } from './trust.ts';
 import { COVERAGE_RULE } from '../assess/coverage.ts';
 import { TRUST_PAGES } from './pages.ts';
+import { keysToForget, NAME_LINE_CLOSED } from './storage.ts';
 
 const pages = TRUST_PAGES.map(p => TRUST[p.id]);
 
@@ -77,6 +78,9 @@ test('the privacy and security pages carry a release date: the coverage notice\'
 test('the privacy notice lists what the browser keeps, what signing out removes, and the demo\'s copy', () => {
   const text = pageText(TRUST.privacy);
   for (const kept of ['sign-in session', 'last workspace you opened', 'lists and maps shown', 'what was found in their sources and what you set aside']) assert.ok(text.includes(kept), kept);
+  // "Your name" (#279): whether the line asking you to set your name was closed (key avala:name-line-closed), removed at sign-out.
+  assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, and the notes of a call'));
+  assert.ok(keysToForget([NAME_LINE_CLOSED]).includes(NAME_LINE_CLOSED), 'signing out removes it, as the paragraph says');
   assert.ok(!text.includes('keeps two things'));
   assert.match(text, /except how you like lists and maps shown in general; with a call's notes not saved yet, it asks first\. The demo has no sign-in/);
   assert.match(text, /title, the site you came from/);
