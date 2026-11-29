@@ -71,7 +71,7 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
           <div>
             <p className="text-xs font-semibold text-[#FFBC03]">Close the gaps</p>
             <h3 className="mt-1.5 font-display text-2xl font-semibold" data-testid="gaps-count">{nowHeading(plan)}</h3>
-            <p className="mt-1 text-sm text-slate-200" data-testid="gaps-summary">{planSummary(plan)} {whatFollows(model).assessed ? (documents ? 'Each answer updates the model, the assessment and the documents at once.' : 'Each answer updates the model and the assessment at once.') : 'Each answer updates the process and its document at once.'}</p>
+            <p className="mt-1 text-sm text-slate-200" data-testid="gaps-summary">{planSummary(plan)} {whatFollows(model).assessed ? (documents ? 'Each answer updates the process, the assessment and the documents at once.' : 'Each answer updates the process and the assessment at once.') : 'Each answer updates the process and its document at once.'}</p>
             {lookLine && <p className="mt-1 text-xs text-slate-300" role="status" data-testid="source-look">{lookLine}</p>}
           </div>
           {onClose && <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/10">{backLabel}</button>}
@@ -96,8 +96,8 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
 
       {t.alreadyKnown.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3.5" data-testid="already-known">
-          <p className="text-sm text-emerald-900"><span className="font-semibold">{t.alreadyKnown.length} {t.alreadyKnown.length === 1 ? 'question is' : 'questions are'} already answered by the model</span>, for example: {t.alreadyKnown[0].why}</p>
-          {canEdit && <Button variant="secondary" onClick={() => editor.apply(all(...t.alreadyKnown.map(k => (m: ProcessModel) => closeQuestions(m, { questionIds: [k.questionId], answer: `Already recorded: ${k.why}` }))), `Closed ${t.alreadyKnown.length} questions the model already answers`)}>Close them</Button>}
+          <p className="text-sm text-emerald-900"><span className="font-semibold">{t.alreadyKnown.length} {t.alreadyKnown.length === 1 ? 'question is' : 'questions are'} already answered in the process record</span>, for example: {t.alreadyKnown[0].why}</p>
+          {canEdit && <Button variant="secondary" onClick={() => editor.apply(all(...t.alreadyKnown.map(k => (m: ProcessModel) => closeQuestions(m, { questionIds: [k.questionId], answer: `Already recorded: ${k.why}` }))), `Closed ${t.alreadyKnown.length} questions the process record already answers`)}>Close them</Button>}
         </div>
       )}
 

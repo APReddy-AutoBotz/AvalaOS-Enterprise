@@ -175,7 +175,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-500">
-            <span className="flex-1">{active.length} {active.length === 1 ? 'source' : 'sources'}{canEdit ? `, ${chosen.size} ticked for extraction` : ''}</span>
+            <span className="flex-1">{active.length} {active.length === 1 ? 'source' : 'sources'}{canEdit ? `, ${chosen.size} ticked to read` : ''}</span>
             <span className="hidden w-28 text-right sm:block" aria-hidden>Passages</span>
             <span className="hidden w-28 text-right sm:block" aria-hidden>Added</span>
             {canEdit && <span className="hidden w-16 sm:block" aria-hidden />}
@@ -230,7 +230,7 @@ function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onAppl
           </p>
         </div>
         <Button onClick={onExtract} disabled={!store.aiAvailable || !chosenCount || Boolean(running)}>
-          {running ? STATUS_TEXT[run!.status] : `Extract from ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
+          {running ? STATUS_TEXT[run!.status] : `Read ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
         </Button>
       </div>
       {!store.aiAvailable && (store.kind === 'demo'

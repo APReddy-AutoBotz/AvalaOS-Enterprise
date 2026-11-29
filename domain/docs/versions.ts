@@ -2,7 +2,7 @@
 // kept sets, the reason rule, the tag on a process, and the words the Documents page says. The words are
 // those the owner approved on 21 November 2026 (items 1 to 5 of the plan's part N), and the line for a
 // change made for the whole workspace (question 8).
-import type { DocTree } from './tree.ts';
+import type { DocTree, Section } from './tree.ts';
 import { sectionLines, type DiffLine, diffLines } from './changes.ts';
 import { COMPARED_TYPES, fingerprintsOf, sectionFingerprint, type Fingerprints, type KeptDocuments, type KeptLook, type KeptType } from './keep.ts';
 import { docShort } from './tree.ts';
@@ -54,10 +54,31 @@ export function versionChanges(before: { kept: Pick<KeptDocuments, 'documents'>;
   return { ...fingerprintChanges(fingerprintsOf(before.kept), fingerprintsOf(after.kept)), look: lookChanges(before.look, after.look) };
 }
 
-/** The line-by-line view of one section, fetched only when a person opens it (both trees in hand). */
+/**
+ * A section's lines, each with the key it is matched on. A row of a table whose first column is "#" is matched
+ * without its number, so a row that only moved up or down a list (the rows below a closed question) is not shown
+ * as taken out and added again (guide notes, F2). The lines shown, and the fingerprints, are unchanged.
+ */
+function keyedLines(s: Section): { text: string; key: string }[] {
+  const out = [{ text: s.title, key: s.title }];
+  for (const b of s.blocks) {
+    const texts = sectionLines({ ...s, blocks: [b] }).slice(1);
+    const numbered = b.kind === 'table' && b.columns[0] === '#' && b.rows.length > 0;
+    texts.forEach((text, i) => out.push({ text, key: numbered ? `#\u0000${b.rows[i].slice(1).map(c => c.text).join(' | ')}` : text }));
+  }
+  return out;
+}
+
+/** The line-by-line view of one section, fetched only when a person opens it (both trees in hand). A moved row shows under its new number. */
 export function sectionDiff(before: DocTree | undefined, after: DocTree | undefined, id: string): DiffLine[] {
   const a = before?.sections.find(s => s.id === id), b = after?.sections.find(s => s.id === id);
-  return diffLines(a ? sectionLines(a) : [], b ? sectionLines(b) : []);
+  const x = a ? keyedLines(a) : [], y = b ? keyedLines(b) : [];
+  let i = 0, j = 0;
+  return diffLines(x.map(l => l.key), y.map(l => l.key)).map(d => {
+    if (d.op === 'del') return { op: d.op, text: x[i++].text };
+    if (d.op === 'same') i++;
+    return { op: d.op, text: y[j++].text };
+  });
 }
 
 /** The sections of a draft document that differ from a kept version's fingerprints, for "Changed since version N". */
@@ -74,8 +95,9 @@ export function changeLines(c: VersionChanges): string[] {
   for (const doc of COMPARED_TYPES) {
     const s = c.sections.filter(x => x.doc === doc);
     if (!s.length) continue;
-    const part = (kind: SectionVersionChange['kind'], word: string) => { const t = s.filter(x => x.kind === kind).map(x => x.title); return t.length ? `${word}: ${t.join('; ')}` : null; };
-    out.push(`${docShort(doc)}: ${[part('changed', 'changed'), part('added', 'added'), part('removed', 'removed')].filter(Boolean).join('. ')}.`);
+    // "BRD: Open questions changed." and "PDD: Process overview and Open gaps changed; Reporting added." (guide notes, F3).
+    const part = (kind: SectionVersionChange['kind'], word: string) => { const t = s.filter(x => x.kind === kind).map(x => x.title); return t.length ? `${listWords(t)} ${word}` : null; };
+    out.push(`${docShort(doc)}: ${[part('changed', 'changed'), part('added', 'added'), part('removed', 'removed')].filter(Boolean).join('; ')}.`);
   }
   for (const d of c.documents) out.push(d.kind === 'added' ? `${docShort(d.doc)} added.` : `${docShort(d.doc)} no longer offered.`);
   if (c.look.length) out.push(`The look: ${c.look.map(p => LOOK_WORDS[p]).join(', ')} changed.`);

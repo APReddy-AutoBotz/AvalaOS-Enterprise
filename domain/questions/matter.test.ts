@@ -23,9 +23,9 @@ function noObjective(question = 'Process objective is unknown') {
 const doc = (m: ProcessModel, build = buildPdd) => build({ model: m, assessment: assessProcess(m, {}), decisions: emptyDecisions(), sources: [], revision: { label: 'Working draft', state: 'working', date: '2026-11-17' } });
 
 test('a question that asks only for the objective, or only for the owner, is the same matter; anything more stays apart', () => {
-  for (const q of ['Process objective is unknown.', 'What is the objective of the process?', 'The objective of the process is not stated.', 'The business objective of the process is not stated.', "What is the process's purpose?", 'Goal of this process unclear'])
+  for (const q of ['Process objective is unknown.', 'What is the objective of the process?', 'The objective of the process is not stated.', 'The business objective of the process is not stated.', "What is the process's purpose?", 'Goal of this process unclear', 'What is the objective of this process?'])
     assert.equal(asksOnlyFor(q), 'objective', q);
-  for (const q of ['Process owner is unknown.', 'Who owns the process?', 'Who is the process owner?', 'The owner of this process is not named.'])
+  for (const q of ['Process owner is unknown.', 'Who owns the process?', 'Who is the process owner?', 'The owner of this process is not named.', 'Who owns this process?'])
     assert.equal(asksOnlyFor(q), 'owner', q);
   // When unsure, both stay: two things at once, another objective, another owner, other words.
   for (const q of ['What is the objective and who owns the process?', 'What is the objective of the matching step?', 'Who owns the vendor master data?', 'Is the objective measured by cycle time?', 'Objectives for the automation programme'])

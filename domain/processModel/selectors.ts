@@ -61,7 +61,29 @@ export const stepsForSystem = (m: ProcessModel, systemId: string) => m.steps.fil
 export interface Gap {
   target: ElementTarget;
   kind: 'unknown_value' | 'step_without_role' | 'step_without_system' | 'system_access_unknown' | 'decision_one_path' | 'unsourced_assumption';
+  /** What is missing, as the documents note it among their open items. */
   label: string;
+  /** The same, asked as a question: what the question list, Discovery, Closing the gaps and the call ask. */
+  question: string;
+}
+
+/**
+ * A gap's label and its question, for the targets whose label is a statement (review chat's walk, 28 November 2026:
+ * "Process owner is unknown." on a card). Also used to ask a stored question whose text is exactly that label
+ * (questions/triage.ts), so a figure's question stored by a reading is asked as a question too.
+ */
+export function gapWording(m: ProcessModel, t: ElementTarget): { label: string; question: string } | null {
+  if (t.kind === 'meta' && t.field === 'objective') return { label: 'Process objective is unknown.', question: 'What is the objective of this process?' };
+  if (t.kind === 'meta' && t.field === 'owner') return { label: 'Process owner is unknown.', question: 'Who owns this process?' };
+  if (t.kind === 'metric' && t.field === 'value') {
+    const x = m.meta.metrics.find(y => y.id === t.id);
+    return x ? { label: `${x.label} is unknown.`, question: `What is the figure for "${x.label}"?` } : null;
+  }
+  if (t.kind === 'gateway' && !t.field) {
+    const g = m.gateways.find(y => y.id === t.id);
+    return g ? { label: `Decision "${g.question}" has only one outcome.`, question: `What other outcomes does the decision "${g.question}" have?` } : null;
+  }
+  return null;
 }
 
 /**
@@ -70,23 +92,26 @@ export interface Gap {
  */
 export function gaps(m: ProcessModel): Gap[] {
   const out: Gap[] = [];
-  if (m.meta.objective.status === 'unknown') out.push({ target: { kind: 'meta', field: 'objective' }, kind: 'unknown_value', label: 'Process objective is unknown.' });
-  if (m.meta.owner.status === 'unknown') out.push({ target: { kind: 'meta', field: 'owner' }, kind: 'unknown_value', label: 'Process owner is unknown.' });
+  const worded = (target: ElementTarget, kind: Gap['kind']) => { const w = gapWording(m, target)!; out.push({ target, kind, ...w }); };
+  const asked = (target: ElementTarget, kind: Gap['kind'], label: string) => out.push({ target, kind, label, question: label });
+  if (m.meta.objective.status === 'unknown') worded({ kind: 'meta', field: 'objective' }, 'unknown_value');
+  if (m.meta.owner.status === 'unknown') worded({ kind: 'meta', field: 'owner' }, 'unknown_value');
   for (const x of m.meta.metrics) {
-    if (x.value === null && !x.range) out.push({ target: { kind: 'metric', id: x.id, field: 'value' }, kind: 'unknown_value', label: `${x.label} is unknown.` });
+    if (x.value === null && !x.range) worded({ kind: 'metric', id: x.id, field: 'value' }, 'unknown_value');
   }
   for (const s of m.steps) {
-    if (s.roleIds.length === 0) out.push({ target: { kind: 'step', id: s.id, field: 'roleIds' }, kind: 'step_without_role', label: `Who does "${s.name}"?` });
-    if (s.systemIds.length === 0 && s.taskType !== 'manual') out.push({ target: { kind: 'step', id: s.id, field: 'systemIds' }, kind: 'step_without_system', label: `Which system is used for "${s.name}"?` });
-    if (s.status === 'assumed') out.push({ target: { kind: 'step', id: s.id }, kind: 'unsourced_assumption', label: `"${s.name}" is an assumption to confirm.` });
+    if (s.roleIds.length === 0) asked({ kind: 'step', id: s.id, field: 'roleIds' }, 'step_without_role', `Who does "${s.name}"?`);
+    if (s.systemIds.length === 0 && s.taskType !== 'manual') asked({ kind: 'step', id: s.id, field: 'systemIds' }, 'step_without_system', `Which system is used for "${s.name}"?`);
+    // Never asked: an assumption is confirmed in the Process stage.
+    if (s.status === 'assumed') asked({ kind: 'step', id: s.id }, 'unsourced_assumption', `"${s.name}" is an assumption to confirm.`);
   }
   for (const sys of m.systems.filter(x => x.inScope)) {
     if (sys.access.length === 0 || sys.access.every(a => a.access === 'unknown')) {
-      out.push({ target: { kind: 'system', id: sys.id, field: 'access' }, kind: 'system_access_unknown', label: `How can ${sys.name} be accessed (API, UI, file)?` });
+      asked({ kind: 'system', id: sys.id, field: 'access' }, 'system_access_unknown', `How can ${sys.name} be accessed (API, UI, file)?`);
     }
   }
   for (const g of m.gateways) {
-    if (g.type === 'exclusive' && outgoing(m, g.id).length < 2) out.push({ target: { kind: 'gateway', id: g.id }, kind: 'decision_one_path', label: `Decision "${g.question}" has only one outcome.` });
+    if (g.type === 'exclusive' && outgoing(m, g.id).length < 2) worded({ kind: 'gateway', id: g.id }, 'decision_one_path');
   }
   return out;
 }

@@ -44,7 +44,7 @@ async function processWithSource(page: Page): Promise<string> {
 test('Sources: a reading already under way is followed, not started again; the seventh in an hour says when', async ({ page }) => {
   await withStandIns(page, { extraction: [gold, gold] });
   const processId = await processWithSource(page);
-  const extract = page.getByRole('button', { name: 'Extract from 1 source' });
+  const extract = page.getByRole('button', { name: 'Read 1 source' });
   await expect(extract).toBeEnabled();
 
   // Another tab started a reading of this process after this page opened.
@@ -57,7 +57,7 @@ test('Sources: a reading already under way is followed, not started again; the s
   // Six readings started in the last hour (here on other processes, the oldest 50 minutes ago): the seventh waits.
   await keepRuns(page, processId, [50, 40, 30, 20, 10, 5].map(m => ({ minutesAgo: m, otherProcess: true })));
   await page.reload();
-  await page.getByRole('button', { name: 'Extract from 1 source' }).click();
+  await page.getByRole('button', { name: 'Read 1 source' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'You have started 6 readings in the last hour.' }))
     .toContainText('You have started 6 readings in the last hour. You can start the next one in 10 minutes.');
   await expect(page.getByTestId('reading-under-way')).toHaveCount(0);
@@ -66,7 +66,7 @@ test('Sources: a reading already under way is followed, not started again; the s
   // One of them an hour and a minute ago instead: the reading starts.
   await keepRuns(page, processId, [61, 40, 30, 20, 10, 5].map(m => ({ minutesAgo: m, otherProcess: true })));
   await page.reload();
-  await page.getByRole('button', { name: 'Extract from 1 source' }).click();
+  await page.getByRole('button', { name: 'Read 1 source' }).click();
   await expect.poll(() => reads(page)).toBe(1);
   await expect(page.getByTestId('reading-under-way')).toHaveCount(0);
 });

@@ -91,7 +91,8 @@ test('approving keeps the documents: versions 1 and 2, what changed, and version
   const dialog = page.getByTestId('approve-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Approve version 2' })).toBeVisible();
-  await expect(dialog.getByTestId('approve-changes')).toContainText('PDD: changed:');
+  await expect(dialog.getByTestId('approve-changes')).toContainText(/PDD: .+ changed/);
+  await expect(dialog.getByTestId('approve-changes')).not.toContainText(': changed:');
   // The two numbers (part L, pull request 5): open questions that could still change the recommendation.
   await expect(dialog.getByTestId('approve-counts')).toContainText(/open question/);
   await expect(dialog.getByTestId('approve-confirm')).toBeDisabled();

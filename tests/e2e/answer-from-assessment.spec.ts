@@ -81,7 +81,7 @@ test('the Assessment stage counts the questions that could change the recommenda
   await expect(assistant.getByRole('list', { name: 'Questions' }).getByRole('listitem')).toHaveCount(2);
   await expect(assistant.getByRole('button', { name: 'Back to the assessment' })).toBeVisible();
   await expect(assistant).not.toContainText('Back to the document');
-  await expect(assistant.getByTestId('gaps-summary')).toContainText('updates the model and the assessment at once');
+  await expect(assistant.getByTestId('gaps-summary')).toContainText('updates the process and the assessment at once');
   await expect(assistant.getByTestId('gaps-summary')).not.toContainText('documents');
 
   // Several at once, from pasted notes.

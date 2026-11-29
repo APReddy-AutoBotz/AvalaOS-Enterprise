@@ -81,7 +81,8 @@ export function buildBrd(input: DocInput): DocTree {
   b.table('Assumptions to confirm', ['Assumption'], assumed.map(x => [x]), 'No working assumptions are recorded.');
   const constraints = [
     ...m.systems.filter(s => known(s.uiAllowed) === false).map(s => [`Robots may not drive the screens of ${s.name}.`, sourceList(s.uiAllowed!.sources) || 'Confirmed by a person']),
-    ...m.systems.flatMap(s => s.access.filter(x => x.method === 'api' && x.access === 'confirmed_absent').map(() => [`${s.name} has no API for this work.`, sourceList(s.sources)])),
+    // One line for each application, however many of its APIs the sources name as not available (guide notes, F1).
+    ...m.systems.filter(s => s.access.some(x => x.method === 'api' && x.access === 'confirmed_absent')).map(s => [`${s.name} has no API for this work.`, sourceList(s.sources)]),
     ...m.controls.map(c => [c.text, sourceList(c.sources)]),
   ];
   b.table('Constraints', ['Constraint', 'Source'], constraints, 'No constraints are recorded.');

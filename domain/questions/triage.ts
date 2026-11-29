@@ -4,7 +4,7 @@
 import { waysInterfaces } from './ways.ts';
 import { asksOnlyFor } from './matter.ts';
 import type { AccessStatus, ElementTarget, OpenQuestion, ProcessModel } from '../processModel/types.ts';
-import { gaps, stepsForSystem, type Gap } from '../processModel/selectors.ts';
+import { gapWording, gaps, stepsForSystem, type Gap } from '../processModel/selectors.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { buildingSystem } from '../plan/intended.ts';
 import { asksQuestion, purposeOf, type PurposeValue } from '../plan/purpose.ts';
@@ -141,6 +141,8 @@ export function triage(m: ProcessModel, a: ProcessAssessment): Triage {
   const alreadyKnown: Triage['alreadyKnown'] = [];
   const items: TriageItem[] = [];
   const bySystem = new Map<string, OpenQuestion[]>();
+  // An item asked in the gap's question wording, by key: the stored text it was asked for (to match a second wording).
+  const storedText = new Map<string, string>();
 
   // The application being built (part C) is not one the automation reaches: how it is reached is part of its own design.
   const building = buildingSystem(m);
@@ -155,9 +157,14 @@ export function triage(m: ProcessModel, a: ProcessAssessment): Triage {
     }
     // A second wording of a question already listed on the same target joins it.
     const twin = items.find(i => i.questionIds.length && i.target.kind === q.target.kind && i.target.id === q.target.id && i.target.field === q.target.field
-      && i.deferred === (q.status === 'deferred') && sameQuestion(i.question, q.question));
+      && i.deferred === (q.status === 'deferred') && sameQuestion(storedText.get(i.key) ?? i.question, q.question));
     if (twin) { twin.questionIds.push(q.id); twin.also = [...(twin.also ?? []), q.question]; continue; }
-    items.push({ key: q.id, question: q.question, target: q.target, questionIds: [q.id], kind: kindOf(q.target), assignedTo: q.owner, deferred: q.status === 'deferred', ...classify(m, q.target, q.question, openSteps) });
+    // A stored question whose text is exactly a gap's label (a figure's, stored by a reading) is asked as a question;
+    // its stored text stays as it is.
+    const w = gapWording(m, q.target);
+    const question = w && w.label === q.question.trim() ? w.question : q.question;
+    if (question !== q.question) storedText.set(q.id, q.question);
+    items.push({ key: q.id, question, target: q.target, questionIds: [q.id], kind: kindOf(q.target), assignedTo: q.owner, deferred: q.status === 'deferred', ...classify(m, q.target, q.question, openSteps) });
   }
 
   // One question per system about its interfaces, however many were raised.
@@ -184,7 +191,7 @@ export function triage(m: ProcessModel, a: ProcessAssessment): Triage {
     if (g.kind === 'system_access_unknown' || covered(g)) continue;
     if (building && g.target.kind === 'system' && g.target.id === building.id) continue;
     if (g.kind === 'unsourced_assumption') continue; // confirmed in the Process stage, not by a question
-    items.push({ key: `gap:${g.kind}:${g.target.kind}:${g.target.id ?? ''}:${g.target.field ?? ''}`, question: g.label, target: g.target, questionIds: [], kind: kindOf(g.target), assignedTo: null, deferred: false, ...classify(m, g.target, g.label, openSteps) });
+    items.push({ key: `gap:${g.kind}:${g.target.kind}:${g.target.id ?? ''}:${g.target.field ?? ''}`, question: g.question, target: g.target, questionIds: [], kind: kindOf(g.target), assignedTo: null, deferred: false, ...classify(m, g.target, g.label, openSteps) });
   }
   for (const e of m.exceptions.filter(x => !x.routedToRoleId)) {
     const target: ElementTarget = { kind: 'exception', id: e.id, field: 'routedToRoleId' };
