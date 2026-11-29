@@ -1,5 +1,6 @@
 // The process journey: sign in, pick a process, work through its stages.
 // Owns the paths /signin, /processes and /process/:id/:stage; everything else is the earlier app.
+import { setJourneyBase } from './process/openCall.ts';
 import { CallPage } from './process/CallPage.tsx';
 import { DEMO_POINTER } from '../domain/site/demo.ts';
 import { DEMO_BASE } from '../domain/site/pages.ts';
@@ -99,6 +100,8 @@ const NAV_ICON = {
 export function Journey({ store, base = '', start }: { store: JourneyStore; base?: string; /** Where the journey opens when the address names nothing under `base`. */ start?: JourneyRoute }) {
   const teardown = useTeardown();
   const nav = useRoute(base, start);
+  // The prefix a call's own window opens under (journey/process/openCall.ts), whatever page opens it.
+  setJourneyBase(base);
   const demo = store.kind === 'demo';
   const [me, setMe] = React.useState<Me | null | undefined>(undefined);
   const afterSignIn = React.useRef<JourneyRoute | null>(null);

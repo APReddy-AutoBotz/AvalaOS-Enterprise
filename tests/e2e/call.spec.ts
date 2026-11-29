@@ -52,7 +52,8 @@ async function prepareCall(page: Page, processUrl: string) {
   await page.getByTestId('questions-line').getByRole('button', { name: 'Answer them' }).click();
   const prepare = page.getByTestId('gaps-assistant').getByTestId('prepare-call');
   const [call] = await Promise.all([page.waitForEvent('popup'), prepare.getByRole('button', { name: 'Prepare a call' }).click()]);
-  await expect(call).toHaveURL(/\/process\/[0-9a-f-]{36}\/call$/);
+  // Under the journey's own prefix (none here), not the page's address (review chat, 29 November 2026).
+  expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
   return call;
 }
@@ -275,8 +276,26 @@ test('"Prepare a call" in Discovery\'s "Where discovery stands" opens the same c
   const summary = discovery.getByTestId('discovery-summary');
   await expect(summary.getByTestId('discovery-prepare-call')).toContainText('Ask the people who know in a call');
   const [call] = await Promise.all([page.waitForEvent('popup'), summary.getByRole('button', { name: 'Prepare a call' }).click()]);
-  await expect(call).toHaveURL(/\/process\/[0-9a-f-]{36}\/call$/);
+  expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
+});
+
+test('"Prepare a call" from Discovery run on My work opens the call, not My work (review chat, 29 November 2026)', async ({ page, context }) => {
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  const id = processUrl.split('/process/')[1]!;
+  const name = (await memory(page)).processes.find((p: { id: string }) => p.id === id).name;
+  await page.goto('/work');
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  const panel = page.getByTestId('ask-panel');
+  await panel.getByLabel('Asking about').selectOption({ label: name });
+  await panel.getByRole('tab', { name: 'Discovery' }).click();
+  const discovery = panel.getByTestId('discovery');
+  await discovery.getByRole('button', { name: 'Where discovery stands' }).click();
+  const [call] = await Promise.all([page.waitForEvent('popup'), discovery.getByTestId('discovery-summary').getByRole('button', { name: 'Prepare a call' }).click()]);
+  expect(new URL(call.url()).pathname).toBe(`/process/${id}/call`);
+  await expect(call.getByTestId('call-briefing')).toBeVisible();
+  await expect(page).toHaveURL(/\/work$/);
 });
 
 test('Discard writes nothing and forgets the call', async ({ page, context }) => {
