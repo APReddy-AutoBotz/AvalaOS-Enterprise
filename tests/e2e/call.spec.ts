@@ -52,7 +52,8 @@ async function prepareCall(page: Page, processUrl: string) {
   await page.getByTestId('questions-line').getByRole('button', { name: 'Answer them' }).click();
   const prepare = page.getByTestId('gaps-assistant').getByTestId('prepare-call');
   const [call] = await Promise.all([page.waitForEvent('popup'), prepare.getByRole('button', { name: 'Prepare a call' }).click()]);
-  await expect(call).toHaveURL(/\/process\/[0-9a-f-]{36}\/call$/);
+  // Under the journey's own prefix (none here), not the page's address (review chat, 29 November 2026).
+  expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
   return call;
 }
@@ -228,6 +229,73 @@ test('the review: a time with its unit, the change expected picked with its own 
   expect(model.meta.profile.processChange.value).toBe('minor');
   const time = model.meta.metrics.find((x: { kind: string; appliesTo: string }) => x.kind === 'handling_time' && x.appliesTo === 'process');
   expect([time.value, time.unit]).toEqual([40, 'minutes']);
+});
+
+test('What you want to change: noticed in the notes, listed in the review not ticked, kept on Save in The brief only', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const wish = 'In future the system should match the invoices on its own';
+  await withStandIns(context, {
+    answerFromNotes: [{ answers: [] }],
+    discoveryQuestions: [{ questions: [], wanted: [{ segmentId: 'n:1', excerpt: wish }] }, { questions: [], wanted: [] }],
+  });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, `${wish}, without the clerk.`);
+  await expect.poll(async () => (await standInLog(call)).filter(c => c.task === 'discoveryQuestions').length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const before = (await memory(call)).revisions.find((r: { state: string }) => r.state === 'working').model;
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  const wanted = review.getByTestId('review-wanted');
+  await expect(wanted).toContainText('What you want to change (1)');
+  await expect(wanted).toContainText(wish);
+  const box = wanted.getByRole('checkbox');
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('call-saved')).toContainText('Saved: 1 change you want kept.');
+
+  const after = (await memory(call)).revisions.find((r: { state: string }) => r.state === 'working').model;
+  expect(after.meta.wanted.at(-1).statement).toBe(wish);
+  // Never the work done today: the steps, rules and flows are as they were.
+  expect([after.steps, after.rules, after.flows]).toEqual([before.steps, before.rules, before.flows]);
+});
+
+test('"Prepare a call" in Discovery\'s "Where discovery stands" opens the same call window', async ({ page, context }) => {
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  await page.goto(`${processUrl}/process`);
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  const panel = page.getByTestId('ask-panel');
+  await panel.getByRole('tab', { name: 'Discovery' }).click();
+  const discovery = panel.getByTestId('discovery');
+  await discovery.getByRole('button', { name: 'Where discovery stands' }).click();
+  const summary = discovery.getByTestId('discovery-summary');
+  await expect(summary.getByTestId('discovery-prepare-call')).toContainText('Ask the people who know in a call');
+  const [call] = await Promise.all([page.waitForEvent('popup'), summary.getByRole('button', { name: 'Prepare a call' }).click()]);
+  expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
+  await expect(call.getByTestId('call-briefing')).toBeVisible();
+});
+
+test('"Prepare a call" from Discovery run on My work opens the call, not My work (review chat, 29 November 2026)', async ({ page, context }) => {
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  const id = processUrl.split('/process/')[1]!;
+  const name = (await memory(page)).processes.find((p: { id: string }) => p.id === id).name;
+  await page.goto('/work');
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  const panel = page.getByTestId('ask-panel');
+  await panel.getByLabel('Asking about').selectOption({ label: name });
+  await panel.getByRole('tab', { name: 'Discovery' }).click();
+  const discovery = panel.getByTestId('discovery');
+  await discovery.getByRole('button', { name: 'Where discovery stands' }).click();
+  const [call] = await Promise.all([page.waitForEvent('popup'), discovery.getByTestId('discovery-summary').getByRole('button', { name: 'Prepare a call' }).click()]);
+  expect(new URL(call.url()).pathname).toBe(`/process/${id}/call`);
+  await expect(call.getByTestId('call-briefing')).toBeVisible();
+  await expect(page).toHaveURL(/\/work$/);
 });
 
 test('Discard writes nothing and forgets the call', async ({ page, context }) => {
