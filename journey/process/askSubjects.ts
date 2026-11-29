@@ -48,8 +48,8 @@ export function processSubject(store: JourneyStore, p: { processId: string; work
   return {
     kind: 'process', noun: 'this process', task: askProcess,
     intro: assessed
-      ? 'Ask about this process. Answers come only from its record (its steps, assessment, requirements, board items and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask Avala explains; it changes nothing, and nothing here is saved.'
-      : 'Ask about this process. It is documented as it is, not assessed: answers come only from its record (its steps, roles, applications, rules, exceptions and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask Avala explains; it changes nothing, and nothing here is saved.',
+      ? 'Ask about this process. Answers come only from its record (its steps, assessment, requirements, board items and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask explains: it changes nothing, and nothing asked on this tab is saved.'
+      : 'Ask about this process. It is documented as it is, not assessed: answers come only from its record (its steps, roles, applications, rules, exceptions and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask explains: it changes nothing, and nothing asked on this tab is saved.',
     placeholder: assessed ? 'Ask about the steps, the assessment, requirements or sources…' : 'Ask about the steps, roles, applications, exceptions or sources…',
     suggested: assessed ? [...STARTERS.process] : [...STARTERS_AS_IS],
     load: () => loadAskRecord(store, p),
