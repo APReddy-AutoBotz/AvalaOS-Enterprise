@@ -3,6 +3,9 @@
 import React from 'react';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { Button, cx, ErrorNote, Field, Menu, messageOf } from './ui.tsx';
+import { CALL_WORDS } from '../domain/meeting/words.ts';
+import { anyCallKept, downloadKeptCalls } from './process/callNotes.ts';
+import { NAME_CHANGED } from './pages/YourName.tsx';
 
 /** The workspaces a person belongs to and the one they are in, owned by the shell (JourneyApp.tsx). */
 export interface Workspaces {
@@ -87,23 +90,49 @@ function NewWorkspace({ store, workspace, onCreated, onCancel }: { store: Journe
   );
 }
 
-export function AccountMenu({ store, me }: { store: JourneyStore; me: Me }) {
-  const initial = (me.email.trim()[0] ?? '?').toUpperCase();
-  return (
+export function AccountMenu({ store, me, onChangeName }: { store: JourneyStore; me: Me; onChangeName?: () => void }) {
+  // The person's own name above their address, read again when Settings → Your name saves one.
+  const [name, setName] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    const read = () => { store.getMyName().then(n => { if (live) setName(n); }).catch(() => { if (live) setName(null); }); };
+    read();
+    window.addEventListener(NAME_CHANGED, read);
+    return () => { live = false; window.removeEventListener(NAME_CHANGED, read); };
+  }, [store]);
+  const initial = ((name?.trim() || me.email.trim())[0] ?? '?').toUpperCase();
+  // A call not finished on this device goes at sign-out (domain/site/storage.ts): the person is asked first.
+  const [asking, setAsking] = React.useState(false);
+  const signOut = () => { if (anyCallKept()) setAsking(true); else void store.signOut(); };
+  return (<>
+    {asking && (
+      <div role="dialog" aria-modal="true" aria-label="Sign out" className="fixed inset-0 z-30 flex items-center justify-center bg-slate-900/40 p-4" data-testid="sign-out-call">
+        <div className="max-w-md rounded-2xl bg-white p-6 shadow-lg">
+          <p className="text-sm text-slate-800">{CALL_WORDS.signOutAsk}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={downloadKeptCalls}>{CALL_WORDS.download}</Button>
+            <Button onClick={() => { setAsking(false); void store.signOut(); }}>{CALL_WORDS.signOutAnyway}</Button>
+            <Button variant="ghost" onClick={() => setAsking(false)}>{CALL_WORDS.cancel}</Button>
+          </div>
+        </div>
+      </div>
+    )}
     <Menu label="Account" testId="account-menu" buttonClassName="rounded-full"
       button={<span className="grid h-8 w-8 place-items-center rounded-full bg-[#002C4B] text-xs font-semibold text-white">{initial}</span>}>
-      {() => (
+      {close => (
         <>
           <p className="px-2.5 pb-0.5 pt-1.5 text-xs text-slate-500">Signed in as</p>
-          <p className="truncate px-2.5 pb-2 text-sm font-medium text-slate-900">{me.email}</p>
+          {name?.trim() && <p className="truncate px-2.5 text-sm font-semibold text-slate-900" data-testid="account-name">{name.trim()}</p>}
+          <p className={name?.trim() ? 'truncate px-2.5 pb-2 text-sm text-slate-600' : 'truncate px-2.5 pb-2 text-sm font-medium text-slate-900'}>{me.email}</p>
+          {onChangeName && <button type="button" className={item} onClick={() => { close(); onChangeName(); }}>Change your name</button>}
           <NeedsEmail store={store} />
           <div className="mt-1 border-t border-slate-100 pt-1">
-            <button type="button" className={item} onClick={() => store.signOut()}>Sign out</button>
+            <button type="button" className={item} onClick={signOut}>Sign out</button>
           </div>
         </>
       )}
     </Menu>
-  );
+  </>);
 }
 
 /** The person's own choice: the weekday email when something new needs them (domain/work/digest.ts). */
