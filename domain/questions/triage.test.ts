@@ -130,3 +130,44 @@ test('a device\'s access question is still asked, as Detail, without the assessm
   assert.equal(other.group, 'decides');
   assert.match(other.affects[0]!, /^Assessment: 1 step uses it$/);
 });
+
+// Review chat's walk, 28 November 2026: "Process objective is unknown." and "Process owner is unknown." read as
+// statements on Discovery's cards. A gap is asked as a question; the documents keep the label as their note.
+test('a gap is asked as a question; a stored question whose text is exactly its label too; groups and stored text unchanged', async () => {
+  const { gaps, gapWording } = await import('../processModel/selectors.ts');
+  const unknown = { value: null, status: 'unknown' as const, sources: [] };
+  const g = gold();
+  const gw = g.gateways.find(x => x.type === 'exclusive')!;
+  const first = g.flows.find(f => f.from === gw.id)!;
+  let m: ProcessModel = { ...g, meta: { ...g.meta, objective: unknown, owner: unknown, metrics: [...g.meta.metrics, { ...g.meta.metrics[0]!, id: 'm-x', label: 'Invoices per month', value: null, range: undefined }] },
+    flows: g.flows.filter(f => f.from !== gw.id || f === first), openQuestions: [] };
+  const byTarget = (k: string) => gaps(m).find(x => `${x.target.kind}:${x.target.id ?? ''}:${x.target.field ?? ''}` === k)!;
+  const wording = {
+    'meta::objective': ['Process objective is unknown.', 'What is the objective of this process?'],
+    'meta::owner': ['Process owner is unknown.', 'Who owns this process?'],
+    'metric:m-x:value': ['Invoices per month is unknown.', 'What is the figure for "Invoices per month"?'],
+    [`gateway:${gw.id}:`]: [`Decision "${gw.question}" has only one outcome.`, `What other outcomes does the decision "${gw.question}" have?`],
+  };
+  for (const [k, [label, question]] of Object.entries(wording)) assert.deepEqual([byTarget(k).label, byTarget(k).question], [label, question], k);
+  // A gap whose label is already a question keeps it.
+  for (const x of gaps(m).filter(y => y.kind === 'step_without_role' || y.kind === 'step_without_system' || y.kind === 'system_access_unknown')) assert.equal(x.question, x.label);
+  const t = triage(m, assessProcess(m));
+  const item = (q: string) => t.items.find(i => i.question === q);
+  for (const [, [label, question]] of Object.entries(wording)) {
+    assert.ok(item(question), question);
+    assert.ok(!item(label!), `not asked as "${label}"`);
+  }
+  assert.equal(item('Who owns this process?')!.group, 'signoff');
+  // A figure's question stored by a reading with the label as its text: asked as the question, stored text unchanged.
+  m = addQuestion(m, { target: { kind: 'metric', id: 'm-x', field: 'value' }, question: 'Invoices per month is unknown.' }).model;
+  const t2 = triage(m, assessProcess(m));
+  const stored = t2.items.find(i => i.target.kind === 'metric' && i.target.id === 'm-x')!;
+  assert.equal(stored.question, 'What is the figure for "Invoices per month"?');
+  assert.equal(stored.questionIds.length, 1, 'the stored question, not the gap');
+  assert.equal(m.openQuestions.at(-1)!.question, 'Invoices per month is unknown.');
+  assert.equal(stored.group, t.items.find(i => i.target.kind === 'metric' && i.target.id === 'm-x')!.group);
+  // A stored question in other words is asked in its own words.
+  const other = addQuestion(m, { target: { kind: 'meta', field: 'owner' }, question: 'Who signs off the process?' }).model;
+  assert.ok(triage(other, assessProcess(other)).items.some(i => i.question === 'Who signs off the process?'));
+  assert.equal(gapWording(m, { kind: 'step', id: 'x' }), null);
+});
