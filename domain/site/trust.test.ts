@@ -100,5 +100,5 @@ test('the privacy notice says what happens to the notes taken in a call: kept on
   assert.ok(text.includes('and the notes you take in a call, once you save them.'), 'workspace content');
   assert.ok(text.includes('or read the notes you take in a call to suggest the next question, the text or image needed for that request is sent'), 'what goes to the AI provider');
   assert.ok(text.includes('and the notes of a call you have not saved yet.'), 'what the browser keeps');
-  assert.equal(UPDATED.privacy, null, 'the date is the release\'s, set in its own commit');
+  assert.equal(UPDATED.privacy, '29 November 2026', 'the fifteenth release\'s date, set in its own commit');
 });
