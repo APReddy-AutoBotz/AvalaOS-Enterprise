@@ -81,7 +81,11 @@ export interface Placement {
   /** When not placed: what would decide it. */
   reason: string;
 }
-export interface NextInput { id: string; label: string; why: string }
+export interface NextInput {
+  id: string; label: string; why: string;
+  /** For "change": which halves are still to say: the process, and the applications by id (none when none is to ask). */
+  change?: { process: boolean; systemIds: string[] };
+}
 
 export interface InputGroup { id: string; label: string; known: number; total: number }
 
@@ -105,7 +109,21 @@ export interface Priority {
 const band = (bands: Bands, n: number) => bands.find(([limit]) => n <= limit)![1];
 const knownFact = <T>(f: Fact<T> | undefined): T | null => (f && f.status !== 'unknown' && f.value !== null ? f.value : null);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const pcUnknown = (m: ProcessModel) => knownFact(m.meta.profile?.processChange) === null || knownFact(m.meta.profile?.systemChange) === null;
+/** The applications the steps to automate use: those the ease reads, and those asked about when they will change. */
+const appsOf = (model: ProcessModel, automated: StepScore[]) => {
+  const steps = automated.map(s => model.steps.find(x => x.id === s.stepId)!).filter(Boolean);
+  return [...new Set(steps.flatMap(s => s.systemIds))].filter(id => model.systems.some(x => x.id === id));
+};
+/**
+ * What is still to say about change in the next six months. The applications' half only when the steps to automate
+ * use a recorded application (review chat's walk, 29 November 2026: a process with none was asked again and again,
+ * because the card asked only the process's half and nobody could answer the other); their stability stays unknown
+ * in the ease, which keeps its range.
+ */
+const changeToSay = (m: ProcessModel, systemIds: string[]) => ({
+  process: knownFact(m.meta.profile?.processChange) === null,
+  systemIds: systemIds.length && knownFact(m.meta.profile?.systemChange) === null ? systemIds : [],
+});
 const CHANGE_TEXT: Record<ChangeLevel | 'unknown', string> = { none: 'no change is expected', minor: 'minor change is expected', major: 'major change is expected', unknown: 'nobody has said whether change is expected' };
 
 function easeOf(model: ProcessModel, automated: StepScore[]): Ease | null {
@@ -122,7 +140,7 @@ function easeOf(model: ProcessModel, automated: StepScore[]): Ease | null {
   const structured = inputs.filter(i => i === 'structured').length;
   const inputUnknown = inputs.filter(i => i === 'unknown').length;
   const paths = model.exceptions.length;
-  const systemIds = [...new Set(steps.flatMap(s => s.systemIds))].filter(id => model.systems.some(x => x.id === id));
+  const systemIds = appsOf(model, automated);
 
   const factors: EaseFactor[] = [
     factor('processStability', 'The process is stable', EASE_VALUES.change[pc], pc !== 'unknown', `For the process, ${CHANGE_TEXT[pc]} in the next six months.`, changeBounds),
@@ -157,12 +175,23 @@ function easeOf(model: ProcessModel, automated: StepScore[]): Ease | null {
   return { score, band: score >= EASE_BANDS.easy ? 'easy' : score >= EASE_BANDS.medium ? 'medium' : 'difficult', range: [bound(0), bound(1)], factors, multipliers, knownShare: knownWeight / 100 };
 }
 
-function readinessOf(model: ProcessModel, cautions: Caution[]): Readiness {
+/** The input "change", saying only the half or halves still to say. */
+function changeInput(c: { process: boolean; systemIds: string[] }): NextInput[] {
+  const apps = c.systemIds.length > 0;
+  if (!c.process && !apps) return [];
+  const label = c.process && apps ? 'Change expected in the next six months'
+    : c.process ? 'Change expected in the process in the next six months' : 'Change expected in the applications in the next six months';
+  const why = c.process && apps ? 'Settles readiness and a quarter of the build effort score.' : 'Settles readiness and part of the build effort score.';
+  return [{ id: 'change', label, why, change: c }];
+}
+
+function readinessOf(model: ProcessModel, cautions: Caution[], systemIds: string[]): Readiness {
   const pc = knownFact(model.meta.profile?.processChange);
   const sc = knownFact(model.meta.profile?.systemChange);
+  const toSay = changeToSay(model, systemIds);
   const open = [
-    ...(pc === null ? ['Whether the process will change in the next six months.'] : []),
-    ...(sc === null ? ['Whether the applications will change in the next six months.'] : []),
+    ...(toSay.process ? ['Whether the process will change in the next six months.'] : []),
+    ...(toSay.systemIds.length ? ['Whether the applications will change in the next six months.'] : []),
   ];
   const wait = [
     ...(pc === 'major' ? ['A major change to the process is expected in the next six months. Automate the new process, not the old one.'] : []),
@@ -246,7 +275,8 @@ export interface PriorityContext {
 export function prioritise(model: ProcessModel, ctx: PriorityContext): Priority {
   const S = ctx.settings;
   const automated = ctx.scored.filter(s => s.winner !== 'human');
-  const readiness = readinessOf(model, ctx.cautions);
+  const apps = appsOf(model, automated);
+  const readiness = readinessOf(model, ctx.cautions, apps);
   const ease = easeOf(model, automated);
 
   const value = valueOf(model, ctx);
@@ -320,7 +350,7 @@ export function prioritise(model: ProcessModel, ctx: PriorityContext): Priority 
   const nextInputs: NextInput[] = [
     ...(!hasVolume ? [{ id: 'volume', label: 'Volume', why: 'Gives the hours a year, and with them the value.' }] : []),
     ...(!allEffort && !hasCase ? [{ id: 'time', label: hasPeople ? 'Time per case' : 'Time per case, or the people doing the work', why: 'Bounds the value even when step times are not known.' }] : []),
-    ...(pcUnknown(model) ? [{ id: 'change', label: 'Change expected in the next six months', why: 'Settles readiness and a quarter of the build effort score.' }] : []),
+    ...changeInput(changeToSay(model, apps)),
     ...(ctx.apiSwitch.steps > 0 ? [{ id: 'api', label: `API of ${ctx.apiSwitch.systems.join(', ')}`, why: `Confirming the API does this work would move ${plural(ctx.apiSwitch.steps, 'step')} to API integration.` }] : []),
     ...(ctx.keyQuestions[0] ? [{ id: 'fact', label: ctx.keyQuestions[0].question, why: `Not known for ${plural(ctx.keyQuestions[0].steps, 'step')}.` }] : []),
     ...(!allEffort && (hasCase || hasPeople) ? [{ id: 'step_time', label: 'Time per step', why: 'Turns the upper bound on the value into a calculated range.' }] : []),
