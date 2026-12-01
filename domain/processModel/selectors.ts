@@ -83,8 +83,8 @@ export function appInText(name: string): string {
 }
 
 export function gapWording(m: ProcessModel, t: ElementTarget): { label: string; question: string } | null {
-  if (t.kind === 'meta' && t.field === 'objective') return { label: 'Process objective is unknown.', question: 'What is the objective of this process?' };
-  if (t.kind === 'meta' && t.field === 'owner') return { label: 'Process owner is unknown.', question: 'Who owns this process?' };
+  if (t.kind === 'meta' && t.field === 'objective') return { label: 'Process objective is unknown.', question: 'What is the objective of this process as a whole?' };
+  if (t.kind === 'meta' && t.field === 'owner') return { label: 'Process owner is unknown.', question: 'Who owns this process as a whole?' };
   if (t.kind === 'metric' && t.field === 'value') {
     const x = m.meta.metrics.find(y => y.id === t.id);
     return x ? { label: `${x.label} is unknown.`, question: `What is the figure for "${x.label}"?` } : null;

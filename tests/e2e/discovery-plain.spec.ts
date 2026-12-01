@@ -90,7 +90,7 @@ test('a question about the process as a whole is a card: counted in "Question N 
 
 // Review chat's walk, 28 November 2026: the gap's card read "Process owner is unknown.", a statement. It is asked as a
 // question, and saving it records that question; the documents keep the label as their note.
-test('the owner\'s gap is asked as "Who owns this process?", and saving records that question', async ({ page }) => {
+test('the owner\'s gap is asked as "Who owns this process as a whole?", and saving records that question', async ({ page }) => {
   test.setTimeout(150_000);
   const noOwner = { ...gold, meta: { ...gold.meta, owner: { value: null, status: 'unknown', sources: [] } } };
   await withStandIns(page, {
@@ -112,18 +112,18 @@ test('the owner\'s gap is asked as "Who owns this process?", and saving records 
   const seen: string[] = [];
   for (let i = 0; i < 80; i++) {
     const q = (await question.textContent())!;
-    if (q === 'Who owns this process?' || seen.includes(q)) break;
+    if (q === 'Who owns this process as a whole?' || seen.includes(q)) break;
     seen.push(q);
     await card.getByRole('button', { name: 'Skip' }).click();
     await expect(question).not.toHaveText(q);
   }
   expect(seen).not.toContain('Process owner is unknown.');
-  await expect(question).toHaveText('Who owns this process?');
+  await expect(question).toHaveText('Who owns this process as a whole?');
   await card.getByLabel('Or answer in your own words').fill('Priya Nair, Head of Accounts Payable, owns it.');
   await card.getByRole('button', { name: 'Read my answer' }).click();
   await expect(card).toContainText('This will record');
   await card.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(discovery.getByTestId('discovery-notice')).toContainText('Recorded:');
-  const owner = (await questions(page)).filter(q => q.question === 'Who owns this process?' || q.question === 'Process owner is unknown.');
-  expect(owner.map(q => q.question)).toEqual(['Who owns this process?']);
+  const owner = (await questions(page)).filter(q => q.question === 'Who owns this process as a whole?' || q.question === 'Process owner is unknown.');
+  expect(owner.map(q => q.question)).toEqual(['Who owns this process as a whole?']);
 });
