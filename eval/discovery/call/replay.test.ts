@@ -162,18 +162,22 @@ test('measure 1 counts what the notes state; inferred answers are reported apart
   assert.deepEqual([s.alreadySaid.stated, s.alreadySaid.inferred, s.alreadySaid.judged], [2, 2, 10], 'one not judged is left out');
   assert.equal(s.alreadySaid.share, 0.2);
   assert.equal(s.alreadySaid.bothShare, 0.4);
-  assert.equal(s.passed.alreadySaid, false, 'the threshold is judged on the stated ones alone: 20% against 10%');
+  assert.equal(s.passed.alreadySaid, true, 'the threshold is judged on the stricter figure (1 December 2026): none here, as no together read agreed');
   assert.deepEqual(s.alreadySaid.from.list, { suggested: 9, judged: 8, stated: 2, inferred: 1 });
   assert.deepEqual(s.alreadySaid.from.note, { suggested: 1, judged: 1, stated: 0, inferred: 1 });
   assert.deepEqual(s.alreadySaid.from.pinned, { suggested: 0, judged: 0, stated: 0, inferred: 0 });
   assert.deepEqual(s.alreadySaid.history.stated, { never: 1, without: 1, with: 0, unmatched: 0 });
   assert.deepEqual(s.alreadySaid.history.inferred, { never: 0, without: 0, with: 1, unmatched: 1 });
   const report = renderCallScorecard(s, 'x');
-  assert.match(report, /stated in the notes before it: 2 of 10 \(20%; working threshold 10% or fewer\): NOT MET\. Answered only by inference, reported apart: 2 of 10 \(20%\)\. Both together, as counted before 27 November: 4 of 10 \(40%\)\./);
+  assert.match(report, /Today's judge, shown beside it \(stated in the notes before it, the question read alone\): 2 of 10 \(20%\)\..* Answered only by inference, reported apart: 2 of 10 \(20%\)\. Both together, as counted before 27 November: 4 of 10 \(40%\)\./);
   assert.match(report, /the list 2, 1 of 8; a follow-up to the last two notes 0, 1 of 1; raised from the notes 0, 0 of 1; "Ask it now" 0, 0 of 0/);
   assert.match(report, /those stated: never read 1; read, but never with the note that answers it 1; read with that note 0; the quote matched no one note 0\. Those inferred: never read 0; read, but never with the note that answers it 0; read with that note 1; the quote matched no one note 1\./);
   const ok = scoreCalls([{ ...base, suggested: [sug('list', 'inferred'), ...Array.from({ length: 9 }, () => sug('list', 'no'))] }]);
   assert.equal(ok.passed.alreadySaid, true, 'an answer only inferred does not count against the threshold');
+  // Two of ten agreed by both reads: 20% against 10%, not met.
+  const agreed = scoreCalls([{ ...base, suggested: [{ ...sug('list', 'stated', 'with'), strict: 'agree' as const }, { ...sug('list', 'stated', 'with'), strict: 'agree' as const }, ...Array.from({ length: 8 }, () => sug('list', 'no'))] }]);
+  assert.equal(agreed.passed.alreadySaid, false);
+  assert.match(renderCallScorecard(agreed, 'x'), /by the stricter judge .*: 2 of 10 \(20%; working threshold 10% or fewer, judged on this figure since 1 December 2026\): NOT MET\./);
 });
 
 test('where an answered suggestion stood: never read, read without the note that answers it (before, after or between its readings), read with it, or no one note', () => {
@@ -282,7 +286,7 @@ test('a replayed call judges measure 1 by both judges; the together read is made
   const s = scoreCalls([r]);
   assert.deepEqual([s.alreadySaid.stated, s.alreadySaid.strict.stated], [1, 1]);
   assert.deepEqual(s.alreadySaid.strict.notCounted, { none: 0, inferred: 0, other: 0 });
-  assert.equal(s.passed.alreadySaid, s.alreadySaid.share <= CALL_THRESHOLDS.alreadySaid, 'the threshold is judged on today\'s figure');
+  assert.equal(s.passed.alreadySaid, s.alreadySaid.strict.share <= CALL_THRESHOLDS.alreadySaid, 'the threshold is judged on the stricter figure');
 });
 
 test('the stricter judge in the scorecard and the report: its count, why the rest are not counted, and the hand-written score', () => {
@@ -310,7 +314,8 @@ test('the stricter judge in the scorecard and the report: its count, why the res
   assert.deepEqual(s.alreadySaid.handWritten!.today, { right: 1, wrong: nullKey ? 1 : 0 });
   assert.deepEqual(s.alreadySaid.handWritten!.strict, { right: 1, wrong: 0 });
   const report = renderCallScorecard(s, 'set M');
-  assert.match(report, /The stricter judge, shown beside it .*: 1 of 8 \(12\.5%\)\. Counted by today's judge and not by it: read together, no answer 1; only an inferred one 1; an answer from another note 1\. Not judged by it, its read having failed: 1\. The threshold is judged on today's figure\./);
+  assert.match(report, /by the stricter judge .*: 1 of 8 \(12\.5%; working threshold 10% or fewer, judged on this figure since 1 December 2026\): NOT MET\. Not judged by it, its read having failed: 1\./);
+  assert.match(report, /Today's judge, shown beside it .*: 5 of 8 \(62\.5%\)\. Counted by today's judge and not by the stricter one: read together, no answer 1; only an inferred one 1; an answer from another note 1\./);
   assert.match(report, new RegExp(`today's judge 1 right, ${nullKey ? 1 : 0} wrong; the stricter judge 1 right, 0 wrong\\.`));
   // Numbers only: no hand-written words, no key.
   assert.ok(!report.includes(rightWords[0]!) && !report.includes(rightKey));

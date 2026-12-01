@@ -9,7 +9,7 @@ import type { CallState } from '../../domain/meeting/kept.ts';
 import { askedList, nextQuestion, panelLine, raisedToShow, type Readings, type Suggestion } from '../../domain/meeting/panel.ts';
 import { capFor, SPOKEN_NOTE_SECONDS } from '../../domain/meeting/limits.ts';
 import { figureFromNote } from '../../domain/meeting/figures.ts';
-import { CALL_WORDS as W, clock } from '../../domain/meeting/words.ts';
+import { CALL_WORDS as W, nextMonthName, clock } from '../../domain/meeting/words.ts';
 import { originLine, GROUP_HEADING } from '../../domain/discovery/card.ts';
 import type { Triage } from '../../domain/questions/triage.ts';
 import { OWNER_LABEL } from '../../domain/questions/triage.ts';
@@ -49,7 +49,7 @@ function lineFor(line: ReturnType<typeof panelLine>, month: string): string | nu
   if (line === 'capped') return W.capReached;
   if (line === 'failed') return W.readFailed;
   if (line === 'allowance') return W.allowanceUsed(month);
-  if (line === 'noAi') return W.noAiThisMonth;
+  if (line === 'noAi') return W.noAiDemo;
   return null;
 }
 
@@ -69,7 +69,7 @@ export function CallPanel({ process, s, list, triage, now, readings, status, zon
   const [editing, setEditing] = React.useState<{ id: string; text: string } | null>(null);
   const sug = nextQuestion(s, list, triage, now, readings);
   const line = panelLine(s, list, triage, now, readings);
-  const month = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+  const month = nextMonthName(now);
   const fallback = lineFor(line, month);
   const cap = capFor(s.minutes);
   const people = [W.me, ...s.attendees.map(a => a.name?.trim() || OWNER_LABEL[a.kind])];
