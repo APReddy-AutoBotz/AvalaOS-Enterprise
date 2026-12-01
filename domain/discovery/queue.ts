@@ -142,3 +142,14 @@ export function discoveryQueue(i: QueueInput): Card[] {
   const skipped = i.skipped ?? [];
   return [...ordered.filter(c => !skipped.includes(c.key)), ...skipped.map(k => ordered.find(c => c.key === k)).filter((c): c is Card => Boolean(c))];
 }
+
+/**
+ * A card's place in the session's own order: the queue with nothing skipped. "Question 1 of N" counted the queue,
+ * whose first card is always the one shown, so it never moved on Skip (guide chat's notes, 29 November 2026). After
+ * one Skip the next card reads "Question 2 of N"; after a full round, 1 again.
+ */
+export function placeOf(input: QueueInput, key: string, leaveOut: readonly string[] = []): number {
+  const order = discoveryQueue({ ...input, skipped: [] }).filter(c => !leaveOut.includes(c.key));
+  const at = order.findIndex(c => c.key === key);
+  return at < 0 ? 1 : at + 1;
+}

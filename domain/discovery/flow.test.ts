@@ -233,3 +233,23 @@ test('"Read it again" stops at the session\'s three readings, or its tokens, and
   // The panel's own calls do not stop a reading (they have their own cap).
   assert.equal(readAgainStopped({ tokens: 0, calls: 60, readings: 1 }), null);
 });
+
+// Guide chat's notes, 29 November 2026: a wish beside one step held no step back, so the first reading showed no sign of it.
+test('a wish that holds back no step is listed on the first reading; one that holds a step back is not', async () => {
+  const { wishesBesideSteps, WORDS } = await import('./flow.ts');
+  const { emptyState, noticedStep } = await import('./session.ts');
+  const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  // A wish whose words hold a step's every quote holds that step back; one beside the steps holds none.
+  const step = gold.steps.find(s => s.sources.length > 0)!;
+  const beside = 'In future the system should create the supplier record automatically.';
+  const holding = step.sources.map(x => ({ excerpt: x.excerpt, sourceId: x.sourceId }));
+  const s = noticedStep([], [{ excerpt: beside, sourceId: step.sources[0]!.sourceId }, ...holding], [], '2026-12-01T05:00:00.000Z')(emptyState());
+  const listed = wishesBesideSteps(gold, gold, s);
+  assert.ok(listed.includes(beside));
+  assert.ok(holding.every(h => !listed.includes(h.excerpt)), 'a wish that holds the step back is not listed');
+  assert.deepEqual(listed, [beside]);
+  assert.equal(WORDS.wishes(1), 'You also said what you want to change (1). You keep or set it aside once you start the process from this.');
+  assert.equal(WORDS.raised(1), '1 question raised from what you said.');
+  assert.equal(WORDS.raised(2), '2 questions raised from what you said.');
+  assert.equal(WORDS.onlyLeft, 'This is the only question left.');
+});

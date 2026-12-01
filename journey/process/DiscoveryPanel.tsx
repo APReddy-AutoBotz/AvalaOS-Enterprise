@@ -23,7 +23,7 @@ import { failedLine } from '../../domain/extract/failure.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
-import { discoveryQueue } from '../../domain/discovery/queue.ts';
+import { discoveryQueue, placeOf } from '../../domain/discovery/queue.ts';
 import { startCards } from '../../domain/discovery/checklist.ts';
 import { inputEdit, type InputCard, type InputValue } from '../../domain/discovery/inputs.ts';
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
@@ -37,7 +37,7 @@ import {
 import { discoveryQuestions, noticeSegments, readNotice, worthNoticing, type NoticeReply, type Said } from '../../domain/discovery/notice.ts';
 import {
   cardItem, chooseEdit, confirmedLine, keptLine, readAgainStopped, laterLine, leaveWith, notApplicable, notSavedLine, stageOf, stepsWithWords, updateLabel, updateNote, updateSources, wordsEdit, WORDS,
-  answerSaid, descriptionSaid, heldBackSteps, keepWantedEdit, noticeAsked,
+  answerSaid, descriptionSaid, heldBackSteps, keepWantedEdit, noticeAsked, wishesBesideSteps,
 } from '../../domain/discovery/flow.ts';
 import { removeStep } from '../../domain/processModel/patch.ts';
 import { AnswerBox } from './AnswerFromNotes.tsx';
@@ -130,14 +130,15 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   }, [run?.id, run?.status, session?.id]);
 
   /** One edit on the working draft, read again if another page wrote first. */
-  const saveOp = async (op: Op, summary: string, say: Say = setError): Promise<boolean> => {
+  // `count`: an answer to a card counts in "Recorded: N answers"; the choices on the opening form do not (guide chat's notes).
+  const saveOp = async (op: Op, summary: string, say: Say = setError, count = true): Promise<boolean> => {
     say(null);
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
         const r = op(d.model);
         if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', summary);
-        await commit(countSaved).catch(() => {});
+        if (count) await commit(countSaved).catch(() => {});
         announceProcessChanged(process.id);
         return true;
       } catch (e) {
@@ -170,7 +171,11 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       const r = await store.runAiTask(process.workspaceId, discoveryQuestions.id, call.segments as never);
       await commit(usedCall(r.usage)).catch(() => {});
       const read = readNotice(draft, call, (r.data ?? { questions: [], wanted: [] }) as NoticeReply, { asked: noticeAsked(draft, latest), wantedSoFar: [...wantedOf(latest).map(w => w.excerpt), ...(draft.meta.wanted ?? []).map(w => w.statement)] });
+      const known = new Set(raisedOf(latest).map(c => c.key));
       await commit(noticedStep(read.cards, read.wanted, fresh.map(x => x.ref), new Date().toISOString())).catch(() => {});
+      const added = read.cards.filter(c => !known.has(c.key)).length;
+      // Said on the cards only: on the first reading the raised questions are simply the cards to come.
+      if (added && !against) setNotice(n => n ? `${n} ${WORDS.raised(added)}` : WORDS.raised(added));
     } catch (e) { if (budgetGone(e)) setAllowanceGone(true); }
   };
   // The description is noticed once its reading is done, against what that reading understood, so a question
@@ -291,7 +296,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   return (
     <section aria-label="Discovery" data-testid="discovery">
       {header}
-      {notice && <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="discovery-notice">{notice}</p>}
+      {notice && stage !== 'cards' && <Notice text={notice} />}
       <ErrorNote message={error} />
       {allowanceGone && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-allowance">{WORDS.allowance(MONTH())}</p>}
       {capped && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-cap">{CAP_LINE}</p>}
@@ -304,7 +309,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               // The first cards' choices join the process with this Save, never on a click (review, 24 November 2026).
               for (const [card, pick] of picks) {
                 const e = chooseEdit(card, m, pick, { ...who, at: new Date().toISOString() });
-                if (e && !(await saveOp(e.op, e.summary))) return;
+                if (e && !(await saveOp(e.op, e.summary, setError, false))) return;
               }
               const own = ownWordsSource(words, sources.map(s => s.key), sourceDate());
               const row = await store.addSource(process.id, own);
@@ -321,7 +326,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
 
       {stage === 'first' && (
         <FirstReading store={store} process={process} run={run ?? null} lastRead={sourcesRead(state, run?.id)} boxVoice={boxVoice} busy={busy} active={active}
-          heldBack={run?.model ? heldBackSteps(m, run.model, state) : []} noticing={noticing}
+          heldBack={run?.model ? heldBackSteps(m, run.model, state) : []} wishes={run?.model ? wishesBesideSteps(m, run.model, state) : []} noticing={noticing}
           readings={readingsStarted(state).length} stopped={readAgainStopped(state.use)}
           onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); } }}
           onReadAgain={async ids => {
@@ -373,7 +378,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
             onActed={async card => { const keys = raisedOf(state).filter(r => r.key === card.key || sameTarget(r.target, card.target)).map(r => r.key); if (keys.length) await commit(dropRaised(keys)); }}
             onSaid={(card, words) => { if (worthNoticing(words)) void noticeSaid([answerSaid(card.key, card.question, words, new Date().toISOString())]); }} waitingKeys={state.waiting.map(w => w.key)} keys={[...sources.map(s => s.key), ...keysBeingWritten(state)]}
             capped={capped || allowanceGone} boxVoice={boxVoice} saved={savedCount(state)} later={state.later} who={who} callAi={callAi} saveOp={saveOp} commit={commit}
-            onAllowance={() => setAllowanceGone(true)} onNotice={setNotice} onError={setError} onOpenStage={onOpenStage}
+            onAllowance={() => setAllowanceGone(true)} notice={notice} onNotice={setNotice} onError={setError} onOpenStage={onOpenStage}
             addWords={async (key, question, words) => {
               await store.addSource(process.id, { key, title: `Discovery answers, ${sourceDate()}`, fileName: '', format: 'txt', kind: 'Discovery answers', inferred: false, warnings: [], byteSize: words.length,
                 segments: [{ id: `${key}:1`, sourceId: key, kind: 'paragraph', text: words.trim(), locator: { heading: `${ANSWER_TO}${question}`, lineStart: 1 } }] });
@@ -461,10 +466,12 @@ function Describe({ m, asksPurpose, boxVoice, capped, busy, onSave, onSources }:
   );
 }
 
-function FirstReading({ store, process, run, lastRead, heldBack, noticing, readings, stopped, boxVoice, busy, active, onRead, onReadAgain, onAdd, onStarted }: {
+function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticing, readings, stopped, boxVoice, busy, active, onRead, onReadAgain, onAdd, onStarted }: {
   store: JourneyStore; process: ProcessRow; run: ExtractionRow | null; lastRead: string[]; boxVoice: BoxVoice; busy: boolean; active: SourceRow[];
   /** Steps whose every quote lies inside what the person said they want in future (5b): not steps of today's work. */
   heldBack: Step[];
+  /** What the person wants to change that holds back no step: shown here, before the process is started. */
+  wishes: string[];
   /** While what was said is being noticed, the process cannot be started from the reading. */
   noticing: boolean;
   /** Readings this session started, and why another cannot start (the session's cap), or null. */
@@ -535,6 +542,12 @@ function FirstReading({ store, process, run, lastRead, heldBack, noticing, readi
           </li>
         ))}
       </ol>}
+      {!noticing && wishes.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3" data-testid="discovery-wishes">
+          <p className="text-sm text-slate-700">{WORDS.wishes(wishes.length)}</p>
+          <ul className="mt-1 space-y-1">{wishes.map(w => <li key={w} className="text-xs text-slate-600">“{w}”</li>)}</ul>
+        </div>
+      )}
       {heldBack.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3" data-testid="discovery-held-back">
           <p className="text-sm font-semibold text-amber-950">Held back: what you want to change</p>
@@ -572,7 +585,9 @@ function FirstReading({ store, process, run, lastRead, heldBack, noticing, readi
   );
 }
 
-function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, onNotice, onError, onOpenStage }: {
+function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage }: {
+  /** What the last action recorded, shown just above the card, where the person is looking (guide chat's notes). */
+  notice: string | null;
   /** Questions raised from what was said, not yet acted on (5b). */
   raised: Card[]; onActed: (card: Card) => Promise<void>; onSaid: (card: Card, words: string) => void;
   store: JourneyStore; process: ProcessRow; model: ProcessModel; asksPurpose: boolean; skipped: string[]; waitingKeys: string[]; keys: string[];
@@ -588,10 +603,13 @@ function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, 
   const summary = sessionSummary(model, assessment, saved, later.length, queue);
   const [showSummary, setShowSummary] = React.useState(false);
   const card = queue[0];
+  // Its place in the session's own order, so the count moves on Skip (guide chat's notes, 29 November 2026).
+  const place = card ? placeOf({ model, assessment, asksPurpose, triage: t, raised }, card.key, waitingKeys) : 1;
   return (
     <>
+      {notice && <Notice text={notice} />}
       {card && !showSummary ? (
-        <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} n={1} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
+        <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} n={place} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
@@ -600,6 +618,10 @@ function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, 
       {card && <button type="button" className="mt-4 text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => setShowSummary(s => !s)}>{showSummary ? 'Back to the questions' : 'Where discovery stands'}</button>}
     </>
   );
+}
+
+function Notice({ text }: { text: string }) {
+  return <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="discovery-notice">{text}</p>;
 }
 
 function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<typeof sessionSummary>; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void; onPrepareCall: () => void }) {
@@ -631,6 +653,8 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
   const [text, setText] = React.useState(later?.words ?? '');
   // A refused write is said on the card that asked, in plain words (review, 25 November 2026), not at the top.
   const [refused, setRefused] = React.useState<string | null>(null);
+  // Skip on the only card left: said, since nothing else can come up (guide chat's notes).
+  const [onlyLeft, setOnlyLeft] = React.useState(false);
   const saveOp = (op: Op, summary: string) => saveOnPanel(op, summary, setRefused);
   const commit = (step: SessionStep) => commitOnPanel(step, setRefused);
   const onError = setRefused;
@@ -765,8 +789,9 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
         </>}
         <Button variant="ghost" onClick={() => setAsking(a => !a)}>Not known, ask someone</Button>
         <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { await commit(skip(card.key)); })}>Skip</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { await commit(skip(card.key)); }); }}>Skip</Button>
       </div>
+      {onlyLeft && <p role="status" className="mt-3 text-sm text-slate-600" data-testid="discovery-only-left">{WORDS.onlyLeft}</p>}
       {asking && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="text-sm font-medium text-slate-700">Who would know?
