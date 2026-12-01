@@ -229,6 +229,24 @@ function mergeFound(s: CallState, items: TriageItem[], ids: Map<string, string>,
 }
 
 /**
+ * What noticing found in the notes it read: each question raised from a note, held for one reading, and each wanted
+ * statement, with the note it is in. Shared by the readings during the call and the end's noticing call.
+ */
+function noticed(s: CallState, raised: Raised[], notes: CallNote[], notice: NoticeCall, data: unknown, ctx: { model: ProcessModel; at: string; asked: readonly string[]; list: BriefItem[]; reading: number }): { raised: Raised[]; wanted: CallState['wanted'] } {
+  const read = readNotice(ctx.model, notice, (data ?? { questions: [], wanted: [] }) as NoticeReply, { asked: knownQuestions(s, ctx.list, ctx.asked), wantedSoFar: s.wanted.map(w => w.excerpt) });
+  const added: Raised[] = [];
+  for (const card of read.cards) {
+    const note = card.origin.kind === 'quote' ? noteOf(notes, card.origin.quote.excerpt) : undefined;
+    if (!note || raised.some(x => x.card.key === card.key) || added.some(x => x.card.key === card.key)) continue;
+    added.push({ card, noteId: note.id, owner: raisedOwner(card), state: 'held', heldAt: ctx.reading, heldSince: ctx.at });
+  }
+  return {
+    raised: [...raised, ...added],
+    wanted: [...s.wanted, ...read.wanted.map(w => ({ excerpt: w.excerpt, noteId: noteOf(notes, w.excerpt)?.id ?? '' })).filter(w => w.noteId)],
+  };
+}
+
+/**
  * The call after one reading came back. Answers found are kept under their question's key; a held question its
  * reading answered is "answered", one it did not is "ready"; what noticing raised is held for one reading; wanted
  * statements are kept. The notes are marked read only when both calls came back; a failed call is counted against
@@ -255,17 +273,7 @@ export function applyReading(s: CallState, prep: ReadingPrep, r: { answers: Call
     return { ...x, state: found.some(f => f.itemKey === h.answerKey && f.certainty === 'stated') ? 'answered' as const : 'ready' as const };
   });
   let wanted = s.wanted;
-  if (prep.notice && r.notice && r.notice !== 'failed') {
-    const read = readNotice(ctx.model, prep.notice, (r.notice.data ?? { questions: [], wanted: [] }) as NoticeReply, { asked: knownQuestions(s, ctx.list, ctx.asked), wantedSoFar: s.wanted.map(w => w.excerpt) });
-    const added: Raised[] = [];
-    for (const card of read.cards) {
-      const note = card.origin.kind === 'quote' ? noteOf(prep.notes, card.origin.quote.excerpt) : undefined;
-      if (!note || raised.some(x => x.card.key === card.key) || added.some(x => x.card.key === card.key)) continue;
-      added.push({ card, noteId: note.id, owner: raisedOwner(card), state: 'held', heldAt: reading, heldSince: ctx.at });
-    }
-    raised = [...raised, ...added];
-    wanted = [...wanted, ...read.wanted.map(w => ({ excerpt: w.excerpt, noteId: noteOf(prep.notes, w.excerpt)?.id ?? '' })).filter(w => w.noteId)];
-  }
+  if (prep.notice && r.notice && r.notice !== 'failed') ({ raised, wanted } = noticed(s, raised, prep.notes, prep.notice, r.notice.data, { ...ctx, reading }));
   const ok = r.notice !== 'failed' && r.answers !== 'failed';
   const failed = Boolean(prep.answers) && r.answers === 'failed';
   const { lastFailed: _was, ...rest } = s;
@@ -368,7 +376,7 @@ export function nextQuestion(s: CallState, list: BriefItem[], t: Triage, now: st
  * against every note so far (CALL_WORDS.checking; a reading starts at once, `readingDue` with `waiting`).
  */
 export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'capped' | 'failed' | 'checking' | null {
-  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiThisMonth. Both: the list's order.
+  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI). Both: the list's order.
   if (readings !== 'ok') return readings;
   if (capReachedDuringCall(s.use, s.minutes)) return 'capped';
   if (s.lastFailed) return 'failed';
@@ -421,9 +429,31 @@ export interface EndPrep {
 }
 
 /**
+ * The end's noticing call (guide note 12, plan `claude/call-guide-notes-plan-1-dec.md`; owner, 1 December 2026): when
+ * some notes have not been read by any reading, `discoveryQuestions` reads those (with the one before), as a reading
+ * does, so a wish or a question in a note typed after the last reading is not missed. It runs first, within the share
+ * kept for the end; the answer calls then also read any question it raised. Null when every note has been read, or
+ * there is no room for it.
+ */
+export function prepareEndNotice(s: CallState, ctx: { model: ProcessModel; list: BriefItem[]; asked?: readonly string[]; timeZone?: string }): { notes: CallNote[]; notice: NoticeCall } | null {
+  const notes = readingNotes(s);
+  if (!notes.length || !roomAtEnd(s.use, 1, s.minutes)) return null;
+  return { notes, notice: noticeSegments(ctx.model, notes.map(n => saidOf(n, ctx.timeZone)), knownQuestions(s, ctx.list, ctx.asked)) };
+}
+
+/** The call after the end's noticing call: its questions raised and its wishes kept, its notes marked read; a failed call is counted all the same. */
+export function applyEndNotice(s: CallState, prep: { notes: CallNote[]; notice: NoticeCall }, r: CallResult, ctx: { model: ProcessModel; list: BriefItem[]; asked?: readonly string[]; at: string }): CallState {
+  const use = afterCallUse(s.use, r === 'failed' ? null : r.usage);
+  if (r === 'failed') return { ...s, use, changedAt: ctx.at };
+  const { raised, wanted } = noticed(s, s.raised, prep.notes, prep.notice, r.data, { model: ctx.model, at: ctx.at, asked: ctx.asked ?? [], list: ctx.list, reading: s.readings + 1 });
+  return { ...s, use, raised, wanted, read: [...new Set([...s.read, ...prep.notes.map(n => n.id)])], changedAt: ctx.at };
+}
+
+/**
  * The reading at the end: all the notes, against every open question, the most decisive first: those asked and not
  * answered, the list, the questions raised from the notes, the analyst's own, then every other open question in the
- * record. At most 30 questions a call and two calls, within the cap's last 20,000 tokens and 3 calls.
+ * record. At most 30 questions a call and two calls, within the cap's last share (23,000 tokens and 4 calls for each
+ * 30 minutes, with the end's noticing call).
  */
 export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: BriefItem[]; triage: Triage }): EndPrep {
   const t = ctx.triage;

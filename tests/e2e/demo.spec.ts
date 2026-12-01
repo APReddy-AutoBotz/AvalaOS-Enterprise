@@ -111,3 +111,13 @@ test('in the demo, changes work but are not kept: a reload starts again and noth
   await expect(page.getByTestId('people')).toBeVisible();
   await expect(page.getByText('visitor@example.test')).toHaveCount(0);
 });
+
+// Note 14 of the guide chat (owner, 1 December 2026): the demo lists the providers every admin is offered, not
+// the four only the platform owner sees while they are being checked.
+test('in the demo, Settings → AI lists only the providers offered to every admin', async ({ page }) => {
+  await page.goto('/demo/settings/ai');
+  const ai = page.getByTestId('ai-provider');
+  await expect(ai.getByTestId('ai-provider-state')).toContainText('own OpenAI or Azure OpenAI key');
+  await expect(ai.getByLabel('Provider').locator('option')).toHaveText(['OpenAI', 'Azure OpenAI']);
+  await expect(ai.getByTestId('ai-provider-marks')).toHaveCount(0);
+});

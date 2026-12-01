@@ -18,7 +18,7 @@ import { discoveryQuestions } from '../../../domain/discovery/notice.ts';
 import { hasOrigin } from '../../../domain/discovery/card.ts';
 import { buildBriefing, type BriefItem } from '../../../domain/meeting/briefing.ts';
 import { addNote, newCall, type Attendee, type CallNote, type CallState } from '../../../domain/meeting/kept.ts';
-import { applyEnd, applyReading, answerKey, isAnswered, itemFor, markAsked, nextQuestion, noteOf, panelLine, prepareEnd, prepareReading, readingDue, readingItemFor, type CallResult, type Suggestion } from '../../../domain/meeting/panel.ts';
+import { applyEnd, applyEndNotice, applyReading, answerKey, isAnswered, itemFor, markAsked, nextQuestion, noteOf, panelLine, prepareEnd, prepareEndNotice, prepareReading, readingDue, readingItemFor, type CallResult, type Suggestion } from '../../../domain/meeting/panel.ts';
 import { CALL_CAP } from '../../../domain/meeting/limits.ts';
 import { WINDOW, windows, type Ask, type Passage, ReplayStop } from '../replay.ts';
 
@@ -199,10 +199,14 @@ export async function replayCall(c: CallCase, ask: Ask, opts: { judge?: boolean 
       s = markAsked(s, sug, now);
     }
   }
+  // The end's noticing call on the notes no reading has read, as the screen runs it (callNotes.ts `runEnd`).
+  const endAt = iso(10 * 3_600_000);
+  const endNotice = prepareEndNotice(s, { model: c.model, list });
+  if (endNotice) s = applyEndNotice(s, endNotice, await run(discoveryQuestions.id, endNotice.notice.segments), { model: c.model, list, at: endAt });
   const end = prepareEnd(s, { model: c.model, list, triage });
   const endResults: CallResult[] = [];
   for (const b of end.batches) endResults.push(await run(answerFromNotes.id, b.segments));
-  s = applyEnd(s, end, endResults, { model: c.model, at: iso(10 * 3_600_000) });
+  s = applyEnd(s, end, endResults, { model: c.model, at: endAt });
   out.tokens = s.use.tokens;
   out.calls = s.use.calls;
   out.found = s.found.map(f => ({ key: f.itemKey, display: f.display, certainty: f.certainty, passage: passageOfNote.get(f.noteId) ?? 0 }));
@@ -314,8 +318,9 @@ export interface CallScorecard {
   cases: number;
   suggested: number;
   /**
-   * Measure 1: the share stated in the notes before the suggestion is what the threshold is judged on; those only
-   * inferred are reported apart, and both together are the measure as counted before 27 November 2026.
+   * Measure 1: the share stated in the notes before the suggestion (today's judge); those only inferred are reported
+   * apart, and both together are the measure as counted before 27 November 2026. Since 1 December 2026 the threshold
+   * is judged on the stricter judge's share (`strict`, owner); today's figure stays shown.
    */
   alreadySaid: {
     stated: number; inferred: number; judged: number; share: number; inferredShare: number; bothShare: number;
@@ -326,7 +331,7 @@ export interface CallScorecard {
     /** Of those read but never with the note that answers them, where that note came. */
     where: Record<'stated' | 'inferred', Record<Where, number>>;
     /**
-     * The stricter judge, shown beside today's (owner, 28 November 2026): those stated both alone and read with the
+     * The stricter judge (owner, 28 November 2026; the threshold is judged on it since 1 December 2026): those stated both alone and read with the
      * call's other questions, from the same note, of all judged; those today's judge counts and it does not, by why;
      * and those whose together read failed, so are not judged by it.
      */
@@ -460,7 +465,8 @@ export function scoreCalls(results: CallCaseResult[], answers: CallAnswers[] = [
     seconds: { median: med === null ? null : Math.round(med / 100) / 10, slowest: slow === null ? null : Math.round(slow / 100) / 10 },
     failures: results.reduce((t, r) => t + r.failures, 0),
     passed: {
-      alreadySaid: judged1.length ? said / judged1.length <= CALL_THRESHOLDS.alreadySaid : null,
+      // Judged on the stricter figure (owner, 1 December 2026); today's judge stays shown beside it.
+      alreadySaid: judged1.length ? agree / judged1.length <= CALL_THRESHOLDS.alreadySaid : null,
       tooEarly: raised.length ? early / raised.length <= CALL_THRESHOLDS.tooEarly : null,
       noQuoteOrTarget: noQuote <= CALL_THRESHOLDS.noQuoteOrTarget,
       corrected: corrected && corrected.stated.judged ? corrected.stated.share <= CALL_THRESHOLDS.corrected : null,
@@ -481,8 +487,8 @@ export function renderCallScorecard(s: CallScorecard, label: string): string {
   const hist = (c: 'stated' | 'inferred') => { const h = a.history[c]; return `never read ${h.never}; read, but never with the note that answers it ${h.without}; read with that note ${h.with}; the quote matched no one note ${h.unmatched}`; };
   return [
     `Call replay: ${label}. ${s.cases} ${s.cases === 1 ? 'call' : 'calls'}, ${s.suggested} ${s.suggested === 1 ? 'question' : 'questions'} suggested.`,
-    `1. "Ask next" already answered, stated in the notes before it: ${a.stated} of ${a.judged} (${pct(a.share)}; working threshold ${pct(CALL_THRESHOLDS.alreadySaid)} or fewer): ${mark(s.passed.alreadySaid)}. Answered only by inference, reported apart: ${a.inferred} of ${a.judged} (${pct(a.inferredShare)}). Both together, as counted before 27 November: ${a.stated + a.inferred} of ${a.judged} (${pct(a.bothShare)}).`,
-    `   The stricter judge, shown beside it (the same stated answer read alone and with the call's other questions, from the same note): ${a.strict.stated} of ${a.judged} (${pct(a.strict.share)}). Counted by today's judge and not by it: read together, no answer ${a.strict.notCounted.none}; only an inferred one ${a.strict.notCounted.inferred}; an answer from another note ${a.strict.notCounted.other}. Not judged by it, its read having failed: ${a.strict.notJudged}. The threshold is judged on today's figure.`,
+    `1. "Ask next" already answered, by the stricter judge (the same stated answer read alone and with the call's other questions, from the same note): ${a.strict.stated} of ${a.judged} (${pct(a.strict.share)}; working threshold ${pct(CALL_THRESHOLDS.alreadySaid)} or fewer, judged on this figure since 1 December 2026): ${mark(s.passed.alreadySaid)}. Not judged by it, its read having failed: ${a.strict.notJudged}.`,
+    `   Today's judge, shown beside it (stated in the notes before it, the question read alone): ${a.stated} of ${a.judged} (${pct(a.share)}). Counted by today's judge and not by the stricter one: read together, no answer ${a.strict.notCounted.none}; only an inferred one ${a.strict.notCounted.inferred}; an answer from another note ${a.strict.notCounted.other}. Answered only by inference, reported apart: ${a.inferred} of ${a.judged} (${pct(a.inferredShare)}). Both together, as counted before 27 November: ${a.stated + a.inferred} of ${a.judged} (${pct(a.bothShare)}).`,
     ...(a.handWritten ? [`   Against the hand-written answers (whether the answer is right, not whether it came early enough): today's judge ${a.handWritten.today.right} right, ${a.handWritten.today.wrong} wrong; the stricter judge ${a.handWritten.strict.right} right, ${a.handWritten.strict.wrong} wrong.`] : []),
     `   Suggested to confirm an answer the notes gave only by inference: ${s.toConfirm} of ${s.suggested}.`,
     `   By where it came from (stated, inferred, of those judged): the list ${from('list')}; a follow-up to the last two notes ${from('note')}; raised from the notes ${from('raised')}; "Ask it now" ${from('pinned')}, which the replay's analyst never presses.`,

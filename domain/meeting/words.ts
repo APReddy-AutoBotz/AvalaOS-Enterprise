@@ -38,7 +38,8 @@ export const CALL_WORDS = {
   elsewhere: 'Not for this call: ask someone else',
   openFiles: 'Open the question files',
   start: 'Start the call panel',
-  noAiThisMonth: 'Avala OS cannot read your notes this month. The panel still keeps your notes and follows this order.',
+  /** Only where the store has no AI, which is only the demo (guide note 8, 1 December 2026); the month's allowance has `allowanceUsed`. */
+  noAiDemo: 'The demo does not read your notes: that needs the AI, which the demo does not call. The panel still keeps your notes and follows this order.',
   copyAgenda: 'Copy the agenda',
   copied: (k: number) => `Copied: ${plural(k, 'question')}, ready to paste into the invitation.`,
   print: 'Print',
@@ -105,6 +106,7 @@ export const CALL_WORDS = {
   noAnswerYet: 'No answer found yet',
   aiUsed: (used: number, cap: number) => `AI used on this call: ${used.toLocaleString('en-GB')} of ${cap.toLocaleString('en-GB')} tokens.`,
   capReached: 'This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.',
+  /** `month`: the month the allowance starts again in (`nextMonthName`). */
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
   cannotStore: 'This browser cannot keep your notes on this device. Download your notes before you close this tab.',
@@ -129,6 +131,11 @@ export const CALL_WORDS = {
   endReadingLimited: (n: number) => `Read against the ${n} questions that matter most. The rest can be answered from these notes in Closing the gaps.`,
   reviewHeading: 'What the call settled',
   reviewLine: 'Tick what to keep. Nothing is saved until you press Save.',
+  /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */
+  reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
+  reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
+  /** The end's noticing call failed (guide note 12). */
+  endNoticeFailed: 'The last notes were not read for what you want to change or for new questions.',
   answersHeading: (n: number) => `Answers (${n})`,
   willRecord: (v: string) => `This will record: ${v}`,
   needsPeriod: 'Say the period this figure is for before you keep it.',
@@ -177,3 +184,7 @@ export const CALL_WORDS = {
 export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }): string {
   return `Call of ${date}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}`;
 }
+
+/** The name of the month after the one `now` falls in (UTC): when the month's AI allowance starts again. */
+export const nextMonthName = (now: string): string =>
+  new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
