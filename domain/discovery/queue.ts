@@ -5,7 +5,7 @@
 // no card of its own is asked as a plain question in its group's place (`plainCard`). A skipped card goes to the end. The same inputs give the same cards in the same order.
 import type { ProcessModel } from '../processModel/types.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
-import { groupLabel, triage, type Triage, type TriageItem } from '../questions/triage.ts';
+import { contentWords, groupLabel, triage, type Triage, type TriageItem } from '../questions/triage.ts';
 import { whyItMatters } from '../questions/interview.ts';
 import { NO_WAY_IN, NO_WAY_IN_LABEL, WAYS } from '../questions/ways.ts';
 import { makeCard, type Card, type CardGroup, type CardOrigin } from './card.ts';
@@ -23,6 +23,24 @@ export interface QueueInput {
   skipped?: string[];
   /** The triage, when the screen already has it. */
   triage?: Triage;
+  /** What the person said they want to change, noticed and still waiting on Keep or Not wanted (`wantedOf`). */
+  wishes?: readonly string[];
+}
+
+/**
+ * Whether a stored question is about a wish still waiting on Keep or Not wanted: at least three of its content words,
+ * and at least two-thirds of them, are in the wish's words. A stored question keeps no passage, so its words are what
+ * tie it to the wish (guide chat's notes, 29 November 2026: "How will receipts be read automatically in the future?"
+ * was asked while the wish it came from still waited).
+ */
+export function aboutAWish(question: string, wishes: readonly string[]): boolean {
+  const q = [...contentWords(question)];
+  if (q.length < 3) return false;
+  return wishes.some(w => {
+    const ww = contentWords(w);
+    const shared = q.filter(x => ww.has(x)).length;
+    return shared >= 3 && shared * 3 >= q.length * 2;
+  });
 }
 
 const GROUP_RANK: Record<CardGroup, number> = { start: 0, shape: 1, conflict: 2, decides: 3, settles: 3, said: 4, input: 5, signoff: 6 };
@@ -134,7 +152,13 @@ export function discoveryQueue(i: QueueInput): Card[] {
   // many cases …?" left with a named person came back as the first card): its stored question on the same target is
   // no longer open, while the input itself is still missing from the assessment.
   const inputs = inputCards(m, i.assessment).filter(c => !settledAt.has(at(c.target)));
-  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflictCards(m), ...items, ...plain, ...raised, ...inputs];
+  // A stored question about a wish still waiting is asked once the wish is kept or set aside; nothing is closed.
+  const waits = (c: Card) => {
+    if (!i.wishes?.length || !c.itemKey) return false;
+    const it = t.items.find(x => x.key === c.itemKey);
+    return Boolean(it && it.questionIds.length && aboutAWish(it.question, i.wishes));
+  };
+  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflictCards(m), ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
   // One card per key, the first kept; a stable sort by group keeps each group's own order.
   const seen = new Set<string>();
   const unique = all.filter(c => (seen.has(c.key) ? false : (seen.add(c.key), true)));

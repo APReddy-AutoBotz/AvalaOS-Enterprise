@@ -53,6 +53,8 @@ export const WORDS = {
   raised: (n: number) => n === 1 ? '1 question raised from what you said.' : `${n} questions raised from what you said.`,
   /** A wish that holds back no step, on the first reading (guide chat's notes: no sign of it before starting). */
   wishes: (n: number) => `You also said what you want to change (${n}). You keep or set ${n === 1 ? 'it' : 'each'} aside once you start the process from this.`,
+  /** An answer that says more than what is recorded (guide chat's notes, 29 November 2026: a sentence dropped unsaid). */
+  rest: (words: string) => `The rest of what you said is kept and read when you update the draft: “${words}”`,
   viewer: 'Someone who can edit this process can start Discovery.',
   otherTabs: 'Ask, Questions and Suggestions open once the process has steps.',
   demo: 'Discovery asks about a process in conversation. It reads what people say, so it needs the AI, which the demo does not call. In a workspace, start a process with "Add and start with Ask Avala".',
@@ -262,3 +264,19 @@ export function keepWantedEdit(w: NoticedWanted): Edit {
     summary: `What you want to change: ${w.excerpt}`,
   };
 }
+
+/**
+ * What an answer says beyond the passage recorded: its sentences of three words or more that the passage does not
+ * hold, joined. Null when the passage holds it all. The whole answer is then kept to read when the draft is updated
+ * (`restKey`), so nothing the person said is lost when only part of it answers the card.
+ */
+export function restOfAnswer(answer: string, recorded: string): string | null {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const held = norm(recorded);
+  const rest = (answer.match(/[^.!?]+[.!?]*/g) ?? []).map(x => x.trim())
+    .filter(x => norm(x).split(' ').filter(Boolean).length >= 3 && !held.includes(norm(x)));
+  return rest.length ? rest.join(' ') : null;
+}
+
+/** The key the whole of an answer with more in it is kept under, to read with the update (not a card's key). */
+export const restKey = (cardKey: string): string => `rest:${cardKey}`;

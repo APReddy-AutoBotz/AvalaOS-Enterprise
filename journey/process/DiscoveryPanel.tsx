@@ -37,7 +37,7 @@ import {
 import { discoveryQuestions, noticeSegments, readNotice, worthNoticing, type NoticeReply, type Said } from '../../domain/discovery/notice.ts';
 import {
   cardItem, chooseEdit, confirmedLine, keptLine, readAgainStopped, laterLine, leaveWith, notApplicable, notSavedLine, stageOf, stepsWithWords, updateLabel, updateNote, updateSources, wordsEdit, WORDS,
-  answerSaid, descriptionSaid, heldBackSteps, keepWantedEdit, noticeAsked, wishesBesideSteps,
+  answerSaid, descriptionSaid, heldBackSteps, keepWantedEdit, noticeAsked, restKey, restOfAnswer, wishesBesideSteps,
 } from '../../domain/discovery/flow.ts';
 import { removeStep } from '../../domain/processModel/patch.ts';
 import { AnswerBox } from './AnswerFromNotes.tsx';
@@ -374,7 +374,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
           <WantedNoticed wanted={wantedOf(state)} kept={m.meta.wanted?.length ?? 0} busy={busy}
             onKeep={async w => { if (await saveOp(keepWantedEdit(w).op, keepWantedEdit(w).summary)) await commit(dropNoticedWanted(w.excerpt)); }}
             onDrop={async w => { await commit(dropNoticedWanted(w.excerpt)); }} />
-          <Cards store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)}
+          <Cards store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)} wishes={wantedOf(state).map(w => w.excerpt)}
             onActed={async card => { const keys = raisedOf(state).filter(r => r.key === card.key || sameTarget(r.target, card.target)).map(r => r.key); if (keys.length) await commit(dropRaised(keys)); }}
             onSaid={(card, words) => { if (worthNoticing(words)) void noticeSaid([answerSaid(card.key, card.question, words, new Date().toISOString())]); }} waitingKeys={state.waiting.map(w => w.key)} keys={[...sources.map(s => s.key), ...keysBeingWritten(state)]}
             capped={capped || allowanceGone} boxVoice={boxVoice} saved={savedCount(state)} later={state.later} who={who} callAi={callAi} saveOp={saveOp} commit={commit}
@@ -585,11 +585,13 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   );
 }
 
-function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage }: {
+function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage }: {
   /** What the last action recorded, shown just above the card, where the person is looking (guide chat's notes). */
   notice: string | null;
   /** Questions raised from what was said, not yet acted on (5b). */
-  raised: Card[]; onActed: (card: Card) => Promise<void>; onSaid: (card: Card, words: string) => void;
+  raised: Card[]; onActed: (card: Card) => Promise<void>;
+  /** What the person said they want to change, still waiting on Keep or Not wanted: questions about it wait too. */
+  wishes: string[]; onSaid: (card: Card, words: string) => void;
   store: JourneyStore; process: ProcessRow; model: ProcessModel; asksPurpose: boolean; skipped: string[]; waitingKeys: string[]; keys: string[];
   capped: boolean; boxVoice: BoxVoice; saved: number; later: LaterWords[]; who: Who;
   callAi: (segments: unknown) => Promise<{ data: unknown }>; saveOp: (op: Op, summary: string, say?: Say) => Promise<boolean>; commit: (step: SessionStep, say?: Say) => Promise<boolean>;
@@ -598,13 +600,15 @@ function Cards({ process, model, asksPurpose, skipped, raised, onActed, onSaid, 
 }) {
   const assessment = React.useMemo(() => assessProcess(model), [model]);
   const t = React.useMemo(() => triage(model, assessment), [model, assessment]);
-  const queue = React.useMemo(() => discoveryQueue({ model, assessment, asksPurpose, skipped, triage: t, raised }).filter(c => !waitingKeys.includes(c.key)), [model, assessment, asksPurpose, skipped, t, waitingKeys, raised]);
+  const wishKey = wishes.join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const queue = React.useMemo(() => discoveryQueue({ model, assessment, asksPurpose, skipped, triage: t, raised, wishes }).filter(c => !waitingKeys.includes(c.key)), [model, assessment, asksPurpose, skipped, t, waitingKeys, raised, wishKey]);
   // The closing line counts the cards this screen asks, as "Question 1 of N" does.
   const summary = sessionSummary(model, assessment, saved, later.length, queue);
   const [showSummary, setShowSummary] = React.useState(false);
   const card = queue[0];
   // Its place in the session's own order, so the count moves on Skip (guide chat's notes, 29 November 2026).
-  const place = card ? placeOf({ model, assessment, asksPurpose, triage: t, raised }, card.key, waitingKeys) : 1;
+  const place = card ? placeOf({ model, assessment, asksPurpose, triage: t, raised, wishes }, card.key, waitingKeys) : 1;
   return (
     <>
       {notice && <Notice text={notice} />}
@@ -688,7 +692,13 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
     const e = wordsEdit(model, item!, r.proposal, keys);
     if (!e) { onError('This answer cannot be recorded for this question.'); return; }
     if (e.keepWords) await addWords(e.keepWords.key, e.keepWords.question, e.keepWords.words);
-    if (await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); onSaid(reading?.said ?? text); done(e.line ?? `Recorded: ${r.proposal.display}`); }
+    if (await saveOp(e.op, e.summary)) {
+      if (later) await commit(dropLater(card.key));
+      // An answer that says more than the passage recorded is kept whole, to read with the update (note 6).
+      const said = reading?.said ?? text;
+      if (restOfAnswer(said, r.proposal.quote)) await commit(keepAnswer({ key: restKey(card.key), words: said.trim(), question: card.question, at: new Date().toISOString() })).catch(() => false);
+      onSaid(said); done(e.line ?? `Recorded: ${r.proposal.display}`);
+    }
   });
   const wordsPreview = reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') ? wordsEdit(model, item!, reading.r.proposal, keys) : null;
 
@@ -772,6 +782,7 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
             <p className="mt-1 text-sm text-sky-950">{reading.r.proposal.display} <Tag tone={reading.r.kind === 'record' ? 'neutral' : 'warn'}>{reading.r.kind === 'record' ? 'You said it' : 'Inferred: check it'}</Tag></p>
             <p className="mt-1 text-xs text-sky-900">“{reading.r.proposal.quote}”</p>
             {wordsPreview?.line && <p className="mt-2 text-sm text-amber-950" data-testid="discovery-confirmed">{wordsPreview.line}</p>}
+            {restOfAnswer(reading.said ?? text, reading.r.proposal.quote) && <p className="mt-2 text-xs text-sky-900" data-testid="discovery-rest">{WORDS.rest(restOfAnswer(reading.said ?? text, reading.r.proposal.quote)!)}</p>}
           </div>
         )}
       </div>
