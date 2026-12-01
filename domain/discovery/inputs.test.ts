@@ -126,3 +126,28 @@ test('applications by name in a question', async () => {
   assert.equal(appNames(['SAP', 'Coupa', 'Ariba']), 'SAP, Coupa or Ariba');
   assert.equal(appNames(['SAP', 'Coupa', 'Ariba', 'Outlook', 'Excel']), 'SAP, Coupa and 3 more');
 });
+
+// Guide chat's notes, 29 November 2026: "Missing: Not recorded yet: aPI of expenses portal, accounting system." and
+// "Does accounting system have an API that covers …".
+test('a label keeps an all-capitals first word; an application named in lower case reads "the …" in a question', async () => {
+  const { lowerFirst } = await import('./inputs.ts');
+  const { appInText } = await import('../processModel/selectors.ts');
+  assert.equal(lowerFirst('API of expenses portal, accounting system'), 'API of expenses portal, accounting system');
+  assert.equal(lowerFirst('Monthly volume'), 'monthly volume');
+  assert.equal(lowerFirst('Change expected in the next six months'), 'change expected in the next six months');
+  assert.equal(appInText('accounting system'), 'the accounting system');
+  assert.equal(appInText('the accounting system'), 'the accounting system');
+  assert.equal(appInText('expenses portal'), 'the expenses portal');
+  // A single word stays as typed: it may be a product's own name written in lower case.
+  for (const asTyped of ['SAP', 'Coupa', 'iPhone', 'SAP S/4HANA', 'salesforce', 'workday', 'jira']) assert.equal(appInText(asTyped), asTyped);
+  // On the sample's card: "API of …" keeps its capitals, and a question-shaped label ends with its own mark.
+  const cards = inputCards(gold, assessProcess(gold));
+  const api0 = cards.find(c => c.key === 'input:api')!;
+  assert.ok(api0.origin.kind === 'gap' && api0.origin.gap.startsWith('Not recorded yet: API of '), 'not "aPI"');
+  for (const c of cards) assert.ok(c.origin.kind !== 'gap' || !/[?!.]\.$/.test(c.origin.gap), c.origin.kind === 'gap' ? c.origin.gap : '');
+  // The application the card asks about, read in lower case: "the …".
+  const sysId = api0.field.kind === 'api' ? api0.field.systemId : '';
+  const m: ProcessModel = { ...gold, systems: gold.systems.map(s => (s.id === sysId ? { ...s, name: 'accounting system' } : s)) };
+  const api = inputCards(m, assessProcess(m)).find(c => c.key === 'input:api')!;
+  assert.match(api.question, /^Does the accounting system have an API that covers /);
+});

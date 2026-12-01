@@ -72,12 +72,27 @@ export interface Gap {
  * "Process owner is unknown." on a card). Also used to ask a stored question whose text is exactly that label
  * (questions/triage.ts), so a figure's question stored by a reading is asked as a question too.
  */
+/**
+ * An application's name inside a question. A name of two or more words read in lower case ("accounting system") is a
+ * description, not a proper name, so it reads "the accounting system" (guide chat's notes, 29 November 2026: "Does
+ * accounting system have an API …"). A single word stays as typed ("salesforce"), and so do "SAP", "Coupa" and "iPhone".
+ */
+export function appInText(name: string): string {
+  const n = name.trim();
+  return /^[a-z]{2}/.test(n) && /\s/.test(n) && !/^the\s/i.test(n) ? `the ${n}` : n;
+}
+
 export function gapWording(m: ProcessModel, t: ElementTarget): { label: string; question: string } | null {
   if (t.kind === 'meta' && t.field === 'objective') return { label: 'Process objective is unknown.', question: 'What is the objective of this process?' };
   if (t.kind === 'meta' && t.field === 'owner') return { label: 'Process owner is unknown.', question: 'Who owns this process?' };
   if (t.kind === 'metric' && t.field === 'value') {
     const x = m.meta.metrics.find(y => y.id === t.id);
     return x ? { label: `${x.label} is unknown.`, question: `What is the figure for "${x.label}"?` } : null;
+  }
+  if (t.kind === 'system' && t.field === 'access') {
+    // The documents keep the name as read; the question names a described application with "the".
+    const sys = m.systems.find(y => y.id === t.id);
+    return sys ? { label: `How can ${sys.name} be accessed (API, UI, file)?`, question: `How can ${appInText(sys.name)} be accessed (API, UI, file)?` } : null;
   }
   if (t.kind === 'gateway' && !t.field) {
     const g = m.gateways.find(y => y.id === t.id);
@@ -107,7 +122,7 @@ export function gaps(m: ProcessModel): Gap[] {
   }
   for (const sys of m.systems.filter(x => x.inScope)) {
     if (sys.access.length === 0 || sys.access.every(a => a.access === 'unknown')) {
-      asked({ kind: 'system', id: sys.id, field: 'access' }, 'system_access_unknown', `How can ${sys.name} be accessed (API, UI, file)?`);
+      worded({ kind: 'system', id: sys.id, field: 'access' }, 'system_access_unknown');
     }
   }
   for (const g of m.gateways) {

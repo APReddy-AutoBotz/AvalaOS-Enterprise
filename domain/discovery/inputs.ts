@@ -6,7 +6,7 @@
 import type { ProcessModel, Step } from '../processModel/types.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { answerApiCoverage, PERIODS, setProcessMetric, setProfileFact, setStepTrait, setSystemUiStable, setTypicalTrait, type OpResult, type TraitName } from '../processModel/patch.ts';
-import { orderedSteps } from '../processModel/selectors.ts';
+import { appInText, orderedSteps } from '../processModel/selectors.ts';
 import { purposeOf } from '../plan/purpose.ts';
 import { all, choicesFor, type Op } from '../questions/answer.ts';
 import { makeCard, type Card } from './card.ts';
@@ -41,6 +41,12 @@ export interface InputValue {
 const TYPICAL = new Set(['rulesComplete', 'input', 'judgment', 'physical', 'language', 'write']);
 const CHOICE_VALUE = (trait: string, v: string): unknown => (trait === 'input' || trait === 'write' ? v : v === 'true');
 
+/**
+ * A label inside a sentence: its first letter lower-cased, unless its first word is all capitals ("API of …"; guide
+ * chat's notes, 29 November 2026: "Not recorded yet: aPI of …").
+ */
+export const lowerFirst = (s: string): string => (/^[A-Z]{2,}\b/.test(s) ? s : `${s.charAt(0).toLowerCase()}${s.slice(1)}`);
+
 /** Applications by name in a question: "SAP", "SAP or Coupa", "SAP, Coupa or Ariba", "SAP, Coupa and 2 more". */
 export function appNames(names: string[]): string {
   if (names.length <= 2) return names.join(' or ');
@@ -56,7 +62,7 @@ export function inputCards(m: ProcessModel, a: ProcessAssessment): InputCard[] {
   const names = (ids: string[]) => ids.map(id => steps.find(s => s.id === id)?.name).filter(Boolean).map(n => `"${n}"`);
   const out: InputCard[] = [];
   const add = (inputId: string, label: string, why: string, question: string, target: Card['target'], updates: string[], field: InputField) => {
-    const c = makeCard({ key: `input:${inputId}`, group: 'input', origin: { kind: 'gap', gap: `Not recorded yet: ${label.charAt(0).toLowerCase()}${label.slice(1)}.` }, question, why, target, updates, answer: 'field', inputId });
+    const c = makeCard({ key: `input:${inputId}`, group: 'input', origin: { kind: 'gap', gap: `Not recorded yet: ${lowerFirst(label)}${/[.?!]$/.test(label) ? '' : '.'}` }, question, why, target, updates, answer: 'field', inputId });
     if (c) out.push({ ...c, inputId, field });
   };
   const people = Boolean(m.meta.metrics.some(x => x.kind === 'fte' && x.value !== null));
@@ -70,7 +76,7 @@ export function inputCards(m: ProcessModel, a: ProcessAssessment): InputCard[] {
       const process = n.change.process;
       if (!process && !systems.length) continue;
       const question = process && systems.length ? 'Do you expect the process, or the applications it uses, to change in the next six months?'
-        : process ? 'Do you expect the process to change in the next six months?' : `Do you expect ${appNames(systems.map(x => x.name))} to change in the next six months?`;
+        : process ? 'Do you expect the process to change in the next six months?' : `Do you expect ${appNames(systems.map(x => appInText(x.name)))} to change in the next six months?`;
       add('change', n.label, n.why, question, { kind: 'meta', field: process ? 'profile.processChange' : 'profile.systemChange' }, ['Readiness', 'Ease of implementation'], { kind: 'change', process, systems });
     }
     else if (n.id === 'api') {
@@ -83,7 +89,7 @@ export function inputCards(m: ProcessModel, a: ProcessAssessment): InputCard[] {
       const ids = [...new Set(stepIds ?? [])];
       const listed = names(ids);
       const which = listed.length <= 2 ? listed.join(' and ') : `${listed.slice(0, 2).join(', ')} and ${listed.length - 2} more ${listed.length - 2 === 1 ? 'step' : 'steps'}`;
-      if (sys && ids.length) add('api', n.label, n.why, `Does ${sys.name} have an API that covers ${which}?`, { kind: 'system', id: sys.id, field: 'access' }, ['The recommendation of those steps'], { kind: 'api', systemId: sys.id, stepIds: ids });
+      if (sys && ids.length) add('api', n.label, n.why, `Does ${appInText(sys.name)} have an API that covers ${which}?`, { kind: 'system', id: sys.id, field: 'access' }, ['The recommendation of those steps'], { kind: 'api', systemId: sys.id, stepIds: ids });
     } else if (n.id === 'fact') {
       const k = a.keyQuestions[0];
       if (!k) continue;

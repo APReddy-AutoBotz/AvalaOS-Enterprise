@@ -10,7 +10,7 @@
 import { absentFor, apiAnswer, apiAnswered, apiConfirmQuestion, apiCovers, apiQuestion, looseCovers } from './coverage.ts';
 import type { AccessMethod, Fact, InputForm, ProcessModel, SourceRef, Step, StepTraits, SystemRef, WriteImpact } from '../processModel/types.ts';
 
-import { stepTrait, TYPICAL_TRAITS } from '../processModel/selectors.ts';
+import { appInText, stepTrait, TYPICAL_TRAITS } from '../processModel/selectors.ts';
 import { buildingSystem, notDoneToday } from '../plan/intended.ts';
 export const MODEL_VERSION = 'assess-scoring-2026-11.5';
 
@@ -558,7 +558,7 @@ export function decidedFit(model: ProcessModel, step: Step, approach: Exclude<Ap
     for (const s of f.systems.filter(x => !known(x.uiStable as Fact<unknown> | undefined))) questions.push({ key: `screens:${s.id}`, question: `Are the screens of ${s.name} stable enough to automate?`, target: { kind: 'screens', systemId: s.id } });
   }
   const openApis = approach === 'api' && !f.apis.some(a => a.state === 'absent') ? f.apis.filter(a => a.state !== 'covered' && a.state !== 'absent') : [];
-  for (const a of openApis) questions.push({ key: `api:${a.system.id}`, question: `Does ${a.system.name} have an API that covers "${step.name}"?`, target: { kind: 'api', systemId: a.system.id } });
+  for (const a of openApis) questions.push({ key: `api:${a.system.id}`, question: `Does ${appInText(a.system.name)} have an API that covers "${step.name}"?`, target: { kind: 'api', systemId: a.system.id } });
   const best = scoreApproaches(g, openApis.length > 0)[approach];
   if (best.score < FIT.possible || !questions.length) return { status: 'cannot', score: now.score, reason: limiter(now), questions: [] };
   // Only the facts that move this approach's score are named: each one, given alone at its most favourable.
