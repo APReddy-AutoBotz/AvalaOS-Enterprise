@@ -12,6 +12,31 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 29 November 2026: the fifteenth release.** #272, #274 to #277, #279, #280 and #282 are live (pull request #284, merge commit `6a46f69` on `main`, merged by the review chat on the owner's yes at 15:20:43 UTC, from `next` at `1a310c6`). The release's own commit is #283 (the privacy page dated 29 November 2026). It carries:
+- package C's C3b (#272): the call screens (the briefing, the panel and the review), in a window of their own;
+- Skip on a Discovery card that was skipped before moves it to the end again (#274);
+- Discovery asks the reading's own open questions (#277);
+- "Your name" (#279): Settings → Your name, the name in the account menu, and My work's line asking a person to set their name;
+- package C's C4a (#280): "Prepare a call" from Discovery's summary, and "What you want to change" in the call's review;
+- package C's C4b (#282): the privacy page on a call's notes and on the closed "Set your name" line, and Ask Avala's line about calls;
+- tools and notes: #275 (the fourteenth release's notes), #276 (the call replay's stricter judge for measure 1; not run).
+
+Where a section below says "in review", "built", "in `next`" or "waits for the release" about these, read "released". **No migration at the release:** `own_display_name` (#279) was applied on 28 November 2026, recorded as `20261128083421`, and confirmed by the review chat from the database; the live list holds every migration file the release adds.
+
+**The functions.** All five were redeployed from `main` at `6a46f69` by "Deploy edge functions" (run `46277887152`, 15:20:45 to 15:21:03 UTC): `journey-ai` 82, `journey-extract` 85, `journey-invite` 19, `journey-notify` 19, `journey-inquiry` 11. From the import walk: `journey-ai` and `journey-notify` load Ask Avala's line about calls (`domain/assistant/platform.ts`) and the route and Settings files (`domain/workspace/route.ts`, `modules.ts`); `journey-inquiry` loads the privacy words and date (`domain/site/trust.ts`); `journey-extract` loads only the route and Settings files, which it does not use, so its reading did not change and no extraction check was run; `journey-invite` loads no changed file. The functions as they were before it: the branch `claude/functions-before-fifteenth-release` at `3203083`, for all five. CI on `6a46f69` passed, the browser tests included (run `46277887066`).
+
+**The Ask Avala check before it** (owner's choice, 29 November 2026): the platform questions only, 15 of 15, run `46215353966` from C4b's branch before it was merged, 277,357 tokens, on "Avala check". The full measure follows after 1 December 2026.
+
+**Checked before and straight after** (the review chat):
+- **Its walk of the release's preview #284, in "Avala check", before the owner's yes:** "Your name" (a name shaped like an email address refused, nothing saved); Discovery's own questions; a call opened from Discovery on My work, one reading (2,762 tokens) and the review. Nothing was saved and nothing was approved.
+- **After it:** the live privacy page shows "Last updated 29 November 2026" with the new words.
+
+**Still open:**
+- the owner sets his own name in Settings → Your name;
+- the first weekday email from `journey-notify` 19, on Monday 30 November 2026 at 03:30 UTC.
+
+**In `next` after it, for the sixteenth release** (merged on the owner's yes): #285 (a gap is asked as a question, `878ee24`) and #286 (the guide notes' three faults and three sets of words, with the demo's sample refreshed, `921c187`). `next` is ahead of `main` by these two and this note.
+
 **Update, 28 November 2026: the fourteenth release.** #254, #258, #262 to #264 and #266 to #270 are live (pull request #271, merge commit `3203083` on `main`, merged by the review chat on the owner's yes at 05:46 UTC, from `next` at `0fa2ede`). The release's own commit is #270 (the privacy page dated 28 November 2026). It carries:
 - package B 5b (#254): Discovery notices what a person said and raises questions from it, and keeps "what you want to change" apart from the work done today ("Make it a requirement" in The brief);
 - the limit on starting readings (#258): one reading at a time per process, at most 6 an hour per person, and Discovery's answers left unread after a refused update;
@@ -746,6 +771,7 @@ Added by the owner on 18 November 2026, with his go on part B: the coverage rule
 - Done on 24 November 2026 for the eleventh release: the branch `claude/functions-before-eleventh-release` points at `0c93807`, whose message has no `[deploy]`; it puts all five functions back (all five were still the tenth release's deploys). The release's own commit (#238) set `UPDATED.security` and `EVIDENCE_KEPT_SINCE` to 24 November 2026; the other dates were unchanged. Released the same day (merge commit `58ae491`); what was checked straight after is in section 1, "Update, 24 November 2026".
 - Done on 26 November 2026 for the twelfth release: the branch `claude/functions-before-twelfth-release` points at `58ae491`, whose message has no `[deploy]`; it puts all five functions back (all five were still the eleventh release's deploys). No release's own commit: no date changed. Released the same day (merge commit `28fa072`); what was checked straight after is in section 1, "Update, 26 November 2026".
 - Done on 28 November 2026 for the fourteenth release: the branch `claude/functions-before-fourteenth-release` points at `ea822fa`, whose message has no `[deploy]`; it puts all five functions back. The release's own commit (#270) set `UPDATED.privacy` to 28 November 2026. Released the same day (merge commit `3203083`); what was checked straight after is in section 1, "Update, 28 November 2026".
+- Done on 29 November 2026 for the fifteenth release: the branch `claude/functions-before-fifteenth-release` points at `3203083`, whose message has no `[deploy]`; it puts all five functions back. The release's own commit (#283) set `UPDATED.privacy` to 29 November 2026. Released the same day (merge commit `6a46f69`); what was checked straight after is in section 1, "Update, 29 November 2026".
 - Done on 27 November 2026 for the thirteenth release: the branch `claude/functions-before-thirteenth-release` points at `28fa072`, whose message has no `[deploy]`; it puts all five functions back (all five were still the twelfth release's deploys). No release's own commit: no date changed. Released the same day (merge commit `ea822fa`); what was checked straight after is in section 1, "Update, 27 November 2026".
 - In the release's own commit: set `COVERAGE_RULE.since` in `domain/assess/coverage.ts` to the release date, and the same date as `UPDATED.privacy` and `UPDATED.security` in `domain/site/trust.ts` (since PR 3 of the marketing package the privacy date, and since package 14's pull request 5 the security date, may be that date or later; `EVIDENCE_KEPT_SINCE` in `domain/docs/versions.ts` is that release's date).
 - In the release's own commit (from the release that carries the teardowns' counting, marketing package PR 3): set `UPDATED.privacy` in `domain/site/trust.ts` to the release date. Until then the privacy page shows "[release date]" (owner, 21 November 2026).
