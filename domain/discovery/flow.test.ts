@@ -233,3 +233,14 @@ test('"Read it again" stops at the session\'s three readings, or its tokens, and
   // The panel's own calls do not stop a reading (they have their own cap).
   assert.equal(readAgainStopped({ tokens: 0, calls: 60, readings: 1 }), null);
 });
+
+// Guide chat's notes, 29 November 2026: a three-sentence answer; "This will record" kept two and dropped the third.
+test('the rest of an answer beyond the passage recorded is found, said, and kept under its own key', async () => {
+  const { restOfAnswer, restKey, WORDS } = await import('./flow.ts');
+  const answer = 'We get about 400 claims a month. Most come through the portal. Two branch offices still send paper claims.';
+  assert.equal(restOfAnswer(answer, 'We get about 400 claims a month. Most come through the portal.'), 'Two branch offices still send paper claims.');
+  assert.equal(restOfAnswer(answer, answer), null);
+  assert.equal(restOfAnswer('About 400. Yes.', 'About 400.'), null, 'a word or two is not more');
+  assert.equal(restKey('item:q-1'), 'rest:item:q-1');
+  assert.equal(WORDS.rest('Two branch offices still send paper claims.'), 'The rest of what you said is kept and read when you update the draft: “Two branch offices still send paper claims.”');
+});

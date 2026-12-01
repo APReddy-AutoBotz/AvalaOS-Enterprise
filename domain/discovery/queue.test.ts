@@ -188,3 +188,23 @@ test('Skip on a card skipped before moves it to the end again: skip every card, 
   assert.equal(seen.size, keys.length);
   assert.equal(s.skipped.length, keys.length, 'each key once');
 });
+
+// Guide chat's notes, 29 November 2026: "How will receipts be read automatically in the future?", stored by the
+// reading, was asked while the wish it came from still waited on Keep or Not wanted.
+test('a stored question about a wish still waiting is asked once the wish is kept or set aside; nothing is closed', async () => {
+  const { aboutAWish } = await import('./queue.ts');
+  const WISH = 'In future, receipts should be read automatically from the scanned claims.';
+  const Q = 'How will receipts be read automatically in the future?';
+  assert.equal(aboutAWish(Q, [WISH]), true);
+  assert.equal(aboutAWish('Who approves claims above 500 euros?', [WISH]), false);
+  assert.equal(aboutAWish('Read receipts?', [WISH]), false, 'too few words to tell');
+  const m = addQuestion(gold, { target: { kind: 'meta' }, question: Q, whyItMatters: 'w' }).model;
+  const a = assessProcess(m);
+  const asks = (wishes?: string[]) => discoveryQueue({ model: m, assessment: a, asksPurpose: true, ...(wishes ? { wishes } : {}) }).some(c => c.question === Q);
+  assert.equal(asks([WISH]), false, 'held while the wish waits');
+  assert.equal(asks([]), true, 'asked once the wish is decided');
+  assert.equal(asks(['The system should block entries over the limit.']), true, 'another wish does not hold it');
+  assert.equal(m.openQuestions.find(q => q.question === Q)!.status, 'open');
+  // A question raised in the session or made by a rule is not held: only stored questions.
+  assert.ok(discoveryQueue({ model: gold, assessment: assessProcess(gold), asksPurpose: true, wishes: [WISH] }).length === discoveryQueue({ model: gold, assessment: assessProcess(gold), asksPurpose: true }).length);
+});
