@@ -19,7 +19,7 @@ import { askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestio
 import { buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
 import { callAsked } from '../../domain/meeting/asked.ts';
-import { CALL_WORDS as W, day } from '../../domain/meeting/words.ts';
+import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
 import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
@@ -90,6 +90,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [limited, setLimited] = React.useState<number | null>(null);
+  const [noticeFailed, setNoticeFailed] = React.useState(false);
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
@@ -182,9 +183,10 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     try {
       if (readings === 'ok') {
         let failed: unknown = null;
-        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, at: nowIso() }, e => { failed = failed ?? e; });
+        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; });
         latest.current = r.call; setCallState(r.call); keepCall(r.call);
         setLimited(r.total > r.read ? r.read : null);
+        setNoticeFailed(r.noticeFailed);
         const stop = failed ? readingsAfter(failed) : null;
         if (stop) setReadings(stop);
       } else {
@@ -237,7 +239,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} readsNotes={readings === 'ok'} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
     <CallPanel process={data.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
@@ -277,7 +279,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const review = buildReview(call, { model, list, triage, timeZone: ZONE });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${editor.error}` : error;
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} />);
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} />);
   }
 
   return shell(

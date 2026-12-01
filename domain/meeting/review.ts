@@ -108,6 +108,12 @@ export interface ReviewChoose {
   /** One of the assessment's inputs (a change expected, an API, a fact, a figure per step): answered with the Inputs view's field. */
   field?: InputField;
   ticked: false;
+  /**
+   * Quoted from inside a statement of what should change, where the work is done today: shown with the line that it
+   * is not part of the work done today, as an answer is (guide note 11; owner, 1 December 2026). Nothing is picked;
+   * it can still be picked by hand.
+   */
+  heldBack: boolean;
 }
 
 /** The card and item a choice's answer is written through, when the key is a choice's. */
@@ -160,7 +166,7 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     const ch = chooseOf(f.itemKey, ctx);
     if (ch) {
       const field = 'field' in ch.card ? (ch.card as InputCard).field : undefined;
-      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false });
+      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false, heldBack: heldBack(f) });
       continue;
     }
     const o = originOf(f.itemKey, s, ctx);

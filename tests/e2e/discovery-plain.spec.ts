@@ -19,7 +19,7 @@ type Q = { id: string; question: string; status: string; answer?: string };
 const questions = (page: Page): Promise<Q[]> => page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).revisions.find((r: { state: string }) => r.state === 'working').model.openQuestions, KEY);
 const withStandIns = (page: Page, replies: unknown) => page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, replies);
 
-test('a question about the process as a whole is a card: counted in "Question 1 of N", answered in words, recorded on the stored question', async ({ page }) => {
+test('a question about the process as a whole is a card: counted in "Question N of M", answered in words, recorded on the stored question', async ({ page }) => {
   test.setTimeout(150_000);
   await withStandIns(page, {
     extraction: [first],
@@ -67,7 +67,9 @@ test('a question about the process as a whole is a card: counted in "Question 1 
     await expect(question).toHaveText(q);
   }
   await expect(question).toHaveText(QUESTION);
-  await expect(heading).toHaveText(`Question 1 of ${n} · Changes the recommendation`);
+  // Its place in the session's own order (guide chat's note 1): where it came in the round, not 1.
+  const at = seen.indexOf(QUESTION);
+  await expect(heading).toHaveText(`Question ${at + 1} of ${n} · Changes the recommendation`);
   await expect(card.getByTestId('discovery-waits')).toHaveCount(0);
 
   // Answered in words: read, shown as what Save will record, and recorded on the stored question, with no copy added.
@@ -82,7 +84,8 @@ test('a question about the process as a whole is a card: counted in "Question 1 
   expect(after).toHaveLength(before.length);
   expect(after.find(q => q.id === 'q-whole')).toMatchObject({ status: 'answered' });
   expect(after.find(q => q.id === 'q-whole')!.answer).toContain(ANSWER);
-  await expect(heading).toHaveText(new RegExp(`^Question 1 of ${n - 1} · `));
+  // The next card takes its place: the cards before it are still before it, and one card is gone.
+  await expect(heading).toHaveText(new RegExp(`^Question ${at + 1} of ${n - 1} · `));
 });
 
 // Review chat's walk, 28 November 2026: the gap's card read "Process owner is unknown.", a statement. It is asked as a

@@ -209,3 +209,28 @@ test('change expected in the review: "pick the answer" offers only the half stil
   assert.equal(r.edit.counts.answers, 1);
   assert.deepEqual([r.after.meta.profile?.processChange?.value, r.after.meta.profile?.systemChange?.value], ['minor', 'minor']);
 });
+
+// Guide note 11 (owner, 1 December 2026): a wish read as the answer to "change expected" is held back in "pick the
+// answer" as an answer is, with its line; nothing is picked, and it can still be picked by hand.
+test('a choice quoted from inside what should change is held back with its line; one outside is not; not where the work is not done today', async () => {
+  const { setBriefFact } = await import('../processModel/patch.ts');
+  const CLAIMS = 'In future we want claims above 500 euros to go to the department head automatically.';
+  const x = callWith(gold, [{ key: 'input:change', note: CLAIMS, display: 'major' }]);
+  const s = { ...x.s, wanted: [{ excerpt: CLAIMS, noteId: 'n1' }] };
+  const held = buildReview(s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC' });
+  const c = held.choose.find(y => y.key === 'input:change')!;
+  assert.deepEqual([c.heldBack, c.ticked], [true, false]);
+  assert.equal(held.wanted.length, 1, 'still listed under what you want to change');
+  const r = save(gold, { ...x, s }, { ticked: new Set() });
+  assert.equal(r.edit.counts.answers, 0, 'nothing picked, nothing recorded');
+  const picked = save(gold, { ...x, s }, { ticked: new Set(), inputs: { 'input:change': { level: 'major', systemLevel: 'major' } } });
+  assert.equal(picked.edit.counts.answers, 1, 'it can still be picked by hand');
+
+  const outside = buildReview(x.s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC' });
+  assert.equal(outside.choose.find(y => y.key === 'input:change')!.heldBack, false, 'no wish, nothing held back');
+
+  const newWork = setBriefFact(gold, { fact: 'doneToday', value: 'no' }).model;
+  const y = callWith(newWork, [{ key: 'input:change', note: CLAIMS, display: 'major' }]);
+  const notToday = buildReview({ ...y.s, wanted: [{ excerpt: CLAIMS, noteId: 'n1' }] }, { model: newWork, list: y.list, triage: y.t, timeZone: 'UTC' });
+  assert.equal(notToday.choose.find(z => z.key === 'input:change')?.heldBack ?? false, false, 'the work is not done today: nothing is held back');
+});

@@ -7,7 +7,7 @@ import type { AccessStatus, ElementTarget, ProcessModel, RaisedBy, SourceLocator
 import { addQuestion, closeQuestions, deferQuestion, keepWanted, resolveConflict, setBriefFact, setPurpose } from '../processModel/patch.ts';
 import type { Said } from './notice.ts';
 import { raisedOf, wantedOf, type NoticedWanted, type SessionState } from './session.ts';
-import { heldBack, type WantedQuote } from './wanted.ts';
+import { heldBack, insideWanted, type WantedQuote } from './wanted.ts';
 import { orderedSteps } from '../processModel/selectors.ts';
 import { buildAnswer, record, type Named, type Op } from '../questions/answer.ts';
 import { OWNER_LABEL, type Triage, type TriageItem } from '../questions/triage.ts';
@@ -47,6 +47,12 @@ export const WORDS = {
   updating: 'Updating the draft from your answers. This takes two or three minutes. Nothing changes until you review what it found.',
   shapeWaits: 'Your answer is kept with this session. It does not change the draft yet: the steps change only when you press Update the draft from your answers.',
   nothing: 'Nothing is recorded until you press Save.',
+  /** Skip on the only card left (guide chat's notes, 29 November 2026: Skip seemed to do nothing). */
+  onlyLeft: 'This is the only question left.',
+  /** Questions noticing added, said where the person is looking (guide chat's notes: the count did not move). */
+  raised: (n: number) => n === 1 ? '1 question raised from what you said.' : `${n} questions raised from what you said.`,
+  /** A wish that holds back no step, on the first reading (guide chat's notes: no sign of it before starting). */
+  wishes: (n: number) => `You also said what you want to change (${n}). You keep or set ${n === 1 ? 'it' : 'each'} aside once you start the process from this.`,
   /** An answer that says more than what is recorded (guide chat's notes, 29 November 2026: a sentence dropped unsaid). */
   rest: (words: string) => `The rest of what you said is kept and read when you update the draft: “${words}”`,
   viewer: 'Someone who can edit this process can start Discovery.',
@@ -241,6 +247,15 @@ export const heldBackSteps = (current: ProcessModel, extracted: ProcessModel, s:
     // A statement already kept under What you want to change still holds its step back.
     ...(current.meta.wanted ?? []).flatMap(w => w.sources.map(x => ({ sourceId: x.sourceId, excerpt: x.excerpt }))),
   ]);
+
+/**
+ * What the person said they want to change that holds back no step of the reading (a wish beside a step of today's
+ * work): shown on the first reading, so it is seen before the process is started (guide chat's notes, 29 November 2026).
+ */
+export function wishesBesideSteps(current: ProcessModel, extracted: ProcessModel, s: SessionState): string[] {
+  const held = heldBackSteps(current, extracted, s);
+  return wantedOf(s).filter(w => !w.sourceId || !held.some(st => st.sources.some(x => insideWanted(x, [{ sourceId: w.sourceId!, excerpt: w.excerpt }])))).map(w => w.excerpt);
+}
 
 /** "Keep" on a noticed wanted statement: kept in the record under What you want to change, with its quote. */
 export function keepWantedEdit(w: NoticedWanted): Edit {

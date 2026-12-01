@@ -189,6 +189,27 @@ test('Skip on a card skipped before moves it to the end again: skip every card, 
   assert.equal(s.skipped.length, keys.length, 'each key once');
 });
 
+// Guide chat's notes, 29 November 2026: "Question 1 of 14" on every card, so the count never said where you were.
+test('a card\'s place is its place in the session\'s own order: it moves on Skip and comes round to 1', async () => {
+  const { placeOf } = await import('./queue.ts');
+  const { skip } = await import('./session.ts');
+  const a = assessProcess(gold);
+  const input = { model: gold, assessment: a, asksPurpose: true };
+  const order = discoveryQueue(input).map(c => c.key);
+  assert.ok(order.length > 3);
+  let s = { skipped: [] as string[] } as { skipped: string[] };
+  const places: number[] = [];
+  for (let i = 0; i < order.length + 1; i++) {
+    const shown = discoveryQueue({ ...input, skipped: s.skipped })[0]!;
+    places.push(placeOf(input, shown.key));
+    s = skip(shown.key)(s as never) as never;
+  }
+  assert.deepEqual(places, [...order.map((_, i) => i + 1), 1], 'one, two, three … then round to one');
+  // A card left out (waiting for the draft) is not counted; an unknown key is 1.
+  assert.equal(placeOf(input, order[2]!, [order[0]!]), 2);
+  assert.equal(placeOf(input, 'nope'), 1);
+});
+
 // Guide chat's notes, 29 November 2026: "How will receipts be read automatically in the future?", stored by the
 // reading, was asked while the wish it came from still waited on Keep or Not wanted.
 test('a stored question about a wish still waiting is asked once the wish is kept or set aside; nothing is closed', async () => {

@@ -15,7 +15,7 @@ import { hasOrigin } from '../discovery/card.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, editNote, newCall, removeNote, type Attendee, type CallState } from './kept.ts';
 import {
-  answerKey, applyEnd, applyReading, askedList, askNow, CALL_SOURCE, dismissFound, HOLD_MS, isAnswered, leaveWithName, markAsked, nextQuestion, prepareEnd, prepareReading, raisedToShow,
+  answerKey, applyEnd, applyEndNotice, applyReading, askedList, askNow, CALL_SOURCE, dismissFound, HOLD_MS, isAnswered, leaveWithName, markAsked, nextQuestion, prepareEnd, prepareEndNotice, prepareReading, raisedToShow,
   isStated, notesRead, panelLine, readingDue, readingItemFor, readingNotes, readSoFar, skipQuestion, type ReadingPrep,
 } from './panel.ts';
 import { callAsked } from './asked.ts';
@@ -462,4 +462,42 @@ test('C3a: what noticing must not raise again is 5b\'s own list: the record\'s q
   const s = note(start(), 'n1', 1, 'Invoices arrive by email.');
   const p = prepareReading(s, { ...ctx13, asked: both, now: at(1, 20) });
   assert.ok(p.notice!.segments.some(x => x.text.includes('Made-up later question?')));
+});
+
+// Guide note 12 (owner, 1 December 2026): a note typed after the last reading is read for wishes and new questions at
+// the end, by one noticing call before the answer calls; the end's share is 4 calls and 23,000 tokens each 30 minutes.
+test('the end: one noticing call on the notes no reading has read, before the answer calls; none when all are read', () => {
+  let s = note(start(), 'n1', 1, 'Invoices arrive by email.');
+  const p1 = prepareReading(s, { ...ctx, now: at(1) });
+  s = applyReading(s, p1, nothing, { model: gold, at: at(1), asked: [], list });
+  assert.equal(prepareEndNotice(s, ctx), null, 'every note read: no noticing call');
+  const WISH = 'In future the system should post the invoice by itself';
+  s = note(s, 'n2', 2, `${WISH}. When the buyer is away someone covers for them.`);
+  const n = prepareEndNotice(s, ctx)!;
+  assert.deepEqual(n.notes.map(x => x.id), ['n1', 'n2'], 'the unread note, with the one before');
+  const seg = n.notice.segments.find(x => x.text.includes('someone covers'))!.id;
+  const reply = verified(discoveryQuestions, n.notice.segments, {
+    questions: [{ segmentId: seg, excerpt: 'When the buyer is away someone covers for them', pattern: 'who_handles', about: '', question: 'Who covers for the buyer when they are away?', whyItMatters: 'The match must be done every day.' }],
+    wanted: [{ segmentId: seg, excerpt: WISH }],
+  });
+  const before = s.use.calls;
+  const after = applyEndNotice(s, n, reply, { model: gold, list, at: at(30) });
+  assert.deepEqual(after.wanted.map(w => [w.excerpt, w.noteId]), [[WISH, 'n2']], 'the wish reaches the review');
+  assert.ok(after.raised.some(r => r.card.question === 'Who covers for the buyer when they are away?' && r.noteId === 'n2'));
+  assert.ok(after.read.includes('n2'));
+  assert.equal(after.use.calls, before + 1);
+  const end = prepareEnd(after, { model: gold, list, triage: t });
+  const raisedKey = answerKey(after.raised.find(r => r.noteId === 'n2')!.card, t);
+  assert.ok(end.batches.flatMap(x => x.items).some(i => i.key === raisedKey), 'the answer calls read the question it raised');
+  const ended = applyEnd(after, end, end.batches.map(() => ({ data: { answers: [] }, usage: null })), { model: gold, at: at(30) });
+  const review = buildReview(ended, { model: gold, list, triage: t, timeZone: 'UTC' });
+  assert.deepEqual(review.wanted.map(w => w.excerpt), [WISH]);
+
+  // A failed noticing call is counted, and changes nothing else; the answers are still read.
+  const failed = applyEndNotice(s, n, 'failed', { model: gold, list, at: at(30) });
+  assert.deepEqual([failed.use.calls, failed.wanted.length, failed.read.includes('n2')], [before + 1, 0, false]);
+  assert.ok(prepareEnd(failed, { model: gold, list, triage: t }).batches.length >= 1);
+
+  // No room left in the whole cap: no noticing call.
+  assert.equal(prepareEndNotice({ ...s, use: { tokens: 150_000, calls: 0 } }, ctx), null);
 });
