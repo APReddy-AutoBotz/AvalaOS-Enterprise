@@ -9,13 +9,15 @@ import type { ElementTarget } from '../processModel/types.ts';
 export type Matter = 'objective' | 'owner';
 
 const END = String.raw`(?:\s+(?:is\s+)?(?:unknown|not\s+(?:stated|known|given|defined|recorded|clear|identified|named)|missing|unclear|undefined|to\s+be\s+confirmed))?\s*[.?]?`;
-const OF_PROCESS = String.raw`(?:\s+(?:of|for)\s+(?:the|this)\s+process)?`;
+// "as a whole": the gap's own wording since 1 December 2026, so a task's owner is not taken for the process's.
+const WHOLE = String.raw`(?:\s+as\s+a\s+whole)?`;
+const OF_PROCESS = String.raw`(?:\s+(?:of|for)\s+(?:the|this)\s+process${WHOLE})?`;
 const LEAD = String.raw`(?:(?:what\s+is|what's|confirm|state|please\s+confirm)\s+)?(?:the\s+)?(?:process(?:'s|’s)?\s+)?(?:business\s+)?`;
 const ONLY: Record<Matter, RegExp[]> = {
   objective: [new RegExp(String.raw`^${LEAD}(?:objective|purpose|goal|aim)${OF_PROCESS}${END}$`, 'i')],
   owner: [
     new RegExp(String.raw`^(?:(?:who\s+is|who's|confirm|name)\s+)?(?:the\s+)?(?:process(?:'s|’s)?\s+)?(?:business\s+)?owner${OF_PROCESS}${END}$`, 'i'),
-    /^who\s+owns\s+(?:the|this)\s+process\s*\??$/i,
+    new RegExp(String.raw`^who\s+owns\s+(?:the|this)\s+process${WHOLE}\s*\??$`, 'i'),
   ],
 };
 
