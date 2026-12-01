@@ -189,25 +189,52 @@ test('Skip on a card skipped before moves it to the end again: skip every card, 
   assert.equal(s.skipped.length, keys.length, 'each key once');
 });
 
-// Guide chat's notes, 29 November 2026: "Question 1 of 14" on every card, so the count never said where you were.
-test('a card\'s place is its place in the session\'s own order: it moves on Skip and comes round to 1', async () => {
-  const { placeOf } = await import('./queue.ts');
+// Guide chat's notes, 29 November 2026: "Question 1 of 14" on every card. Review chat's walk, 1 December 2026: numbered
+// by the session's full order, a session with earlier skips read 1, 3, 6, 7, 8, 9, 10, 2, 4, 5.
+test('"Question N of M" counts in the order the round shows the cards, and comes round to 1', async () => {
+  const { nextRound, roundPlace } = await import('./queue.ts');
   const { skip } = await import('./session.ts');
   const a = assessProcess(gold);
   const input = { model: gold, assessment: a, asksPurpose: true };
-  const order = discoveryQueue(input).map(c => c.key);
-  assert.ok(order.length > 3);
-  let s = { skipped: [] as string[] } as { skipped: string[] };
-  const places: number[] = [];
-  for (let i = 0; i < order.length + 1; i++) {
-    const shown = discoveryQueue({ ...input, skipped: s.skipped })[0]!;
-    places.push(placeOf(input, shown.key));
-    s = skip(shown.key)(s as never) as never;
-  }
-  assert.deepEqual(places, [...order.map((_, i) => i + 1), 1], 'one, two, three … then round to one');
-  // A card left out (waiting for the draft) is not counted; an unknown key is 1.
-  assert.equal(placeOf(input, order[2]!, [order[0]!]), 2);
-  assert.equal(placeOf(input, 'nope'), 1);
+  const keys = (skipped: string[], drop: string[] = []) => discoveryQueue({ ...input, skipped }).map(c => c.key).filter(k => !drop.includes(k));
+  // Walk the screen: the round follows the queue; the number is the shown card's place in it.
+  const walk = (start: string[], steps: number, drop: string[] = []) => {
+    let s = { skipped: start } as { skipped: string[] };
+    let round: string[] | null = null;
+    const shown: number[] = [];
+    for (let i = 0; i < steps; i++) {
+      const q = keys(s.skipped, drop);
+      round = nextRound(round, q);
+      shown.push(roundPlace(round, q[0]!));
+      s = skip(q[0]!)(s as never) as never;
+    }
+    return shown;
+  };
+  const order = keys([]);
+  const m = order.length;
+  assert.ok(m > 5);
+  const oneToM = Array.from({ length: m }, (_, i) => i + 1);
+  // A fresh session: 1 … M, then 1 again.
+  assert.deepEqual(walk([], m + 1), [...oneToM, 1]);
+  // Earlier skips, as on the walk (the 2nd, 4th and 5th skipped before): still 1 … M in the order shown, then 1.
+  assert.deepEqual(walk([order[1]!, order[3]!, order[4]!], m + 1), [...oneToM, 1]);
+  // A card answered mid-round leaves it: the cards after it move up, and M drops by one.
+  let round = nextRound(null, order);
+  assert.equal(roundPlace(round, order[3]!), 4);
+  round = nextRound(round, order.filter(k => k !== order[1]));
+  assert.equal(round.length, m - 1);
+  assert.equal(roundPlace(round, order[3]!), 3);
+  // A card that joins goes in where the queue shows it: just before the card that follows it.
+  const rotated = [...order.slice(2), ...order.slice(0, 2)];
+  round = nextRound(order, ['said:new', ...rotated]);
+  assert.equal(round.length, m + 1);
+  assert.equal(roundPlace(round, 'said:new'), 3, 'shown third: before the card that was third');
+  assert.equal(roundPlace(round, order[2]!), 4);
+  // A new round (a reload) starts at the card on screen; a key the round does not hold reads 1.
+  assert.equal(roundPlace(nextRound(null, rotated), rotated[0]!), 1);
+  assert.equal(roundPlace(round, 'nope'), 1);
+  // The same queue twice changes nothing.
+  assert.deepEqual(nextRound(round, ['said:new', ...rotated]), round);
 });
 
 // Guide chat's notes, 29 November 2026: "How will receipts be read automatically in the future?", stored by the
