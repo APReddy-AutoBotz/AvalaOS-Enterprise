@@ -89,6 +89,12 @@ export interface ReviewAnswer {
    * done today; the statement itself is listed under "What you want to change".
    */
   heldBack: boolean;
+  /**
+   * An answer to the process's owner or objective whose quote does not speak of the process (neither the word
+   * "process" nor the process's name): not ticked, with `CALL_WORDS.wholeProcessLine`, since the note may be about one
+   * task (review chat's walk of preview 295, 1 December 2026). It can still be ticked by hand.
+   */
+  checkWhole: boolean;
   /** When it differs from a value a person confirmed: what Save does instead. */
   line: string | null;
   /** A number of cases with no period in its note: the period is asked before it can be kept. */
@@ -152,6 +158,22 @@ export interface ReviewContext { model: ProcessModel; list: BriefItem[]; triage:
 /** The provisional reference of a quote, before the notes are a source: used only for the confirmed-value line. */
 const DRAFT_REF = (excerpt: string): SourceRef => ({ sourceId: 'call-notes', excerpt, locator: {} });
 
+const isOwnerOrObjective = (t: ElementTarget | undefined): boolean => t?.kind === 'meta' && (t.field === 'owner' || t.field === 'objective');
+
+/** Lower case, the marks between words made spaces, and the spaces made single. */
+const plain = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Whether a quote speaks of the process as a whole: the word "process" (or "processes"), or the process's own name,
+ * without a part in brackets at its end ("Vendor invoice processing (India, company code 1000)").
+ */
+export function speaksOfProcess(quote: string, name: string): boolean {
+  const q = ` ${plain(quote)} `;
+  if (/ process(es)? /.test(q)) return true;
+  const n = plain(name.replace(/\s*\([^)]*\)\s*$/, ''));
+  return n.length > 0 && q.includes(` ${n} `);
+}
+
 export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const note = (id: string) => s.notes.find(n => n.id === id);
   const answers: ReviewAnswer[] = [];
@@ -173,10 +195,11 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     if (!o) continue;
     const needs = o.kind === 'input' ? figureNeeds(f.itemKey, n.text) : null;
     const held = heldBack(f);
+    const whole = o.kind !== 'input' && isOwnerOrObjective(o.item.target) && !speaksOfProcess(f.quote, ctx.model.meta.name);
     const out = o.kind === 'item' ? answerAgainstConfirmed(ctx.model, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: DRAFT_REF(f.quote) }, write: x => ({ model: x, patch: [] }) }) : null;
     answers.push({
       id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), certainty: f.certainty,
-      ticked: f.certainty === 'stated' && !needs && !held, heldBack: held, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
+      ticked: f.certainty === 'stated' && !needs && !held && !whole, heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
       input: o.kind === 'input', line: out?.line ?? null, needsPeriod: needs === 'period', needsUnit: needs === 'unit',
     });
   }
