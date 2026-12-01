@@ -1,7 +1,9 @@
 // Settings → AI provider: a workspace uses Avala OS's AI (within a monthly allowance) or its own key: OpenAI,
 // Azure OpenAI, Anthropic, Claude on Amazon Bedrock, Mistral AI, or an OpenAI-compatible endpoint it runs. Admins set the key once; it is kept encrypted on the server and only its
 // last four characters are ever shown. A provider not yet checked by the extraction eval is listed only for
-// the platform owner (the person who may create organizations). Rules in domain/ai/providers.ts.
+// the platform owner (the person who may create organizations), with a line under the list saying so; the demo,
+// whose visitor counts as the platform owner elsewhere, lists only the providers offered to every admin (owner,
+// 1 December 2026). Rules in domain/ai/providers.ts.
 import React from 'react';
 import type { JourneyStore, Workspace, WorkspaceAi } from '../store/types.ts';
 import { AI_PROVIDERS, AiSettingsError, selectableProviders, validateAiChoice, validateApiKey, type AiNeed, type AiProvider } from '../../domain/ai/providers.ts';
@@ -12,6 +14,7 @@ const NEEDS: [AiNeed, string][] = [['transcription', 'Turning speech into text']
 
 export function AiProviderSettings({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const isAdmin = workspace.role === 'admin';
+  const demo = store.kind === 'demo';
   const [current, setCurrent] = React.useState<WorkspaceAi | null | undefined>(undefined);
   const [editing, setEditing] = React.useState(false);
   const [provider, setProvider] = React.useState<AiProvider>('openai');
@@ -22,7 +25,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [owner, setOwner] = React.useState(false);
-  React.useEffect(() => { if (isAdmin) store.canCreateOrganization().then(setOwner).catch(() => setOwner(false)); }, [store, isAdmin]);
+  React.useEffect(() => { if (isAdmin && !demo) store.canCreateOrganization().then(setOwner).catch(() => setOwner(false)); }, [store, isAdmin, demo]);
 
   const load = React.useCallback(async () => {
     const ai = await store.getWorkspaceAi(workspace.id);
@@ -98,6 +101,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20">
               {choices.map(p => <option key={p} value={p}>{AI_PROVIDERS[p].label}{AI_PROVIDERS[p].checked ? '' : ' (being checked)'}</option>)}
             </select>
+            {owner && choices.some(p => !AI_PROVIDERS[p].checked) && <span className="mt-1 block text-xs text-slate-500" data-testid="ai-provider-marks">Marked "(being checked)": shown only to you as the platform owner, until each has passed the extraction check.</span>}
             {!info.checked && <span className="mt-1 block text-xs text-slate-500" data-testid="ai-provider-unchecked">{owner ? 'Only you see this provider: it is offered to workspaces once the extraction check has been run with it.' : 'This provider has not been checked for extraction quality yet.'}</span>}
           </label>
           <Field label={info.modelLabel} value={model} onChange={e => setModel(e.target.value)} hint={info.modelHint} autoComplete="off" spellCheck={false} />

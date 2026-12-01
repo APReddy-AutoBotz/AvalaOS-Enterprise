@@ -64,6 +64,8 @@ test('a provider not yet checked by the eval is listed only for the platform own
   await page.goto('/settings/ai');
   const ai = page.getByTestId('ai-provider');
   await expect(ai.getByTestId('ai-provider-state')).toContainText('own OpenAI or Azure OpenAI key');
+  // The line under the list, for the platform owner only (owner, 1 December 2026).
+  await expect(ai.getByTestId('ai-provider-marks')).toHaveText('Marked "(being checked)": shown only to you as the platform owner, until each has passed the extraction check.');
 
   await ai.getByLabel('Provider').selectOption({ label: 'Anthropic (being checked)' });
   await expect(ai.getByTestId('ai-provider-unchecked')).toContainText('Only you see this provider');
