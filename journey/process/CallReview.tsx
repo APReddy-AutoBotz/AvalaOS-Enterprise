@@ -13,13 +13,17 @@ import { FieldInput } from './InputField.tsx';
 const PERIODS: [string, string][] = [['day', 'a day'], ['week', 'a week'], ['month', 'a month'], ['quarter', 'a quarter'], ['year', 'a year']];
 const UNITS: [TimeUnit, string][] = [['minutes', 'minutes'], ['hours', 'hours']];
 
-export function CallReview({ review, model, notesTitle, limited, busy, error, onSave, onDiscard, onDownload }: {
+export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, noAi = false, busy, error, onSave, onDiscard, onDownload }: {
   review: Review;
   /** The record, for the names of the steps an input's field lists. */
   model: ProcessModel;
   notesTitle: string;
   /** The end reading read against fewer questions than were open: how many it read. */
   limited: number | null;
+  /** The end's noticing call failed: the last notes were not read for wishes or new questions. */
+  noticeFailed?: boolean;
+  /** The store has no AI, which is only the demo: the line when there is nothing to tick says why. */
+  noAi?: boolean;
   busy: boolean; error: string | null;
   onSave: (choice: SaveChoice) => void; onDiscard: () => void; onDownload: () => void;
 }) {
@@ -32,12 +36,14 @@ export function CallReview({ review, model, notesTitle, limited, busy, error, on
   const tick = (id: string, on: boolean) => { const n = new Set(ticked); on ? n.add(id) : n.delete(id); setTicked(n); };
   const box = (id: string, disabled = false) => <input type="checkbox" className="mt-1" checked={ticked.has(id)} disabled={disabled} onChange={e => tick(id, e.target.checked)} />;
   const save = () => onSave({ ticked, periods: periods as SaveChoice['periods'], picks, units, inputs });
+  const nothing = [review.answers, review.choose, review.keepOpen, review.own, review.leftWith, review.wanted].every(x => x.length === 0);
 
   return (
     <div className="space-y-5" data-testid="call-review">
       <header>
         <h1 className="font-display text-2xl font-semibold text-[#002C4B]">{W.reviewHeading}</h1>
-        <p className="mt-1 text-sm text-slate-600">{W.reviewLine}</p>
+        <p className="mt-1 text-sm text-slate-600" data-testid="review-line">{nothing ? (noAi ? W.reviewNothingDemo : W.reviewNothing) : W.reviewLine}</p>
+        {noticeFailed && <p className="mt-1 text-sm text-amber-900" data-testid="end-notice-failed">{W.endNoticeFailed}</p>}
         {limited !== null && <p className="mt-1 text-sm text-slate-600">{W.endReadingLimited(limited)}</p>}
       </header>
 
@@ -56,6 +62,7 @@ export function CallReview({ review, model, notesTitle, limited, busy, error, on
                     {a.line && <span className="block text-xs text-amber-900">{a.line}</span>}
                     {a.input && <span className="block text-xs text-slate-500">{W.inputNoQuote}</span>}
                     {a.heldBack && <span className="block text-xs text-amber-900" data-testid="held-back">{W.heldBackLine}</span>}
+                    {a.checkWhole && <span className="block text-xs text-amber-900" data-testid="check-whole">{W.wholeProcessLine}</span>}
                   </span>
                 </label>
                 {a.needsUnit && (
@@ -87,6 +94,7 @@ export function CallReview({ review, model, notesTitle, limited, busy, error, on
               <li key={c.id} className="text-sm">
                 <p className="font-semibold text-slate-900">{c.question}</p>
                 <p className="text-xs italic text-slate-500">{W.quoteAt(c.quote, c.time)}</p>
+                {c.heldBack && <p className="text-xs text-amber-900" data-testid="held-back">{W.heldBackLine}</p>}
                 {c.field ? (
                   <div className="mt-2" data-testid="review-field">
                     <FieldInput name={c.id} field={c.field} model={model} value={inputs[c.key] ?? {}} onChange={v => setInputs({ ...inputs, [c.key]: v })} />

@@ -18,7 +18,7 @@ const SECOND = 'Which is right? Monthly volume: about 9,000 to 10,000 in recent 
 const THIRD = 'Is the work done today?';
 const MATCH = 'Who does "Three-way match"?';
 
-type Logged = { task: string; answered: boolean };
+type Logged = { task: string; answered: boolean; said?: string[] };
 const standInLog = (page: Page) => page.evaluate(() => (window as unknown as { __avalaStandInLog?: Logged[] }).__avalaStandInLog ?? []);
 const memory = (page: Page) => page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!), KEY);
 /** What the store holds that a call could write: the sources, the revisions and the edits. */
@@ -219,8 +219,9 @@ test('the review: a time with its unit, the change expected picked with its own 
   await expect(answers).toContainText('This will record: 40 minutes');
   await expect(answers).toContainText("Recorded in the assessment's inputs, which keep no quote");
   const choose = review.getByTestId('review-choose');
-  await expect(choose).toContainText('Do you expect the process to change in the next six months?');
-  await choose.getByTestId('review-field').getByLabel('Minor changes').check();
+  // The sample records neither half, and its steps use applications: one card asks both, each under its own heading.
+  await expect(choose).toContainText('Do you expect the process, or the applications it uses, to change in the next six months?');
+  await choose.getByTestId('review-field').getByRole('group', { name: 'The process' }).getByLabel('Minor changes').check();
   await expect(review.getByTestId('notes-kept')).toContainText('recorded without a quote');
 
   await review.getByTestId('save-call').click();
@@ -262,6 +263,32 @@ test('What you want to change: noticed in the notes, listed in the review not ti
   expect(after.meta.wanted.at(-1).statement).toBe(wish);
   // Never the work done today: the steps, rules and flows are as they were.
   expect([after.steps, after.rules, after.flows]).toEqual([before.steps, before.rules, before.flows]);
+});
+
+// Guide note 12 (owner, 1 December 2026): a wish typed after the last reading, then End at once, still reaches the review.
+test('a wish typed after the last reading and End at once: the end reads it for what you want to change', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const wish = 'In future the system should match the invoices on its own';
+  await withStandIns(context, {
+    answerFromNotes: [{ answers: [] }],
+    discoveryQuestions: [{ questions: [], wanted: [] }, { questions: [], wanted: [{ segmentId: 'n:2', excerpt: wish }] }],
+  });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  await expect.poll(async () => (await standInLog(call)).filter(c => c.task === 'discoveryQuestions').length, { timeout: 20_000 }).toBe(1);
+  await addNote(call, `${wish}, without the clerk.`);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  const noticing = (await standInLog(call)).filter(c => c.task === 'discoveryQuestions');
+  expect(noticing).toHaveLength(2);
+  expect(noticing[1]!.said!.join(' ')).toContain(wish);
+  await expect(review.getByTestId('review-wanted')).toContainText(wish);
+  await expect(review.getByTestId('end-notice-failed')).toHaveCount(0);
 });
 
 test('"Prepare a call" in Discovery\'s "Where discovery stands" opens the same call window', async ({ page, context }) => {
@@ -390,5 +417,11 @@ test('in the demo, the call opens under /demo with the briefing, and says the no
   await page.goto(page.url().replace(/\/sources$/, '/call'));
   await expect(page.getByTestId('call-briefing')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
-  await expect(page.getByTestId('no-ai-line')).toBeVisible();
+  // Guide notes 8 and 9 (1 December 2026): the demo's own words, and a review with nothing to tick says so.
+  await expect(page.getByTestId('no-ai-line')).toHaveText('The demo does not read your notes: that needs the AI, which the demo does not call. The panel still keeps your notes and follows this order.');
+  await page.getByTestId('start-panel').click();
+  await expect(page.getByTestId('call-panel')).toBeVisible();
+  await page.getByTestId('end-call').click();
+  await page.getByTestId('end-and-review').click();
+  await expect(page.getByTestId('review-line')).toHaveText('Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.');
 });

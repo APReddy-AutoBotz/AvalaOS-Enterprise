@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { loadSample, keepInputOf } from './fixtures/keepSample.ts';
 import { buildKeptDocuments, fingerprintsOf, keptLook, keptSizes } from './keep.ts';
 import { changeCount, changeLines, documentsLine, fingerprintChanges, keepFirstQuestion, keepIntro, keepTitle, keptLaterLabel, LEGACY_LABEL, openedVersionLine, REASON_LABEL, reasonHelp, reasonProblem, releaseProven, sectionDiff, sectionsDifferingFrom, SUPERSEDED_LEGACY_LABEL, versionChanges, versionFileName, versionTag } from './versions.ts';
+import type { VersionChanges } from './versions.ts';
 
 const sample = await loadSample();
 const v1 = buildKeptDocuments(keepInputOf(sample));
@@ -27,7 +28,7 @@ test('what changed lists exactly the sections that differ, documents added and r
   assert.deepEqual(c.documents, [{ doc: 'agent', kind: 'removed' }]);
   assert.deepEqual(c.look, ['accent']);
   const title = v1.documents.brd!.sections.find(x => x.id === 's-1')!.title;
-  assert.deepEqual(changeLines(c), [`BRD: changed: ${title}.`, 'Agent definition no longer offered.', 'The look: the accent colour changed.']);
+  assert.deepEqual(changeLines(c), [`BRD: ${title} changed.`, 'Agent definition no longer offered.', 'The look: the accent colour changed.']);
   assert.deepEqual(versionChanges(after, { kept: v1, look }).documents, [{ doc: 'agent', kind: 'added' }]);
 });
 
@@ -47,6 +48,33 @@ test('the Documents page compares the draft with the kept fingerprints alone, an
   const diff = sectionDiff(v1.documents.pdd, draft.documents.pdd, 's-1-1');
   assert.ok(diff.some(l => l.op === 'add' && l.text.includes('Edited.')));
   assert.ok(diff.some(l => l.op === 'del'));
+});
+
+// Guide notes, F3 (owner, 29 November 2026): one colon, the titles first.
+test('what changed reads "PDD: A and B changed; C added; D removed."', () => {
+  const c = { sections: [
+    { doc: 'pdd' as const, id: 'a', title: 'Process overview', kind: 'changed' as const },
+    { doc: 'pdd' as const, id: 'b', title: 'Open gaps', kind: 'changed' as const },
+    { doc: 'pdd' as const, id: 'c', title: 'Reporting', kind: 'added' as const },
+    { doc: 'pdd' as const, id: 'd', title: 'Old part', kind: 'removed' as const },
+    { doc: 'brd' as const, id: 'e', title: 'Open questions', kind: 'changed' as const },
+  ], documents: [], look: [] } as VersionChanges;
+  assert.deepEqual(changeLines(c), ['BRD: Open questions changed.', 'PDD: Process overview and Open gaps changed; Reporting added; Old part removed.']);
+});
+
+// Guide notes, F2 (owner, 29 November 2026): closing one question of sixteen renumbered the rows below it, and
+// "Review changes" showed each of them taken out and added again.
+test('a numbered row that only moved is not shown as a change, and shows under its new number', () => {
+  const qs = Array.from({ length: 16 }, (_, k) => `Question ${k + 1}?`);
+  const tree = (list: string[]) => ({ type: 'brd', title: 'BRD', subtitle: '', control: [], openItems: [], sections: [{ id: 's-12', number: '12', title: 'Open questions', level: 1, blocks: [
+    { kind: 'table', caption: 'Open questions', columns: ['#', 'Question', 'Raised in'], rows: list.map((q, k) => [{ text: String(k + 1) }, { text: q }, { text: '12' }]), empty: 'No open questions.' },
+  ] }] }) as unknown as Parameters<typeof sectionDiff>[0];
+  const diff = sectionDiff(tree(qs), tree(qs.filter((_, k) => k !== 12)), 's-12');
+  assert.deepEqual(diff.filter(d => d.op !== 'same'), [{ op: 'del', text: '13 | Question 13? | 12' }]);
+  assert.ok(diff.some(d => d.op === 'same' && d.text === '13 | Question 14? | 12'), 'the moved row, under its new number');
+  // A table without a "#" column is compared line by line, as before.
+  const plain = (list: string[]) => ({ ...tree(list), sections: [{ ...tree(list)!.sections[0], blocks: [{ kind: 'list', items: list }] }] }) as unknown as Parameters<typeof sectionDiff>[0];
+  assert.deepEqual(sectionDiff(plain(['a', 'b']), plain(['b']), 's-12').filter(d => d.op !== 'same'), [{ op: 'del', text: '• a' }]);
 });
 
 test('the evidence pack is kept with a version but never compared', () => {

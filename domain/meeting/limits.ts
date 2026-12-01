@@ -2,12 +2,13 @@
 // decision 3, and his decision on the dry run the same day): 150,000 tokens and 70 AI calls for each 30 minutes of
 // the call, so 45 minutes is 225,000 and 105, and 60 minutes 300,000 and 140, whichever comes first, counted from the
 // usage each call returns, on the platform key and on a workspace's own key alike. The share kept for the reading at
-// the end is scaled the same way: 20,000 tokens and 3 calls for each 30 minutes (the calls rounded up). It is a rule
+// the end is scaled the same way: 23,000 tokens and 4 calls for each 30 minutes (the calls rounded up; one more call
+// and 3,000 more tokens for the end's noticing call, owner, 1 December 2026, the whole cap unchanged). It is a rule
 // in the browser, kept with the call on the device so closing and opening does not reset it; the server's minute
 // limit and the monthly allowance stay the backstops. One reading a minute stays.
 
 /** The cap for each 30 minutes of a call; `capFor` scales it to the call's length. */
-export const CALL_CAP = { tokens: 150_000, calls: 70, keptForEnd: { tokens: 20_000, calls: 3 } } as const;
+export const CALL_CAP = { tokens: 150_000, calls: 70, keptForEnd: { tokens: 23_000, calls: 4 } } as const;
 export const CAP_MINUTES = 30;
 
 /** One reading during the call is two AI calls sent together: `answerFromNotes` and `discoveryQuestions`. */
@@ -21,7 +22,7 @@ export const SPOKEN_NOTE_SECONDS = 60;
 
 export interface Cap { tokens: number; calls: number; keptForEnd: { tokens: number; calls: number } }
 
-/** The cap of a call of this length: 30 minutes is 150,000 tokens and 70 calls, with 20,000 and 3 kept for the end. */
+/** The cap of a call of this length: 30 minutes is 150,000 tokens and 70 calls, with 23,000 and 4 kept for the end. */
 export function capFor(minutes: number): Cap {
   const f = Math.max(1, minutes) / CAP_MINUTES;
   return {

@@ -319,3 +319,38 @@ test('payback comes only from entered figures, and an upper bound gives only the
   assert.equal(withCosts(d, { build: null, running: null, enteredBy: 'lead' }).costs, null);
   assert.throws(() => withCosts(d, { build: -1, running: null, enteredBy: 'x' }), /zero or more/);
 });
+
+test('change expected: the need says only the half still to say; with no application on the steps to automate, the applications are not asked and the ease keeps its range', async () => {
+  const { readFileSync } = await import('node:fs');
+  const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  const need = (m: ProcessModel) => assessProcess(m).priority.nextInputs.find(n => n.id === 'change');
+  const open = (m: ProcessModel) => assessProcess(m).priority.readiness.open;
+  const APPS = 'Whether the applications will change in the next six months.', PROC = 'Whether the process will change in the next six months.';
+  const both = need(gold)!;
+  assert.equal(both.label, 'Change expected in the next six months');
+  assert.equal(both.why, 'Settles readiness and a quarter of the build effort score.');
+  assert.equal(both.change!.process, true);
+  assert.ok(both.change!.systemIds.length > 0);
+  assert.deepEqual(open(gold), [PROC, APPS]);
+  const proc = setProfileFact(gold, { fact: 'processChange', value: 'minor' }).model;
+  assert.equal(need(proc)!.label, 'Change expected in the applications in the next six months');
+  assert.equal(need(proc)!.change!.process, false);
+  assert.deepEqual(open(proc), [APPS]);
+  const sys = setProfileFact(gold, { fact: 'systemChange', value: 'none' }).model;
+  assert.equal(need(sys)!.label, 'Change expected in the process in the next six months');
+  assert.deepEqual(need(sys)!.change!.systemIds, []);
+  // No application recorded on the steps to automate: only the process's half is asked, and readiness does not list the applications.
+  const none: ProcessModel = { ...gold, steps: gold.steps.map(s => ({ ...s, systemIds: [] })) };
+  assert.deepEqual(need(none)!.change, { process: true, systemIds: [] });
+  assert.deepEqual(open(none), [PROC]);
+  const noneKnown = setProfileFact(none, { fact: 'processChange', value: 'minor' }).model;
+  assert.equal(need(noneKnown), undefined);
+  assert.deepEqual(open(noneKnown), []);
+  // Nothing is filled in: the applications' change stays unknown; where there is an ease, its stability keeps its range.
+  assert.equal(noneKnown.meta.profile?.systemChange?.value ?? null, null);
+  const stability = assessProcess(proc).priority.ease!.factors.find(x => x.id === 'systemStability')!;
+  assert.equal(stability.known, false);
+  assert.deepEqual(stability.bounds, [EASE_VALUES.change.major, EASE_VALUES.change.none]);
+  // "Process profile" still counts four items.
+  assert.equal(assessProcess(noneKnown).priority.inputs.groups.find(g => g.id === 'profile')!.total, 4);
+});

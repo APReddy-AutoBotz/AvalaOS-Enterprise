@@ -99,19 +99,21 @@ test('"Download my notes": one line per note, nothing else', () => {
 });
 
 test('the cap scales with the call: 150,000 tokens and 70 calls for each 30 minutes, with the end reading\'s share scaled the same way', () => {
-  assert.deepEqual(CALL_CAP, { tokens: 150_000, calls: 70, keptForEnd: { tokens: 20_000, calls: 3 } });
-  assert.deepEqual(capFor(30), { tokens: 150_000, calls: 70, keptForEnd: { tokens: 20_000, calls: 3 } });
-  assert.deepEqual(capFor(45), { tokens: 225_000, calls: 105, keptForEnd: { tokens: 30_000, calls: 5 } });
-  assert.deepEqual(capFor(60), { tokens: 300_000, calls: 140, keptForEnd: { tokens: 40_000, calls: 6 } });
-  // 30 minutes: readings stop at 130,000 tokens, or when a reading would take the calls past 67.
-  assert.ok(roomDuringCall({ tokens: 129_999, calls: 65 }, 2, 30));
-  assert.ok(!roomDuringCall({ tokens: 130_000, calls: 0 }, 2, 30));
-  assert.ok(!roomDuringCall({ tokens: 0, calls: 66 }, 2, 30));
-  assert.ok(capReachedDuringCall({ tokens: 130_000, calls: 0 }, 30));
+  // The end's share: 4 calls and 23,000 tokens each 30 minutes, with its noticing call (owner, 1 December 2026).
+  assert.deepEqual(CALL_CAP, { tokens: 150_000, calls: 70, keptForEnd: { tokens: 23_000, calls: 4 } });
+  assert.deepEqual(capFor(30), { tokens: 150_000, calls: 70, keptForEnd: { tokens: 23_000, calls: 4 } });
+  assert.deepEqual(capFor(45), { tokens: 225_000, calls: 105, keptForEnd: { tokens: 34_500, calls: 6 } });
+  assert.deepEqual(capFor(60), { tokens: 300_000, calls: 140, keptForEnd: { tokens: 46_000, calls: 8 } });
+  assert.equal(capFor(10).keptForEnd.calls, 2, 'a 10-minute call keeps 2 calls: the noticing call and one answer call');
+  // 30 minutes: readings stop at 127,000 tokens, or when a reading would take the calls past 66.
+  assert.ok(roomDuringCall({ tokens: 126_999, calls: 64 }, 2, 30));
+  assert.ok(!roomDuringCall({ tokens: 127_000, calls: 0 }, 2, 30));
+  assert.ok(!roomDuringCall({ tokens: 0, calls: 65 }, 2, 30));
+  assert.ok(capReachedDuringCall({ tokens: 127_000, calls: 0 }, 30));
   // 60 minutes: twice the room.
-  assert.ok(roomDuringCall({ tokens: 259_999, calls: 132 }, 2, 60));
-  assert.ok(!roomDuringCall({ tokens: 260_000, calls: 0 }, 2, 60));
-  assert.ok(!roomDuringCall({ tokens: 0, calls: 133 }, 2, 60));
+  assert.ok(roomDuringCall({ tokens: 253_999, calls: 130 }, 2, 60));
+  assert.ok(!roomDuringCall({ tokens: 254_000, calls: 0 }, 2, 60));
+  assert.ok(!roomDuringCall({ tokens: 0, calls: 131 }, 2, 60));
   // The end reading still runs within the whole cap.
   assert.ok(roomAtEnd({ tokens: 130_000, calls: 67 }, 2, 30));
   assert.ok(!roomAtEnd({ tokens: 150_000, calls: 0 }, 1, 30));

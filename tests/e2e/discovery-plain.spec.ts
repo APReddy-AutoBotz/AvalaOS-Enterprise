@@ -19,7 +19,7 @@ type Q = { id: string; question: string; status: string; answer?: string };
 const questions = (page: Page): Promise<Q[]> => page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).revisions.find((r: { state: string }) => r.state === 'working').model.openQuestions, KEY);
 const withStandIns = (page: Page, replies: unknown) => page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, replies);
 
-test('a question about the process as a whole is a card: counted in "Question 1 of N", answered in words, recorded on the stored question', async ({ page }) => {
+test('a question about the process as a whole is a card: counted in "Question N of M", answered in words, recorded on the stored question', async ({ page }) => {
   test.setTimeout(150_000);
   await withStandIns(page, {
     extraction: [first],
@@ -67,7 +67,9 @@ test('a question about the process as a whole is a card: counted in "Question 1 
     await expect(question).toHaveText(q);
   }
   await expect(question).toHaveText(QUESTION);
-  await expect(heading).toHaveText(`Question 1 of ${n} · Changes the recommendation`);
+  // Its place in the session's own order (guide chat's note 1): where it came in the round, not 1.
+  const at = seen.indexOf(QUESTION);
+  await expect(heading).toHaveText(`Question ${at + 1} of ${n} · Changes the recommendation`);
   await expect(card.getByTestId('discovery-waits')).toHaveCount(0);
 
   // Answered in words: read, shown as what Save will record, and recorded on the stored question, with no copy added.
@@ -82,5 +84,46 @@ test('a question about the process as a whole is a card: counted in "Question 1 
   expect(after).toHaveLength(before.length);
   expect(after.find(q => q.id === 'q-whole')).toMatchObject({ status: 'answered' });
   expect(after.find(q => q.id === 'q-whole')!.answer).toContain(ANSWER);
-  await expect(heading).toHaveText(new RegExp(`^Question 1 of ${n - 1} · `));
+  // The next card takes its place: the cards before it are still before it, and one card is gone.
+  await expect(heading).toHaveText(new RegExp(`^Question ${at + 1} of ${n - 1} · `));
+});
+
+// Review chat's walk, 28 November 2026: the gap's card read "Process owner is unknown.", a statement. It is asked as a
+// question, and saving it records that question; the documents keep the label as their note.
+test('the owner\'s gap is asked as "Who owns this process as a whole?", and saving records that question', async ({ page }) => {
+  test.setTimeout(150_000);
+  const noOwner = { ...gold, meta: { ...gold.meta, owner: { value: null, status: 'unknown', sources: [] } } };
+  await withStandIns(page, {
+    extraction: [noOwner],
+    answerFromNotes: [{ answers: [{ questionId: 'q:1', value: 'Priya Nair, Head of Accounts Payable', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'Priya Nair, Head of Accounts Payable, owns it.' }] }],
+    discoveryQuestions: [{ questions: [], wanted: [] }, { questions: [], wanted: [] }],
+  });
+  await signInAndCreateProcess(page);
+  await page.getByTestId('own-words-discovery').getByRole('button', { name: 'Start with Ask Avala' }).click();
+  const discovery = page.getByTestId('ask-panel').getByTestId('discovery');
+  await discovery.getByLabel('Assess it and document it').check();
+  await discovery.getByLabel('In your own words').fill(WORDS);
+  await discovery.getByRole('button', { name: 'Save and read it' }).click();
+  await expect(discovery.getByTestId('discovery-steps')).toBeVisible({ timeout: 20_000 });
+  await discovery.getByRole('button', { name: 'Start the process from this' }).click();
+  const card = discovery.getByTestId('discovery-card');
+  const question = card.getByTestId('discovery-question');
+  await expect(question).toBeVisible({ timeout: 20_000 });
+  const seen: string[] = [];
+  for (let i = 0; i < 80; i++) {
+    const q = (await question.textContent())!;
+    if (q === 'Who owns this process as a whole?' || seen.includes(q)) break;
+    seen.push(q);
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(question).not.toHaveText(q);
+  }
+  expect(seen).not.toContain('Process owner is unknown.');
+  await expect(question).toHaveText('Who owns this process as a whole?');
+  await card.getByLabel('Or answer in your own words').fill('Priya Nair, Head of Accounts Payable, owns it.');
+  await card.getByRole('button', { name: 'Read my answer' }).click();
+  await expect(card).toContainText('This will record');
+  await card.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(discovery.getByTestId('discovery-notice')).toContainText('Recorded:');
+  const owner = (await questions(page)).filter(q => q.question === 'Who owns this process as a whole?' || q.question === 'Process owner is unknown.');
+  expect(owner.map(q => q.question)).toEqual(['Who owns this process as a whole?']);
 });

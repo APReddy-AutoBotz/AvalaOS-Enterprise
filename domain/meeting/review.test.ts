@@ -12,7 +12,7 @@ import { triage } from '../questions/triage.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, newCall, type CallState, type Found } from './kept.ts';
 import { answerKey } from './panel.ts';
-import { buildReview, callEdit, callNotesSource } from './review.ts';
+import { buildReview, callEdit, callNotesSource, speaksOfProcess } from './review.ts';
 import { figureFromNote, figureNeeds, figureText, unitFrom } from './figures.ts';
 import { CALL_WORDS } from './words.ts';
 
@@ -194,4 +194,82 @@ test('an answer quoted from inside what should change is held back, not ticked; 
   assert.equal(CALL_WORDS.heldBackLine, 'From what you want to change: not part of the work done today.');
   const outside = buildReview(withWish().s, { model: gold, list: inside.list, triage: inside.t, timeZone: 'UTC' });
   assert.deepEqual([outside.answers[0]!.heldBack, outside.answers[0]!.ticked], [false, true]);
+});
+
+test('change expected in the review: "pick the answer" offers only the half still to say, and records it', async () => {
+  const { setProfileFact } = await import('../processModel/patch.ts');
+  const m = setProfileFact(gold, { fact: 'processChange', value: 'minor' }).model;
+  const x = callWith(m, [{ key: 'input:change', note: 'SAP gets a small upgrade in spring.', display: 'minor' }]);
+  const review = buildReview(x.s, { model: m, list: x.list, triage: x.t, timeZone: 'UTC' });
+  const change = review.choose.find(c => c.key === 'input:change')!;
+  assert.equal(change.field?.kind, 'change');
+  assert.ok(change.field?.kind === 'change' && !change.field.process && change.field.systems.length > 0, 'only the applications');
+  assert.match(change.question, /^Do you expect .+ to change in the next six months\?$/);
+  const r = save(m, x, { ticked: new Set(), inputs: { 'input:change': { systemLevel: 'minor' } } });
+  assert.equal(r.edit.counts.answers, 1);
+  assert.deepEqual([r.after.meta.profile?.processChange?.value, r.after.meta.profile?.systemChange?.value], ['minor', 'minor']);
+});
+
+// Guide note 11 (owner, 1 December 2026): a wish read as the answer to "change expected" is held back in "pick the
+// answer" as an answer is, with its line; nothing is picked, and it can still be picked by hand.
+test('a choice quoted from inside what should change is held back with its line; one outside is not; not where the work is not done today', async () => {
+  const { setBriefFact } = await import('../processModel/patch.ts');
+  const CLAIMS = 'In future we want claims above 500 euros to go to the department head automatically.';
+  const x = callWith(gold, [{ key: 'input:change', note: CLAIMS, display: 'major' }]);
+  const s = { ...x.s, wanted: [{ excerpt: CLAIMS, noteId: 'n1' }] };
+  const held = buildReview(s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC' });
+  const c = held.choose.find(y => y.key === 'input:change')!;
+  assert.deepEqual([c.heldBack, c.ticked], [true, false]);
+  assert.equal(held.wanted.length, 1, 'still listed under what you want to change');
+  const r = save(gold, { ...x, s }, { ticked: new Set() });
+  assert.equal(r.edit.counts.answers, 0, 'nothing picked, nothing recorded');
+  const picked = save(gold, { ...x, s }, { ticked: new Set(), inputs: { 'input:change': { level: 'major', systemLevel: 'major' } } });
+  assert.equal(picked.edit.counts.answers, 1, 'it can still be picked by hand');
+
+  const outside = buildReview(x.s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC' });
+  assert.equal(outside.choose.find(y => y.key === 'input:change')!.heldBack, false, 'no wish, nothing held back');
+
+  const newWork = setBriefFact(gold, { fact: 'doneToday', value: 'no' }).model;
+  const y = callWith(newWork, [{ key: 'input:change', note: CLAIMS, display: 'major' }]);
+  const notToday = buildReview({ ...y.s, wanted: [{ excerpt: CLAIMS, noteId: 'n1' }] }, { model: newWork, list: y.list, triage: y.t, timeZone: 'UTC' });
+  assert.equal(notToday.choose.find(z => z.key === 'input:change')?.heldBack ?? false, false, 'the work is not done today: nothing is held back');
+});
+
+// Review chat's walk of preview 295 (1 December 2026): an owner or objective answer from a note about one task is not
+// ticked, with its line; one whose quote speaks of the process is ticked as before; nothing else changes.
+test('an answer to the owner or the objective is ticked only when its quote speaks of the process', () => {
+  const unknown = { value: null, status: 'unknown', sources: [] } as unknown as ProcessModel['meta']['owner'];
+  const m: ProcessModel = { ...gold, meta: { ...gold.meta, owner: unknown, objective: unknown } };
+  const OWNER = 'gap:unknown_value:meta::owner', OBJECTIVE = 'gap:unknown_value:meta::objective';
+  const NOTE = 'The HR coordinator owns scheduling the orientation meetings and books them within three working days of the start date.';
+  const task = callWith(m, [{ key: OWNER, note: NOTE, display: 'The HR coordinator', quote: 'The HR coordinator owns scheduling the orientation meetings' }]);
+  const r1 = buildReview(task.s, { model: m, list: task.list, triage: task.t, timeZone: 'UTC' });
+  const a1 = r1.answers.find(a => a.key === OWNER)!;
+  assert.deepEqual([a1.ticked, a1.checkWhole, a1.certainty], [false, true, 'stated'], 'listed, not ticked, with its line');
+  assert.equal(CALL_WORDS.wholeProcessLine, 'Check this one: the note may be about one task, not the whole process.');
+  const byHand = save(m, task, { ticked: new Set([a1.id]) });
+  assert.equal(byHand.after.meta.owner.value, 'The HR coordinator', 'it can still be ticked by hand');
+
+  const whole = callWith(m, [{ key: OWNER, note: 'Priya owns the onboarding process end to end.', display: 'Priya' }]);
+  const a2 = buildReview(whole.s, { model: m, list: whole.list, triage: whole.t, timeZone: 'UTC' }).answers.find(a => a.key === OWNER)!;
+  assert.deepEqual([a2.ticked, a2.checkWhole], [true, false], 'ticked as today');
+
+  const named = callWith(m, [{ key: OBJECTIVE, note: 'Vendor invoice processing exists to pay suppliers on time.', display: 'Pay suppliers on time.' }]);
+  const a3 = buildReview(named.s, { model: m, list: named.list, triage: named.t, timeZone: 'UTC' }).answers.find(a => a.key === OBJECTIVE)!;
+  assert.deepEqual([a3.ticked, a3.checkWhole], [true, false], "the process's own name, without its part in brackets");
+  const step = callWith(m, [{ key: OBJECTIVE, note: 'The goal of the match is to stop paying twice.', display: 'Stop paying twice.' }]);
+  assert.equal(buildReview(step.s, { model: m, list: step.list, triage: step.t, timeZone: 'UTC' }).answers.find(a => a.key === OBJECTIVE)!.checkWhole, true);
+
+  // Every other answer is unchanged: the same note against another question is ticked.
+  const other = callWith(gold, [{ key: 'gap:step_without_role:step:s-match:roleIds', note: 'The AP Clerk does the three-way match.', display: 'AP Clerk', pick: 'r-clerk' }]);
+  const a4 = buildReview(other.s, { model: gold, list: other.list, triage: other.t, timeZone: 'UTC' }).answers[0]!;
+  assert.deepEqual([a4.ticked, a4.checkWhole], [true, false]);
+});
+
+test('speaksOfProcess: the word "process", or the name; not "processing" alone', () => {
+  assert.equal(speaksOfProcess('Priya owns the onboarding process end to end', 'Employee onboarding'), true);
+  assert.equal(speaksOfProcess('She owns all our processes.', 'Employee onboarding'), true);
+  assert.equal(speaksOfProcess('Priya owns employee onboarding.', 'Employee onboarding (made-up)'), true);
+  assert.equal(speaksOfProcess('The HR coordinator owns scheduling the orientation meetings', 'Employee onboarding'), false);
+  assert.equal(speaksOfProcess('She runs the processing team.', 'Employee onboarding'), false);
 });

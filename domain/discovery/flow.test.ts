@@ -233,3 +233,38 @@ test('"Read it again" stops at the session\'s three readings, or its tokens, and
   // The panel's own calls do not stop a reading (they have their own cap).
   assert.equal(readAgainStopped({ tokens: 0, calls: 60, readings: 1 }), null);
 });
+
+// Guide chat's notes, 29 November 2026: a wish beside one step held no step back, so the first reading showed no sign of it.
+test('a wish that holds back no step is listed on the first reading; one that holds a step back is not', async () => {
+  const { wishesBesideSteps, WORDS } = await import('./flow.ts');
+  const { emptyState, noticedStep } = await import('./session.ts');
+  const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  // A wish whose words hold a step's every quote holds that step back; one beside the steps holds none.
+  const step = gold.steps.find(s => s.sources.length > 0)!;
+  const beside = 'In future the system should create the supplier record automatically.';
+  const holding = step.sources.map(x => ({ excerpt: x.excerpt, sourceId: x.sourceId }));
+  const s = noticedStep([], [{ excerpt: beside, sourceId: step.sources[0]!.sourceId }, ...holding], [], '2026-12-01T05:00:00.000Z')(emptyState());
+  const listed = wishesBesideSteps(gold, gold, s);
+  assert.ok(listed.includes(beside));
+  assert.ok(holding.every(h => !listed.includes(h.excerpt)), 'a wish that holds the step back is not listed');
+  assert.deepEqual(listed, [beside]);
+  assert.equal(WORDS.wishes(1), 'You also said what you want to change (1). You keep or set it aside once you start the process from this.');
+  assert.equal(WORDS.raised(1), '1 question raised from what you said.');
+  assert.equal(WORDS.raised(2), '2 questions raised from what you said.');
+  assert.equal(WORDS.onlyLeft, 'This is the only question left.');
+});
+
+// Guide chat's notes, 29 November 2026: a three-sentence answer; "This will record" kept two and dropped the third.
+test('the rest of an answer beyond the passage recorded is found, said, and kept under its own key', async () => {
+  const { restOfAnswer, restKey, WORDS } = await import('./flow.ts');
+  const answer = 'We get about 400 claims a month. Most come through the portal. Two branch offices still send paper claims.';
+  assert.equal(restOfAnswer(answer, 'We get about 400 claims a month. Most come through the portal.'), 'Two branch offices still send paper claims.');
+  assert.equal(restOfAnswer(answer, answer), null);
+  assert.equal(restOfAnswer('About 400. Yes.', 'About 400.'), null, 'a word or two is not more');
+  // The passage recorded inside a sentence: that sentence is what was recorded, not the rest (review, 1 December 2026).
+  const longer = 'We get about 300 claims a month. Most come from sales. Two branch offices still send paper claims.';
+  assert.equal(restOfAnswer(longer, 'about 300 claims a month'), 'Most come from sales. Two branch offices still send paper claims.');
+  assert.equal(restOfAnswer('We get about 300 claims a month.', 'about 300 claims a month'), null);
+  assert.equal(restKey('item:q-1'), 'rest:item:q-1');
+  assert.equal(WORDS.rest('Two branch offices still send paper claims.'), 'The rest of what you said is kept and read when you update the draft: “Two branch offices still send paper claims.”');
+});

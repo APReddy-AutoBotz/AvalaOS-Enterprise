@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { ProcessModel } from '../processModel/types.ts';
+import type { AccessMethod, ProcessModel } from '../processModel/types.ts';
 import { emptyModel } from '../processModel/empty.ts';
 import { orderedSteps } from '../processModel/selectors.ts';
 import { assessProcess } from '../assess/process.ts';
@@ -186,4 +186,17 @@ test('BRD: the Dependencies row asks whether the API does this work; a person\'s
   const kept = doc.sections.find(s => s.id === sec.id)!;
   assert.ok(kept.blocks.some(b => b.kind === 'rich' && b.html === '<p>Our own words on assumptions and dependencies.</p>'));
   assert.ok(kept.blocks.some(b => b.kind === 'table' && b.caption === 'Dependencies'));
+});
+
+// Guide notes, F1 (owner, 29 November 2026): the sample's SAP had five APIs the sources name as not available,
+// and the BRD listed "SAP S/4HANA has no API for this work." five times.
+test('BRD: an application with several APIs not available is one constraint line', () => {
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  const sys = m.systems[0];
+  const absent: AccessMethod = { method: 'api', operations: [], access: 'confirmed_absent', status: 'stated', sources: [] };
+  sys.access = [{ ...absent, name: 'A' }, { ...absent, name: 'B' }, { ...absent, name: 'C' }];
+  const lines = table(buildBrd(input(m)), '9', 'Constraints').rows.map(r => r[0].text);
+  assert.equal(lines.filter(t => t === `${sys.name} has no API for this work.`).length, 1);
+  sys.access = [];
+  assert.ok(!table(buildBrd(input(m)), '9', 'Constraints').rows.some(r => r[0].text.endsWith('has no API for this work.')));
 });

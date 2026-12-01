@@ -23,7 +23,7 @@ test('sources are read in the browser and listed; files that cannot be read say 
   await expect(rows.filter({ hasText: 'Meeting transcript' })).toContainText('01 discovery call 2026 10 06');
   await expect(rows.filter({ hasText: 'Word document' })).toBeVisible();
   await expect(rows.filter({ hasText: 'Flowchart (draw.io)' })).toContainText('46 passages');
-  await expect(page.getByRole('button', { name: 'Extract from 3 sources' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Read 3 sources' })).toBeDisabled();
   await expect(page.getByText('Extraction runs on the server and is not available in local mode.')).toBeVisible();
   expect(await primaryText(page)).not.toMatch(INTERNAL);
   await shot(page, '20-sources');
@@ -31,7 +31,7 @@ test('sources are read in the browser and listed; files that cannot be read say 
   // Archiving keeps the source listed, out of the next extraction.
   await rows.filter({ hasText: 'Word document' }).getByRole('button', { name: 'Archive' }).click();
   await expect(rows.filter({ hasText: 'Word document' })).toContainText('archived');
-  await expect(page.getByRole('button', { name: 'Extract from 2 sources' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Read 2 sources' })).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('source-row')).toHaveCount(3);
 });
