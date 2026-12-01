@@ -137,7 +137,9 @@ test('a label keeps an all-capitals first word; an application named in lower ca
   assert.equal(lowerFirst('Change expected in the next six months'), 'change expected in the next six months');
   assert.equal(appInText('accounting system'), 'the accounting system');
   assert.equal(appInText('the accounting system'), 'the accounting system');
-  for (const proper of ['SAP', 'Coupa', 'iPhone', 'SAP S/4HANA']) assert.equal(appInText(proper), proper);
+  assert.equal(appInText('expenses portal'), 'the expenses portal');
+  // A single word stays as typed: it may be a product's own name written in lower case.
+  for (const asTyped of ['SAP', 'Coupa', 'iPhone', 'SAP S/4HANA', 'salesforce', 'workday', 'jira']) assert.equal(appInText(asTyped), asTyped);
   // On the sample's card: "API of …" keeps its capitals, and a question-shaped label ends with its own mark.
   const cards = inputCards(gold, assessProcess(gold));
   const api0 = cards.find(c => c.key === 'input:api')!;

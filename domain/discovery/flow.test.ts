@@ -241,6 +241,10 @@ test('the rest of an answer beyond the passage recorded is found, said, and kept
   assert.equal(restOfAnswer(answer, 'We get about 400 claims a month. Most come through the portal.'), 'Two branch offices still send paper claims.');
   assert.equal(restOfAnswer(answer, answer), null);
   assert.equal(restOfAnswer('About 400. Yes.', 'About 400.'), null, 'a word or two is not more');
+  // The passage recorded inside a sentence: that sentence is what was recorded, not the rest (review, 1 December 2026).
+  const longer = 'We get about 300 claims a month. Most come from sales. Two branch offices still send paper claims.';
+  assert.equal(restOfAnswer(longer, 'about 300 claims a month'), 'Most come from sales. Two branch offices still send paper claims.');
+  assert.equal(restOfAnswer('We get about 300 claims a month.', 'about 300 claims a month'), null);
   assert.equal(restKey('item:q-1'), 'rest:item:q-1');
   assert.equal(WORDS.rest('Two branch offices still send paper claims.'), 'The rest of what you said is kept and read when you update the draft: “Two branch offices still send paper claims.”');
 });

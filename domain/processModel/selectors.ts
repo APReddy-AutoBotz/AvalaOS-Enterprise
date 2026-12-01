@@ -73,13 +73,13 @@ export interface Gap {
  * (questions/triage.ts), so a figure's question stored by a reading is asked as a question too.
  */
 /**
- * An application's name inside a question. A name read in lower case ("accounting system") is a description, not a
- * proper name, so it reads "the accounting system" (guide chat's notes, 29 November 2026: "Does accounting system have
- * an API …"). "SAP", "Coupa" and "iPhone" are unchanged.
+ * An application's name inside a question. A name of two or more words read in lower case ("accounting system") is a
+ * description, not a proper name, so it reads "the accounting system" (guide chat's notes, 29 November 2026: "Does
+ * accounting system have an API …"). A single word stays as typed ("salesforce"), and so do "SAP", "Coupa" and "iPhone".
  */
 export function appInText(name: string): string {
   const n = name.trim();
-  return /^[a-z]{2}/.test(n) && !/^the\s/i.test(n) ? `the ${n}` : n;
+  return /^[a-z]{2}/.test(n) && /\s/.test(n) && !/^the\s/i.test(n) ? `the ${n}` : n;
 }
 
 export function gapWording(m: ProcessModel, t: ElementTarget): { label: string; question: string } | null {

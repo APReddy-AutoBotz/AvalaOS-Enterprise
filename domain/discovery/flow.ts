@@ -251,15 +251,16 @@ export function keepWantedEdit(w: NoticedWanted): Edit {
 }
 
 /**
- * What an answer says beyond the passage recorded: its sentences of three words or more that the passage does not
- * hold, joined. Null when the passage holds it all. The whole answer is then kept to read when the draft is updated
+ * What an answer says beyond the passage recorded: its sentences of three words or more that neither hold the passage
+ * nor lie inside it, joined. Null when the passage holds it all. The whole answer is then kept to read when the draft is updated
  * (`restKey`), so nothing the person said is lost when only part of it answers the card.
  */
 export function restOfAnswer(answer: string, recorded: string): string | null {
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const held = norm(recorded);
+  // A sentence that holds the passage recorded, or lies inside it, is what was recorded, not the rest.
   const rest = (answer.match(/[^.!?]+[.!?]*/g) ?? []).map(x => x.trim())
-    .filter(x => norm(x).split(' ').filter(Boolean).length >= 3 && !held.includes(norm(x)));
+    .filter(x => { const n = norm(x); return n.split(' ').filter(Boolean).length >= 3 && !held.includes(n) && !(held && n.includes(held)); });
   return rest.length ? rest.join(' ') : null;
 }
 
