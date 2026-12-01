@@ -11,6 +11,7 @@ import type { JourneyStore } from '../store/types.ts';
 import { Button, cx, messageOf } from '../ui.tsx';
 import type { ModelEditor } from './useModelEditor.ts';
 import { buildAnswer } from '../../domain/questions/answer.ts';
+import { checksWhole, WHOLE_PROCESS_LINE } from '../../domain/questions/wholeProcess.ts';
 import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
@@ -131,6 +132,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   const [proposals, setProposals] = React.useState<Proposal[] | null>(null);
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
   const [done, setDone] = React.useState<string | null>(null);
+  const checkWhole = (p: Proposal) => checksWhole(items.find(i => i.key === p.itemKey)?.target, p.quote, model.meta.name);
 
   const find = async () => {
     setBusy(`Reading your answer against ${items.length} ${items.length === 1 ? 'question' : 'questions'}…`); setError(null); setDone(null);
@@ -139,7 +141,8 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       const r = await ctx.store.runAiTask(ctx.workspaceId, answerFromNotes.id, segments);
       const found = proposalsFrom(model, items, ids, ((r.data as { answers?: NoteFinding[] })?.answers) ?? []);
       setProposals(found);
-      setChosen(new Set(found.filter(p => p.certainty === 'stated').map(p => p.itemKey)));
+      // An answer to the owner or the objective from a note about one task is not ticked (plan whole-process-check, 1 December 2026).
+      setChosen(new Set(found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
     } catch (e) { setError(messageOf(e)); }
     finally { setBusy(null); }
   };
@@ -183,6 +186,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
                       <span className="mt-1 block text-sm text-slate-800"><span className="font-semibold text-[#002C4B]">Answer:</span> {p.display}</span>
                       <span className="mt-1 block border-l-2 border-sky-200 pl-2 text-xs italic text-slate-500">“{p.quote}”</span>
                       {p.certainty === 'inferred' && <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-200">Read between the lines: check it</span>}
+                      {checkWhole(p) && <span className="mt-1 block text-xs text-amber-900" data-testid="check-whole">{WHOLE_PROCESS_LINE}</span>}
                     </span>
                   </label>
                 </li>
