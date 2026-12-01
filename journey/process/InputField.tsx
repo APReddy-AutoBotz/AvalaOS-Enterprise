@@ -23,11 +23,19 @@ export function FieldInput({ name, field, model, value, onChange }: { name: stri
       </select>}
     </div>
   );
-  if (f.kind === 'change') return (
-    <fieldset className="space-y-1">{(['none', 'minor', 'major'] as const).map(l => (
-      <label key={l} className="flex items-center gap-2 text-sm"><input type="radio" name={name} checked={value.level === l} onChange={() => onChange({ ...value, level: l })} />{l === 'none' ? 'No change' : l === 'minor' ? 'Minor changes' : 'Major changes'}</label>
-    ))}</fieldset>
-  );
+  if (f.kind === 'change') {
+    // Only the half or halves still to say; both on one card, each under its own heading.
+    const levels = (key: 'level' | 'systemLevel', group: string) => (['none', 'minor', 'major'] as const).map(l => (
+      <label key={l} className="flex items-center gap-2 text-sm"><input type="radio" name={group} checked={value[key] === l} onChange={() => onChange({ ...value, [key]: l })} />{l === 'none' ? 'No change' : l === 'minor' ? 'Minor changes' : 'Major changes'}</label>
+    ));
+    if (f.process && f.systems.length) return (
+      <div className="space-y-3">
+        <fieldset className="space-y-1"><legend className="text-sm font-semibold text-slate-700">The process</legend>{levels('level', `${name}-process`)}</fieldset>
+        <fieldset className="space-y-1"><legend className="text-sm font-semibold text-slate-700">{`The applications (${f.systems.map(x => x.name).join(', ')})`}</legend>{levels('systemLevel', `${name}-applications`)}</fieldset>
+      </div>
+    );
+    return <fieldset className="space-y-1">{levels(f.process ? 'level' : 'systemLevel', name)}</fieldset>;
+  }
   if (f.kind === 'api') return (
     <ul className="space-y-1">{f.stepIds.map(id => (
       <li key={id} className="flex items-center gap-2 text-sm">

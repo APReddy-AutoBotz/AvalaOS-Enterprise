@@ -219,8 +219,9 @@ test('the review: a time with its unit, the change expected picked with its own 
   await expect(answers).toContainText('This will record: 40 minutes');
   await expect(answers).toContainText("Recorded in the assessment's inputs, which keep no quote");
   const choose = review.getByTestId('review-choose');
-  await expect(choose).toContainText('Do you expect the process to change in the next six months?');
-  await choose.getByTestId('review-field').getByLabel('Minor changes').check();
+  // The sample records neither half, and its steps use applications: one card asks both, each under its own heading.
+  await expect(choose).toContainText('Do you expect the process, or the applications it uses, to change in the next six months?');
+  await choose.getByTestId('review-field').getByRole('group', { name: 'The process' }).getByLabel('Minor changes').check();
   await expect(review.getByTestId('notes-kept')).toContainText('recorded without a quote');
 
   await review.getByTestId('save-call').click();

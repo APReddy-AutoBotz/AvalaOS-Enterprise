@@ -195,3 +195,17 @@ test('an answer quoted from inside what should change is held back, not ticked; 
   const outside = buildReview(withWish().s, { model: gold, list: inside.list, triage: inside.t, timeZone: 'UTC' });
   assert.deepEqual([outside.answers[0]!.heldBack, outside.answers[0]!.ticked], [false, true]);
 });
+
+test('change expected in the review: "pick the answer" offers only the half still to say, and records it', async () => {
+  const { setProfileFact } = await import('../processModel/patch.ts');
+  const m = setProfileFact(gold, { fact: 'processChange', value: 'minor' }).model;
+  const x = callWith(m, [{ key: 'input:change', note: 'SAP gets a small upgrade in spring.', display: 'minor' }]);
+  const review = buildReview(x.s, { model: m, list: x.list, triage: x.t, timeZone: 'UTC' });
+  const change = review.choose.find(c => c.key === 'input:change')!;
+  assert.equal(change.field?.kind, 'change');
+  assert.ok(change.field?.kind === 'change' && !change.field.process && change.field.systems.length > 0, 'only the applications');
+  assert.match(change.question, /^Do you expect .+ to change in the next six months\?$/);
+  const r = save(m, x, { ticked: new Set(), inputs: { 'input:change': { systemLevel: 'minor' } } });
+  assert.equal(r.edit.counts.answers, 1);
+  assert.deepEqual([r.after.meta.profile?.processChange?.value, r.after.meta.profile?.systemChange?.value], ['minor', 'minor']);
+});
