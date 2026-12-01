@@ -62,6 +62,7 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
                     {a.line && <span className="block text-xs text-amber-900">{a.line}</span>}
                     {a.input && <span className="block text-xs text-slate-500">{W.inputNoQuote}</span>}
                     {a.heldBack && <span className="block text-xs text-amber-900" data-testid="held-back">{W.heldBackLine}</span>}
+                    {a.checkWhole && <span className="block text-xs text-amber-900" data-testid="check-whole">{W.wholeProcessLine}</span>}
                   </span>
                 </label>
                 {a.needsUnit && (

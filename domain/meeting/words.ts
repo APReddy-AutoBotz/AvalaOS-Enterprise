@@ -134,6 +134,8 @@ export const CALL_WORDS = {
   /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */
   reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
   reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
+  /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
+  wholeProcessLine: 'Check this one: the note may be about one task, not the whole process.',
   /** The end's noticing call failed (guide note 12). */
   endNoticeFailed: 'The last notes were not read for what you want to change or for new questions.',
   answersHeading: (n: number) => `Answers (${n})`,

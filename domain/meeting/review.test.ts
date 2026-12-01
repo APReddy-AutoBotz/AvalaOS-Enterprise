@@ -12,7 +12,7 @@ import { triage } from '../questions/triage.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, newCall, type CallState, type Found } from './kept.ts';
 import { answerKey } from './panel.ts';
-import { buildReview, callEdit, callNotesSource } from './review.ts';
+import { buildReview, callEdit, callNotesSource, speaksOfProcess } from './review.ts';
 import { figureFromNote, figureNeeds, figureText, unitFrom } from './figures.ts';
 import { CALL_WORDS } from './words.ts';
 
@@ -233,4 +233,43 @@ test('a choice quoted from inside what should change is held back with its line;
   const y = callWith(newWork, [{ key: 'input:change', note: CLAIMS, display: 'major' }]);
   const notToday = buildReview({ ...y.s, wanted: [{ excerpt: CLAIMS, noteId: 'n1' }] }, { model: newWork, list: y.list, triage: y.t, timeZone: 'UTC' });
   assert.equal(notToday.choose.find(z => z.key === 'input:change')?.heldBack ?? false, false, 'the work is not done today: nothing is held back');
+});
+
+// Review chat's walk of preview 295 (1 December 2026): an owner or objective answer from a note about one task is not
+// ticked, with its line; one whose quote speaks of the process is ticked as before; nothing else changes.
+test('an answer to the owner or the objective is ticked only when its quote speaks of the process', () => {
+  const unknown = { value: null, status: 'unknown', sources: [] } as unknown as ProcessModel['meta']['owner'];
+  const m: ProcessModel = { ...gold, meta: { ...gold.meta, owner: unknown, objective: unknown } };
+  const OWNER = 'gap:unknown_value:meta::owner', OBJECTIVE = 'gap:unknown_value:meta::objective';
+  const NOTE = 'The HR coordinator owns scheduling the orientation meetings and books them within three working days of the start date.';
+  const task = callWith(m, [{ key: OWNER, note: NOTE, display: 'The HR coordinator', quote: 'The HR coordinator owns scheduling the orientation meetings' }]);
+  const r1 = buildReview(task.s, { model: m, list: task.list, triage: task.t, timeZone: 'UTC' });
+  const a1 = r1.answers.find(a => a.key === OWNER)!;
+  assert.deepEqual([a1.ticked, a1.checkWhole, a1.certainty], [false, true, 'stated'], 'listed, not ticked, with its line');
+  assert.equal(CALL_WORDS.wholeProcessLine, 'Check this one: the note may be about one task, not the whole process.');
+  const byHand = save(m, task, { ticked: new Set([a1.id]) });
+  assert.equal(byHand.after.meta.owner.value, 'The HR coordinator', 'it can still be ticked by hand');
+
+  const whole = callWith(m, [{ key: OWNER, note: 'Priya owns the onboarding process end to end.', display: 'Priya' }]);
+  const a2 = buildReview(whole.s, { model: m, list: whole.list, triage: whole.t, timeZone: 'UTC' }).answers.find(a => a.key === OWNER)!;
+  assert.deepEqual([a2.ticked, a2.checkWhole], [true, false], 'ticked as today');
+
+  const named = callWith(m, [{ key: OBJECTIVE, note: 'Vendor invoice processing exists to pay suppliers on time.', display: 'Pay suppliers on time.' }]);
+  const a3 = buildReview(named.s, { model: m, list: named.list, triage: named.t, timeZone: 'UTC' }).answers.find(a => a.key === OBJECTIVE)!;
+  assert.deepEqual([a3.ticked, a3.checkWhole], [true, false], "the process's own name, without its part in brackets");
+  const step = callWith(m, [{ key: OBJECTIVE, note: 'The goal of the match is to stop paying twice.', display: 'Stop paying twice.' }]);
+  assert.equal(buildReview(step.s, { model: m, list: step.list, triage: step.t, timeZone: 'UTC' }).answers.find(a => a.key === OBJECTIVE)!.checkWhole, true);
+
+  // Every other answer is unchanged: the same note against another question is ticked.
+  const other = callWith(gold, [{ key: 'gap:step_without_role:step:s-match:roleIds', note: 'The AP Clerk does the three-way match.', display: 'AP Clerk', pick: 'r-clerk' }]);
+  const a4 = buildReview(other.s, { model: gold, list: other.list, triage: other.t, timeZone: 'UTC' }).answers[0]!;
+  assert.deepEqual([a4.ticked, a4.checkWhole], [true, false]);
+});
+
+test('speaksOfProcess: the word "process", or the name; not "processing" alone', () => {
+  assert.equal(speaksOfProcess('Priya owns the onboarding process end to end', 'Employee onboarding'), true);
+  assert.equal(speaksOfProcess('She owns all our processes.', 'Employee onboarding'), true);
+  assert.equal(speaksOfProcess('Priya owns employee onboarding.', 'Employee onboarding (made-up)'), true);
+  assert.equal(speaksOfProcess('The HR coordinator owns scheduling the orientation meetings', 'Employee onboarding'), false);
+  assert.equal(speaksOfProcess('She runs the processing team.', 'Employee onboarding'), false);
 });
