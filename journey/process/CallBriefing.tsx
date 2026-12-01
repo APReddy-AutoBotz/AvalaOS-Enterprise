@@ -38,12 +38,12 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
   );
 }
 
-export function CallBriefing({ process, briefing, choices, onChoices, canRun, readsNotes, onStart, onOpenFiles }: {
+export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, onStart, onOpenFiles }: {
   process: string; briefing: Briefing; choices: BriefingChoices; onChoices: (c: BriefingChoices) => void;
   /** An editor: the panel can be started. */
   canRun: boolean;
-  /** Whether the workspace's AI can read the notes this month. */
-  readsNotes: boolean;
+  /** Why the notes will not be read, when they will not: the demo has no AI, or the month's allowance is used up. */
+  noReadingLine: string | null;
   onStart: () => void; onOpenFiles: () => void;
 }) {
   const [own, setOwn] = React.useState('');
@@ -150,7 +150,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, re
         <Button variant="ghost" onClick={() => window.print()}>{W.print}</Button>
         <span className="text-sm text-slate-600" role="status">{copied ?? ''}</span>
       </footer>
-      {canRun && !readsNotes && <p className="text-sm text-slate-600" data-testid="no-ai-line">{W.noAiThisMonth}</p>}
+      {canRun && noReadingLine && <p className="text-sm text-slate-600" data-testid="no-ai-line">{noReadingLine}</p>}
     </div>
   );
 }

@@ -1,12 +1,13 @@
 // The call's storage and its AI calls (package C, C3b; plan `claude/package-c-c3-plan-28-nov.md`). A running call
 // is kept on this device only, under `avala:call:{process}` (domain/meeting/kept.ts): nothing goes to the server
 // before Save. A reading is the two existing tasks, `answerFromNotes` and `discoveryQuestions`, through journey-ai
-// (store.runAiTask); the end reading is `answerFromNotes` on every open question. What each call costs is counted
+// (store.runAiTask); the end reading is `discoveryQuestions` on the notes no reading has read, then `answerFromNotes`
+// on every open question. What each call costs is counted
 // against the call's cap from the usage the server reports.
 import { answerFromNotes } from '../../domain/questions/notes.ts';
 import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
-import { applyEnd, applyReading, prepareEnd, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
+import { applyEnd, applyEndNotice, applyReading, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
@@ -89,10 +90,22 @@ export async function runReading(store: JourneyStore, workspaceId: string, s: Ca
   return latest => applyReading(latest, prep, { answers, notice }, { model: ctx.model, at: ctx.at(), asked: ctx.asked, list: ctx.list });
 }
 
-/** The end reading: every open question against all the notes, at most two calls, within the cap's last share. */
-export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number }> {
-  const prep = prepareEnd(s, ctx);
+/**
+ * The end reading: first, when some notes no reading has read, one noticing call on those (`prepareEndNotice`); then
+ * every open question against all the notes, at most two calls, within the cap's last share. `noticeFailed` says the
+ * noticing call failed, so the review can say so.
+ */
+export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; asked?: readonly string[]; timeZone?: string; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number; noticeFailed: boolean }> {
+  let call = s;
+  let noticeFailed = false;
+  const notice = prepareEndNotice(call, ctx);
+  if (notice) {
+    const r = await run(store, workspaceId, discoveryQuestions.id, notice.notice.segments, onError);
+    noticeFailed = r === 'failed';
+    call = applyEndNotice(call, notice, r, ctx);
+  }
+  const prep = prepareEnd(call, ctx);
   const results: CallResult[] = [];
   for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
-  return { call: applyEnd(s, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read };
+  return { call: applyEnd(call, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read, noticeFailed };
 }
