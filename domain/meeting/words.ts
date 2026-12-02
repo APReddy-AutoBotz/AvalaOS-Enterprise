@@ -1,6 +1,7 @@
 // Every line the call's screens say (package C, plan `claude/package-c-plan-26-nov.md`, sections 4 and 5, revision
 // 2). Working drafts: the owner's final word on them comes on the preview, before the screens merge. The rules in
 // this folder build their lines from these, so a word is changed in one place.
+import { WHOLE_PROCESS_LINE } from '../questions/wholeProcess.ts';
 import { OWNER_LABEL, type QOwner } from '../questions/triage.ts';
 
 /** A call's time on the clock of the analyst's device ("14:09"); `timeZone` only in tests. */
@@ -135,7 +136,7 @@ export const CALL_WORDS = {
   reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
   reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
   /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
-  wholeProcessLine: 'Check this one: the note may be about one task, not the whole process.',
+  wholeProcessLine: WHOLE_PROCESS_LINE,
   /** The end's noticing call failed (guide note 12). */
   endNoticeFailed: 'The last notes were not read for what you want to change or for new questions.',
   answersHeading: (n: number) => `Answers (${n})`,

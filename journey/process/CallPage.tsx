@@ -242,7 +242,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
-    <CallPanel process={data.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
+    <CallPanel process={data.name} modelName={model.meta.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
       voice={voiceProps(voice, store, data.workspace.id)}
       actions={{
         addNote: (text, speaker, spoken) => {

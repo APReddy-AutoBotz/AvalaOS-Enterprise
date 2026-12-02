@@ -4,6 +4,7 @@
 // answer quotes a note; a value a person confirmed is never overwritten (`answerAgainstConfirmed`); everything is
 // written through the existing operations. Pure rules here: the screen applies the edit when the analyst saves.
 import type { IngestSegment } from '../ingest/segment.ts';
+import { checksWhole } from '../questions/wholeProcess.ts';
 import type { ElementTarget, ProcessModel, RaisedBy, SourceLocator, SourceRef } from '../processModel/types.ts';
 import { addQuestion, deferQuestion, keepWanted, type OpResult } from '../processModel/patch.ts';
 import { holdsBackWanted, insideWanted } from '../discovery/wanted.ts';
@@ -158,20 +159,14 @@ export interface ReviewContext { model: ProcessModel; list: BriefItem[]; triage:
 /** The provisional reference of a quote, before the notes are a source: used only for the confirmed-value line. */
 const DRAFT_REF = (excerpt: string): SourceRef => ({ sourceId: 'call-notes', excerpt, locator: {} });
 
-const isOwnerOrObjective = (t: ElementTarget | undefined): boolean => t?.kind === 'meta' && (t.field === 'owner' || t.field === 'objective');
-
-/** Lower case, the marks between words made spaces, and the spaces made single. */
-const plain = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
 /**
- * Whether a quote speaks of the process as a whole: the word "process" (or "processes"), or the process's own name,
- * without a part in brackets at its end ("Vendor invoice processing (India, company code 1000)").
+ * Whether a finding answers the process's owner or objective from a quote that does not speak of the process: the
+ * review lists it unticked and the panel's "Found in your notes" shows the line (`CALL_WORDS.wholeProcessLine`). Words
+ * only in the panel: what it counts as answered does not change. `name` is the process's name.
  */
-export function speaksOfProcess(quote: string, name: string): boolean {
-  const q = ` ${plain(quote)} `;
-  if (/ process(es)? /.test(q)) return true;
-  const n = plain(name.replace(/\s*\([^)]*\)\s*$/, ''));
-  return n.length > 0 && q.includes(` ${n} `);
+export function checkWholeOf(f: Pick<Found, 'itemKey' | 'quote'>, s: CallState, ctx: { name: string; list: BriefItem[]; triage: Triage }): boolean {
+  const o = originOf(f.itemKey, s, ctx); // a choice has no origin here: it is picked, never ticked
+  return Boolean(o) && o!.kind !== 'input' && checksWhole(o!.item.target, f.quote, ctx.name);
 }
 
 export function buildReview(s: CallState, ctx: ReviewContext): Review {
@@ -195,7 +190,7 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     if (!o) continue;
     const needs = o.kind === 'input' ? figureNeeds(f.itemKey, n.text) : null;
     const held = heldBack(f);
-    const whole = o.kind !== 'input' && isOwnerOrObjective(o.item.target) && !speaksOfProcess(f.quote, ctx.model.meta.name);
+    const whole = checkWholeOf(f, s, { name: ctx.model.meta.name, list: ctx.list, triage: ctx.triage });
     const out = o.kind === 'item' ? answerAgainstConfirmed(ctx.model, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: DRAFT_REF(f.quote) }, write: x => ({ model: x, patch: [] }) }) : null;
     answers.push({
       id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), certainty: f.certainty,
