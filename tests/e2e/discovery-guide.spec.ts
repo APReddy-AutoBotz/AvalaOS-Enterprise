@@ -13,7 +13,7 @@ const WISH = 'In future the system should create the supplier record automatical
 const noticed = { questions: [], wanted: [{ segmentId: 'n:2', excerpt: WISH }] };
 const empty = { questions: [], wanted: [] };
 
-test('the wish beside the steps on the first reading; the count moves on Skip; "Left with" above the next card; answers counted from the cards', async ({ page }) => {
+test('the wish beside the steps on the first reading; the count moves on Skip; "Left with" above the next card; answers counted from the cards; after a reload the round counts from 1', async ({ page }) => {
   test.setTimeout(150_000);
   await page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, { extraction: [gold], discoveryQuestions: [noticed, empty, empty] });
   await signInAndCreateProcess(page);
@@ -65,4 +65,17 @@ test('the wish beside the steps on the first reading; the count moves on Skip; "
   const [noticeBox, cardBox] = [await notice.boundingBox(), await card.boundingBox()];
   expect(noticeBox!.y).toBeLessThan(cardBox!.y);
   expect(cardBox!.y - (noticeBox!.y + noticeBox!.height)).toBeLessThan(40);
+
+  // After a reload, with cards skipped before: the round begins at the card on screen and counts 1, 2, 3 in the order
+  // shown (review chat's walk, 1 December 2026: numbered by the full order, it read 1, 3, 6, …).
+  await page.reload();
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  await page.getByTestId('ask-panel').getByRole('tab', { name: 'Discovery' }).click();
+  await expect(question).toBeVisible({ timeout: 20_000 });
+  for (const at of [1, 2, 3]) {
+    await expect(heading).toHaveText(new RegExp(`^Question ${at} of ${n - 1} · `));
+    const q = (await question.textContent())!;
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(question).not.toHaveText(q);
+  }
 });
