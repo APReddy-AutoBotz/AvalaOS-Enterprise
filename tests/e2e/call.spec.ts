@@ -31,7 +31,7 @@ async function withStandIns(context: BrowserContext, r: unknown) {
 }
 
 /** A process holding the sample record, as an editor; Closing the gaps open on Assessment. */
-async function processWithRecord(page: Page, role: 'admin' | 'viewer' = 'admin') {
+async function processWithRecord(page: Page, role: 'admin' | 'viewer' = 'admin', model: unknown = gold) {
   await signInAndCreateProcess(page);
   const processUrl = page.url().replace(/\/sources$/, '');
   await page.goto(`${processUrl}/process`);
@@ -42,7 +42,7 @@ async function processWithRecord(page: Page, role: 'admin' | 'viewer' = 'admin')
     s.revisions.find((r: { state: string }) => r.state === 'working').model = gold;
     s.workspaces[0].role = role;
     localStorage.setItem(KEY, JSON.stringify(s));
-  }, { gold, KEY, role });
+  }, { gold: model, KEY, role });
   return processUrl;
 }
 
@@ -290,6 +290,39 @@ test('a wish typed after the last reading and End at once: the end reads it for 
   await expect(review.getByTestId('review-wanted')).toContainText(wish);
   await expect(review.getByTestId('end-notice-failed')).toHaveCount(0);
 });
+
+// The owner's question answered from a note about one task (plan `claude/whole-process-check-plan-1-dec.md`, owner,
+// 1 December 2026): "Found in your notes" shows "Check this one", words only; what the panel counts does not change.
+const OWNER_Q = 'Who owns this process as a whole?';
+const noOwner = { ...gold, meta: { ...gold.meta, owner: { value: null, status: 'unknown', sources: [] } } };
+for (const [note, quote, line] of [
+  ['The HR coordinator owns scheduling the orientation meetings and books them within three working days.', 'The HR coordinator owns scheduling the orientation meetings', true],
+  ['Priya owns the onboarding process end to end.', 'Priya owns the onboarding process end to end', false],
+] as const) {
+  test(`the panel's "Found in your notes" for the owner: ${line ? 'a task\'s owner shows "Check this one"' : 'the process\'s owner shows no line'}; the count is the same`, async ({ page, context }) => {
+    test.setTimeout(150_000);
+    const owner = { questionId: `@${OWNER_Q}`, value: quote.split(' owns')[0], interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: quote };
+    await withStandIns(context, { answerFromNotes: [{ answers: [owner] }, { answers: [] }], discoveryQuestions: [{ questions: [], wanted: [] }] });
+    const processUrl = await processWithRecord(page, 'admin', noOwner);
+    const call = await prepareCall(page, processUrl);
+    await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+    // The owner's question first, so the first reading reads it.
+    for (let i = 0; i < 20 && !(await call.getByTestId('briefing-item').first().textContent())?.includes(OWNER_Q); i++) {
+      await call.getByTestId('briefing-item').first().getByRole('button', { name: 'Leave out' }).click();
+    }
+    await expect(call.getByTestId('briefing-item').first()).toContainText(OWNER_Q);
+    await call.getByTestId('start-panel').click();
+    const panel = call.getByTestId('call-panel');
+    await addNote(call, note);
+    const found = panel.getByTestId('found');
+    await expect(found).toContainText(`May answer: ${OWNER_Q}`, { timeout: 20_000 });
+    await expect(found).toContainText('Stated in your notes');
+    await expect(found.getByTestId('check-whole')).toHaveCount(line ? 1 : 0);
+    if (line) await expect(found.getByTestId('check-whole')).toHaveText('Check this one: the note may be about one task, not the whole process.');
+    // Counted as answered either way: it is not suggested next.
+    await expect(panel.getByTestId('ask-next-question')).not.toHaveText(OWNER_Q);
+  });
+}
 
 test('"Prepare a call" in Discovery\'s "Where discovery stands" opens the same call window', async ({ page, context }) => {
   await withStandIns(context, replies);

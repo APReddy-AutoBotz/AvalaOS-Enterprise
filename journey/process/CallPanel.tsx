@@ -9,6 +9,7 @@ import type { CallState } from '../../domain/meeting/kept.ts';
 import { askedList, nextQuestion, panelLine, raisedToShow, type Readings, type Suggestion } from '../../domain/meeting/panel.ts';
 import { capFor, SPOKEN_NOTE_SECONDS } from '../../domain/meeting/limits.ts';
 import { figureFromNote } from '../../domain/meeting/figures.ts';
+import { checkWholeOf } from '../../domain/meeting/review.ts';
 import { CALL_WORDS as W, nextMonthName, clock } from '../../domain/meeting/words.ts';
 import { originLine, GROUP_HEADING } from '../../domain/discovery/card.ts';
 import type { Triage } from '../../domain/questions/triage.ts';
@@ -53,8 +54,11 @@ function lineFor(line: ReturnType<typeof panelLine>, month: string): string | nu
   return null;
 }
 
-export function CallPanel({ process, s, list, triage, now, readings, status, zone, voice, actions }: {
-  process: string; s: CallState; list: BriefItem[]; triage: Triage; now: string; readings: Readings; status: ReadStatus; zone?: string;
+export function CallPanel({ process, modelName = process, s, list, triage, now, readings, status, zone, voice, actions }: {
+  process: string;
+  /** The process's name in its record, which the review's "Check this one" rule reads (it defaults to `process`). */
+  modelName?: string;
+  s: CallState; list: BriefItem[]; triage: Triage; now: string; readings: Readings; status: ReadStatus; zone?: string;
   voice: { transcribe?: (audio: string) => Promise<string>; voiceLine?: string };
   actions: PanelActions;
 }) {
@@ -172,6 +176,7 @@ export function CallPanel({ process, s, list, triage, now, readings, status, zon
               <p className="font-semibold text-slate-900">{W.mayAnswer(f.question)}</p>
               <p className="text-slate-700">{W.wouldRecord(figureFromNote(f.itemKey, f.display, s.notes.find(n => n.id === f.noteId)?.text ?? ''))} <span className={cx('ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset', f.certainty === 'stated' ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-amber-50 text-amber-900 ring-amber-200')}>{f.certainty === 'stated' ? W.stated : W.inferred}</span></p>
               <p className="text-xs italic text-slate-500">{W.quoteAt(f.quote, timeOf(f.noteId))}</p>
+              {checkWholeOf(f, s, { name: modelName, list, triage }) && <p className="text-xs text-amber-900" data-testid="check-whole">{W.wholeProcessLine}</p>}
               <button type="button" className="text-xs font-semibold text-[#002C4B] hover:underline" onClick={() => actions.dismiss(f.itemKey, f.noteId)}>{W.notRight}</button>
             </li>
           ))}
