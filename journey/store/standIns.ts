@@ -13,7 +13,11 @@ import { EXTRACTION, standInReading, standInRefusal, standInReply, standInTransc
 import { StoreError } from './types.ts';
 
 export interface StandInCall { task: string; answered: boolean; why?: string; sources?: ReadSources[]; /** Noticing (5b): the person's words it was given, segment by segment. */ said?: string[] }
-export interface StandIn { run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown }
+export interface StandIn {
+  run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
+  /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
+  keyTrouble(): { at: string; kind: 'refused' | 'no_credit' } | null;
+}
 
 /**
  * A recorded answer may name its question by words, `questionId: '@Who owns this process as a whole?'`, where its
@@ -29,7 +33,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   }) };
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[] }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit' } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -39,6 +43,10 @@ export function standInFromPage(): StandIn | undefined {
   const log: StandInCall[] = (page.__avalaStandInLog = []);
   const used: Record<string, number> = {};
   return {
+    keyTrouble() {
+      const t = page.__avalaKeyTrouble;
+      return t && typeof t.at === 'string' ? { at: t.at, kind: t.kind === 'no_credit' ? 'no_credit' : 'refused' } : null;
+    },
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);
       const said = task === 'discoveryQuestions' ? { said: segments.filter(x => x.id.startsWith('n:')).map(x => x.text) } : {};

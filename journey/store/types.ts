@@ -42,6 +42,8 @@ export interface AiUsage {
   allowance: (Allowance & { source: 'workspace' | 'platform' }) | null;
   /** True when there were more rows than were read. */
   partial: boolean;
+  /** For the platform owner only: the platform key's last refusal, while no call on it has worked since (domain/ai/refused.ts). */
+  keyTrouble?: { at: string; kind: 'refused' | 'no_credit' } | null;
 }
 export interface Workspace {
   id: string; name: string; organizationName: string; role: 'admin' | 'editor' | 'viewer'; canApprove: boolean; job?: Job | null;

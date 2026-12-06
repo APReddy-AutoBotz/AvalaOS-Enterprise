@@ -5,7 +5,7 @@
 import React from 'react';
 import type { BriefItem } from '../../domain/meeting/briefing.ts';
 import { itemHeading } from '../../domain/meeting/briefing.ts';
-import type { CallState } from '../../domain/meeting/kept.ts';
+import { notesRoom, type CallState } from '../../domain/meeting/kept.ts';
 import { askedList, nextQuestion, panelLine, raisedToShow, type Readings, type Suggestion } from '../../domain/meeting/panel.ts';
 import { capFor, SPOKEN_NOTE_SECONDS } from '../../domain/meeting/limits.ts';
 import { figureFromNote } from '../../domain/meeting/figures.ts';
@@ -17,7 +17,11 @@ import { OWNER_LABEL } from '../../domain/questions/triage.ts';
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { Button, CARD, cx } from '../ui.tsx';
 
-export type ReadStatus = { kind: 'reading' } | { kind: 'read'; at: string } | { kind: 'failed' } | { kind: 'minute'; line: string } | null;
+/**
+ * The last reading's outcome. A failed one carries how many failed in a row (a refusal for the minute's limit counts)
+ * and when the last good one ended, so the panel says so from the second (readiness plan 1.1).
+ */
+export type ReadStatus = { kind: 'reading' } | { kind: 'read'; at: string } | { kind: 'failed'; inRow?: number; lastGood?: string | null } | { kind: 'minute'; line: string; inRow?: number; lastGood?: string | null } | null;
 
 export interface PanelActions {
   addNote(text: string, speaker: string | undefined, spoken: boolean): string | null;
@@ -82,6 +86,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
   const raised = raisedToShow(s, now);
   const asked = askedList(s, list, triage);
   const found = s.found;
+  const room = notesRoom(s);
   const timeOf = (id: string) => { const n = s.notes.find(x => x.id === id); return n ? clock(n.at, zone) : ''; };
   const add = () => {
     const r = actions.addNote(note, speaker === W.me ? undefined : speaker, spoken);
@@ -154,6 +159,10 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
             {readings === 'ok' && line !== 'capped' && status?.kind !== 'reading' && <> · <button type="button" onClick={actions.readNow} className="font-semibold text-[#002C4B] underline">{W.readNow}</button></>}
           </span>
         </div>
+        {(status?.kind === 'failed' || status?.kind === 'minute') && (status.inRow ?? 0) >= 2 && (
+          <p className="text-sm text-amber-800" data-testid="read-failed-row">{W.readFailedRow(status.inRow!, status.lastGood ? clock(status.lastGood, zone) : null)}</p>
+        )}
+        {room && !refusal && <p className="text-sm text-amber-800" data-testid="nearly-full">{W.nearlyFull(room.chars, room.notes)}</p>}
         {refusal && <p className="text-sm text-amber-800" data-testid="notes-full">{refusal}</p>}
         <ul className="space-y-1.5" data-testid="notes">
           {[...s.notes].reverse().map(n => (

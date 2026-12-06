@@ -220,6 +220,19 @@ function mergedReadThrough(a: CallState, b: CallState, notes: CallNote[]): Recor
 const tidy = (s: string) => s.replace(/\r/g, '').replace(/\n\s*\n+/g, '\n').trim();
 const total = (notes: CallNote[]) => notes.reduce((t, n) => t + n.text.length, 0);
 
+/** From this share of the notes' room, the panel says how much is left (readiness plan 5.1, owner, 6 December 2026). */
+export const NEARLY_FULL = 0.8;
+
+/**
+ * How much room is left for notes, when the call has used `NEARLY_FULL` or more of either limit (characters or
+ * notes); null before then. The panel shows it under the notes box, so a full box is never a surprise.
+ */
+export function notesRoom(s: CallState): { chars: number; notes: number } | null {
+  const used = total(s.notes);
+  if (used < CALL_LIMITS.chars * NEARLY_FULL && s.notes.length < CALL_LIMITS.notes * NEARLY_FULL) return null;
+  return { chars: Math.max(0, CALL_LIMITS.chars - used), notes: Math.max(0, CALL_LIMITS.notes - s.notes.length) };
+}
+
 export type NoteRefusal = 'empty' | 'full';
 
 /** Adds a note at the end; refused when it is empty, or the call is at 300 notes or 20,000 characters. */

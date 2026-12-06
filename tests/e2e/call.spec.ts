@@ -417,6 +417,29 @@ test('the fallback lines: a failed reading, the minute limit and the month\'s al
   await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
 });
 
+// Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;
+// from 80% of the notes' room the panel says what is left. Download my notes is on the panel all through the call (1.2).
+test('two failed readings in a row say so; nearly full notes say what is left; Download my notes is on the panel', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  // Noticing has no reply, so both readings fail.
+  await withStandIns(context, { answerFromNotes: [{ answers: [] }, { answers: [] }], discoveryQuestions: [] });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const panel = await startPanel(call);
+  await expect(panel.getByRole('button', { name: 'Download my notes' })).toBeVisible();
+
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText('Your last notes could not be read.', { timeout: 20_000 });
+  await expect(panel.getByTestId('read-failed-row')).toHaveCount(0);
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await panel.getByRole('button', { name: 'Read now' }).click();
+  await expect(panel.getByTestId('read-failed-row')).toHaveText('2 readings in a row have failed, and none has worked yet on this call. Your notes are kept, and you can carry on from the list.', { timeout: 20_000 });
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+
+  await expect(panel.getByTestId('nearly-full')).toHaveCount(0);
+  for (let i = 0; i < 8; i++) await addNote(call, `Note ${i}: ${'a'.repeat(1_990)}`);
+  await expect(panel.getByTestId('nearly-full')).toContainText('Your notes are nearly full:');
+  await expect(panel.getByTestId('nearly-full')).toContainText('notes left. End the call before then to keep them all.');
 // Readiness plan 7.1 to 7.4 (owner, 6 December 2026): the briefing, the panel and the review pass the automatic
 // accessibility check; the briefing's buttons name their question; the panel's lines are announced; focus moves to the
 // next question after Asked, to the review's heading after End, and to what was saved after Save.
