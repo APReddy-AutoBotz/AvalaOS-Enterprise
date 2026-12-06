@@ -4,6 +4,7 @@
 // "Call notes" source and one edit. The readings are recorded replies (journey/store/standIns.ts), and the call is
 // kept on this device only: nothing is written to the store before Save.
 import fs from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 
@@ -461,6 +462,47 @@ test('the briefing: what to tell the people on the call; a provider not measured
   call = await prepareCall(page, processUrl);
   await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
   await expect(call.getByTestId('not-measured')).toHaveText('Calls have not been measured with Azure OpenAI yet, so the panel may suggest questions less well. Your notes are kept and read as usual.');
+});
+
+// Readiness plan 7.1 to 7.4 (owner, 6 December 2026): the briefing, the panel and the review pass the automatic
+// accessibility check; the briefing's buttons name their question; the panel's lines are announced; focus moves to the
+// next question after Asked, to the review's heading after End, and to what was saved after Save.
+async function noSeriousFaults(page: Page, testId: string) {
+  const result = await new AxeBuilder({ page }).include(`[data-testid="${testId}"]`).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+test('the call screens: no serious accessibility faults; buttons name their question; focus follows the analyst', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  const first = call.getByTestId('briefing-item').first();
+  await expect(first.getByRole('button', { name: `Move down: ${FIRST}`, exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: `Leave out: ${FIRST}`, exact: true })).toBeVisible();
+  await noSeriousFaults(call, 'call-briefing');
+
+  await call.getByTestId('start-panel').click();
+  const panel = call.getByTestId('call-panel');
+  await addNote(call, NOTE);
+  await expect(panel.getByTestId('found')).toContainText('May answer:', { timeout: 20_000 });
+  await expect(panel.getByTestId('ask-next-question')).toHaveAttribute('aria-live', 'polite');
+  await noSeriousFaults(call, 'call-panel');
+  const before = await panel.getByTestId('ask-next-question').textContent();
+  await panel.getByTestId('asked').click();
+  await expect(panel.getByTestId('ask-next-question')).not.toHaveText(before ?? '');
+  await expect(panel.getByTestId('ask-next-question')).toBeFocused();
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByRole('heading', { name: 'What the call settled' })).toBeFocused();
+  await noSeriousFaults(call, 'call-review');
+
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('saved-line')).toBeFocused();
 });
 
 test('signing out with a call not finished asks first; the window warns before it closes with notes not saved', async ({ page, context }) => {

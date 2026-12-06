@@ -63,6 +63,13 @@ async function load(store: JourneyStore, processId: string, me: Me): Promise<Loa
  * `stageHref` gives the address of one of the process's stages, under the prefix the journey runs under; the call's
  * links open it in the main window when there is one (the window that opened this one), else here.
  */
+/** After Save, focus starts on what was saved (readiness plan 7.4). */
+function FocusedLine({ children }: { children: React.ReactNode }) {
+  const ref = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { ref.current?.focus(); }, []);
+  return <p ref={ref} tabIndex={-1} role="status" className="text-base font-semibold text-slate-900 outline-none" data-testid="saved-line">{children}</p>;
+}
+
 export function CallPage({ store, processId, me, stageHref }: { store: JourneyStore; processId: string; me: Me; stageHref: (stage: StageId) => string }) {
   const [loaded, setLoaded] = React.useState<Loaded | string | null>(null);
   const reload = React.useCallback(() => { load(store, processId, me).then(setLoaded).catch(e => setLoaded(messageOf(e))); }, [store, processId, me]);
@@ -292,7 +299,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
 
   return shell(
     <section className={cx(CARD, 'space-y-3 p-6')} data-testid="call-saved">
-      <p className="text-base font-semibold text-slate-900">{W.saved(recorded, result?.text ?? '')}</p>
+      <FocusedLine>{W.saved(recorded, result?.text ?? '')}</FocusedLine>
       {result && result.left.length > 0 && <>
         <p className="text-sm text-slate-700">{W.stillOpen}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{result.left.map(g => <li key={g.owner}>{g.label}: {g.items.length}</li>)}</ul>
