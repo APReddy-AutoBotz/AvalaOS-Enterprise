@@ -19,7 +19,7 @@ import { figureNeeds, figureText, unitFrom, type TimeUnit } from './figures.ts';
 import type { BriefItem } from './briefing.ts';
 import type { CallNote, CallState, Found, Raised } from './kept.ts';
 import { answerKey, itemFor } from './panel.ts';
-import { callSummary, clock, day } from './words.ts';
+import { callFacts, callSummary, clock, day } from './words.ts';
 
 export const CALL_NOTES_KIND = 'Call notes';
 
@@ -336,5 +336,5 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
   const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
-  return { op, summary: callSummary(ctx.date, counts), counts };
+  return { op, summary: callSummary(ctx.date, counts, { notes: ctx.source.title, facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
 }

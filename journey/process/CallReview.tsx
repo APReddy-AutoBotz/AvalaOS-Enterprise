@@ -36,12 +36,15 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   const tick = (id: string, on: boolean) => { const n = new Set(ticked); on ? n.add(id) : n.delete(id); setTicked(n); };
   const box = (id: string, disabled = false) => <input type="checkbox" className="mt-1" checked={ticked.has(id)} disabled={disabled} onChange={e => tick(id, e.target.checked)} />;
   const save = () => onSave({ ticked, periods: periods as SaveChoice['periods'], picks, units, inputs });
+  // After End and review, focus starts on the review's heading (readiness plan 7.4).
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { heading.current?.focus(); }, []);
   const nothing = [review.answers, review.choose, review.keepOpen, review.own, review.leftWith, review.wanted].every(x => x.length === 0);
 
   return (
     <div className="space-y-5" data-testid="call-review">
       <header>
-        <h1 className="font-display text-2xl font-semibold text-[#002C4B]">{W.reviewHeading}</h1>
+        <h1 ref={heading} tabIndex={-1} className="font-display text-2xl font-semibold text-[#002C4B] outline-none">{W.reviewHeading}</h1>
         <p className="mt-1 text-sm text-slate-600" data-testid="review-line">{nothing ? (noAi ? W.reviewNothingDemo : W.reviewNothing) : W.reviewLine}</p>
         {noticeFailed && <p className="mt-1 text-sm text-amber-900" data-testid="end-notice-failed">{W.endNoticeFailed}</p>}
         {limited !== null && <p className="mt-1 text-sm text-slate-600">{W.endReadingLimited(limited)}</p>}
