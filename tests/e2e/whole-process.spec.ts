@@ -53,7 +53,7 @@ test('"Answer several from notes": a task\'s owner is not ticked, with "Check th
   await expect(assistant.getByTestId('held-line')).toHaveText('Held back before sending: 1 bank account number, 1 phone number.');
   await assistant.getByLabel('Your answers').fill(NOTES);
   await expect(assistant.getByTestId('held-line')).toHaveText('');
-  await expect(assistant.getByLabel('Your answers')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back. Leave out personal data the process does not need.");
+  await expect(assistant.getByLabel('Your answers')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back where recognised. Leave out personal data the process does not need.");
   await assistant.getByRole('button', { name: 'Find the answers' }).click();
   const proposals = assistant.getByTestId('proposals');
   await expect(proposals.getByRole('listitem')).toHaveCount(2);

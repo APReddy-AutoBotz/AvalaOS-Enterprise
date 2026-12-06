@@ -5,4 +5,4 @@
 // rule (plan `claude/hold-back-rule-plan-6-dec.md`, part 3; wording for the owner's approval in its pull request) it also
 // says what the server holds back, and `heldLine` says, as the person types, what it will hold back of their words.
 
-export const SENT_LINE = "What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back. Leave out personal data the process does not need.";
+export const SENT_LINE = "What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back where recognised. Leave out personal data the process does not need.";

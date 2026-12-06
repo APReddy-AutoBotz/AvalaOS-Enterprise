@@ -94,7 +94,7 @@ test('Discovery: own words read into steps, one question at a time, a shape answ
   await discovery.getByLabel('Assess it and document it').check();
   await discovery.getByLabel('In your own words').fill(WORDS);
   // Readiness 2.1: the line under a box the AI reads, also read out with the box.
-  await expect(discovery.getByLabel('In your own words')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back. Leave out personal data the process does not need.");
+  await expect(discovery.getByLabel('In your own words')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back where recognised. Leave out personal data the process does not need.");
   expect(await stored(page)).toEqual({ sources: [], working: null, sessions: 0 });
   await discovery.getByRole('button', { name: 'Save and read it' }).click();
 
@@ -140,7 +140,7 @@ test('Discovery: own words read into steps, one question at a time, a shape answ
   await expect(card.getByTestId('discovery-question')).toHaveText('When is a case finished: what is the last thing that happens?');
   await expect(card.getByTestId('discovery-waits')).toBeVisible();
   await card.getByLabel('Or answer in your own words').fill(END);
-  await expect(card.getByLabel('Or answer in your own words')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back. Leave out personal data the process does not need.");
+  await expect(card.getByLabel('Or answer in your own words')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back where recognised. Leave out personal data the process does not need.");
   await card.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(discovery.getByTestId('discovery-notice')).toHaveText('Kept. The draft is unchanged until you update it (1 answer waiting).');
   expect((await stored(page)).working).toEqual(afterLeave);
