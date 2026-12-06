@@ -88,6 +88,11 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
     if (r === 'full') setRefusal(W.notesFull);
     else if (r === null) { setNote(''); setSpoken(false); setRefusal(null); }
   };
+  // After Asked, focus moves to the next suggestion, or to the line saying nothing is left (readiness plan 7.4).
+  const next = React.useRef<HTMLParagraphElement>(null);
+  const focusNext = React.useRef(false);
+  const sugKey = sug?.card.key ?? null;
+  React.useEffect(() => { if (focusNext.current) { focusNext.current = false; next.current?.focus(); } }, [sugKey]);
   const heading = sug ? (sug.toConfirm ? W.toConfirm : sug.own ? W.ownHeading : GROUP_HEADING[sug.card.group] ?? itemHeading({ card: sug.card })) : '';
 
   return (
@@ -108,9 +113,10 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
 
       <section className={cx(CARD, 'border-l-4 border-l-[#FFBC03] p-5')} aria-label="Ask next" data-testid="ask-next">
         {line === 'checking' ? <p className="text-sm text-slate-700" role="status" data-testid="checking">{W.checking}</p>
-          : !sug ? <p className="text-sm text-slate-700" data-testid="nothing-left">{W.nothingLeft}</p> : <>
+          : !sug ? <p ref={next} tabIndex={-1} className="text-sm text-slate-700 outline-none" data-testid="nothing-left">{W.nothingLeft}</p> : <>
             <p className="text-xs font-semibold text-slate-500">{W.askNext(heading)}</p>
-            <p className="mt-1 text-base font-semibold text-slate-900" data-testid="ask-next-question">{sug.card.question}</p>
+            {/* Announced when it changes (readiness plan 7.2); focused after Asked (7.4). */}
+            <p ref={next} tabIndex={-1} aria-live="polite" className="mt-1 text-base font-semibold text-slate-900 outline-none" data-testid="ask-next-question">{sug.card.question}</p>
             {sug.toConfirm ? <>
               <p className="mt-1 text-xs text-slate-700" data-testid="to-confirm">{W.toConfirmLine(sug.toConfirm.display, sug.toConfirm.quote, timeOf(sug.toConfirm.noteId))}</p>
               <p className="mt-0.5 text-xs font-semibold text-slate-700">{W.toConfirmAsk}</p>
@@ -124,13 +130,13 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button onClick={() => actions.asked(sug)} data-testid="asked">{W.asked}</Button>
+                <Button onClick={() => { focusNext.current = true; actions.asked(sug); }} data-testid="asked">{W.asked}</Button>
                 <Button variant="secondary" onClick={() => actions.skip(sug.card.key)}>{W.skip}</Button>
                 <Button variant="ghost" onClick={() => setLeaving(sug.card.key)}>{W.someoneElse}</Button>
               </div>
             )}
           </>}
-        {fallback && <p className="mt-3 text-xs text-slate-600" data-testid="panel-line">{fallback}</p>}
+        {fallback && <p role="status" className="mt-3 text-xs text-slate-600" data-testid="panel-line">{fallback}</p>}
       </section>
 
       <section aria-label="Your notes" className="space-y-2">
@@ -158,7 +164,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
                   <button type="button" className="text-xs font-semibold" onClick={() => { actions.editNote(n.id, editing.text); setEditing(null); }}>Save</button>
                 </span>
               ) : <>
-                <span className="text-slate-500">{clock(n.at, zone)} · {n.speaker ?? W.me}: </span>{n.text}{n.spoken && <span className="text-slate-400"> {W.spoken}</span>}
+                <span className="text-slate-500">{clock(n.at, zone)} · {n.speaker ?? W.me}: </span>{n.text}{n.spoken && <span className="text-slate-500"> {W.spoken}</span>}
                 <span className="ml-2 text-xs text-[#002C4B]">
                   <button type="button" className="hover:underline" onClick={() => setEditing({ id: n.id, text: n.text })}>Edit</button> · <button type="button" className="hover:underline" onClick={() => actions.removeNote(n.id)}>Remove</button>
                 </span>

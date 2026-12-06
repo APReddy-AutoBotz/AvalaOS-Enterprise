@@ -39,6 +39,8 @@ export const CALL_WORDS = {
   elsewhere: 'Not for this call: ask someone else',
   openFiles: 'Open the question files',
   start: 'Start the call panel',
+  /** A briefing button's name for a screen reader, with its question (readiness plan 7.3). */
+  itemAction: (action: string, question: string) => `${action}: ${question}`,
   /** Only where the store has no AI, which is only the demo (guide note 8, 1 December 2026); the month's allowance has `allowanceUsed`. */
   noAiDemo: 'The demo does not read your notes: that needs the AI, which the demo does not call. The panel still keeps your notes and follows this order.',
   copyAgenda: 'Copy the agenda',
