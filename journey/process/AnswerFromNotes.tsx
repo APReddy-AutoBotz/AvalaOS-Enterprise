@@ -17,6 +17,7 @@ import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
 import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
@@ -78,6 +79,7 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
   sent?: boolean;
 }) {
   const sentId = React.useId();
+  const held = React.useMemo(() => (sent ? heldLine(heldCounts(value)) : ''), [sent, value]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // Spoken words past the box's limit are not added, and the box says so (review, 24 November 2026).
@@ -121,6 +123,8 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
           : voiceLine ? <span data-testid="no-voice">{voiceLine}</span> : ''}
       </p>
       {sent && <p id={sentId} className="text-xs text-slate-500" data-testid="sent-line">{SENT_LINE}</p>}
+      {/* What the server will hold back of these words (domain/ai/holdBack.ts, the same rule): counts only, never a value. */}
+      {sent && <p className="text-xs font-medium text-slate-600" aria-live="polite" data-testid="held-line">{held}</p>}
     </div>
   );
 }

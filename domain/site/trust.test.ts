@@ -106,3 +106,13 @@ test('the privacy notice says what happens to the notes taken in a call: kept on
   // Dated by the fifteenth release's own commit; a later change to the privacy text empties it until its own release (readiness 1.2, 6 December 2026).
   assert.ok(UPDATED.privacy === null || Date.parse(UPDATED.privacy) >= Date.parse('29 November 2026'), String(UPDATED.privacy));
 });
+
+test('the privacy notice says what the hold-back rule holds back, that names and email addresses are sent, and what cannot be held back', () => {
+  const text = pageText(pages.find(p => p.id === 'privacy')!);
+  assert.ok(text.includes('our server holds back the numbers it recognises as identifying a payment card, a bank account or a person'));
+  assert.ok(text.includes('keys or passwords pasted by mistake'));
+  assert.ok(text.includes('Names and email addresses are not held back: they are sent as typed.'));
+  assert.ok(text.includes('Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.'));
+  assert.equal(UPDATED.privacy, null, 'dated by the release\'s own commit');
+});
+
