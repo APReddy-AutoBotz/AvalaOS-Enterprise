@@ -456,7 +456,7 @@ function Describe({ m, asksPurpose, boxVoice, capped, busy, onSave, onSources }:
           {card.key === 'start:purpose' && picks[card.key] === 'decided' && <p className="mt-2 text-sm text-slate-600" data-testid="discovery-decided">{WORDS.decided}</p>}
         </div>
       ))}
-      <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7} placeholder="For example: Supplier invoices arrive by email. Someone in accounts payable checks them against the purchase order…" {...boxVoice} />
+      <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7} sent placeholder="For example: Supplier invoices arrive by email. Someone in accounts payable checks them against the purchase order…" {...boxVoice} />
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="accent" disabled={busy || capped || words.trim().length < MIN_WORDS} onClick={() => onSave(words, first.filter(c => picks[c.key]).map(c => [c, picks[c.key]!] as [Card, string]))}>{busy ? 'Saving…' : 'Save and read it'}</Button>
         <span className="text-xs text-slate-500">{words.trim().length < MIN_WORDS ? 'A few sentences at least. Your choices above are saved with it.' : `${WORDS.kept} Your choices above are saved with it.`}</span>
@@ -577,7 +577,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       {!empty && <p className="text-xs text-slate-500">It becomes a working draft you can edit. Nothing is approved yet.</p>}
       {adding && (
         <div className="space-y-2">
-          <AnswerBox label="What to add" value={words} onChange={setWords} rows={4} placeholder="What else happens, who does it, in which application…" {...boxVoice} />
+          <AnswerBox label="What to add" value={words} onChange={setWords} rows={4} sent placeholder="What else happens, who does it, in which application…" {...boxVoice} />
           <Button disabled={busy || words.trim().length < 2} onClick={() => onAdd(words)}>{stopped ? 'Save my words' : 'Save and read it again'}</Button>
         </div>
       )}
@@ -772,7 +772,7 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
                 <Button variant="ghost" disabled={busy} onClick={() => run(async () => { if (await commit(dropLater(card.key))) setText(''); })}>Clear my kept words</Button>
               </div>
             )}
-            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} rows={3} maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
+            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} rows={3} sent maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
           </>
         )}
         {reading?.r.kind === 'unanswered' && <p className="text-sm text-slate-700">{reading.r.message}</p>}
