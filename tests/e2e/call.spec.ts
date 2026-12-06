@@ -440,6 +440,8 @@ test('two failed readings in a row say so; nearly full notes say what is left; D
   for (let i = 0; i < 8; i++) await addNote(call, `Note ${i}: ${'a'.repeat(1_990)}`);
   await expect(panel.getByTestId('nearly-full')).toContainText('Your notes are nearly full:');
   await expect(panel.getByTestId('nearly-full')).toContainText('notes left. End the call before then to keep them all.');
+});
+
 // Readiness plan 7.1 to 7.4 (owner, 6 December 2026): the briefing, the panel and the review pass the automatic
 // accessibility check; the briefing's buttons name their question; the panel's lines are announced; focus moves to the
 // next question after Asked, to the review's heading after End, and to what was saved after Save.
