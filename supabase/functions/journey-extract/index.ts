@@ -37,6 +37,8 @@ import { parseDrawio } from '../../../domain/flowchart/drawio.ts';
 import { graphToSegments } from '../../../domain/flowchart/graph.ts';
 import { readFlowchart, readingToGraph } from '../../../domain/flowchart/vision.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
+import { ALERT_WINDOW_MS, KEY_CODE, KEY_CODES, keyTroubleOf, ownerAlert, shouldAlertOwner, type KeyTrouble } from '../../../domain/ai/refused.ts';
+import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
 } from '../../../domain/ai/providers.ts';
@@ -121,13 +123,21 @@ async function callProvider(conn: AiConnection, body: Record<string, unknown>) {
       const res = await fetch(target.url, {
         method: 'POST', signal: ctl.signal, body: payload, headers: target.headers, redirect: 'error',
       });
-      if (isRetryableStatus(res.status) && attempt < 3) { await res.body?.cancel(); await sleep(attempt * 2000); continue; }
-      const json = await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }));
-      if (!res.ok && !json?.error) json.error = { message: typeof json?.message === 'string' ? json.message.slice(0, 300) : `HTTP ${res.status}` };
-      const parsed = parseProviderReply(conn, json);
+      let early: unknown = null;
+      if (isRetryableStatus(res.status) && attempt < 3) {
+        // An account out of credit answers 429 too (OpenAI): asking again would not help, so it is read first.
+        if (res.status !== 429) { await res.body?.cancel(); await sleep(attempt * 2000); continue; }
+        early = await res.json().catch(() => ({}));
+        if (!keyTroubleOf(429, early)) { await sleep(attempt * 2000); continue; }
+      }
+      const json = early ?? await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }));
+      const j = (json && typeof json === 'object') ? json as Record<string, any> : {};
+      if (!res.ok && !j.error) j.error = { message: typeof j.message === 'string' ? j.message.slice(0, 300) : `HTTP ${res.status}` };
+      const trouble: KeyTrouble | null = res.ok ? null : keyTroubleOf(res.status, j);
+      const parsed = parseProviderReply(conn, j);
       const usage = { ...parsed.usage, input: parsed.usage.input + spent.input, output: parsed.usage.output + spent.output };
       if (!parsed.ok && parsed.code === 'INVALID_OUTPUT' && attempt < 2) { spent = { input: usage.input, output: usage.output }; continue; }
-      return { ...parsed, usage } as typeof parsed;
+      return { ...parsed, usage, trouble, status: res.status } as typeof parsed & { trouble: KeyTrouble | null; status: number };
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw new Error('TIMEOUT: the AI provider took longer than this stage allows');
       if (attempt < 2) { await sleep(2000); continue; }
@@ -148,6 +158,12 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
       : buildListingRequest(task, input.listing, model);
   if (takesReasoningEffort(model)) body.reasoning = { effort: task.reasoningEffort ?? EFFORT };
   const parsed = await callProvider(conn, body);
+  if (!parsed.ok && parsed.trouble) {
+    // The provider's own text goes to the log only; the reading's sentence names whose key it was (owner, 6 December 2026).
+    console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble], String(parsed.message).slice(0, 300));
+    // Its detail is "<whose key> <provider> HTTP <status>": failure.ts reads the first word, the owner's email the rest.
+    throw new TaskError(`${task.id}: ${KEY_CODE[parsed.trouble]} ${conn.source === 'workspace' ? 'workspace' : 'platform'} ${conn.provider} HTTP ${parsed.status}`, parsed.usage, KEY_CODE[parsed.trouble] as FailureCode);
+  }
   if (!parsed.ok) throw new TaskError(`${task.id}: ${parsed.code} ${parsed.message}`, parsed.usage, parsed.code);
   return { data: parsed.data, usage: parsed.usage };
 }
@@ -181,8 +197,14 @@ async function logUsage(run: Run, conn: AiConnection, task: string, usage: { inp
   if (!run.workspace_id) return;
   await rest('ai_usage', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
     workspace_id: run.workspace_id, user_id: run.created_by, task, model: conn.model, provider: conn.provider, key_source: conn.source,
-    status: ok ? 'ok' : (code && USAGE_STATUS[code]) ?? 'provider_error', input_tokens: usage.input, output_tokens: usage.output, attempts: 1, error_code: ok ? null : (error ?? '').slice(0, 60),
+    status: ok ? 'ok' : (code && USAGE_STATUS[code]) ?? 'provider_error', input_tokens: usage.input, output_tokens: usage.output, attempts: 1,
+    // A refused key or no credit keeps its own code, which "at most once a day" reads (domain/ai/refused.ts).
+    error_code: ok ? null : code && KEY_CODES.includes(code) ? code : (error ?? '').slice(0, 60),
   }) }).catch(e => console.error('usage log failed', e));
+  if (!ok && conn.source === 'workspace' && code && KEY_CODES.includes(code)) {
+    await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_test_ok: false }) })
+      .catch(e => console.error('key state update failed', e));
+  }
   if (ok && conn.source === 'workspace') {
     await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_used_at: new Date().toISOString() }) })
       .catch(e => console.error('last used update failed', e));
@@ -234,10 +256,38 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
   const message = String((e as Error)?.message ?? e);
   const code = codeOf(e), { detail } = classify(message), usage = spentOn(e);
   await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, err));
-  await patchRun(runId, {
-    status: 'failed', error: plainFailure(step, code, runId, detail, twice),
-    result: { failure: { step: stepKey, code, detail: message.slice(0, 1000) } },
-  }).catch(err => console.error('failure write', runId, err));
+  // The first stage to fail the run writes its sentence (stages run side by side, and each failed one comes here);
+  // that one alone may email the owner about the platform key, so a reading sends at most one email.
+  const first = await rest(`extraction_runs?id=eq.${runId}&status=neq.failed&select=created_at`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ status: 'failed', error: plainFailure(step, code, runId, detail, twice), result: { failure: { step: stepKey, code, detail: message.slice(0, 1000) } } }),
+  }).catch(err => { console.error('failure write', runId, err); return null; });
+  const row = Array.isArray(first) ? first[0] : null;
+  const [whose, provider, , status] = detail.split(' ');
+  if (row && KEY_CODES.includes(code) && whose === 'platform') await alertOwner(code === KEY_CODE.no_credit ? 'no_credit' : 'refused', String(row.created_at), provider || 'unknown', Number(status) || 0);
+}
+
+/**
+ * The platform key refused, or its account out of credit: the owner is emailed the first time in a day. "At most
+ * once a day" is read from ai_usage, counting only rows from before this reading began, since its own failed calls
+ * are logged first (owner, 6 December 2026: no new table). A failure to read or send is only logged.
+ */
+async function alertOwner(trouble: KeyTrouble, runStartedAt: string, provider: string, status: number): Promise<void> {
+  try {
+    const since = new Date(Math.min(Date.now(), Date.parse(runStartedAt)) - ALERT_WINDOW_MS).toISOString();
+    const rows = await rest(`ai_usage?key_source=eq.platform&error_code=in.(${KEY_CODES.join(',')})&created_at=gte.${since}&created_at=lt.${encodeURIComponent(runStartedAt)}&select=id&limit=1`);
+    if (!shouldAlertOwner(Array.isArray(rows) ? rows.length : 0)) return;
+    const key = env('RESEND_API_KEY');
+    if (!key) { console.error('the owner could not be emailed: RESEND_API_KEY is not set'); return; }
+    const m = ownerAlert({ trouble, at: new Date(), fn: 'journey-extract', provider, status });
+    const sent = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env('EMAIL_FROM') || 'Avala OS <no-reply@avalaos.com>', to: [CONTACT_EMAIL], subject: m.subject, text: m.text }),
+    });
+    if (!sent.ok) console.error('the owner\'s email failed', sent.status);
+  } catch (e) {
+    console.error('the owner could not be emailed', (e as Error).message);
+  }
 }
 
 const stageBody = (run: Run, token: string, extra: Record<string, unknown>) => ({ runId: run.id, token, ...extra });

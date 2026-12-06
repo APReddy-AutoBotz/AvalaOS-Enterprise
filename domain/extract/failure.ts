@@ -4,12 +4,16 @@
 // reference (the first eight characters of the run id). The technical text stays in the run's record
 // (`result.failure`) and in the function's log.
 
+import { keyTroubleWords, type KeyTrouble } from '../ai/refused.ts';
+
 export interface Usage { input: number; output: number }
 
 /** Why an AI call or a stage failed. */
 export type FailureCode =
   | 'TRUNCATED' | 'TIMEOUT' | 'UNREACHABLE' | 'PROVIDER_ERROR' | 'REFUSED' | 'INVALID_OUTPUT'
-  | 'SETUP' | 'STOPPED' | 'NO_STEPS' | 'OTHER';
+  | 'SETUP' | 'STOPPED' | 'NO_STEPS' | 'OTHER'
+  // The key refused, or its account out of credit; the detail is whose key, "platform" or "workspace" (domain/ai/refused.ts).
+  | 'KEY_REFUSED' | 'KEY_NO_CREDIT';
 
 /** A task that failed, with its code and the tokens its calls used, so they are counted all the same (F03). */
 export class TaskError extends Error {
@@ -34,7 +38,7 @@ export function classify(message: string): { code: FailureCode; detail: string }
   if (/^TIMEOUT\b/.test(message)) return { code: 'TIMEOUT', detail: '' };
   if (/^AI provider unreachable\b/.test(message)) return { code: 'UNREACHABLE', detail: '' };
   if (/^NO_STEPS\b/.test(message)) return { code: 'NO_STEPS', detail: '' };
-  const m = /^[A-Za-z0-9_]+: (TRUNCATED|REFUSED|INVALID_OUTPUT|PROVIDER_ERROR)\b ?(.*)$/s.exec(message);
+  const m = /^[A-Za-z0-9_]+: (TRUNCATED|REFUSED|INVALID_OUTPUT|PROVIDER_ERROR|KEY_REFUSED|KEY_NO_CREDIT)\b ?(.*)$/s.exec(message);
   if (m) return { code: m[1] as FailureCode, detail: m[2].trim() };
   return { code: 'OTHER', detail: '' };
 }
@@ -77,7 +81,14 @@ export function reasonFor(step: ReadingStep, code: FailureCode, detail = '', twi
     case 'UNREACHABLE':
       return 'the AI provider could not be reached. Try again in a few minutes.';
     case 'PROVIDER_ERROR':
-      return `the AI provider answered with an error ("${clip(detail || 'no message', 300)}"). Try again in a few minutes; if it happens again, an admin should check the AI settings.`;
+      // The provider's own text stays in the run's record and the log, never in the sentence (owner, 6 December 2026).
+      return 'the AI provider answered with an error. Try again in a few minutes; if it happens again, an admin should check the AI settings.';
+    case 'KEY_REFUSED':
+    case 'KEY_NO_CREDIT': {
+      const trouble: KeyTrouble = code === 'KEY_REFUSED' ? 'refused' : 'no_credit';
+      // The detail starts with whose key it was ("platform" or "workspace"); the rest is for the log.
+      return lowerFirst(keyTroubleWords(trouble, detail.split(' ')[0] === 'workspace' ? 'workspace' : 'platform', true));
+    }
     case 'REFUSED':
       return 'the AI provider declined to answer. Check the sources for anything the provider may not accept, then try again.';
     case 'INVALID_OUTPUT':

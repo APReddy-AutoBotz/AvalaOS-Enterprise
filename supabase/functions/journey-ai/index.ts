@@ -28,6 +28,8 @@ import {
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
+import { ALERT_WINDOW_MS, KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, keyTroubleOf, keyTroubleWords, ownerAlert, shouldAlertOwner, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
+import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, testRequestBody, transcriptionTarget,
@@ -158,6 +160,62 @@ async function noteWorkspaceAi(workspaceId: string, fields: Record<string, unkno
   if (!res.ok) console.error('workspace_ai_settings update failed', res.status);
 }
 
+/** Whether the person is an admin of the workspace (for the words about the workspace's own key). */
+async function isWorkspaceAdmin(workspaceId: string, userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/workspace_members?workspace_id=eq.${workspaceId}&user_id=eq.${userId}&select=role`, { headers: serviceHeaders() });
+  if (!res.ok) return false;
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0]?.role === 'admin';
+}
+
+/** Whether the signed-in person is the platform owner (the person who may create organizations). */
+async function isPlatformOwner(authHeader: string): Promise<boolean> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/can_create_organization`, {
+    method: 'POST', headers: { apikey: PUBLISHABLE_KEY, Authorization: authHeader, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  return res.ok ? (await res.json()) === true : false;
+}
+
+const TROUBLE_CODES = `in.(${KEY_CODES.join(',')})`;
+
+/**
+ * The platform key refused, or its account out of credit: the owner is emailed the first time in a day. "At most
+ * once a day" is read from ai_usage before this call's own row is written (owner, 6 December 2026: no new table);
+ * two calls failing in the same second may both send, never neither. A failure to read or send is only logged.
+ */
+async function alertOwner(trouble: KeyTrouble, status: number, provider: string): Promise<void> {
+  try {
+    const since = new Date(Date.now() - ALERT_WINDOW_MS).toISOString();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&created_at=gte.${since}&select=id&limit=1`, { headers: serviceHeaders() });
+    if (!res.ok) { console.error('key trouble lookup failed', res.status); return; }
+    const rows = await res.json();
+    if (!shouldAlertOwner(Array.isArray(rows) ? rows.length : 0)) return;
+    const key = env('RESEND_API_KEY');
+    if (!key) { console.error('the owner could not be emailed: RESEND_API_KEY is not set'); return; }
+    const m = ownerAlert({ trouble, at: new Date(), fn: 'journey-ai', provider, status });
+    const sent = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env('EMAIL_FROM') || 'Avala OS <no-reply@avalaos.com>', to: [CONTACT_EMAIL], subject: m.subject, text: m.text }),
+    });
+    if (!sent.ok) console.error('the owner\'s email failed', sent.status);
+  } catch (e) {
+    console.error('the owner could not be emailed', (e as Error).message);
+  }
+}
+
+/** The platform owner's line in Settings → AI: the last refusal of the platform key, while no call has worked since. */
+async function platformKeyTrouble(): Promise<{ at: string; kind: KeyTrouble } | null> {
+  const [bad, good] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&order=created_at.desc&limit=1&select=created_at,error_code`, { headers: serviceHeaders() }),
+    fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&status=eq.ok&order=created_at.desc&limit=1&select=created_at`, { headers: serviceHeaders() }),
+  ]);
+  if (!bad.ok || !good.ok) return null;
+  const b = (await bad.json())?.[0], g = (await good.json())?.[0];
+  if (!b || !troubleStillOpen(b.created_at, g?.created_at ?? null)) return null;
+  return { at: b.created_at, kind: b.error_code === KEY_CODE.no_credit ? 'no_credit' : 'refused' };
+}
+
 async function post(url: string, headers: Record<string, string>, body: BodyInit): Promise<Response> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
@@ -170,7 +228,7 @@ async function post(url: string, headers: Record<string, string>, body: BodyInit
 }
 
 /** One provider call with retries on transient statuses. The body is a Responses API body; providerRequest translates it for Anthropic. */
-async function callResponses(conn: AiConnection, body: Record<string, unknown>): Promise<{ parsed: ParsedResponse; attempts: number }> {
+async function callResponses(conn: AiConnection, body: Record<string, unknown>): Promise<{ parsed: ParsedResponse; attempts: number; trouble: KeyTrouble | null; status: number }> {
   const target = providerRequest(conn, body);
   const payload = JSON.stringify(target.body);
   let attempts = 0;
@@ -181,13 +239,26 @@ async function callResponses(conn: AiConnection, body: Record<string, unknown>):
       res = await post(target.url, target.headers, payload);
     } catch (e) {
       if (attempts <= BACKOFF_MS.length) { await sleep(BACKOFF_MS[attempts - 1]); continue; }
-      return { parsed: { ok: false, code: 'PROVIDER_ERROR', message: `Provider unreachable: ${(e as Error).name}`, usage: { input: 0, output: 0 } }, attempts };
+      return { parsed: { ok: false, code: 'PROVIDER_ERROR', message: `Provider unreachable: ${(e as Error).name}`, usage: { input: 0, output: 0 } }, attempts, trouble: null, status: 0 };
     }
-    if (isRetryableStatus(res.status) && attempts <= BACKOFF_MS.length) { await res.body?.cancel(); await sleep(BACKOFF_MS[attempts - 1]); continue; }
-    const json = await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }));
-    if (!res.ok && !json?.error) json.error = { message: typeof json?.message === 'string' ? json.message.slice(0, 300) : `HTTP ${res.status}` };
-    return { parsed: parseProviderReply(conn, json), attempts };
+    if (isRetryableStatus(res.status) && attempts <= BACKOFF_MS.length) {
+      // An account out of credit answers 429 too (OpenAI): asking again would not help, so it is read first.
+      if (res.status === 429) {
+        const j = await res.json().catch(() => ({}));
+        if (keyTroubleOf(429, j)) return { parsed: parseProviderReply(conn, withError(j, 429)), attempts, trouble: 'no_credit', status: 429 };
+      } else await res.body?.cancel();
+      await sleep(BACKOFF_MS[attempts - 1]); continue;
+    }
+    const json = withError(await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } })), res.status, res.ok);
+    return { parsed: parseProviderReply(conn, json), attempts, trouble: res.ok ? null : keyTroubleOf(res.status, json), status: res.status };
   }
+}
+
+/** A failed answer always carries an error the parsers read (the message goes to the log only, never a screen). */
+function withError(json: any, status: number, ok = false) {
+  const j = (json && typeof json === 'object') ? json : {};
+  if (!ok && !j.error) j.error = { message: typeof j.message === 'string' ? j.message.slice(0, 300) : `HTTP ${status}` };
+  return j;
 }
 
 const STATUS_FOR: Record<string, string> = { PROVIDER_ERROR: 'provider_error', INVALID_OUTPUT: 'invalid_output', TRUNCATED: 'truncated', REFUSED: 'refused' };
@@ -237,9 +308,12 @@ Deno.serve(withCors(async (req: Request) => {
     const onPlatform = usesPlatformAllowance(conn);
     let used: number | null = null;
     if (onPlatform) { try { used = await tokensUsedThisMonth(request.workspaceId); } catch { used = null; } }
+    // The platform owner's line in Settings → AI: the platform key refused, until a call on it works again.
+    let keyTrouble: { at: string; kind: KeyTrouble } | null = null;
+    if (!serverCaller && await isPlatformOwner(authHeader).catch(() => false)) keyTrouble = await platformKeyTrouble().catch(() => null);
     return reply(200, {
       ok: true, source: conn.source, provider: conn.provider,
-      budget: onPlatform ? Number(env('AI_MONTHLY_TOKEN_BUDGET') || 2_000_000) : null, used,
+      budget: onPlatform ? Number(env('AI_MONTHLY_TOKEN_BUDGET') || 2_000_000) : null, used, keyTrouble,
     });
   }
 
@@ -328,6 +402,17 @@ Deno.serve(withCors(async (req: Request) => {
 
   const used = async () => { if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_used_at: new Date().toISOString() }); };
 
+  // A refused key or an account out of credit: the owner is emailed (platform key, before this call's row is
+  // logged), the workspace's key is marked as needing a look, and the person gets plain words (owner, 6 December 2026).
+  const beforeKeyTroubleLogged = async (trouble: KeyTrouble | null, status: number) => {
+    if (trouble && conn.source === 'platform') await alertOwner(trouble, status, conn.provider);
+  };
+  const keyTroubleReply = async (trouble: KeyTrouble) => {
+    if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_test_ok: false });
+    const admin = conn.source === 'workspace' ? await isWorkspaceAdmin(request.workspaceId, userId) : false;
+    return fail(502, KEY_CODE[trouble], keyTroubleWords(trouble, conn.source === 'workspace' ? 'workspace' : 'platform', admin));
+  };
+
   if (request.action === 'transcribe') {
     const off = unsupported(conn, 'transcription');
     if (off) return fail(422, 'NOT_SUPPORTED_BY_PROVIDER', off);
@@ -349,7 +434,7 @@ Deno.serve(withCors(async (req: Request) => {
     const started = Date.now();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-    let ok = false, text = '', code = 'PROVIDER_ERROR', tokens = { input: 0, output: 0 };
+    let ok = false, text = '', code = 'PROVIDER_ERROR', tokens = { input: 0, output: 0 }, trouble: KeyTrouble | null = null, status = 0;
     try {
       const res = await fetch(ttarget.url, { method: 'POST', body: form, signal: ctl.signal, headers: ttarget.headers, redirect: 'error' });
       const json = await res.json().catch(() => ({}));
@@ -364,9 +449,13 @@ Deno.serve(withCors(async (req: Request) => {
         const line = transcriptionLogLine(counted.form, tmodel);
         if (line.level === 'warn') console.warn(line.text); else console.log(line.text);
       }
-      if (!ok) code = res.status === 401 ? 'PROVIDER_AUTH' : 'PROVIDER_ERROR';
+      status = res.status;
+      trouble = res.ok ? null : keyTroubleOf(res.status, json);
+      if (!ok) code = trouble ? KEY_CODE[trouble] : 'PROVIDER_ERROR';
     } catch { ok = false; } finally { clearTimeout(timer); }
+    await beforeKeyTroubleLogged(trouble, status);
     await usage({ workspace_id: request.workspaceId, user_id: userId, task: 'transcribe', model: tmodel, status: ok ? 'ok' : 'provider_error', input_tokens: tokens.input, output_tokens: tokens.output, attempts: 1, error_code: ok ? null : code, duration_ms: Date.now() - started });
+    if (trouble) return keyTroubleReply(trouble);
     if (!ok) return fail(502, code, 'The recording could not be transcribed. Try again, or type the answer.');
     await used();
     return reply(200, { ok: true, text, model: tmodel });
@@ -391,12 +480,13 @@ Deno.serve(withCors(async (req: Request) => {
   if (limited) return limited;
 
   const started = Date.now();
-  let { parsed, attempts } = await callResponses(conn, openaiBody);
+  let { parsed, attempts, trouble, status } = await callResponses(conn, openaiBody);
   if (!parsed.ok && parsed.code === 'INVALID_OUTPUT') {
     // The first reply's tokens were spent too: both calls are counted (F03).
     const first = parsed.usage;
     const again = await callResponses(conn, openaiBody);
     attempts += again.attempts;
+    trouble = again.trouble; status = again.status;
     parsed = { ...again.parsed, usage: { ...again.parsed.usage, input: again.parsed.usage.input + first.input, output: again.parsed.usage.output + first.output } } as ParsedResponse;
   }
   // A reply lacking a list its task requires is refused, not passed on unchecked (F16).
@@ -406,6 +496,7 @@ Deno.serve(withCors(async (req: Request) => {
     if (verified.missing.length) parsed = { ok: false, code: 'INVALID_OUTPUT', message: missingListsMessage(verified.missing), usage: parsed.usage };
   }
 
+  await beforeKeyTroubleLogged(trouble, status);
   await usage({
     workspace_id: request.workspaceId,
     user_id: userId,
@@ -415,11 +506,17 @@ Deno.serve(withCors(async (req: Request) => {
     input_tokens: parsed.usage.input,
     output_tokens: parsed.usage.output,
     attempts,
-    error_code: parsed.ok ? null : parsed.code,
+    error_code: parsed.ok ? null : trouble ? KEY_CODE[trouble] : parsed.code,
     duration_ms: Date.now() - started,
   });
 
-  if (!parsed.ok) return fail(502, parsed.code, parsed.message);
+  if (!parsed.ok) {
+    // The provider's own text goes to the log only, never to a screen (owner, 6 December 2026).
+    if (trouble || parsed.code === 'PROVIDER_ERROR') console.error('provider answer', task.id, status, trouble ? KEY_CODE[trouble] : parsed.code, String(parsed.message).slice(0, 300));
+    if (trouble) return keyTroubleReply(trouble);
+    if (parsed.code === 'PROVIDER_ERROR') return fail(502, 'PROVIDER_ERROR', PROVIDER_ERROR_PLAIN);
+    return fail(502, parsed.code, parsed.message);
+  }
   await used();
   if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model });
   return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model });

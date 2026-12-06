@@ -732,7 +732,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async getNeedsEmail() { requireMe(); return state.needsEmail ?? true; },
     async setNeedsEmail(on) { requireMe(); state.needsEmail = on; save(); },
     // The in-browser store has no AI, so it has no AI use and no allowance to report.
-    async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: null, partial: false }; },
+    // Browser tests only: the platform owner's line about the platform key, when a test set one (standIns.ts).
+    async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
