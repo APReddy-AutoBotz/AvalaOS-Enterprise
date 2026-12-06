@@ -23,7 +23,8 @@ import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
 import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
-import { useVoice, voiceProps } from './voice.ts';
+import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
+import { notMeasuredFor } from '../../domain/meeting/measured.ts';
 import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
@@ -77,6 +78,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const model = editor.model;
   const canEdit = data.workspace.role !== 'viewer';
   const voice = useVoice(store, data.workspace.id);
+  const provider = useWorkspaceProvider(store, data.workspace.id);
   const assessment = React.useMemo(() => assessProcess(model), [model]);
   const triage = React.useMemo(() => triageOf(model, assessment), [model, assessment]);
   const asksPurpose = offersPurpose(data.workspace.modules);
@@ -245,7 +247,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
     <CallPanel process={data.name} modelName={model.meta.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
