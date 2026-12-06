@@ -16,6 +16,7 @@ import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
+import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
 
@@ -130,7 +131,12 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   onSaved?: (before: ProcessModel) => void;
 }) {
   const voice = useVoice(ctx.store, ctx.workspaceId);
-  const [notes, setNotes] = React.useState(initialNotes);
+  // What is typed is kept on this device until it is saved or discarded (readiness 1.2); sign-out removes it.
+  const kept = severalKey(ctx.processId);
+  const [notes, setNotesState] = React.useState(() => initialNotes || readKept(kept));
+  const setNotes = (v: string) => { setNotesState(v); writeKept(kept, v); };
+  // The source the notes were saved as, so a retry after a failed save uses it again (readiness 1.3).
+  const savedSource = React.useRef<{ key: string; notes: string } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [proposals, setProposals] = React.useState<Proposal[] | null>(null);
@@ -147,7 +153,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       setProposals(found);
       // An answer to the owner or the objective from a note about one task is not ticked (plan whole-process-check, 1 December 2026).
       setChosen(new Set(found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
 
@@ -156,26 +162,30 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     setBusy('Saving the answers…'); setError(null);
     try {
       const before = model;
-      const key = await saveNotesSource(ctx, notes);
+      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes);
+      savedSource.current = { key, notes };
       const picked = proposals.filter(p => chosen.has(p.itemKey));
       const ops = picked.map(p => buildAnswer(items.find(i => i.key === p.itemKey)!, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`)).filter((x): x is NonNullable<typeof x> => Boolean(x));
       const ok = await editor.apply(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), `Answered ${ops.length} questions (${key})`);
-      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); onSaved?.(before); }
-    } catch (e) { setError(messageOf(e)); }
+      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); savedSource.current = null; onSaved?.(before); }
+    } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
 
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} {...voiceProps(voice, ctx.store, ctx.workspaceId)}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
+          {notes.trim() && <Button variant="ghost" disabled={Boolean(busy)} onClick={() => { setNotes(''); savedSource.current = null; setError(null); }}>{SEVERAL_WORDS.discard}</Button>}
           <span className="text-xs text-slate-500" role="status">{busy ?? ''}</span>
         </div>
+        {notes.length >= SEVERAL_LIMIT && <p className="text-xs text-amber-800" data-testid="several-limit">{cutLine(SEVERAL_LIMIT)}</p>}
+        {notes.trim() && <p className="text-xs text-slate-500" data-testid="several-kept">{SEVERAL_WORDS.kept}</p>}
       </>}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-red-700" role="alert" data-testid="several-error">{error}</p>}
       {done && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" role="status">{done}</p>}
       {proposals && (
         <div className="space-y-3" data-testid="proposals">
@@ -206,6 +216,17 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       )}
     </div>
   );
+}
+
+/** A failed reading in plain words: the server's code decides (`readingFailedLine`). */
+export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, messageOf(e));
+
+/** The words kept on this device; never throws (storage may be off or full). */
+function readKept(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+function writeKept(key: string, value: string): void {
+  try { if (value.trim()) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* the words stay in the box */ }
 }
 
 /** Keeps what the person said as a source of the process, so answers can name it. Returns its key. */

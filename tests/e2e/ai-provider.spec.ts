@@ -135,3 +135,25 @@ test('Mistral offers its light models with one click and needs no endpoint', asy
   await ai.getByRole('button', { name: 'Save' }).click();
   await expect(ai.getByTestId('ai-provider-state')).toContainText('runs on your own Mistral AI key ending QW88, with model ministral-3b-latest');
 });
+
+// The owner's plan of 6 December 2026 (claude/ai-key-refused-plan-6-dec.md): when the platform key was refused,
+// the platform owner sees it in Settings → AI until a call on it works again. The server tells only the platform
+// owner; here the stand-in gives the line's facts.
+test('the platform owner sees when the platform AI key was last refused, and no line when it was not', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__avalaStandIns = {};
+    (window as any).__avalaKeyTrouble = { at: '2026-12-06T03:00:00Z', kind: 'refused' };
+  });
+  await signInAndCreateProcess(page);
+  await page.goto('/settings/ai');
+  const line = page.getByTestId('ai-usage').getByTestId('ai-usage-key-trouble');
+  await expect(line).toContainText('The platform AI key was last refused at 6 Dec 2026');
+  await expect(line).toContainText('People see "AI is unavailable for now" until a call on it works again.');
+});
+
+test('with no refusal of the platform key there is no line about it', async ({ page }) => {
+  await signInAndCreateProcess(page);
+  await page.goto('/settings/ai');
+  await expect(page.getByTestId('ai-usage').getByRole('heading', { name: 'AI use this month' })).toBeVisible();
+  await expect(page.getByTestId('ai-usage-key-trouble')).toHaveCount(0);
+});

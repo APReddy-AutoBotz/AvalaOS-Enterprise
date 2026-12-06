@@ -18,7 +18,7 @@ import { FoundAnswers } from './FoundAnswers.tsx';
 type View = 'now' | 'found' | 'wait';
 import { Button, cx } from '../ui.tsx';
 import type { ModelEditor } from './useModelEditor.ts';
-import { AnswerBox, SeveralAnswers, type NotesContext } from './AnswerFromNotes.tsx';
+import { AnswerBox, failedLine, SeveralAnswers, type NotesContext } from './AnswerFromNotes.tsx';
 import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding } from '../../domain/questions/notes.ts';
 import { messageOf } from '../ui.tsx';
 import { QuestionPacks, type ImportedReply } from './QuestionPacks.tsx';
@@ -290,7 +290,7 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
       if (p.answer.statuses) { setStatuses(p.answer.statuses); if (item.kind === 'ways') setPick(''); }
       if (item.kind === 'number' && p.answer.text) setText(p.answer.text);
       setFilling(`Filled in from “${p.quote}”. Check it, then save.`);
-    } catch (e) { setFilling(messageOf(e)); }
+    } catch (e) { setFilling(failedLine(e)); }
   };
   const answerOp = () => buildAnswer(item, model, { pick, text: structured ? (item.kind === 'number' ? text : said || text) : text, statuses, ...(pick === SOMEONE_ELSE ? { named } : {}) });
   const ready = answerOp() !== null;
