@@ -79,13 +79,18 @@ function before(text: string, start: number, words: number): string {
   return head.split(/\s+/).filter(Boolean).slice(-words).join(' ');
 }
 const CARD_CUE = /\b(card|visa|mastercard|master card|amex|american express|rupay|credit|debit)\b/;
-const BANK_CUE = /(bank account|account (number|no\b|#)|a\/c|\bacct\b|beneficiary account|savings account|current account|account no\.)/;
-const LEDGER = /(\bgl\b|g\/l|general ledger|\bledger\b|cost cent(re|er)|vendor account|customer account|supplier account|vendor|supplier|customer)/;
+// A cue that says bank is enough whoever holds the account: a supplier's, vendor's or customer's bank account is held
+// back too (owner, 6 December 2026). A cue that only says "account" counts unless a ledger or party word is with it,
+// so "vendor account number 100234" (a supplier's number in the ERP) and "GL account 400000" stay as written.
+const BANK_SAYS_BANK = /(bank account|bank details|bank a\/c|beneficiary|savings account|current account)/;
+const BANK_CUE = /(account (number|no\b|#)|a\/c|\bacct\b|account no\.)/;
+const LEDGER = /(\bgl\b|g\/l|general ledger|\bledger\b|cost cent(re|er)|vendor|supplier|customer)/;
 const SORT_CUE = /sort code/;
 const ROUTING_CUE = /\b(routing|aba)\b/;
 const AADHAAR_CUE = /\b(aadhaar|aadhar|uid|uidai)\b/;
 const PHONE_CUE = /\b(phone|mobile|tel|telephone|call|whatsapp|contact|cell)\b/;
 const SECRET_CUE = /\b(password|passwd|pwd|passcode|api key|secret|token)\b/;
+const NI_CUE = /(\bni\b|\bnino\b|national insurance)/;
 
 // ---- the detectors, in order; a later one never takes what an earlier one found ----
 
@@ -134,14 +139,17 @@ const identities: Detector = text => [
   ...each(text, /(?<![A-Za-z0-9])[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z](?![A-Za-z0-9])/, m => ({ kind: 'identity', start: m.index, end: m.index + m[0].length })),
   // US Social Security number.
   ...each(text, /(?<![\w-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-])/, m => ({ kind: 'identity', start: m.index, end: m.index + m[0].length })),
-  // UK National Insurance number.
-  ...each(text, /(?<![A-Za-z0-9])(?!BG|GB|NK|KN|TN|NT|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D](?![A-Za-z0-9])/, m => ({ kind: 'identity', start: m.index, end: m.index + m[0].length })),
+  // UK National Insurance number: only with its word just before it, as ungrouped Aadhaar (owner, 6 December 2026),
+  // since its shape is also a ticket or change number ("SR123456A", "CR 12 34 56 B").
+  ...each(text, /(?<![A-Za-z0-9])(?!BG|GB|NK|KN|TN|NT|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D](?![A-Za-z0-9])/, m =>
+    NI_CUE.test(before(text, m.index, 4)) ? { kind: 'identity', start: m.index, end: m.index + m[0].length } : null),
 ];
 
 const bankNumbers: Detector = text => [
   ...each(text, /(?<![\w/.+-])\d(?:[ -]?\d){5,17}(?![\w/-]|[.,]\d)/, m => {
     const words = before(text, m.index, 6);
-    return BANK_CUE.test(words) && !LEDGER.test(words) ? { kind: 'bank_account', start: m.index, end: m.index + m[0].length } : null;
+    const bank = BANK_SAYS_BANK.test(words) || (BANK_CUE.test(words) && !LEDGER.test(words));
+    return bank ? { kind: 'bank_account', start: m.index, end: m.index + m[0].length } : null;
   }),
   ...each(text, /(?<![\w-])\d{2}-\d{2}-\d{2}(?![\w-])/, m =>
     SORT_CUE.test(before(text, m.index, 4)) ? { kind: 'bank_account', start: m.index, end: m.index + m[0].length } : null),

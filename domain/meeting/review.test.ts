@@ -14,7 +14,7 @@ import { addNote, newCall, type CallState, type Found } from './kept.ts';
 import { answerKey } from './panel.ts';
 import { buildReview, callEdit, callNotesSource } from './review.ts';
 import { figureFromNote, figureNeeds, figureText, unitFrom } from './figures.ts';
-import { CALL_WORDS } from './words.ts';
+import { CALL_WORDS, callFacts } from './words.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
 const at = (min: number) => new Date(Date.UTC(2026, 10, 28, 9, min)).toISOString();
@@ -174,7 +174,7 @@ test('"What you want to change" in the review: listed with its note, not ticked;
   assert.equal(w.statement, WISH);
   assert.deepEqual(w.sources.map(q => [q.sourceId, q.excerpt, q.locator.timestamp]), [['ans-1', WISH, '09:01']], 'it quotes its note in the call notes');
   assert.equal(kept.edit.counts.wanted, 1);
-  assert.match(kept.edit.summary, /, 1 change you want kept$/);
+  assert.match(kept.edit.summary, /^Call of [^(]+\(\d+ minutes planned[^)]*\): .*, 1 change you want kept\. Notes kept as "Call notes, [^"]*\d"$/);
   assert.equal(CALL_WORDS.saved(kept.edit.counts, '0 of 14 open questions closed'), 'Saved: 1 change you want kept. 0 of 14 open questions closed.');
 });
 
@@ -264,4 +264,15 @@ test('an answer to the owner or the objective is ticked only when its quote spea
   const other = callWith(gold, [{ key: 'gap:step_without_role:step:s-match:roleIds', note: 'The AP Clerk does the three-way match.', display: 'AP Clerk', pick: 'r-clerk' }]);
   const a4 = buildReview(other.s, { model: gold, list: other.list, triage: other.t, timeZone: 'UTC' }).answers[0]!;
   assert.deepEqual([a4.ticked, a4.checkWhole], [true, false]);
+});
+
+// Readiness plan 3.1 (owner, 6 December 2026): the call's length planned and the kinds of people on it, never names.
+test('callFacts: the length planned and the kinds of people, counted, never names', () => {
+  assert.equal(callFacts(45, []), '45 minutes planned');
+  assert.equal(callFacts(30, ['business']), '30 minutes planned, with Process owner or SME');
+  assert.equal(callFacts(60, ['it', 'business', 'business', 'finance']), '60 minutes planned, with Process owner or SME (2), IT or application owner and Finance or controls');
+});
+
+test('namesStay: says that a person picked under "Who said it" is sent with the note and saved with it', () => {
+  assert.equal(CALL_WORDS.namesStay, 'Names stay on this device, unless you leave a question with someone at the end of the call or pick a person under "Who said it": that name is sent with the note when it is read, and saved with it.');
 });
