@@ -116,7 +116,9 @@ test('every text we hold holds nothing to hold back: the sources, replays, measu
   const files = [
     ...['eval/corpus/ap-invoice/sources', 'eval/discovery', 'eval/discovery/call', 'eval/ask', 'public/demo-data', 'public/demo-data/teardowns']
       .flatMap(dir => fs.readdirSync(dir).map(f => path.join(dir, f)))
-      .filter(f => /\.(vtt|srt|txt|drawio|json)$/.test(f)),
+      .filter(f => /\.(vtt|srt|txt|drawio|json)$/.test(f))
+      // The hold-back replay's notes hold five planted numbers on purpose (eval/discovery/call/held.test.ts checks them).
+      .filter(f => path.basename(f) !== 'h1-notes.txt'),
     'eval/corpus/ap-invoice/expected.model.json',
     'eval/corpus/ap-invoice/build/make_sop.py',
   ];
