@@ -85,6 +85,9 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [choices, setChoices] = React.useState<BriefingChoices>({ attendees: [], minutes: 30, arranged: { order: [], leftOut: [] }, own: [] });
   const [readings, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
   const [status, setStatus] = React.useState<ReadStatus>(null);
+  // Readings that failed in a row, and when the last good one ended (readiness plan 1.1); for this page only.
+  const inRow = React.useRef(0);
+  const lastGood = React.useRef<string | null>(null);
   const [now, setNow] = React.useState(nowIso);
   const [ending, setEnding] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -141,7 +144,10 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       const stop = failed ? readingsAfter(failed) : null;
       if (stop) setReadings(stop);
       const minute = failed ? minuteLimitLine(failed) : null;
-      setStatus(minute ? { kind: 'minute', line: minute } : failed ? { kind: 'failed' } : { kind: 'read', at: nowIso() });
+      const at2 = nowIso();
+      if (failed) inRow.current += 1; else { inRow.current = 0; lastGood.current = at2; }
+      const row = { inRow: inRow.current, lastGood: lastGood.current };
+      setStatus(minute ? { kind: 'minute', line: minute, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
     } finally { reading.current = false; }
   }, [store, data.workspace.id, readings, list, triage, ctx.asked, model, setCall]); // eslint-disable-line react-hooks/exhaustive-deps
 
