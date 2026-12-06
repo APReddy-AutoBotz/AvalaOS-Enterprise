@@ -58,9 +58,18 @@ export function keyTroubleWords(trouble: KeyTrouble, source: 'platform' | 'works
   return `${what} ${isAdmin ? 'An admin can check it in Settings → AI.' : 'Ask an admin to check it in Settings → AI.'}`;
 }
 
-/** The first time in a day: the owner is emailed when no platform-key trouble was logged in the last 24 hours. */
-export const ALERT_WINDOW_MS = 24 * 3_600_000;
-export const shouldAlertOwner = (troubleRowsInWindow: number): boolean => troubleRowsInWindow === 0;
+/**
+ * The owner is emailed on the first platform-key trouble of each calendar day in UTC (owner, 6 December 2026): a
+ * look back over the last 24 hours would find the day before's row and, while an outage lasts, never send again.
+ */
+export function alertDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+/** Whether to email: no earlier platform-key trouble since 00:00 UTC today (the times are those already logged). */
+export function alertDue(now: Date, earlierTroubleAt: string[]): boolean {
+  const start = alertDayStart(now).getTime();
+  return !earlierTroubleAt.some(at => Date.parse(at) >= start);
+}
 
 /** The owner's email. It names no key, no customer content and no provider text beyond the status. */
 export function ownerAlert(input: { trouble: KeyTrouble; at: Date; fn: string; provider: string; status: number }): { subject: string; text: string } {
@@ -74,7 +83,7 @@ export function ownerAlert(input: { trouble: KeyTrouble; at: Date; fn: string; p
       input.trouble === 'refused'
         ? 'Renew or replace the key in the server\'s secrets; then test it with Settings → AI → Test this key.'
         : 'Add credit or raise the limit with the provider; then test it with Settings → AI → Test this key.',
-      'This email is sent at most once a day while it lasts.',
+      'While it lasts, this email is sent once a day, at the first refusal after 00:00 UTC.',
     ].join('\n'),
   };
 }

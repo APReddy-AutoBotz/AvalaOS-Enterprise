@@ -37,7 +37,7 @@ import { parseDrawio } from '../../../domain/flowchart/drawio.ts';
 import { graphToSegments } from '../../../domain/flowchart/graph.ts';
 import { readFlowchart, readingToGraph } from '../../../domain/flowchart/vision.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
-import { ALERT_WINDOW_MS, KEY_CODE, KEY_CODES, keyTroubleOf, ownerAlert, shouldAlertOwner, type KeyTrouble } from '../../../domain/ai/refused.ts';
+import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
@@ -268,15 +268,15 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
 }
 
 /**
- * The platform key refused, or its account out of credit: the owner is emailed the first time in a day. "At most
- * once a day" is read from ai_usage, counting only rows from before this reading began, since its own failed calls
- * are logged first (owner, 6 December 2026: no new table). A failure to read or send is only logged.
+ * The platform key refused, or its account out of credit: the owner is emailed on the first trouble of each calendar
+ * day (UTC), read from ai_usage, counting only rows from before this reading began, since its own failed calls are
+ * logged first (owner, 6 December 2026: no new table). A failure to read or send is only logged.
  */
 async function alertOwner(trouble: KeyTrouble, runStartedAt: string, provider: string, status: number): Promise<void> {
   try {
-    const since = new Date(Math.min(Date.now(), Date.parse(runStartedAt)) - ALERT_WINDOW_MS).toISOString();
-    const rows = await rest(`ai_usage?key_source=eq.platform&error_code=in.(${KEY_CODES.join(',')})&created_at=gte.${since}&created_at=lt.${encodeURIComponent(runStartedAt)}&select=id&limit=1`);
-    if (!shouldAlertOwner(Array.isArray(rows) ? rows.length : 0)) return;
+    const now = new Date();
+    const rows = await rest(`ai_usage?key_source=eq.platform&error_code=in.(${KEY_CODES.join(',')})&created_at=gte.${alertDayStart(now).toISOString()}&created_at=lt.${encodeURIComponent(runStartedAt)}&select=created_at&limit=1`);
+    if (!alertDue(now, Array.isArray(rows) ? rows.map((r: { created_at: string }) => r.created_at) : [])) return;
     const key = env('RESEND_API_KEY');
     if (!key) { console.error('the owner could not be emailed: RESEND_API_KEY is not set'); return; }
     const m = ownerAlert({ trouble, at: new Date(), fn: 'journey-extract', provider, status });

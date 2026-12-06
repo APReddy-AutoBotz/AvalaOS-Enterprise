@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { errorCodesOf, keyTroubleOf, keyTroubleWords, ownerAlert, platformTroubleLine, PLATFORM_UNAVAILABLE, shouldAlertOwner, troubleStillOpen, KEY_CODE } from './refused.ts';
+import { alertDayStart, alertDue, errorCodesOf, keyTroubleOf, keyTroubleWords, ownerAlert, platformTroubleLine, PLATFORM_UNAVAILABLE, troubleStillOpen, KEY_CODE } from './refused.ts';
 
 // Owner's plan of 6 December 2026, change (a): 401 is a refused key; 403 counts only with a key error code.
 test('401 is a refused key, whatever the body says', () => {
@@ -56,11 +56,17 @@ test('the words: plain on the platform key; the workspace\'s own key points to S
   assert.match(keyTroubleWords('no_credit', 'workspace', true), /out of credit with the provider\. An admin can check it/);
 });
 
-// Change (c): "at most once a day" is read from ai_usage, no new table.
-test('the owner is emailed only when no platform-key trouble was logged in the last day', () => {
-  assert.equal(shouldAlertOwner(0), true);
-  assert.equal(shouldAlertOwner(1), false);
+// Change (c): read from ai_usage, no new table; and (owner, 6 December 2026, on review) once each calendar day in UTC.
+test('the owner is emailed on the first platform-key trouble of each UTC day, also on day two of an outage', () => {
   assert.deepEqual([...Object.values(KEY_CODE)].sort(), ['KEY_NO_CREDIT', 'KEY_REFUSED']);
+  assert.equal(alertDayStart(new Date('2026-12-06T23:59:59Z')).toISOString(), '2026-12-06T00:00:00.000Z');
+  // Day one: the first refusal sends; later ones that day do not.
+  assert.equal(alertDue(new Date('2026-12-06T03:00:00Z'), []), true);
+  const dayOne = ['2026-12-06T03:00:00Z', '2026-12-06T09:00:00Z', '2026-12-06T23:50:00Z'];
+  assert.equal(alertDue(new Date('2026-12-06T10:00:00Z'), dayOne.slice(0, 2)), false);
+  // Day two of the same outage: the rows of the 24 hours before are all from day one, so the first refusal sends again.
+  assert.equal(alertDue(new Date('2026-12-07T00:05:00Z'), dayOne), true);
+  assert.equal(alertDue(new Date('2026-12-07T06:00:00Z'), [...dayOne, '2026-12-07T00:05:00Z']), false);
 });
 
 test('the owner\'s email names the status and what to do, and nothing of the key or the provider\'s text', () => {

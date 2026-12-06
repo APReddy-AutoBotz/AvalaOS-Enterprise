@@ -28,7 +28,7 @@ import {
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
-import { ALERT_WINDOW_MS, KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, keyTroubleOf, keyTroubleWords, ownerAlert, shouldAlertOwner, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
+import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
@@ -180,17 +180,17 @@ async function isPlatformOwner(authHeader: string): Promise<boolean> {
 const TROUBLE_CODES = `in.(${KEY_CODES.join(',')})`;
 
 /**
- * The platform key refused, or its account out of credit: the owner is emailed the first time in a day. "At most
- * once a day" is read from ai_usage before this call's own row is written (owner, 6 December 2026: no new table);
- * two calls failing in the same second may both send, never neither. A failure to read or send is only logged.
+ * The platform key refused, or its account out of credit: the owner is emailed on the first trouble of each calendar
+ * day (UTC), read from ai_usage before this call's own row is written (owner, 6 December 2026: no new table); two
+ * calls failing in the same second may both send, never neither. A failure to read or send is only logged.
  */
 async function alertOwner(trouble: KeyTrouble, status: number, provider: string): Promise<void> {
   try {
-    const since = new Date(Date.now() - ALERT_WINDOW_MS).toISOString();
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&created_at=gte.${since}&select=id&limit=1`, { headers: serviceHeaders() });
+    const now = new Date();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&created_at=gte.${alertDayStart(now).toISOString()}&select=created_at&limit=1`, { headers: serviceHeaders() });
     if (!res.ok) { console.error('key trouble lookup failed', res.status); return; }
     const rows = await res.json();
-    if (!shouldAlertOwner(Array.isArray(rows) ? rows.length : 0)) return;
+    if (!alertDue(now, Array.isArray(rows) ? rows.map((r: { created_at: string }) => r.created_at) : [])) return;
     const key = env('RESEND_API_KEY');
     if (!key) { console.error('the owner could not be emailed: RESEND_API_KEY is not set'); return; }
     const m = ownerAlert({ trouble, at: new Date(), fn: 'journey-ai', provider, status });
