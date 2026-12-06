@@ -168,12 +168,30 @@ export function discoveryQueue(i: QueueInput): Card[] {
 }
 
 /**
- * A card's place in the session's own order: the queue with nothing skipped. "Question 1 of N" counted the queue,
- * whose first card is always the one shown, so it never moved on Skip (guide chat's notes, 29 November 2026). After
- * one Skip the next card reads "Question 2 of N"; after a full round, 1 again.
+ * The current round of cards: the queue as it stood when the round began, kept in step with the queue. "Question N of
+ * M" counts in the order the cards are shown (review chat's walk, 1 December 2026: numbered by the session's full
+ * order, a session with earlier skips read 1, 3, 6, 7, … 2, 4, 5). Skip moves the card shown to the end of the queue,
+ * so the queue is always the round turned round; a card answered, left with someone or set aside leaves the round, and
+ * a card that joins (a question raised from an answer) goes in where the queue shows it, just before the card that
+ * follows it. Nothing is stored: a new round begins when the cards are opened again, so after a reload the card on
+ * screen is number 1.
  */
-export function placeOf(input: QueueInput, key: string, leaveOut: readonly string[] = []): number {
-  const order = discoveryQueue({ ...input, skipped: [] }).filter(c => !leaveOut.includes(c.key));
-  const at = order.findIndex(c => c.key === key);
+export function nextRound(round: readonly string[] | null, queue: readonly string[]): string[] {
+  if (!round) return [...queue];
+  const inQueue = new Set(queue);
+  const next = round.filter(k => inQueue.has(k));
+  queue.forEach((k, at) => {
+    if (next.includes(k)) return;
+    // Before the first card after it in the queue that the round already holds; else at the end.
+    const after = [...queue.slice(at + 1), ...queue.slice(0, at)].find(x => next.includes(x));
+    if (after === undefined) next.push(k);
+    else next.splice(next.indexOf(after), 0, k);
+  });
+  return next;
+}
+
+/** A card's number in the round: its place, counted from 1 (1 when the round does not hold it). */
+export function roundPlace(round: readonly string[], key: string): number {
+  const at = round.indexOf(key);
   return at < 0 ? 1 : at + 1;
 }

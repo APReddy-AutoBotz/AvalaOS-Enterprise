@@ -12,7 +12,7 @@ import { triage } from '../questions/triage.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, newCall, type CallState, type Found } from './kept.ts';
 import { answerKey } from './panel.ts';
-import { buildReview, callEdit, callNotesSource, speaksOfProcess } from './review.ts';
+import { buildReview, callEdit, callNotesSource } from './review.ts';
 import { figureFromNote, figureNeeds, figureText, unitFrom } from './figures.ts';
 import { CALL_WORDS } from './words.ts';
 
@@ -264,12 +264,4 @@ test('an answer to the owner or the objective is ticked only when its quote spea
   const other = callWith(gold, [{ key: 'gap:step_without_role:step:s-match:roleIds', note: 'The AP Clerk does the three-way match.', display: 'AP Clerk', pick: 'r-clerk' }]);
   const a4 = buildReview(other.s, { model: gold, list: other.list, triage: other.t, timeZone: 'UTC' }).answers[0]!;
   assert.deepEqual([a4.ticked, a4.checkWhole], [true, false]);
-});
-
-test('speaksOfProcess: the word "process", or the name; not "processing" alone', () => {
-  assert.equal(speaksOfProcess('Priya owns the onboarding process end to end', 'Employee onboarding'), true);
-  assert.equal(speaksOfProcess('She owns all our processes.', 'Employee onboarding'), true);
-  assert.equal(speaksOfProcess('Priya owns employee onboarding.', 'Employee onboarding (made-up)'), true);
-  assert.equal(speaksOfProcess('The HR coordinator owns scheduling the orientation meetings', 'Employee onboarding'), false);
-  assert.equal(speaksOfProcess('She runs the processing team.', 'Employee onboarding'), false);
 });

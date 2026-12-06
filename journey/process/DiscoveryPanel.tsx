@@ -23,7 +23,7 @@ import { failedLine } from '../../domain/extract/failure.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
-import { discoveryQueue, placeOf } from '../../domain/discovery/queue.ts';
+import { discoveryQueue, nextRound, roundPlace } from '../../domain/discovery/queue.ts';
 import { startCards } from '../../domain/discovery/checklist.ts';
 import { inputEdit, type InputCard, type InputValue } from '../../domain/discovery/inputs.ts';
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
@@ -607,8 +607,11 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   const summary = sessionSummary(model, assessment, saved, later.length, queue);
   const [showSummary, setShowSummary] = React.useState(false);
   const card = queue[0];
-  // Its place in the session's own order, so the count moves on Skip (guide chat's notes, 29 November 2026).
-  const place = card ? placeOf({ model, assessment, asksPurpose, triage: t, raised, wishes }, card.key, waitingKeys) : 1;
+  // Its place in the round shown: 1, 2, 3 … M in the order the cards come, 1 again when the round comes back
+  // (review chat's walk, 1 December 2026). Kept on this screen only, so a reload starts a new round.
+  const roundRef = React.useRef<string[] | null>(null);
+  const round = React.useMemo(() => (roundRef.current = nextRound(roundRef.current, queue.map(c => c.key))), [queue]);
+  const place = card ? roundPlace(round, card.key) : 1;
   return (
     <>
       {notice && <Notice text={notice} />}
