@@ -73,6 +73,8 @@ test('"Answer several": the allowance and "too long" in plain words, the words s
 
 test('"Answer several": notes at the 20,000-character limit say the rest was not added', async ({ page }) => {
   test.setTimeout(120_000);
+  // The stand-in makes AI available, so "Several at once" is offered; nothing is read in this test.
+  await page.addInitScript(() => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = { answerFromNotes: [] }; });
   const processUrl = await startProcess(page);
   const assistant = await openSeveral(page, processUrl);
   const box = assistant.getByLabel('Your answers');
