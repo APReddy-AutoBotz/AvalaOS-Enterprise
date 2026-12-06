@@ -91,6 +91,7 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
+  const timeId = React.useId();
   const mmss = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
   const canSpeak = Boolean(transcribe) && recorder.state !== 'unsupported';
   return (
@@ -100,15 +101,18 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
           className="block w-full resize-y rounded-xl bg-transparent px-3.5 py-3 pr-16 text-sm leading-6 focus:outline-none disabled:text-slate-500" />
         {canSpeak && (
           <button type="button" onClick={() => (recording ? recorder.stop() : recorder.start().catch(e => setError(microphoneProblem((e as { name?: string })?.name))))} disabled={disabled || busy}
-            aria-label={recording ? 'Stop recording' : 'Speak your answer'} title={recording ? 'Stop recording' : 'Speak your answer'}
+            aria-label="Speak your answer" aria-pressed={recording} aria-describedby={recording ? timeId : undefined} title={recording ? 'Stop recording' : 'Speak your answer'}
             className={cx('absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
               recording ? 'bg-rose-600 text-white focus-visible:ring-rose-400' : 'bg-[#002C4B] text-white hover:bg-[#003d68] focus-visible:ring-[#002C4B] disabled:opacity-50')}>
             {recording ? <span className="h-3.5 w-3.5 rounded-sm bg-white" /> : <Mic className="h-5 w-5" />}
           </button>
         )}
       </div>
+      {/* Readiness 7.3: the button is a toggle (pressed while recording) and its description says "Recording, 0:12" when
+          it has the focus. The ticking time is not in the live line, which would read out every second. */}
+      {recording && <span id={timeId} className="sr-only">{`Recording, ${mmss(recorder.seconds)}. Press again to stop.`}</span>}
       <p className="mt-1.5 min-h-[1.25rem] text-xs text-slate-500" role="status">
-        {recording ? <span className="font-semibold text-rose-700"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span>
+        {recording ? <span className="font-semibold text-rose-700"><span className="sr-only">Recording. Press the microphone button again to stop.</span><span aria-hidden="true"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span></span>
           : busy ? 'Writing down what you said…'
           : error ? <span className="text-red-700">{error}</span>
           : cut ? <span className="text-amber-800" data-testid="answer-cut">{cutLine(maxLength!)}</span>
