@@ -439,6 +439,8 @@ test('two failed readings in a row say so; nearly full notes say what is left; D
   for (let i = 0; i < 8; i++) await addNote(call, `Note ${i}: ${'a'.repeat(1_990)}`);
   await expect(panel.getByTestId('nearly-full')).toContainText('Your notes are nearly full:');
   await expect(panel.getByTestId('nearly-full')).toContainText('notes left. End the call before then to keep them all.');
+});
+
 // Readiness plan 2.2 and 6.2 (owner, 6 December 2026): the briefing says what to tell the people on the call, and
 // names a provider no call has been measured on.
 test('the briefing: what to tell the people on the call; a provider not measured for calls is named', async ({ page, context }) => {
