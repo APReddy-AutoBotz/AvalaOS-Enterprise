@@ -601,6 +601,8 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
           budget: typeof allowance.budget === 'number' ? allowance.budget : null,
           used: typeof allowance.used === 'number' ? allowance.used : null,
         } : null,
+        keyTrouble: allowance?.ok && allowance.keyTrouble && typeof allowance.keyTrouble.at === 'string'
+          ? { at: allowance.keyTrouble.at, kind: allowance.keyTrouble.kind === 'no_credit' ? 'no_credit' : 'refused' } : null,
       };
     },
     async cancelInvite(workspaceId, email) {
