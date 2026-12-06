@@ -91,6 +91,10 @@ export const CALL_WORDS = {
   reading: 'Reading your last notes…',
   readAt: (time: string) => `Read at ${time}.`,
   readFailed: 'Your last notes could not be read. They are kept, and Avala OS tries again with your next note.',
+  /** Two or more readings in a row failed (readiness plan 1.1, owner, 6 December 2026): when the last good one was. */
+  readFailedRow: (n: number, lastGood: string | null) => lastGood
+    ? `${n} readings in a row have failed; the last one that worked was at ${lastGood}. Your notes are kept, and you can carry on from the list.`
+    : `${n} readings in a row have failed, and none has worked yet on this call. Your notes are kept, and you can carry on from the list.`,
   /** Measure 1's fix (F2): no question has been read against every note yet; a reading starts at once. */
   checking: 'Checking your notes for the next question.',
   readNow: 'Read now',
@@ -114,6 +118,8 @@ export const CALL_WORDS = {
   /** `month`: the month the allowance starts again in (`nextMonthName`). */
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
+  /** From 80% of the notes' room (readiness plan 5.1): what is left, characters and notes. */
+  nearlyFull: (chars: number, notes: number) => `Your notes are nearly full: ${chars.toLocaleString('en-GB')} characters or ${plural(notes, 'note')} left. End the call before then to keep them all.`,
   cannotStore: 'This browser cannot keep your notes on this device. Download your notes before you close this tab.',
   otherTab: 'This call is open in another tab. Notes typed here are kept; Avala OS reads them in the other tab.',
   download: 'Download my notes',

@@ -18,7 +18,7 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * taken in a call: kept as content once saved, read by the AI provider to suggest the next question, kept in the
  * browser until saved); its date was set by the fifteenth release's own commit (owner, 28 November 2026).
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '29 November 2026', terms: '17 November 2026', security: '24 November 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: '17 November 2026', security: '24 November 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -76,7 +76,7 @@ const privacy: TrustPage = {
     {
       id: 'browser', title: 'Cookies and browser storage',
       body: [
-        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, and the notes of a call you have not saved yet. These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call\'s notes not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
+        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, the notes of a call you have not saved yet, and answers typed into "Answer several from notes" until you save or discard them. These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call\'s notes not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
       ],
     },
     {

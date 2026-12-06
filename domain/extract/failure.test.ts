@@ -10,9 +10,9 @@ const STEPS: ReadingStep[] = [
   { key: 'start' }, { key: 'passes' }, { key: 'pass', title: 'SOP AP-07' }, { key: 'merge' }, { key: 'merge-flow' },
   { key: 'merge-facts' }, { key: 'review' }, { key: 'assemble' },
 ];
-const CODES: FailureCode[] = ['TRUNCATED', 'TIMEOUT', 'UNREACHABLE', 'PROVIDER_ERROR', 'REFUSED', 'INVALID_OUTPUT', 'SETUP', 'STOPPED', 'OTHER'];
+const CODES: FailureCode[] = ['TRUNCATED', 'TIMEOUT', 'UNREACHABLE', 'PROVIDER_ERROR', 'REFUSED', 'INVALID_OUTPUT', 'SETUP', 'STOPPED', 'OTHER', 'KEY_REFUSED', 'KEY_NO_CREDIT'];
 // What a person must never read: our codes, task ids and the provider's raw words for a cut-off.
-const CODE_WORDS = /TRUNCATED|TIMEOUT|INVALID_OUTPUT|PROVIDER_ERROR|REFUSED|NOT_SUPPORTED|max_tokens|max_output_tokens|merge_facts|merge_flow|source_facts|source_steps|review_flow|undefined|null/;
+const CODE_WORDS = /TRUNCATED|TIMEOUT|INVALID_OUTPUT|PROVIDER_ERROR|REFUSED|KEY_NO_CREDIT|NOT_SUPPORTED|max_tokens|max_output_tokens|merge_facts|merge_flow|source_facts|source_steps|review_flow|undefined|null/;
 
 test('the exact lines of the approved table', () => {
   const ref = 'Reference: 85799b5d.';
@@ -29,7 +29,7 @@ test('the exact lines of the approved table', () => {
   assert.equal(plainFailure({ key: 'merge-flow' }, 'UNREACHABLE', RUN),
     `Combining the steps from the sources: the AI provider could not be reached. Try again in a few minutes. ${ref}`);
   assert.equal(plainFailure({ key: 'review' }, 'PROVIDER_ERROR', RUN, 'Rate limit reached for requests'),
-    `Checking the combined steps: the AI provider answered with an error ("Rate limit reached for requests"). Try again in a few minutes; if it happens again, an admin should check the AI settings. ${ref}`);
+    `Checking the combined steps: the AI provider answered with an error. Try again in a few minutes; if it happens again, an admin should check the AI settings. ${ref}`);
   assert.equal(plainFailure({ key: 'pass', title: 'Call 1' }, 'REFUSED', RUN),
     `Reading "Call 1": the AI provider declined to answer. Check the sources for anything the provider may not accept, then try again. ${ref}`);
   assert.equal(plainFailure({ key: 'merge-facts' }, 'INVALID_OUTPUT', RUN),
@@ -108,4 +108,20 @@ test('the Sources screen\'s line: the plain sentence for new runs, the old line 
   assert.equal(failedLine(plain), `The last reading stopped. ${plain}`);
   assert.equal(failedLine('merge_facts: TRUNCATED Response incomplete: max_tokens.'), 'The last extraction failed: merge_facts: TRUNCATED Response incomplete: max_tokens.. Try again.');
   assert.equal(failedLine(null), 'The last extraction failed: unknown error. Try again.');
+});
+
+// The owner's plan of 6 December 2026: a reading never quotes the provider, and a refused key says what to do.
+test('a reading stopped by a refused key or an account out of credit, on the platform key and on the workspace\'s own', () => {
+  const ref = 'Reference: 85799b5d.';
+  assert.equal(plainFailure({ key: 'passes' }, 'KEY_REFUSED', RUN, 'platform'),
+    `Reading the sources: AI is unavailable for now. There is nothing you need to do; we are fixing it. Your work is saved, and you can carry on without AI. ${ref}`);
+  assert.equal(plainFailure({ key: 'merge-flow' }, 'KEY_NO_CREDIT', RUN, 'platform'),
+    `Combining the steps from the sources: AI is unavailable for now. There is nothing you need to do; we are fixing it. Your work is saved, and you can carry on without AI. ${ref}`);
+  assert.equal(plainFailure({ key: 'passes' }, 'KEY_REFUSED', RUN, 'workspace anthropic HTTP 401'),
+    `Reading the sources: your organization's AI key was refused by the provider. An admin can check it in Settings → AI. ${ref}`);
+  assert.deepEqual(classify('source_steps: KEY_REFUSED platform openai HTTP 401'), { code: 'KEY_REFUSED', detail: 'platform openai HTTP 401' });
+  assert.doesNotMatch(plainFailure({ key: 'passes' }, 'KEY_REFUSED', RUN, 'platform openai HTTP 401'), /openai|401|HTTP/);
+  assert.deepEqual(classify('merge_flow: KEY_NO_CREDIT workspace'), { code: 'KEY_NO_CREDIT', detail: 'workspace' });
+  // The provider's words are never in the sentence.
+  assert.doesNotMatch(plainFailure({ key: 'review' }, 'PROVIDER_ERROR', RUN, 'Your API key has expired.'), /expired/);
 });

@@ -3,6 +3,7 @@
 import React from 'react';
 import type { AiUsage, JourneyStore, Member, Workspace } from '../store/types.ts';
 import { summarizeUsage, tokenWords, VOICE_COUNT_NOTE, type UsageSummary } from '../../domain/ai/usage.ts';
+import { platformTroubleLine } from '../../domain/ai/refused.ts';
 import { ErrorNote, messageOf, Spinner } from '../ui.tsx';
 
 const dateWords = (iso: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) =>
@@ -37,6 +38,11 @@ function UsageBody({ summary: s, usage, members, workspace }: { summary: UsageSu
 
   return (
     <div className="mt-2 space-y-5 text-sm leading-6 text-slate-700">
+      {usage.keyTrouble ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900" data-testid="ai-usage-key-trouble">
+          {platformTroubleLine(usage.keyTrouble.kind, new Date(usage.keyTrouble.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}
+        </p>
+      ) : null}
       {s.allowance ? <AllowanceMeter a={s.allowance} resets={resets} isAdmin={workspace.role === 'admin'} /> : (
         <p data-testid="ai-usage-allowance">
           {onOwnKey ? `${workspace.name} runs on its own AI key, so Avala OS's monthly allowance does not apply.`
