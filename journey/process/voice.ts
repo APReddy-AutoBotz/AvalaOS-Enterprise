@@ -21,6 +21,14 @@ export function forgetVoice(workspaceId: string): void {
  * with its plain message.
  */
 export function useVoice(store: JourneyStore | undefined, workspaceId: string | null | undefined): Voice {
+  return voiceFor(useWorkspaceProvider(store, workspaceId), Boolean(store?.aiAvailable && workspaceId));
+}
+
+/**
+ * The workspace's own AI provider, null on the platform key (or when it cannot be read), undefined until read or
+ * where there is no AI. Read once per workspace and page, and again after `forgetVoice`.
+ */
+export function useWorkspaceProvider(store: JourneyStore | undefined, workspaceId: string | null | undefined): string | null | undefined {
   const [provider, setProvider] = React.useState<string | null | undefined>(undefined);
   const [reads, setReads] = React.useState(0);
   React.useEffect(() => {
@@ -37,7 +45,7 @@ export function useVoice(store: JourneyStore | undefined, workspaceId: string | 
     known.get(key)!.then(p => { if (live) setProvider(p); }, () => { known.delete(key); if (live) setProvider(null); });
     return () => { live = false; };
   }, [store, workspaceId, reads]);
-  return voiceFor(provider, Boolean(store?.aiAvailable && workspaceId));
+  return provider;
 }
 
 /** What an AnswerBox takes for this voice. */

@@ -39,12 +39,14 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
   );
 }
 
-export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, onStart, onOpenFiles }: {
+export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, onStart, onOpenFiles }: {
   process: string; briefing: Briefing; choices: BriefingChoices; onChoices: (c: BriefingChoices) => void;
   /** An editor: the panel can be started. */
   canRun: boolean;
   /** Why the notes will not be read, when they will not: the demo has no AI, or the month's allowance is used up. */
   noReadingLine: string | null;
+  /** The workspace's AI provider, when calls have not been measured on it (`notMeasuredFor`). */
+  notMeasured?: string | null;
   onStart: () => void; onOpenFiles: () => void;
 }) {
   const [own, setOwn] = React.useState('');
@@ -152,6 +154,8 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
         <span className="text-sm text-slate-600" role="status">{copied ?? ''}</span>
       </footer>
       {canRun && noReadingLine && <p className="text-sm text-slate-600" data-testid="no-ai-line">{noReadingLine}</p>}
+      {canRun && !noReadingLine && <p className="text-sm text-slate-600" data-testid="tell-them">{W.tellThem}</p>}
+      {canRun && !noReadingLine && notMeasured && <p className="text-sm text-amber-800" data-testid="not-measured">{W.notMeasured(notMeasured)}</p>}
     </div>
   );
 }

@@ -39,6 +39,10 @@ export const CALL_WORDS = {
   elsewhere: 'Not for this call: ask someone else',
   openFiles: 'Open the question files',
   start: 'Start the call panel',
+  /** Readiness plan 2.2 (owner, 6 December 2026): what to say at the start, where the notes will be read. */
+  tellThem: 'At the start of the call, tell the people on it that your notes are read by an AI service to suggest questions.',
+  /** Readiness plan 6.2: a provider no call replay has run on yet. */
+  notMeasured: (provider: string) => `Calls have not been measured with ${provider} yet, so the panel may suggest questions less well. Your notes are kept and read as usual.`,
   /** A briefing button's name for a screen reader, with its question (readiness plan 7.3). */
   itemAction: (action: string, question: string) => `${action}: ${question}`,
   /** Only where the store has no AI, which is only the demo (guide note 8, 1 December 2026); the month's allowance has `allowanceUsed`. */

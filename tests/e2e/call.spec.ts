@@ -442,6 +442,28 @@ test('two failed readings in a row say so; nearly full notes say what is left; D
   await expect(panel.getByTestId('nearly-full')).toContainText('notes left. End the call before then to keep them all.');
 });
 
+// Readiness plan 2.2 and 6.2 (owner, 6 December 2026): the briefing says what to tell the people on the call, and
+// names a provider no call has been measured on.
+test('the briefing: what to tell the people on the call; a provider not measured for calls is named', async ({ page, context }) => {
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  let call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  await expect(call.getByTestId('tell-them')).toHaveText('At the start of the call, tell the people on it that your notes are read by an AI service to suggest questions.');
+  await expect(call.getByTestId('not-measured')).toHaveCount(0);
+  await call.close();
+
+  // The workspace on its own Azure OpenAI key.
+  await page.evaluate(KEY => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    s.ai = { [s.workspaces[0].id]: { provider: 'azure_openai', model: 'avala', endpoint: 'https://example.openai.azure.com', keyHint: '…abcd', updatedAt: new Date().toISOString(), lastUsedAt: null, lastTestedAt: null, lastTestOk: null } };
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, KEY);
+  call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  await expect(call.getByTestId('not-measured')).toHaveText('Calls have not been measured with Azure OpenAI yet, so the panel may suggest questions less well. Your notes are kept and read as usual.');
+});
+
 // Readiness plan 7.1 to 7.4 (owner, 6 December 2026): the briefing, the panel and the review pass the automatic
 // accessibility check; the briefing's buttons name their question; the panel's lines are announced; focus moves to the
 // next question after Asked, to the review's heading after End, and to what was saved after Save.
