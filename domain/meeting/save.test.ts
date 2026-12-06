@@ -44,11 +44,11 @@ test('who saved is a name, never an email address: the notes\' title then names 
   assert.equal(savedBy(null), undefined);
   assert.equal(savedBy('asha@example.com'), undefined);
   const s = call();
-  assert.equal(callNotesSource(s, { takenKeys: [], by: 'asha@example.com', endedAt: at(20), timeZone: 'UTC' })!.title, 'Call notes, 28 November 2026, 09:00 to 09:20, 30 minutes planned, with Process owner or SME');
+  assert.equal(callNotesSource(s, { takenKeys: [], by: 'asha@example.com', endedAt: at(20), timeZone: 'UTC' })!.title, 'Call notes, 28 November 2026, 09:00 to 09:20');
 });
 
 test('Save keeps the notes with the person\'s name, or with no name; never an email address', async () => {
-  for (const [by, title] of [['Asha', 'Call notes by Asha, 28 November 2026, 09:00 to 09:20, 30 minutes planned, with Process owner or SME'], ['asha@example.com', 'Call notes, 28 November 2026, 09:00 to 09:20, 30 minutes planned, with Process owner or SME'], [null, 'Call notes, 28 November 2026, 09:00 to 09:20, 30 minutes planned, with Process owner or SME']] as const) {
+  for (const [by, title] of [['Asha', 'Call notes by Asha, 28 November 2026, 09:00 to 09:20'], ['asha@example.com', 'Call notes, 28 November 2026, 09:00 to 09:20'], [null, 'Call notes, 28 November 2026, 09:00 to 09:20']] as const) {
     const { kept, w } = writes('ok');
     const r = await saveCall(input(call(), by), w);
     assert.equal(r.ok, true);

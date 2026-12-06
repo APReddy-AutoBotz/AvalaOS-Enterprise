@@ -174,7 +174,7 @@ test('"What you want to change" in the review: listed with its note, not ticked;
   assert.equal(w.statement, WISH);
   assert.deepEqual(w.sources.map(q => [q.sourceId, q.excerpt, q.locator.timestamp]), [['ans-1', WISH, '09:01']], 'it quotes its note in the call notes');
   assert.equal(kept.edit.counts.wanted, 1);
-  assert.match(kept.edit.summary, /, 1 change you want kept\. Notes kept as "Call notes, /);
+  assert.match(kept.edit.summary, /^Call of [^(]+\(\d+ minutes planned[^)]*\): .*, 1 change you want kept\. Notes kept as "Call notes, [^"]*\d"$/);
   assert.equal(CALL_WORDS.saved(kept.edit.counts, '0 of 14 open questions closed'), 'Saved: 1 change you want kept. 0 of 14 open questions closed.');
 });
 
@@ -271,4 +271,8 @@ test('callFacts: the length planned and the kinds of people, counted, never name
   assert.equal(callFacts(45, []), '45 minutes planned');
   assert.equal(callFacts(30, ['business']), '30 minutes planned, with Process owner or SME');
   assert.equal(callFacts(60, ['it', 'business', 'business', 'finance']), '60 minutes planned, with Process owner or SME (2), IT or application owner and Finance or controls');
+});
+
+test('namesStay: says that a person picked under "Who said it" is sent with the note and saved with it', () => {
+  assert.equal(CALL_WORDS.namesStay, 'Names stay on this device, unless you leave a question with someone at the end of the call or pick a person under "Who said it": that name is sent with the note when it is read, and saved with it.');
 });

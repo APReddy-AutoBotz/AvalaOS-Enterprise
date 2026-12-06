@@ -28,7 +28,11 @@ export const CALL_WORDS = {
   briefingLine: 'Avala OS puts the open questions in order from the record. Nothing is sent to the AI and nothing is saved.',
   who: 'Who will be on the call?',
   nameOptional: 'Name (optional)',
-  namesStay: 'Names stay on this device, unless you leave a question with someone at the end of the call.',
+  /**
+   * Where a name goes (owner, 6 December 2026): a person picked under "Who said it" is sent with that note when it is
+   * read and saved with it (`saidOf` in panel.ts, the source's locator in review.ts).
+   */
+  namesStay: 'Names stay on this device, unless you leave a question with someone at the end of the call or pick a person under "Who said it": that name is sent with the note when it is read, and saved with it.',
   howLong: 'How long is the call?',
   forThisCall: (k: number) => `For this call (${k})`,
   ifTime: (m: number) => `If there is time (${m})`,
@@ -190,15 +194,19 @@ export const CALL_WORDS = {
 } as const;
 
 /** History's line for the call's one edit of the record. */
-/** History's line for a saved call; `notes`, the title its notes were kept under, names them (readiness plan 3.2, owner, 6 December 2026). */
-export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, notes?: string): string {
-  return `Call of ${date}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${notes ? `. Notes kept as "${notes}"` : ''}`;
+/**
+ * History's line for a saved call (readiness plan 3.1 and 3.2, owner, 6 December 2026): the length planned and the
+ * kinds of people on the call (`facts`), and the title its notes were kept under (`notes`). Kept in History's line
+ * only, never in the notes' title, which repeats on every "From …" line and in the documents' source lists, and which a
+ * reading's merge sends to the AI.
+ */
+export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string } = {}): string {
+  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}`;
 }
 
 /**
- * The call's own facts at the end of its notes' title (readiness plan 3.1, owner, 6 December 2026): the length it
- * was planned for and the kinds of people on it, never their names, as the briefing promises ("Names stay on this
- * device"). In the title, not in a passage, so a reading of the notes never takes "45 minutes" for a time in the process.
+ * The call's own facts for History's line (readiness plan 3.1, owner, 6 December 2026): the length it was planned
+ * for and the kinds of people on it, counted, never their names.
  */
 export function callFacts(minutes: number, kinds: readonly QOwner[]): string {
   const counted = (Object.keys(OWNER_LABEL) as QOwner[]).map(k => ({ k, n: kinds.filter(x => x === k).length })).filter(x => x.n);

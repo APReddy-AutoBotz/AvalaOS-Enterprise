@@ -33,13 +33,12 @@ const locatorOf = (n: CallNote, i: number, timeZone?: string): SourceLocator => 
 /**
  * The notes as a source: one passage per note, its text the note as typed (on one line), its place the time and who
  * said it, as a transcript's passage. The title says they are the analyst's notes, not a transcript, so a quote from
- * them is read as a note. The title ends with the call's own facts (`callFacts`: the length planned and the kinds of
- * people on it, never their names), so the record and the evidence pack keep them. Null when the call has no note.
+ * them is read as a note. Null when the call has no note.
  */
 export function callNotesSource(s: CallState, a: { takenKeys: readonly string[]; by?: string; endedAt: string; timeZone?: string }): NotesSource | null {
   if (!s.notes.length) return null;
   const key = answersKey(a.takenKeys);
-  const when = `${day(s.startedAt, a.timeZone)}, ${clock(s.startedAt, a.timeZone)} to ${clock(a.endedAt, a.timeZone)}, ${callFacts(s.minutes, s.attendees.map(x => x.kind))}`;
+  const when = `${day(s.startedAt, a.timeZone)}, ${clock(s.startedAt, a.timeZone)} to ${clock(a.endedAt, a.timeZone)}`;
   const segments: IngestSegment[] = s.notes.map((n, i) => ({ id: `${key}:${i + 1}`, sourceId: key, kind: 'paragraph' as const, text: flat(n.text), locator: locatorOf(n, i, a.timeZone) }));
   // A name, never an email address (review chat, 28 November 2026): the title then names no one.
   const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
@@ -337,5 +336,5 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
   const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
-  return { op, summary: callSummary(ctx.date, counts, ctx.source.title), counts };
+  return { op, summary: callSummary(ctx.date, counts, { notes: ctx.source.title, facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
 }
