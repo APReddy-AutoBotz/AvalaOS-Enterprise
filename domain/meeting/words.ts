@@ -184,8 +184,21 @@ export const CALL_WORDS = {
 } as const;
 
 /** History's line for the call's one edit of the record. */
-export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }): string {
-  return `Call of ${date}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}`;
+/** History's line for a saved call; `notes`, the title its notes were kept under, names them (readiness plan 3.2, owner, 6 December 2026). */
+export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, notes?: string): string {
+  return `Call of ${date}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${notes ? `. Notes kept as "${notes}"` : ''}`;
+}
+
+/**
+ * The call's own facts at the end of its notes' title (readiness plan 3.1, owner, 6 December 2026): the length it
+ * was planned for and the kinds of people on it, never their names, as the briefing promises ("Names stay on this
+ * device"). In the title, not in a passage, so a reading of the notes never takes "45 minutes" for a time in the process.
+ */
+export function callFacts(minutes: number, kinds: readonly QOwner[]): string {
+  const counted = (Object.keys(OWNER_LABEL) as QOwner[]).map(k => ({ k, n: kinds.filter(x => x === k).length })).filter(x => x.n);
+  const who = counted.map(x => (x.n > 1 ? `${OWNER_LABEL[x.k]} (${x.n})` : OWNER_LABEL[x.k]));
+  const list = who.length <= 1 ? who.join('') : `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`;
+  return `${minutes} minutes planned${list ? `, with ${list}` : ''}`;
 }
 
 /** The name of the month after the one `now` falls in (UTC): when the month's AI allowance starts again. */
