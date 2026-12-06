@@ -184,11 +184,14 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   const after = await memory(call);
   expect(after.sources.length).toBe(sourcesBefore + 1);
   const source = after.sources.at(-1);
-  expect(source.title).toMatch(/^Call notes/);
+  // Readiness plan 3.1 and 3.2 (owner, 6 December 2026): the title as before; History's line keeps the length
+  // planned and the kinds of people, and names the notes.
+  expect(source.title).toMatch(/^Call notes.*, \d{2}:\d{2} to \d{2}:\d{2}$/);
   expect(source.segments.map((s: { text: string }) => s.text)).toEqual([NOTE]);
   const editsBefore = JSON.parse(before).edits.length;
   expect(after.edits.length).toBe(editsBefore + 1);
-  expect(after.edits.at(-1).summary.length).toBeGreaterThan(0);
+  expect(after.edits.at(-1).summary).toMatch(/^Call of [^(]+\(30 minutes planned, with Process owner or SME\): /);
+  expect(after.edits.at(-1).summary).toContain(`Notes kept as "${source.title}"`);
   const model = after.revisions.find((r: { state: string }) => r.state === 'working').model;
   const clerk = model.roles.find((r: { name: string }) => r.name === 'AP Clerk').id;
   expect(model.steps.find((s: { id: string }) => s.id === 's-match').roleIds).toContain(clerk);
