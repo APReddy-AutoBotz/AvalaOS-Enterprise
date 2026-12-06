@@ -16,9 +16,11 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * It changes again with package B's pull request 5b (what a discovery session keeps, what goes to the AI provider):
  * null until the release that carries it (review, 26 November 2026). It changes again with package C's C4b (the notes
  * taken in a call: kept as content once saved, read by the AI provider to suggest the next question, kept in the
- * browser until saved); its date was set by the fifteenth release's own commit (owner, 28 November 2026).
+ * browser until saved); its date was set by the fifteenth release's own commit (owner, 28 November 2026). It changes
+ * again with readiness 1.2 (#308: the answers typed into "Answer several from notes" are kept in the browser until
+ * saved or discarded); its date is set by the eighteenth release's own commit (owner, 6 December 2026).
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: '17 November 2026', security: '24 November 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '7 December 2026', terms: '17 November 2026', security: '24 November 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
