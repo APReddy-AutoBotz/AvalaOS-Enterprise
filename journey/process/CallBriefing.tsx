@@ -27,23 +27,26 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
       {!item.own && <p className="mt-1 text-xs text-slate-600">{originLine(item.card.origin)}</p>}
       {why && <p className="mt-1 text-xs text-slate-600">{W.whyItMatters(why)}</p>}
       <p className="mt-1 text-xs text-slate-600">{W.whoCanAnswer(item.owner, item.name)}</p>
-      {item.leftWith && <p className="mt-1 text-xs font-semibold text-[#B58500]">{W.leftWithAttendee(item.leftWith)}</p>}
+      {item.leftWith && <p className="mt-1 text-xs font-semibold text-amber-800">{W.leftWithAttendee(item.leftWith)}</p>}
       <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold text-[#002C4B] print:hidden">
-        {onUp && <button type="button" onClick={onUp} className="hover:underline">Move up</button>}
-        {onDown && <button type="button" onClick={onDown} className="hover:underline">Move down</button>}
-        {onOut && <button type="button" onClick={onOut} className="hover:underline">Leave out</button>}
-        {onIn && <button type="button" onClick={onIn} className="hover:underline">Bring back</button>}
+        {/* Each names its question for a screen reader (readiness plan 7.3), the visible word first. */}
+        {onUp && <button type="button" onClick={onUp} aria-label={W.itemAction('Move up', item.card.question)} className="hover:underline">Move up</button>}
+        {onDown && <button type="button" onClick={onDown} aria-label={W.itemAction('Move down', item.card.question)} className="hover:underline">Move down</button>}
+        {onOut && <button type="button" onClick={onOut} aria-label={W.itemAction('Leave out', item.card.question)} className="hover:underline">Leave out</button>}
+        {onIn && <button type="button" onClick={onIn} aria-label={W.itemAction('Bring back', item.card.question)} className="hover:underline">Bring back</button>}
       </div>
     </li>
   );
 }
 
-export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, onStart, onOpenFiles }: {
+export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, onStart, onOpenFiles }: {
   process: string; briefing: Briefing; choices: BriefingChoices; onChoices: (c: BriefingChoices) => void;
   /** An editor: the panel can be started. */
   canRun: boolean;
   /** Why the notes will not be read, when they will not: the demo has no AI, or the month's allowance is used up. */
   noReadingLine: string | null;
+  /** The workspace's AI provider, when calls have not been measured on it (`notMeasuredFor`). */
+  notMeasured?: string | null;
   onStart: () => void; onOpenFiles: () => void;
 }) {
   const [own, setOwn] = React.useState('');
@@ -151,6 +154,8 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
         <span className="text-sm text-slate-600" role="status">{copied ?? ''}</span>
       </footer>
       {canRun && noReadingLine && <p className="text-sm text-slate-600" data-testid="no-ai-line">{noReadingLine}</p>}
+      {canRun && !noReadingLine && <p className="text-sm text-slate-600" data-testid="tell-them">{W.tellThem}</p>}
+      {canRun && !noReadingLine && notMeasured && <p className="text-sm text-amber-800" data-testid="not-measured">{W.notMeasured(notMeasured)}</p>}
     </div>
   );
 }
