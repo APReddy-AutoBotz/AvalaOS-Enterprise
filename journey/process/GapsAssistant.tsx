@@ -347,7 +347,7 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
           {item.kind === 'number' && <input aria-label="Answer" inputMode="decimal" value={text} onChange={e => setText(e.target.value)} placeholder="A number" className={input} />}
           {structured ? (
             <div>
-              <AnswerBox label={notes ? 'Or say it' : 'Note (optional)'} value={said} onChange={setSaid} rows={2} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
+              <AnswerBox label={notes ? 'Or say it' : 'Note (optional)'} value={said} onChange={setSaid} rows={2} sent={Boolean(notes)} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
                 placeholder={notes ? 'Or type or say the answer in your own words, then press Fill in' : 'Anything worth recording with the answer'} />
               {notes && <div className="-mt-1 flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={!said.trim() || filling === 'Reading your answer…'} onClick={fill}>Fill in from my answer</Button><span className="text-xs text-slate-600" role="status">{filling ?? ''}</span></div>}
             </div>

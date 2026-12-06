@@ -82,7 +82,7 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
         </div>
       </fieldset>}
       <div className="mt-4">
-        <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7}
+        <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7} sent={store.aiAvailable && store.kind !== 'demo'}
           placeholder="For example: Supplier invoices arrive by email. Someone in accounts payable checks them against the purchase order in SAP…"
           {...voiceProps(voice, store, workspaceId)} />
       </div>

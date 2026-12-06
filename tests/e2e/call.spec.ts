@@ -4,6 +4,7 @@
 // "Call notes" source and one edit. The readings are recorded replies (journey/store/standIns.ts), and the call is
 // kept on this device only: nothing is written to the store before Save.
 import fs from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 
@@ -183,11 +184,14 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   const after = await memory(call);
   expect(after.sources.length).toBe(sourcesBefore + 1);
   const source = after.sources.at(-1);
-  expect(source.title).toMatch(/^Call notes/);
+  // Readiness plan 3.1 and 3.2 (owner, 6 December 2026): the title as before; History's line keeps the length
+  // planned and the kinds of people, and names the notes.
+  expect(source.title).toMatch(/^Call notes.*, \d{2}:\d{2} to \d{2}:\d{2}$/);
   expect(source.segments.map((s: { text: string }) => s.text)).toEqual([NOTE]);
   const editsBefore = JSON.parse(before).edits.length;
   expect(after.edits.length).toBe(editsBefore + 1);
-  expect(after.edits.at(-1).summary.length).toBeGreaterThan(0);
+  expect(after.edits.at(-1).summary).toMatch(/^Call of [^(]+\(30 minutes planned, with Process owner or SME\): /);
+  expect(after.edits.at(-1).summary).toContain(`Notes kept as "${source.title}"`);
   const model = after.revisions.find((r: { state: string }) => r.state === 'working').model;
   const clerk = model.roles.find((r: { name: string }) => r.name === 'AP Clerk').id;
   expect(model.steps.find((s: { id: string }) => s.id === 's-match').roleIds).toContain(clerk);
@@ -439,6 +443,69 @@ test('two failed readings in a row say so; nearly full notes say what is left; D
   for (let i = 0; i < 8; i++) await addNote(call, `Note ${i}: ${'a'.repeat(1_990)}`);
   await expect(panel.getByTestId('nearly-full')).toContainText('Your notes are nearly full:');
   await expect(panel.getByTestId('nearly-full')).toContainText('notes left. End the call before then to keep them all.');
+});
+
+// Readiness plan 2.2 and 6.2 (owner, 6 December 2026): the briefing says what to tell the people on the call, and
+// names a provider no call has been measured on.
+test('the briefing: what to tell the people on the call; a provider not measured for calls is named', async ({ page, context }) => {
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  let call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  await expect(call.getByTestId('tell-them')).toHaveText('At the start of the call, tell the people on it that your notes are read by an AI service to suggest questions.');
+  await expect(call.getByTestId('not-measured')).toHaveCount(0);
+  await call.close();
+
+  // The workspace on its own Azure OpenAI key.
+  await page.evaluate(KEY => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    s.ai = { [s.workspaces[0].id]: { provider: 'azure_openai', model: 'avala', endpoint: 'https://example.openai.azure.com', keyHint: '…abcd', updatedAt: new Date().toISOString(), lastUsedAt: null, lastTestedAt: null, lastTestOk: null } };
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, KEY);
+  call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  await expect(call.getByTestId('not-measured')).toHaveText('Calls have not been measured with Azure OpenAI yet, so the panel may suggest questions less well. Your notes are kept and read as usual.');
+});
+
+// Readiness plan 7.1 to 7.4 (owner, 6 December 2026): the briefing, the panel and the review pass the automatic
+// accessibility check; the briefing's buttons name their question; the panel's lines are announced; focus moves to the
+// next question after Asked, to the review's heading after End, and to what was saved after Save.
+async function noSeriousFaults(page: Page, testId: string) {
+  const result = await new AxeBuilder({ page }).include(`[data-testid="${testId}"]`).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+test('the call screens: no serious accessibility faults; buttons name their question; focus follows the analyst', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await withStandIns(context, replies);
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await call.getByRole('checkbox', { name: 'Process owner or SME', exact: true }).check();
+  const first = call.getByTestId('briefing-item').first();
+  await expect(first.getByRole('button', { name: `Move down: ${FIRST}`, exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: `Leave out: ${FIRST}`, exact: true })).toBeVisible();
+  await noSeriousFaults(call, 'call-briefing');
+
+  await call.getByTestId('start-panel').click();
+  const panel = call.getByTestId('call-panel');
+  await addNote(call, NOTE);
+  await expect(panel.getByTestId('found')).toContainText('May answer:', { timeout: 20_000 });
+  await expect(panel.getByTestId('ask-next-question')).toHaveAttribute('aria-live', 'polite');
+  await noSeriousFaults(call, 'call-panel');
+  const before = await panel.getByTestId('ask-next-question').textContent();
+  await panel.getByTestId('asked').click();
+  await expect(panel.getByTestId('ask-next-question')).not.toHaveText(before ?? '');
+  await expect(panel.getByTestId('ask-next-question')).toBeFocused();
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByRole('heading', { name: 'What the call settled' })).toBeFocused();
+  await noSeriousFaults(call, 'call-review');
+
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('saved-line')).toBeFocused();
 });
 
 test('signing out with a call not finished asks first; the window warns before it closes with notes not saved', async ({ page, context }) => {
