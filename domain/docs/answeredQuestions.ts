@@ -63,3 +63,6 @@ export function questionsAnsweredSection(b: DocBuilder, number: string, m: Proce
   b.table('Answered', ['Question', 'Answer', 'Who', 'When', 'How', 'Words it was read from'], rows.answered, 'No question has been answered yet.');
   b.table('Left with someone', ['Question', 'Left with', 'Who left it', 'When'], rows.left, 'No question is left with anyone.');
 }
+
+/** The id of "Questions answered" in the pack, for a link to it: section 7, or 4 in the pack of a process documented as it is. */
+export const answeredSectionId = (asIs: boolean) => (asIs ? 's-4' : 's-7');

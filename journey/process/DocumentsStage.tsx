@@ -162,11 +162,12 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   useOpenGaps(processId, 'documents', mode => { setGapsMode(mode); setAnswering(true); });
   const [previewSdd, setPreviewSdd] = React.useState(false);
   const sddReady = approvedRevision !== null || previewSdd;
-  // A link from the weekday email opens the document it names (?doc=pdd) at the section it names (#s-2-4).
+  // A link from the weekday email opens the document it names (?doc=pdd) at the section it names (#s-2-4);
+  // the approval window's link opens the evidence pack at "Questions answered" (3.4).
   const asked = React.useRef(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('doc') : null);
   // What the person wants from the process decides which documents there are (domain/plan/purpose.ts).
   const follows = whatFollows(model);
-  const [type, setType] = React.useState<DocType>(() => (asked.current && ['brd', 'pdd', 'frd', 'sdd', 'agent', 'tests'].includes(asked.current) && offersDocument(model, asked.current as DocType) ? asked.current as DocType : 'pdd'));
+  const [type, setType] = React.useState<DocType>(() => (asked.current && ['brd', 'pdd', 'frd', 'sdd', 'agent', 'tests', 'evidence'].includes(asked.current) && offersDocument(model, asked.current as DocType) ? asked.current as DocType : 'pdd'));
   React.useEffect(() => { if (!offersDocument(model, type)) setType('pdd'); }, [model, type]);
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
   // The stored choices, never a viewer's switch for the visit: what an approval keeps and is compared with.

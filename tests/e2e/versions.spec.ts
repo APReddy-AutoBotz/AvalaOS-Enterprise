@@ -10,6 +10,7 @@ import { shot, signInAndCreateProcess } from './helpers.ts';
 
 const stage = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name }).click();
 const NEW_TEXT = 'Wording kept only in version two.';
+const OBJECTIVE = 'Post supplier invoices correctly within five working days.';
 
 async function buildProcess(page: Page) {
   await signInAndCreateProcess(page);
@@ -95,6 +96,8 @@ test('approving keeps the documents: versions 1 and 2, what changed, and version
   await expect(dialog.getByTestId('approve-changes')).not.toContainText(': changed:');
   // The two numbers (part L, pull request 5): open questions that could still change the recommendation.
   await expect(dialog.getByTestId('approve-counts')).toContainText(/open question/);
+  // Tranche 2, item 3.4: no question was answered between the two versions.
+  await expect(dialog.getByTestId('approve-answered')).toHaveText('No question was answered since version 1.');
   await expect(dialog.getByTestId('approve-confirm')).toBeDisabled();
   await dialog.getByTestId('approve-reason').fill('Too short');
   await expect(dialog.getByTestId('approve-problem')).toHaveText('Say why in at least 3 words.');
@@ -195,6 +198,49 @@ test('approving keeps the documents: versions 1 and 2, what changed, and version
 // Package 14, pull request 4 (part J): a process approved before copies were kept shows so, and an approver keeps
 // it as it reads now. The approval is made the old way in the in-browser store's state (the released site's
 // model_approve: the revision approved, no copy), dated 3 November 2026.
+// Tranche 2 (items 3.1 to 3.4): an answer typed in Closing the gaps after version 1 is counted in the approval
+// window, with a link to the evidence pack's "Questions answered", listed there with how it was answered, and named
+// in History. Who and when are written by the editor; their words are tested in domain/docs/answeredQuestions.test.ts.
+test('the record: an answer after version 1 is counted when approving, listed in the evidence pack and named in History', async ({ page }) => {
+  test.setTimeout(180_000);
+  await buildProcess(page);
+  const status = page.getByTestId('revision-status');
+  await page.getByTestId('approve').click();
+  await expect(status).toHaveText('Approved version 1');
+
+  // One question answered by typing.
+  await stage(page, 'Documents');
+  await page.getByRole('button', { name: 'Answer them' }).click();
+  const assistant = page.getByTestId('gaps-assistant');
+  await assistant.getByRole('list', { name: 'Questions' }).getByRole('button', { name: /objective/i }).click();
+  await assistant.getByLabel('Answer', { exact: true }).fill(OBJECTIVE);
+  await assistant.getByRole('button', { name: 'Save answer' }).click();
+  await expect(status).toHaveText('Approved version 1 · unapproved changes');
+
+  // The approval window counts it, typed, so not read by AI, and links to the pack's section.
+  await page.getByTestId('approve').click();
+  const dialog = page.getByTestId('approve-dialog');
+  await expect(dialog.getByTestId('approve-answered')).toContainText('1 question answered since version 1; it was not read by AI.');
+  await expect(dialog.getByRole('link', { name: 'See them in the evidence pack' })).toHaveAttribute('href', /\/documents\?doc=evidence#s-7$/);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The evidence pack lists it, with how it was answered, and no email address.
+  await assistant.getByRole('button', { name: 'Back to the document' }).click();
+  await page.getByRole('tab', { name: /Evidence pack/ }).click();
+  const doc = page.getByTestId('document');
+  await expect(doc.getByRole('heading', { name: /Questions answered/ })).toBeVisible();
+  const row = doc.locator('[data-testid="doc-table"][data-caption="Answered"] tbody tr', { hasText: /objective/i });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(OBJECTIVE);
+  await expect(row).toContainText('Typed or chosen by a person');
+  expect(await doc.innerText()).not.toMatch(/@/);
+
+  // History names the question.
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByRole('dialog', { name: 'History' })).toContainText(/Answered: What is the objective/);
+});
+
 test('an approval from before copies were kept: the label, then "Keep it as it reads now" with both dates', async ({ page }) => {
   test.setTimeout(180_000);
   await buildProcess(page);
