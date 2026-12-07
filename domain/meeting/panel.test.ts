@@ -125,14 +125,14 @@ test('a whole call: found answers, the hold, the next question, the review and t
   const source = callNotesSource(s, { takenKeys: ['ans-1', 'own-1'], by: 'Asha', endedAt: at(30), timeZone: 'UTC' })!;
   assert.equal(source.key, 'ans-2');
   assert.equal(source.kind, CALL_NOTES_KIND);
-  assert.equal(source.title, 'Call notes by Asha, 26 November 2026, 14:02 to 14:32');
+  assert.equal(source.title, 'Call notes by Asha, 26 November 2026, 14:02 to 14:32', 'the title as before (owner, 6 December 2026)');
   assert.deepEqual(source.segments.map(x => [x.text, x.locator]), [
     ['The buyer does the three-way match, and when the buyer is away someone covers for them.', { timestamp: '14:04', speaker: 'Priya', lineStart: 1 }],
     ['Checks are done in SAP every morning.', { timestamp: '14:05', lineStart: 2 }],
   ]);
   const ticked = new Set([...review.answers, ...review.keepOpen, ...review.leftWith].filter(x => x.ticked).map(x => x.id));
   const edit = callEdit(s, review, { ticked }, { model: gold, list, triage: t, timeZone: 'UTC', source, date: '26 November 2026' });
-  assert.equal(edit.summary, 'Call of 26 November 2026: 1 answer, 1 question kept open, 1 left with someone');
+  assert.equal(edit.summary, 'Call of 26 November 2026 (30 minutes planned, with Process owner or SME and IT or application owner): 1 answer, 1 question kept open, 1 left with someone. Notes kept as "Call notes by Asha, 26 November 2026, 14:02 to 14:32"', 'History\'s line alone keeps the length and who was on it, and names the notes (readiness plan 3.1, 3.2)');
   const after = edit.op(gold).model;
   assert.deepEqual(errorsOf(validateModel(after)), []);
   assert.deepEqual(after.steps.find(x => x.id === 's-match')!.roleIds, ['r-buyer']);

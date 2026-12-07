@@ -23,7 +23,8 @@ import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
 import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
-import { useVoice, voiceProps } from './voice.ts';
+import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
+import { notMeasuredFor } from '../../domain/meeting/measured.ts';
 import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
@@ -62,6 +63,13 @@ async function load(store: JourneyStore, processId: string, me: Me): Promise<Loa
  * `stageHref` gives the address of one of the process's stages, under the prefix the journey runs under; the call's
  * links open it in the main window when there is one (the window that opened this one), else here.
  */
+/** After Save, focus starts on what was saved (readiness plan 7.4). */
+function FocusedLine({ children }: { children: React.ReactNode }) {
+  const ref = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { ref.current?.focus(); }, []);
+  return <p ref={ref} tabIndex={-1} role="status" className="text-base font-semibold text-slate-900 outline-none" data-testid="saved-line">{children}</p>;
+}
+
 export function CallPage({ store, processId, me, stageHref }: { store: JourneyStore; processId: string; me: Me; stageHref: (stage: StageId) => string }) {
   const [loaded, setLoaded] = React.useState<Loaded | string | null>(null);
   const reload = React.useCallback(() => { load(store, processId, me).then(setLoaded).catch(e => setLoaded(messageOf(e))); }, [store, processId, me]);
@@ -77,6 +85,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const model = editor.model;
   const canEdit = data.workspace.role !== 'viewer';
   const voice = useVoice(store, data.workspace.id);
+  const provider = useWorkspaceProvider(store, data.workspace.id);
   const assessment = React.useMemo(() => assessProcess(model), [model]);
   const triage = React.useMemo(() => triageOf(model, assessment), [model, assessment]);
   const asksPurpose = offersPurpose(data.workspace.modules);
@@ -85,6 +94,9 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [choices, setChoices] = React.useState<BriefingChoices>({ attendees: [], minutes: 30, arranged: { order: [], leftOut: [] }, own: [] });
   const [readings, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
   const [status, setStatus] = React.useState<ReadStatus>(null);
+  // Readings that failed in a row, and when the last good one ended (readiness plan 1.1); for this page only.
+  const inRow = React.useRef(0);
+  const lastGood = React.useRef<string | null>(null);
   const [now, setNow] = React.useState(nowIso);
   const [ending, setEnding] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -141,7 +153,10 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       const stop = failed ? readingsAfter(failed) : null;
       if (stop) setReadings(stop);
       const minute = failed ? minuteLimitLine(failed) : null;
-      setStatus(minute ? { kind: 'minute', line: minute } : failed ? { kind: 'failed' } : { kind: 'read', at: nowIso() });
+      const at2 = nowIso();
+      if (failed) inRow.current += 1; else { inRow.current = 0; lastGood.current = at2; }
+      const row = { inRow: inRow.current, lastGood: lastGood.current };
+      setStatus(minute ? { kind: 'minute', line: minute, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
     } finally { reading.current = false; }
   }, [store, data.workspace.id, readings, list, triage, ctx.asked, model, setCall]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -239,7 +254,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
     <CallPanel process={data.name} modelName={model.meta.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
@@ -284,7 +299,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
 
   return shell(
     <section className={cx(CARD, 'space-y-3 p-6')} data-testid="call-saved">
-      <p className="text-base font-semibold text-slate-900">{W.saved(recorded, result?.text ?? '')}</p>
+      <FocusedLine>{W.saved(recorded, result?.text ?? '')}</FocusedLine>
       {result && result.left.length > 0 && <>
         <p className="text-sm text-slate-700">{W.stillOpen}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{result.left.map(g => <li key={g.owner}>{g.label}: {g.items.length}</li>)}</ul>

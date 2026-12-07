@@ -16,6 +16,8 @@ import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
+import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
 
@@ -59,7 +61,7 @@ const Mic = ({ className }: { className?: string }) => (
 );
 
 /** One place to answer: type, or press the microphone and speak. What is said is written into the box to check before saving. */
-export function AnswerBox({ value, onChange, label, placeholder, rows = 4, transcribe, voiceLine, maxLength, disabled, id, maxSeconds, onKeyDown, onSpoken }: {
+export function AnswerBox({ value, onChange, label, placeholder, rows = 4, transcribe, voiceLine, maxLength, disabled, id, maxSeconds, onKeyDown, onSpoken, sent }: {
   value: string; onChange: (v: string) => void; label: string; placeholder: string; rows?: number;
   /** Absent when speech cannot be turned into text here (local mode, or a provider that cannot: journey/process/voice.ts). */
   transcribe?: (audioDataUrl: string) => Promise<string>;
@@ -72,7 +74,10 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   /** Told when spoken words were written into the box (the call marks such a note "(spoken)"). */
   onSpoken?: () => void;
+  /** The box's words are read by the workspace's AI provider: a line under it says so (`SENT_LINE`, readiness 2.1). */
+  sent?: boolean;
 }) {
+  const sentId = React.useId();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // Spoken words past the box's limit are not added, and the box says so (review, 24 November 2026).
@@ -91,30 +96,35 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
+  const timeId = React.useId();
   const mmss = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
   const canSpeak = Boolean(transcribe) && recorder.state !== 'unsupported';
   return (
     <div>
       <div className={cx('relative rounded-xl border bg-white transition focus-within:border-[#002C4B] focus-within:ring-2 focus-within:ring-[#002C4B]/20', recording ? 'border-rose-300 ring-2 ring-rose-100' : 'border-slate-300')}>
-        <textarea id={id} aria-label={label} rows={rows} value={value} maxLength={maxLength} onChange={e => { setCut(false); onChange(e.target.value); }} onKeyDown={onKeyDown} disabled={disabled || busy || recording} placeholder={placeholder}
+        <textarea id={id} aria-label={label} aria-describedby={sent ? sentId : undefined} rows={rows} value={value} maxLength={maxLength} onChange={e => { setCut(false); onChange(e.target.value); }} onKeyDown={onKeyDown} disabled={disabled || busy || recording} placeholder={placeholder}
           className="block w-full resize-y rounded-xl bg-transparent px-3.5 py-3 pr-16 text-sm leading-6 focus:outline-none disabled:text-slate-500" />
         {canSpeak && (
           <button type="button" onClick={() => (recording ? recorder.stop() : recorder.start().catch(e => setError(microphoneProblem((e as { name?: string })?.name))))} disabled={disabled || busy}
-            aria-label={recording ? 'Stop recording' : 'Speak your answer'} title={recording ? 'Stop recording' : 'Speak your answer'}
+            aria-label="Speak your answer" aria-pressed={recording} aria-describedby={recording ? timeId : undefined} title={recording ? 'Stop recording' : 'Speak your answer'}
             className={cx('absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
               recording ? 'bg-rose-600 text-white focus-visible:ring-rose-400' : 'bg-[#002C4B] text-white hover:bg-[#003d68] focus-visible:ring-[#002C4B] disabled:opacity-50')}>
             {recording ? <span className="h-3.5 w-3.5 rounded-sm bg-white" /> : <Mic className="h-5 w-5" />}
           </button>
         )}
       </div>
+      {/* Readiness 7.3: the button is a toggle (pressed while recording) and its description says "Recording, 0:12" when
+          it has the focus. The ticking time is not in the live line, which would read out every second. */}
+      {recording && <span id={timeId} className="sr-only">{`Recording, ${mmss(recorder.seconds)}. Press again to stop.`}</span>}
       <p className="mt-1.5 min-h-[1.25rem] text-xs text-slate-500" role="status">
-        {recording ? <span className="font-semibold text-rose-700"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span>
+        {recording ? <span className="font-semibold text-rose-700"><span className="sr-only">Recording. Press the microphone button again to stop.</span><span aria-hidden="true"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span></span>
           : busy ? 'Writing down what you said…'
           : error ? <span className="text-red-700">{error}</span>
           : cut ? <span className="text-amber-800" data-testid="answer-cut">{cutLine(maxLength!)}</span>
           : canSpeak ? 'Type, or press the microphone and speak. You can check and edit the words before saving.'
           : voiceLine ? <span data-testid="no-voice">{voiceLine}</span> : ''}
       </p>
+      {sent && <p id={sentId} className="text-xs text-slate-500" data-testid="sent-line">{SENT_LINE}</p>}
     </div>
   );
 }
@@ -126,7 +136,12 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   onSaved?: (before: ProcessModel) => void;
 }) {
   const voice = useVoice(ctx.store, ctx.workspaceId);
-  const [notes, setNotes] = React.useState(initialNotes);
+  // What is typed is kept on this device until it is saved or discarded (readiness 1.2); sign-out removes it.
+  const kept = severalKey(ctx.processId);
+  const [notes, setNotesState] = React.useState(() => initialNotes || readKept(kept));
+  const setNotes = (v: string) => { setNotesState(v); writeKept(kept, v); };
+  // The source the notes were saved as, so a retry after a failed save uses it again (readiness 1.3).
+  const savedSource = React.useRef<{ key: string; notes: string } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [proposals, setProposals] = React.useState<Proposal[] | null>(null);
@@ -143,7 +158,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       setProposals(found);
       // An answer to the owner or the objective from a note about one task is not ticked (plan whole-process-check, 1 December 2026).
       setChosen(new Set(found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
 
@@ -152,26 +167,30 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     setBusy('Saving the answers…'); setError(null);
     try {
       const before = model;
-      const key = await saveNotesSource(ctx, notes);
+      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes);
+      savedSource.current = { key, notes };
       const picked = proposals.filter(p => chosen.has(p.itemKey));
       const ops = picked.map(p => buildAnswer(items.find(i => i.key === p.itemKey)!, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`)).filter((x): x is NonNullable<typeof x> => Boolean(x));
       const ok = await editor.apply(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), `Answered ${ops.length} questions (${key})`);
-      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); onSaved?.(before); }
-    } catch (e) { setError(messageOf(e)); }
+      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); savedSource.current = null; onSaved?.(before); }
+    } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
 
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
+          {notes.trim() && <Button variant="ghost" disabled={Boolean(busy)} onClick={() => { setNotes(''); savedSource.current = null; setError(null); }}>{SEVERAL_WORDS.discard}</Button>}
           <span className="text-xs text-slate-500" role="status">{busy ?? ''}</span>
         </div>
+        {notes.length >= SEVERAL_LIMIT && <p className="text-xs text-amber-800" data-testid="several-limit">{cutLine(SEVERAL_LIMIT)}</p>}
+        {notes.trim() && <p className="text-xs text-slate-500" data-testid="several-kept">{SEVERAL_WORDS.kept}</p>}
       </>}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-red-700" role="alert" data-testid="several-error">{error}</p>}
       {done && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" role="status">{done}</p>}
       {proposals && (
         <div className="space-y-3" data-testid="proposals">
@@ -202,6 +221,17 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       )}
     </div>
   );
+}
+
+/** A failed reading in plain words: the server's code decides (`readingFailedLine`). */
+export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, messageOf(e));
+
+/** The words kept on this device; never throws (storage may be off or full). */
+function readKept(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+function writeKept(key: string, value: string): void {
+  try { if (value.trim()) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* the words stay in the box */ }
 }
 
 /** Keeps what the person said as a source of the process, so answers can name it. Returns its key. */

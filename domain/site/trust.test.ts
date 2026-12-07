@@ -79,7 +79,10 @@ test('the privacy notice lists what the browser keeps, what signing out removes,
   const text = pageText(TRUST.privacy);
   for (const kept of ['sign-in session', 'last workspace you opened', 'lists and maps shown', 'what was found in their sources and what you set aside']) assert.ok(text.includes(kept), kept);
   // "Your name" (#279): whether the line asking you to set your name was closed (key avala:name-line-closed), removed at sign-out.
-  assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, and the notes of a call'));
+  assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, the notes of a call'));
+  // Readiness 1.2 (6 December 2026): the words typed into "Answer several from notes" are kept until saved or discarded, and go at sign-out.
+  assert.ok(text.includes('and answers typed into "Answer several from notes" until you save or discard them.'));
+  assert.ok(keysToForget(['avala:answers:p1']).length === 1, 'signing out removes them, as the paragraph says');
   assert.ok(keysToForget([NAME_LINE_CLOSED]).includes(NAME_LINE_CLOSED), 'signing out removes it, as the paragraph says');
   assert.ok(!text.includes('keeps two things'));
   assert.match(text, /except how you like lists and maps shown in general; with a call's notes not saved yet, it asks first\. The demo has no sign-in/);
@@ -99,6 +102,7 @@ test('the privacy notice says what happens to the notes taken in a call: kept on
   const text = pageText(TRUST.privacy);
   assert.ok(text.includes('and the notes you take in a call, once you save them.'), 'workspace content');
   assert.ok(text.includes('or read the notes you take in a call to suggest the next question, the text or image needed for that request is sent'), 'what goes to the AI provider');
-  assert.ok(text.includes('and the notes of a call you have not saved yet.'), 'what the browser keeps');
-  assert.equal(UPDATED.privacy, '29 November 2026', 'the fifteenth release\'s date, set in its own commit');
+  assert.ok(text.includes('the notes of a call you have not saved yet,'), 'what the browser keeps');
+  // Dated by the fifteenth release's own commit; readiness 1.2 changed the text again, so the eighteenth release's own commit dates it.
+  assert.equal(UPDATED.privacy, '7 December 2026', 'the eighteenth release\'s date, set in its own commit');
 });

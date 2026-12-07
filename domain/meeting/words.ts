@@ -28,7 +28,11 @@ export const CALL_WORDS = {
   briefingLine: 'Avala OS puts the open questions in order from the record. Nothing is sent to the AI and nothing is saved.',
   who: 'Who will be on the call?',
   nameOptional: 'Name (optional)',
-  namesStay: 'Names stay on this device, unless you leave a question with someone at the end of the call.',
+  /**
+   * Where a name goes (owner, 6 December 2026): a person picked under "Who said it" is sent with that note when it is
+   * read and saved with it (`saidOf` in panel.ts, the source's locator in review.ts).
+   */
+  namesStay: 'Names stay on this device, unless you leave a question with someone at the end of the call or pick a person under "Who said it": that name is sent with the note when it is read, and saved with it.',
   howLong: 'How long is the call?',
   forThisCall: (k: number) => `For this call (${k})`,
   ifTime: (m: number) => `If there is time (${m})`,
@@ -39,6 +43,12 @@ export const CALL_WORDS = {
   elsewhere: 'Not for this call: ask someone else',
   openFiles: 'Open the question files',
   start: 'Start the call panel',
+  /** Readiness plan 2.2 (owner, 6 December 2026): what to say at the start, where the notes will be read. */
+  tellThem: 'At the start of the call, tell the people on it that your notes are read by an AI service to suggest questions.',
+  /** Readiness plan 6.2: a provider no call replay has run on yet. */
+  notMeasured: (provider: string) => `Calls have not been measured with ${provider} yet, so the panel may suggest questions less well. Your notes are kept and read as usual.`,
+  /** A briefing button's name for a screen reader, with its question (readiness plan 7.3). */
+  itemAction: (action: string, question: string) => `${action}: ${question}`,
   /** Only where the store has no AI, which is only the demo (guide note 8, 1 December 2026); the month's allowance has `allowanceUsed`. */
   noAiDemo: 'The demo does not read your notes: that needs the AI, which the demo does not call. The panel still keeps your notes and follows this order.',
   copyAgenda: 'Copy the agenda',
@@ -87,6 +97,10 @@ export const CALL_WORDS = {
   reading: 'Reading your last notes…',
   readAt: (time: string) => `Read at ${time}.`,
   readFailed: 'Your last notes could not be read. They are kept, and Avala OS tries again with your next note.',
+  /** Two or more readings in a row failed (readiness plan 1.1, owner, 6 December 2026): when the last good one was. */
+  readFailedRow: (n: number, lastGood: string | null) => lastGood
+    ? `${n} readings in a row have failed; the last one that worked was at ${lastGood}. Your notes are kept, and you can carry on from the list.`
+    : `${n} readings in a row have failed, and none has worked yet on this call. Your notes are kept, and you can carry on from the list.`,
   /** Measure 1's fix (F2): no question has been read against every note yet; a reading starts at once. */
   checking: 'Checking your notes for the next question.',
   readNow: 'Read now',
@@ -110,6 +124,8 @@ export const CALL_WORDS = {
   /** `month`: the month the allowance starts again in (`nextMonthName`). */
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
+  /** From 80% of the notes' room (readiness plan 5.1): what is left, characters and notes. */
+  nearlyFull: (chars: number, notes: number) => `Your notes are nearly full: ${chars.toLocaleString('en-GB')} characters or ${plural(notes, 'note')} left. End the call before then to keep them all.`,
   cannotStore: 'This browser cannot keep your notes on this device. Download your notes before you close this tab.',
   otherTab: 'This call is open in another tab. Notes typed here are kept; Avala OS reads them in the other tab.',
   download: 'Download my notes',
@@ -184,8 +200,25 @@ export const CALL_WORDS = {
 } as const;
 
 /** History's line for the call's one edit of the record. */
-export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }): string {
-  return `Call of ${date}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}`;
+/**
+ * History's line for a saved call (readiness plan 3.1 and 3.2, owner, 6 December 2026): the length planned and the
+ * kinds of people on the call (`facts`), and the title its notes were kept under (`notes`). Kept in History's line
+ * only, never in the notes' title, which repeats on every "From …" line and in the documents' source lists, and which a
+ * reading's merge sends to the AI.
+ */
+export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string } = {}): string {
+  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}`;
+}
+
+/**
+ * The call's own facts for History's line (readiness plan 3.1, owner, 6 December 2026): the length it was planned
+ * for and the kinds of people on it, counted, never their names.
+ */
+export function callFacts(minutes: number, kinds: readonly QOwner[]): string {
+  const counted = (Object.keys(OWNER_LABEL) as QOwner[]).map(k => ({ k, n: kinds.filter(x => x === k).length })).filter(x => x.n);
+  const who = counted.map(x => (x.n > 1 ? `${OWNER_LABEL[x.k]} (${x.n})` : OWNER_LABEL[x.k]));
+  const list = who.length <= 1 ? who.join('') : `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`;
+  return `${minutes} minutes planned${list ? `, with ${list}` : ''}`;
 }
 
 /** The name of the month after the one `now` falls in (UTC): when the month's AI allowance starts again. */

@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keysToForget } from '../site/storage.ts';
-import { addNote, CALL_KEY_PREFIX, CALL_LIMITS, callAgeDays, callKey, continueCall, editNote, mergeCalls, newCall, notesFile, notesFileName, readCall, removeNote, STALE_DAYS, unfinishedLine, type CallState } from './kept.ts';
+import { addNote, CALL_KEY_PREFIX, CALL_LIMITS, NEARLY_FULL, notesRoom, callAgeDays, callKey, continueCall, editNote, mergeCalls, newCall, notesFile, notesFileName, readCall, removeNote, STALE_DAYS, unfinishedLine, type CallState } from './kept.ts';
+import { CALL_WORDS } from './words.ts';
 import { afterCallUse, CALL_CAP, capFor, capReachedDuringCall, roomAtEnd, roomDuringCall } from './limits.ts';
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 26, 14, 2 + min)).toISOString();
@@ -156,4 +157,23 @@ test('two copies merged: a note only one copy had is never counted as read by th
   assert.deepEqual(mergeCalls(mine, changed).readThrough, { q: 1 });
   // With nothing new from the other copy, nothing changes.
   assert.deepEqual(mergeCalls(mine, { ...mine, changedAt: at(7) }).readThrough, { q: 2 });
+});
+
+// Readiness plan 5.1 (owner, 6 December 2026): from 80% of either limit the panel says what is left.
+test('notesRoom: nothing below 80% of the characters and of the notes; from there, what is left', () => {
+  const start = newCall({ processId: 'p', at: at(0), attendees: [], minutes: 30 });
+  const fill = (chars: number, count: number) => ({ ...start, notes: Array.from({ length: count }, (_, i) => ({ id: `n${i}`, at: at(1), text: 'x'.repeat(Math.floor(chars / count)) })) });
+  assert.equal(NEARLY_FULL, 0.8);
+  assert.equal(notesRoom(fill(15_990, 10)), null);
+  assert.deepEqual(notesRoom(fill(16_000, 10)), { chars: 4_000, notes: 290 });
+  assert.deepEqual(notesRoom(fill(2_400, 240)), { chars: 17_600, notes: 60 }, 'the notes\' count alone');
+  assert.equal(notesRoom(fill(2_390, 239)), null);
+  assert.equal(CALL_WORDS.nearlyFull(4_000, 290), 'Your notes are nearly full: 4,000 characters or 290 notes left. End the call before then to keep them all.');
+  assert.equal(CALL_LIMITS.chars, 20_000);
+});
+
+// Readiness plan 1.1: two or more readings failed in a row, with when the last good one was.
+test('readFailedRow: with and without a good reading before', () => {
+  assert.equal(CALL_WORDS.readFailedRow(2, '10:14'), '2 readings in a row have failed; the last one that worked was at 10:14. Your notes are kept, and you can carry on from the list.');
+  assert.equal(CALL_WORDS.readFailedRow(3, null), '3 readings in a row have failed, and none has worked yet on this call. Your notes are kept, and you can carry on from the list.');
 });

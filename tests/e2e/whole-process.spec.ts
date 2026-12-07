@@ -49,6 +49,7 @@ test('"Answer several from notes": a task\'s owner is not ticked, with "Check th
 
   await assistant.getByRole('tab', { name: /^Several at once/ }).click();
   await assistant.getByLabel('Your answers').fill(NOTES);
+  await expect(assistant.getByLabel('Your answers')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider, names included. Leave out account numbers, bank details and personal data the process does not need.");
   await assistant.getByRole('button', { name: 'Find the answers' }).click();
   const proposals = assistant.getByTestId('proposals');
   await expect(proposals.getByRole('listitem')).toHaveCount(2);
