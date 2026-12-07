@@ -6,7 +6,7 @@ import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
-import { stampAnswered } from '../../domain/questions/answered.ts';
+import { answeredIn, historyLine, stampAnswered, type Op } from '../../domain/questions/answered.ts';
 
 export type ModelOp = (m: ProcessModel) => OpResult;
 
@@ -63,10 +63,12 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
       }
       if (r.patch.length === 0) return true;
       setModel(r.model);
+      // History names the questions an edit answered and how (3.3).
+      const line = historyLine(summary, answeredIn(d.model, r.model), (edit as Op).how);
       try {
-        const { seq } = await store.savePatch(d.revisionId, d.seq, r.patch, 'user', summary);
+        const { seq } = await store.savePatch(d.revisionId, d.seq, r.patch, 'user', line);
         draft.current = { revisionId: d.revisionId, seq, model: r.model };
-        setLastChange({ before: d.model, after: r.model, summary, at: Date.now() });
+        setLastChange({ before: d.model, after: r.model, summary: line, at: Date.now() });
         return true;
       } catch (e) {
         if (e instanceof StoreError && e.status === 409 && attempt === 0) {

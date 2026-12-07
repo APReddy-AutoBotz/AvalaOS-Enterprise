@@ -13,7 +13,7 @@ import { emptyModel } from '../../domain/processModel/empty.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { triage, type TriageItem } from '../../domain/questions/triage.ts';
 import { ACCESS, buildAnswer, namedChoice, type Op } from '../../domain/questions/answer.ts';
-import { answeredHow, stampAnswered, wordsHow } from '../../domain/questions/answered.ts';
+import { answeredHow, answeredIn, historyLine, stampAnswered, wordsHow, type Op as HowOp } from '../../domain/questions/answered.ts';
 import { emptyNamed, NamedChoice, takesNamed, type NamedValue } from './NamedChoice.tsx';
 import { answerFromNotes, type NoteFinding } from '../../domain/questions/notes.ts';
 import { interviewAnswer, interviewSegments, readInterview, type Reading } from '../../domain/questions/interview.ts';
@@ -140,7 +140,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         const d = await store.startDraft(process.id);
         // Who answered, when and how (3.1), on what this edit answers or leaves with someone.
         const r = stampAnswered(op, { by: me, at: new Date().toISOString() })(d.model);
-        if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', summary);
+        if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', historyLine(summary, answeredIn(d.model, r.model), (op as HowOp).how));
         if (count) await commit(countSaved).catch(() => {});
         announceProcessChanged(process.id);
         return true;
