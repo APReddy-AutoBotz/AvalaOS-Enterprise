@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
+import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 
 test.use({
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
@@ -72,6 +73,16 @@ test('the Questions tab takes a spoken answer into the box; nothing is read or s
   // The typed limit holds as before.
   await box.fill('x'.repeat(2100));
   await expect(box).toHaveValue('x'.repeat(2000));
+});
+
+test('#311\'s follow-up: the line under Ask Avala\'s Ask and interview boxes, read out with each box', async ({ page }) => {
+  test.setTimeout(90_000);
+  const interview = await openQuestions(page);
+  await expect(interview.getByLabel('Your answer, in your own words')).toHaveAccessibleDescription(SENT_LINE);
+  const panel = page.getByTestId('ask-panel');
+  await panel.getByRole('tab', { name: 'Ask', exact: true }).click();
+  await expect(panel.getByRole('textbox', { name: 'Your question' })).toHaveAccessibleDescription(SENT_LINE);
+  await expect(panel.getByTestId('sent-line')).toHaveText(SENT_LINE);
 });
 
 test('on a provider that cannot turn speech into text, a plain line takes the microphone\'s place and typing works', async ({ page }) => {
