@@ -1,5 +1,6 @@
 // One process, one page: a header with its status and the six stages. Internal versions
 // (edit counts, content hashes, schema versions) are only shown in the History drawer.
+import { answeredSectionId } from '../../domain/docs/answeredQuestions.ts';
 import { followSwitch } from '../process/requirementsFollow.ts';
 import { purposeTag } from '../../domain/assess/decided.ts';
 import { useProcessChanged } from '../processChanged.ts';
@@ -313,7 +314,8 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
         </ChooserContext.Provider></SourceContext.Provider>}
       </section>
 
-      {approving && <ApproveDialog prepared={approving} busy={busy} error={approveError} reason={reason} onReason={setReason} onApprove={r => confirmApproval(process.id, r)} onClose={() => { setApproving(null); setApproveError(null); }} />}
+      {approving && <ApproveDialog prepared={approving} busy={busy} error={approveError} reason={reason} onReason={setReason}
+        evidenceHref={`${nav.href({ page: 'process', processId: process.id, stage: 'documents' })}?doc=evidence#${answeredSectionId(!whatFollows(model).future)}`} onApprove={r => confirmApproval(process.id, r)} onClose={() => { setApproving(null); setApproveError(null); }} />}
       {historyOpen && <HistoryDrawer store={store} processId={process.id} workspaceId={process.workspaceId} onClose={() => setHistoryOpen(false)} />}
     </div>
   );

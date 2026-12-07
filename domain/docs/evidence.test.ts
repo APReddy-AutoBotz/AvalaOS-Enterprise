@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { answeredSectionId } from './answeredQuestions.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { ProcessModel } from '../processModel/types.ts';
@@ -55,6 +56,8 @@ test('the pack has its nine sections, in order, built by rule from the record', 
   const d = buildEvidence(fixture());
   assert.equal(d.type, 'evidence');
   assert.deepEqual(d.sections.map(s => s.title), ['What this pack covers', 'The sources', 'Requirements and where each came from', 'From requirement to work to test', 'The test cases as they stand', 'Decisions people made', 'Questions answered', 'Review comments', 'What is not evidenced']);
+  // The approval window's link (3.4) opens this section by its id.
+  assert.equal(d.sections.find(s => s.title === 'Questions answered')!.id, answeredSectionId(false));
   // 1: who approved and when; earlier approvals, a person no longer in the workspace not recorded.
   assert.equal(kv(d, '1')['Approved by'], 'Ana Rao');
   assert.equal(kv(d, '1')['Approved on'], '16 November 2026');

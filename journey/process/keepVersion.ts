@@ -3,6 +3,7 @@
 // versions (its count of changes seen) is read first, then everything the documents are built from. A save in
 // between moves the count, and the database refuses the approval and asks for a reload; it never keeps a copy
 // without that save.
+import { answeredSince, type AnsweredSince } from '../../domain/questions/answeredSince.ts';
 import type { JourneyStore, VersionStateRow } from '../store/types.ts';
 import { approvalChanges, approvalTarget, keepInputFrom, keptLaterRevision, keptRevision, type ApprovalTarget, type KeepRecord } from '../../domain/docs/approving.ts';
 import { buildKeptDocuments, fingerprintsOf, keptInputs, keptLook, keptSizes, type KeptDocuments, type KeptLook, type Fingerprints, type KeptInputs, type KeepInput } from '../../domain/docs/keep.ts';
@@ -61,6 +62,8 @@ export interface PreparedApproval {
   size: number;
   /** The two numbers on the confirmation (part L): open questions that could still change what is approved. */
   counts: ApprovalCounts | null;
+  /** Questions answered since the version before (3.4); null for version 1 or when that version's record could not be read. */
+  answered: AnsweredSince | null;
   /**
    * The kept set again with the reason typed in the window: the evidence pack kept with the version lists the
    * version with its reason (part I). Nothing else in the set depends on the reason.
@@ -111,6 +114,9 @@ export async function prepareApproval(store: JourneyStore, processId: string, wo
     latest ? read(`approved version ${latest.number}`, Promise.all([store.getVersionPrints(latest.id), store.getVersionLook(latest.id)])).then(([p, look]) => ({ fingerprints: p.fingerprints, look })) : Promise.resolve(null),
   ]);
   const number = (state.latest?.number ?? 0) + 1;
+  // The version before's record, for the count of questions answered since (3.4). A failed read leaves the count out.
+  const latestRevision = latest ? ev.versions.find(v => v.id === latest.id)?.revisionId : undefined;
+  const beforeModel = latestRevision ? await store.getModel(latestRevision).catch(() => null) : null;
   const base = keepInputFrom(record, (mode === 'keep' ? keptLaterRevision : keptRevision)(number, longDate(new Date())));
   const approved = mode === 'keep' && revision
     ? { revNo: revision.revNo, approvedAt: revision.approvedAt ?? '', approverName: (revision.approvedBy && record.names[revision.approvedBy]?.trim()) || null }
@@ -139,7 +145,7 @@ export async function prepareApproval(store: JourneyStore, processId: string, wo
   return {
     mode, approved, number, target, state, kept: first.kept, fingerprints: first.fingerprints, look, changes: approvalChanges(before, first.kept, look),
     inputs: keptInputs(base, { build: BUILD, settings: record.settings }), size: first.size,
-    counts: approvalCounts(model, base.assessment), withReason: build,
+    counts: approvalCounts(model, base.assessment), answered: latest ? answeredSince(beforeModel, model, latest.number) : null, withReason: build,
   };
 }
 
