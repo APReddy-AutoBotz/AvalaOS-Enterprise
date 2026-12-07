@@ -51,10 +51,10 @@ const section = (d: DocTree, n: string) => d.sections.find(s => s.number === n)!
 const tableOf = (d: DocTree, n: string, caption?: string) => section(d, n).blocks.find(b => b.kind === 'table' && (!caption || b.caption === caption)) as Extract<DocTree['sections'][0]['blocks'][0], { kind: 'table' }>;
 const kv = (d: DocTree, n: string) => Object.fromEntries((section(d, n).blocks.find(b => b.kind === 'keyValue') as any).rows.map((r: any) => [r.key, r.value.text]));
 
-test('the pack has its eight sections, in order, built by rule from the record', () => {
+test('the pack has its nine sections, in order, built by rule from the record', () => {
   const d = buildEvidence(fixture());
   assert.equal(d.type, 'evidence');
-  assert.deepEqual(d.sections.map(s => s.title), ['What this pack covers', 'The sources', 'Requirements and where each came from', 'From requirement to work to test', 'The test cases as they stand', 'Decisions people made', 'Review comments', 'What is not evidenced']);
+  assert.deepEqual(d.sections.map(s => s.title), ['What this pack covers', 'The sources', 'Requirements and where each came from', 'From requirement to work to test', 'The test cases as they stand', 'Decisions people made', 'Questions answered', 'Review comments', 'What is not evidenced']);
   // 1: who approved and when; earlier approvals, a person no longer in the workspace not recorded.
   assert.equal(kv(d, '1')['Approved by'], 'Ana Rao');
   assert.equal(kv(d, '1')['Approved on'], '16 November 2026');
@@ -75,7 +75,7 @@ test('the pack has its eight sections, in order, built by rule from the record',
   assert.equal(dec[0]![4]!.text, NOT_RECORDED);
   assert.equal(dec[0]![5]!.text, '14 November 2026');
   // 7: comments with who wrote and who resolved, by name only.
-  const com = tableOf(d, '7').rows.map(r => r.map(c => c.text));
+  const com = tableOf(d, '8').rows.map(r => r.map(c => c.text));
   assert.deepEqual(com.map(r => [r[0], r[1], r[3], r[5]]), [['BRD', 'Introduction', NOT_RECORDED, 'Open'], ['PDD', 'Detailed As-Is steps', 'Ben Iyer', 'Resolved by Ana Rao on 15 November 2026']]);
   // Nothing the record does not hold: no email address anywhere, no AI wording.
   assert.doesNotMatch(toMarkdown(d), /@|example\.com/);
@@ -96,7 +96,7 @@ test('every active functional requirement is in section 4, with its work, its st
   assert.ok(rows.some(x => x[3]!.text.includes('The test has no expected result')));
 });
 
-test('a requirement with no test appears in section 8; a working draft says it is not evidence of an approved state', () => {
+test('a requirement with no test appears in section 9; a working draft says it is not evidence of an approved state', () => {
   const f = fixture();
   const fr = f.requirements!.find(r => r.state === 'active' && r.kind === 'FR')!;
   const only = testPack(f).cases.filter(c => c.requirement === fr.code);
@@ -114,10 +114,10 @@ test('a requirement with no test appears in section 8; a working draft says it i
   assert.equal(tableOf(draft, '1').rows.length, 2);
 });
 
-test('section 8 counts what is not evidenced from the record', () => {
+test('section 9 counts what is not evidenced from the record', () => {
   const f = fixture();
   const d = buildEvidence(f);
-  const k = kv(d, '8');
+  const k = kv(d, '9');
   assert.equal(k['Open questions'], String(gold.openQuestions.filter(q => q.status === 'open').length));
   assert.equal(k['Typical items not confirmed'], '0');
   const noWork = f.requirements!.filter(r => r.state === 'active' && r.kind === 'FR' && !f.proposals.some(p => p.requirements.includes(r.code)));
@@ -190,4 +190,24 @@ test('a pack kept with a version says whose approval it records, first; a copy k
   assert.equal((section(later, '1').blocks[0] as { text: string }).text, 'Approved version 1, approved by Ana Rao on 16 November 2026; kept after approval on 24 November 2026 by Ben Iyer');
   assert.deepEqual(tableOf(later, '1', 'Approved versions').rows.map(r => r.map(c => c.text)), [['Version 1', 'Ana Rao', '16 November 2026', 'The first approved version.', 'After approval, on 24 November 2026 by Ben Iyer']]);
   assert.deepEqual(tableOf(later, '1', 'Earlier approved revisions').rows.map(r => r[0]!.text), ['Revision 1'], 'the superseded approval had no copy');
+});
+
+test('"Questions answered" names a member, says "No longer in this workspace" for one who left, and "Not recorded" for no id', () => {
+  const ids = gold.openQuestions.filter(q => q.status === 'open').slice(0, 3).map(q => q.id);
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  const by = [ANA, 'u-left', undefined];
+  ids.forEach((id, i) => Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: `Answer ${i}.`, answeredAt: '2026-12-07T06:00:00.000Z', answeredHow: 'typed', ...(by[i] ? { answeredBy: by[i] } : {}) }));
+  const d = buildEvidence(fixture({ model: m }));
+  const rows = tableOf(d, '7', 'Answered').rows;
+  const who = (i: number) => rows.find(r => r[1]!.text === `Answer ${i}.`)![2]!.text;
+  assert.deepEqual([who(0), who(1), who(2)], ['Ana Rao', 'No longer in this workspace', NOT_RECORDED]);
+});
+
+test('while the list of members has not loaded (or failed), nobody reads "No longer in this workspace"', () => {
+  const id = gold.openQuestions.find(q => q.status === 'open')!.id;
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: 'Answer x.', answeredBy: ANA, answeredAt: '2026-12-07T06:00:00.000Z', answeredHow: 'typed' });
+  const rows = tableOf(buildEvidence(fixture({ model: m, names: {} })), '7', 'Answered').rows;
+  assert.equal(rows.find(r => r[1]!.text === 'Answer x.')![2]!.text, NOT_RECORDED);
+  assert.ok(!JSON.stringify(rows).includes('No longer in this workspace'));
 });

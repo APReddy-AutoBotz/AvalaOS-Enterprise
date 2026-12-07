@@ -111,7 +111,9 @@ test('nothing the site builds from a model changes because of it', () => {
   assert.deepEqual(buildPdd(input(m, a)), buildPdd(input(bare, b)));
   assert.deepEqual(buildBrd(input(m, a)), buildBrd(input(bare, b)));
   const ev = (x: ProcessModel, y: typeof a) => buildEvidence({ ...input(x, y), requirements: [], revisions: [], revNo: 1, allSources: [], proposals: [], boardStatus: {}, testEdits: [], comments: [], names: { [USER]: 'Priya Nair' } } as never);
-  assert.deepEqual(ev(m, a), ev(bare, b));
+  // The pack's "Questions answered" (item 3.2) reads the record; everything else in it is the same.
+  const notAnswered = (d: ReturnType<typeof ev>) => d.sections.filter(x => x.title !== 'Questions answered');
+  assert.deepEqual(notAnswered(ev(m, a)), notAnswered(ev(bare, b)));
   const eff = (x: ProcessModel) => effortOf({ sources: [], edits: [], firstRevisionAt: AT, model: x, documents: [] });
   assert.deepEqual(eff(m), eff(bare));
   assert.equal(deferredId(m), deferredId(bare));
