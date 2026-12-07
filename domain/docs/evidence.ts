@@ -20,7 +20,7 @@ import { decidedSummary } from '../assess/decided.ts';
 import { triage } from '../questions/triage.ts';
 import { NOT_RECORDED_WHO, whoChose } from '../assess/decisions.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
-import { questionsAnsweredSection } from './answeredQuestions.ts';
+import { GONE_MEMBER, questionsAnsweredSection } from './answeredQuestions.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
@@ -98,7 +98,9 @@ const personCell = (name: string | null | undefined): Cell => (name && name.trim
 /** What "Questions answered" needs from the pack's input: names by id, the pack's dates, and source titles. */
 const answeredCtx = (input: EvidenceInput) => {
   const titles = new Map(input.allSources.map(s => [s.key, s.title]));
-  return { person: (id: string | null) => personCell(id ? input.names[id] ?? null : null), date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
+  // An id on the record that is no longer among the members (owner, 7 December 2026): said so, apart from no id at all.
+  const person = (id: string | null): Cell => (id && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
+  return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
 };
 
 /** Where a requirement came from, in words, and the source passages behind that. */

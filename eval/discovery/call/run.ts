@@ -6,6 +6,7 @@
 //   node eval/discovery/call/run.ts --live --set a     those, the made-up transcripts D1 and D2 as notes, and the sample's three calls
 //   node eval/discovery/call/run.ts --live --set b     the two transcripts of the process "Project time writing", read at run time
 //   node eval/discovery/call/run.ts --live --set all   every set: the counting run
+//   node eval/discovery/call/run.ts --live --set held  the hold-back rule's replay: M1 and H1 (M1 with five planted numbers), held.ts
 //
 // A live run calls journey-ai as a trusted server, as the discovery replay does (REPLAY_URL, REPLAY_KEY from the
 // environment only, never printed, and REPLAY_WORKSPACE_NAME, the workspace the AI use is counted against). It prints
@@ -27,6 +28,7 @@ import { parseFile } from '../../../domain/ingest/parsers/index.ts';
 import type { Attendee } from '../../../domain/meeting/kept.ts';
 import { fromSegments, readTranscript, ReplayStop, SET_B_NOT_ON_PLATFORM, setBAllowed, setBCases, windows, type Ask } from '../replay.ts';
 import { DRAFTS } from './drafts.ts';
+import { HELD_SET, heldReadout, renderHeld, sentCounts, type HeldCall } from './held.ts';
 import { matchedKeys, renderCallScorecard, replayCall, scoreCalls, type CallAnswers, type CallCase, type CallCaseResult } from './replay.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -37,8 +39,9 @@ const transcripts = (JSON.parse(fs.readFileSync(path.join(here, '../answers.json
 const SAMPLE = ['01-discovery-call-2026-10-06.vtt', '02-exceptions-deep-dive-2026-10-09.srt', '03-sap-integration-call-2026-10-14.txt'];
 const gold = (): ProcessModel => JSON.parse(fs.readFileSync(path.join(root, 'eval/corpus/ap-invoice/expected.model.json'), 'utf8'));
 
-/** Set M: the made-up notes, each with its made-up draft. */
-const setM = (): CallCase[] => answers.map(a => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(fs.readFileSync(path.join(here, a.file), 'utf8')) }));
+/** Set M: the made-up notes, each with its made-up draft. H1 (M1 with planted numbers) is the hold-back replay's alone. */
+const caseOf = (a: (typeof answers)[number]): CallCase => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(fs.readFileSync(path.join(here, a.file), 'utf8')) });
+const setM = (): CallCase[] => answers.filter(a => a.id !== HELD_SET.planted).map(caseOf);
 
 /** Set A: the made-up transcripts D1 and D2 as if every word were noted, with the same drafts; the sample's three calls with its hand-checked model. */
 async function setA(): Promise<CallCase[]> {
@@ -75,10 +78,14 @@ async function gateway(server: Server, body: Record<string, unknown>): Promise<{
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-const askVia = (server: Server): Ask => async (task: string, segments: Segment[]) => {
+/** `onHeld`: for the hold-back replay, what the rule finds in the segments sent and what the server said it held back (counts only). */
+const askVia = (server: Server, onHeld?: (call: HeldCall) => void): Ask => async (task: string, segments: Segment[]) => {
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await gateway(server, { action: 'run', task, segments });
-    if (r.status === 200 && r.json?.ok) return { data: r.json.data, dropped: (r.json.dropped ?? []).length, tokens: Number(r.json.usage?.input ?? 0) + Number(r.json.usage?.output ?? 0) };
+    if (r.status === 200 && r.json?.ok) {
+      onHeld?.({ sent: sentCounts(segments.map(x => x.text)), reported: r.json.held && typeof r.json.held === 'object' ? r.json.held : undefined });
+      return { data: r.json.data, dropped: (r.json.dropped ?? []).length, tokens: Number(r.json.usage?.input ?? 0) + Number(r.json.usage?.output ?? 0) };
+    }
     const code = /^[A-Z_]{2,40}$/.test(String(r.json?.error?.code ?? '')) ? ` ${r.json.error.code}` : '';
     if (r.status === 429 || (r.status >= 400 && r.status < 500)) throw new ReplayStop(`The gateway refused the call (${r.status}${code}). The run stops.`);
   }
@@ -101,7 +108,7 @@ async function main() {
     console.log('Set B (the two transcripts of "Project time writing") is read only in a live run, in the workflow.');
     return;
   }
-  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare or long.');
+  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long', 'held'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare, long or held.');
   if (judging !== 'all' && judging !== 'said') throw new ReplayStop('--judge is all or said.');
   const withB = set === 'b' || set === 'b1' || set === 'all';
   const server = await connect();
@@ -110,6 +117,22 @@ async function main() {
   console.log(`Signed in. AI use counts against the chosen workspace, on ${a.json.source === 'workspace' ? 'its own' : "the platform's"} ${a.json.provider} key${a.json.budget ? `: ${a.json.used} of ${a.json.budget} tokens used this month` : ''}.`);
   if (args.includes('--check')) return;
   if (withB && !setBAllowed(a.json.source)) throw new ReplayStop(SET_B_NOT_ON_PLATFORM);
+  // held: the hold-back rule's replay, M1 and the same notes with five planted numbers (H1); set B is never read here.
+  if (set === 'held') {
+    const calls: HeldCall[] = [];
+    const counting = askVia(server, c => calls.push(c));
+    const right = { plain: 0, planted: 0 };
+    for (const a of answers.filter(x => x.id === HELD_SET.plain || x.id === HELD_SET.planted)) {
+      const r = await replayCall(caseOf(a), counting, { judge: false });
+      console.log(`${a.id}: ${r.passages} passages in ${r.windows} windows; ${r.found.length} answers found; ${r.tokens} tokens in ${r.calls} calls; ${r.failures} calls failed.`);
+      right[a.id === HELD_SET.plain ? 'plain' : 'planted'] = matchedKeys(r, a).right.length;
+    }
+    const readout = heldReadout(calls, right);
+    console.log('');
+    console.log(renderHeld(readout));
+    if (!readout.passed) process.exitCode = 1;
+    return;
+  }
   const ask = askVia(server);
   // long: one long made-up call of set A, read from the repository's own files; set B is never read here.
   if (set === 'long') {
