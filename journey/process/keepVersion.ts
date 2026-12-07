@@ -77,17 +77,19 @@ export interface PreparedApproval {
  * Every read stops the approval if it fails, as the others do.
  */
 async function loadEvidence(store: JourneyStore, processId: string, workspaceId: string) {
-  const [sources, proposals, projects, comments, versions, me] = await Promise.all([
+  const [sources, proposals, projects, comments, versions, me, history] = await Promise.all([
     read('the sources', store.listSources(processId)), read('the work proposals', store.listProposals(processId)),
     read('the boards', store.listProjects(workspaceId)), read('the review comments', store.listSectionComments(processId)),
     read('the approved versions', store.listVersions(processId)), read('who you are', store.currentUser()),
+    // History's lines, for the pack's "Calls" (a call's Save); read like every other input, so a failed read stops the approval.
+    read('the history of the process record', store.history(processId)).then(h => h.edits),
   ]);
   const onBoard = new Set(proposals.map(p => p.workItemId).filter(Boolean));
   const boardStatus: Record<string, string> = {};
   if (onBoard.size) {
     for (const items of await read('the board items', Promise.all(projects.map(p => store.listWorkItems(p.id))))) for (const i of items) if (onBoard.has(i.id)) boardStatus[i.id] = i.status;
   }
-  return { sources, proposals, boardStatus, comments, versions, meId: me?.id ?? null };
+  return { sources, proposals, boardStatus, comments, versions, history, meId: me?.id ?? null };
 }
 
 /**
@@ -130,7 +132,7 @@ export async function prepareApproval(store: JourneyStore, processId: string, wo
     revisions: revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
     revNo: revision!.revNo,
     allSources: ev.sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
-    proposals: ev.proposals, boardStatus: ev.boardStatus, comments: ev.comments,
+    proposals: ev.proposals, boardStatus: ev.boardStatus, comments: ev.comments, history: ev.history.map(e => ({ summary: e.summary })),
     versions: ev.versions.map(v => ({ number: v.number, revNo: revNoOf.get(v.revisionId) ?? null, approvedAt: v.approvedAt, approvedByName: v.approvedByName, reason: v.reason, keptAt: v.keptAt, keptByName: v.keptByName })),
     keptAs: approved
       ? { number, approvedAt: approved.approvedAt, approverName: approved.approverName, reason, kept: { at: nowIso, name: myName } }

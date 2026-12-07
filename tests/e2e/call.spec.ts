@@ -199,6 +199,20 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   const clerk = model.roles.find((r: { name: string }) => r.name === 'AP Clerk').id;
   expect(model.steps.find((s: { id: string }) => s.id === 's-match').roleIds).toContain(clerk);
   expect(await kept(call)).toEqual([]);
+
+  // The evidence pack's "Calls" (readiness plan 3.3, tranche 2): one block for the call, read from its notes' title,
+  // History's line for its Save, and who, when and how on what it recorded. "Questions answered" keeps section 7.
+  await page.goto(`${processUrl}/documents?doc=evidence`);
+  const calls = page.locator('section#s-8');
+  await expect(calls.getByRole('heading', { name: /Calls/ })).toBeVisible();
+  await expect(calls).toContainText('section 7');
+  await expect(page.locator('section#s-7').getByRole('heading', { name: /Questions answered/ })).toBeVisible();
+  const block = calls.getByRole('table', { name: source.title });
+  await expect(block.getByRole('row', { name: /^When/ })).toContainText(/\d{2}:\d{2} to \d{2}:\d{2} \(\d+ minutes?\)/);
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('1 answer, ');
+  await expect(block.getByRole('row', { name: /Answered on this call/ })).toContainText('1');
+  await expect(block.getByRole('row', { name: /Left with someone on this call/ })).toContainText('1');
 });
 
 test('the review: a time with its unit, the change expected picked with its own field, and Save says what it recorded', async ({ page, context }) => {

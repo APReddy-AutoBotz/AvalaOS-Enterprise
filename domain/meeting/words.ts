@@ -210,6 +210,45 @@ export function callSummary(date: string, c: { answers: number; kept: number; le
   return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}`;
 }
 
+/** What `callSummary` wrote, read back from History's line (the evidence pack's "Calls", readiness plan 3.3). */
+export interface CallLine { date: string; facts: string | null; answers: number; kept: number; left: number; wanted: number; notes: string | null }
+
+/**
+ * Reads History's line for a call's Save back into what `callSummary` wrote. Since #323 the questions answered may
+ * follow it (" · Answered from call notes: …"), so the notes' title is found inside the line, not at its end: it
+ * runs to the first quote mark that is followed by " · " or ends the line. Null for any other line, and for a call's
+ * line cut inside the title (History keeps 500 characters).
+ */
+export function readCallSummary(line: string): CallLine | null {
+  const m = /^Call of (.+?)(?: \((.+)\))?: (\d+) answers?, (\d+) questions? kept open, (\d+) left with someone(?:, (\d+) changes? you want kept)?(?:\. Notes kept as "([\s\S]*?)"(?= · |$))?(?= · |$)/.exec(line);
+  if (!m) return null;
+  return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null };
+}
+
+/** The notes' kind, the start of every call's notes title. */
+export const CALL_NOTES_KIND = 'Call notes';
+
+/** The call's notes title (review chat, 28 November 2026: a name, never an email address; none, and it names no one). */
+export function callNotesTitle(by: string, when: { day: string; start: string; end: string }): string {
+  return `${CALL_NOTES_KIND}${by ? ` by ${by}` : ''}, ${when.day}, ${when.start} to ${when.end}`;
+}
+
+/**
+ * `callNotesTitle` read back: who saved the call, its day, and its start and end on the saver's clock. Read from the
+ * right, since a name can hold a comma. Null for a title of any other kind.
+ */
+export function readCallNotesTitle(title: string): { by: string | null; day: string; start: string; end: string } | null {
+  const m = new RegExp(`^${CALL_NOTES_KIND}(?: by (.+))?, (\\d{1,2} [A-Za-z]+ \\d{4}), (\\d{2}:\\d{2}) to (\\d{2}:\\d{2})$`).exec(title);
+  return m ? { by: m[1] ?? null, day: m[2]!, start: m[3]!, end: m[4]! } : null;
+}
+
+/** Minutes from a call's start to its end on the same clock ("14:05" to "14:40": 35); past midnight, the next day. */
+export function callMinutes(start: string, end: string): number {
+  const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const d = at(end) - at(start);
+  return d < 0 ? d + 24 * 60 : d;
+}
+
 /**
  * The call's own facts for History's line (readiness plan 3.1, owner, 6 December 2026): the length it was planned
  * for and the kinds of people on it, counted, never their names.
