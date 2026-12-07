@@ -202,3 +202,12 @@ test('"Questions answered" names a member, says "No longer in this workspace" fo
   const who = (i: number) => rows.find(r => r[1]!.text === `Answer ${i}.`)![2]!.text;
   assert.deepEqual([who(0), who(1), who(2)], ['Ana Rao', 'No longer in this workspace', NOT_RECORDED]);
 });
+
+test('while the list of members has not loaded (or failed), nobody reads "No longer in this workspace"', () => {
+  const id = gold.openQuestions.find(q => q.status === 'open')!.id;
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: 'Answer x.', answeredBy: ANA, answeredAt: '2026-12-07T06:00:00.000Z', answeredHow: 'typed' });
+  const rows = tableOf(buildEvidence(fixture({ model: m, names: {} })), '7', 'Answered').rows;
+  assert.equal(rows.find(r => r[1]!.text === 'Answer x.')![2]!.text, NOT_RECORDED);
+  assert.ok(!JSON.stringify(rows).includes('No longer in this workspace'));
+});
