@@ -99,7 +99,9 @@ const personCell = (name: string | null | undefined): Cell => (name && name.trim
 const answeredCtx = (input: EvidenceInput) => {
   const titles = new Map(input.allSources.map(s => [s.key, s.title]));
   // An id on the record that is no longer among the members (owner, 7 December 2026): said so, apart from no id at all.
-  const person = (id: string | null): Cell => (id && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
+  // Only once the list of members is there: an empty list means it has not loaded (or failed), never that all left.
+  const known = Object.keys(input.names).length > 0;
+  const person = (id: string | null): Cell => (id && known && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
   return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
 };
 
