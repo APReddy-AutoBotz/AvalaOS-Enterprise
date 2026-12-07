@@ -55,3 +55,43 @@ export function answeredRecord(q: OpenQuestion): { by: string | null; at: string
 
 /** Read by AI: every way but typed or picked. */
 export const readByAi = (how: AnsweredHow | null | undefined): boolean => Boolean(how && how !== 'typed');
+
+/** History's words for how an edit answered (tranche 2, item 3.3; words for the owner). */
+export const HOW_HISTORY: Record<AnsweredHow | 'none', string> = {
+  none: 'Answered',
+  typed: 'Answered',
+  spoken: 'Answered by voice',
+  notes: 'Answered from notes',
+  call: 'Answered from call notes',
+  source: 'Answered from a source, as suggested',
+  found: 'Answered from the sources, as found',
+};
+const HISTORY_MAX = 500;
+const NAMED = 3;
+
+/**
+ * History's line for an edit that answered questions: it names them and says how (3.3), e.g.
+ * "Answered from call notes: Who owns this process as a whole?". The screens' own line is kept where it says more
+ * than "Answered …" (a call's Save, a role added): then how and the questions follow it. The questions are named
+ * once, at most three, then "and N more"; the line fits the 500 characters the record keeps.
+ */
+export function historyLine(summary: string, questions: readonly string[], how?: AnsweredHow): string {
+  if (!questions.length) return summary;
+  const lead = HOW_HISTORY[how ?? 'none'];
+  const s = summary.trim();
+  const generic = /^Answered(:| \d+ questions?\b)/.test(s);
+  if (!generic && questions.every(q => s.includes(q))) return s;
+  // One question with the screens' "Answered: …": only the first word changes, so what follows ("role added") stays.
+  if (questions.length === 1 && s.startsWith('Answered: ')) return fit(`${lead}${s.slice('Answered'.length)}`);
+  const key = /\(((?:ans|own|call)-\d+)\)$/.exec(s)?.[1];
+  const named = questions.slice(0, NAMED).join('; ') + (questions.length > NAMED ? ` and ${questions.length - NAMED} more` : '');
+  const tail = `${lead}${key ? ` (${key})` : ''}: ${named}`;
+  return fit(generic ? tail : `${s} · ${tail}`);
+}
+const fit = (line: string) => (line.length > HISTORY_MAX ? `${line.slice(0, HISTORY_MAX - 1).trimEnd()}…` : line);
+
+/** The questions an edit answered (not those it left with someone), in the record's order, for History. */
+export function answeredIn(before: ProcessModel, after: ProcessModel): string[] {
+  const ids = new Set(touchedQuestions(before, after).stamp);
+  return after.openQuestions.filter(q => ids.has(q.id) && q.status === 'answered').map(q => q.question);
+}
