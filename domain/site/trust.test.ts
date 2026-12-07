@@ -114,6 +114,7 @@ test('the privacy notice says what the hold-back rule holds back, that names and
   assert.ok(text.includes('keys or passwords pasted by mistake'));
   assert.ok(text.includes('Names and email addresses are not held back: they are sent as typed.'));
   assert.ok(text.includes('Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.'));
-  assert.equal(UPDATED.privacy, null, 'dated by the release\'s own commit');
+  // The hold-back paragraph (#315) is dated by the nineteenth release's own commit.
+  assert.equal(UPDATED.privacy, '7 December 2026', 'the nineteenth release\'s date, set in its own commit');
 });
 
