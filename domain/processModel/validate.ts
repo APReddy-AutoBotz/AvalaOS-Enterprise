@@ -4,7 +4,7 @@
 // be stated without a source. Warnings describe an incomplete process (no start event, an
 // unreachable step); a model in progress is allowed to be incomplete, and the gap pass turns those
 // into open questions.
-import { PROCESS_MODEL_SCHEMA_VERSION, type ElementTarget, type FactStatus, type ProcessModel, type Provenance } from './types.ts';
+import { ANSWERED_HOW, PROCESS_MODEL_SCHEMA_VERSION, type ElementTarget, type FactStatus, type ProcessModel, type Provenance } from './types.ts';
 
 export interface ValidationIssue {
   severity: 'error' | 'warning';
@@ -343,6 +343,9 @@ export function validateModel(model: ProcessModel): ValidationResult {
       else if (!isNonEmpty(r.sourceId) && !isNonEmpty(r.answerTo)) err('RAISED_BY', `${p}/raisedBy`, 'The words that raised a question name their source or the question they answered.');
       else if (r.locator !== undefined && (!r.locator || typeof r.locator !== 'object' || Array.isArray(r.locator))) err('RAISED_BY', `${p}/raisedBy/locator`, 'The place of the words is an object.');
     }
+    if (q.answeredBy !== undefined && (!isNonEmpty(q.answeredBy) || q.answeredBy.includes('@'))) err('ANSWERED', `${p}/answeredBy`, 'Who answered is kept by id, never an email address.');
+    if (q.answeredAt !== undefined && (typeof q.answeredAt !== 'string' || Number.isNaN(Date.parse(q.answeredAt)))) err('ANSWERED', `${p}/answeredAt`, 'When it was answered is a time.');
+    if (q.answeredHow !== undefined && !(ANSWERED_HOW as readonly string[]).includes(q.answeredHow)) err('ANSWERED', `${p}/answeredHow`, 'How it was answered is typed, spoken, notes, call, source or found.');
     if (!isNonEmpty(q.question)) err('TEXT', `${p}/question`, 'A question needs text.');
     if (!['open', 'answered', 'deferred'].includes(q.status)) err('ENUM', `${p}/status`, 'Status is open, answered or deferred.');
     if (q.status === 'answered' && !isNonEmpty(q.answer)) err('ANSWER_MISSING', `${p}/answer`, 'An answered question needs its answer.');
