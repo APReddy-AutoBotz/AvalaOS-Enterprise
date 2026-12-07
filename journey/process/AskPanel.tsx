@@ -16,6 +16,8 @@ import { nextQuestion, submitQuestion, waitingNote } from '../../domain/assistan
 import { TEARDOWN_ASK_NOTE } from '../../domain/site/teardowns.ts';
 import { DEMO_BASE } from '../../domain/site/pages.ts';
 import { useTeardown } from '../teardown.tsx';
+import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
 
 type Turn = { question: string; answer?: Answer; error?: string; recorded?: boolean };
 
@@ -39,6 +41,12 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
   // Questions asked before the panel could answer them: kept, shown, and asked in order once it can.
   const [waiting, setWaiting] = React.useState<string[]>([]);
   const end = React.useRef<HTMLDivElement>(null);
+  // The line under the box (#311's follow-up, 7 December 2026): a question is sent to the workspace's AI provider, except
+  // in the demo, which answers from recordings, and where the workspace has no AI.
+  const sent = store.aiAvailable && store.kind !== 'demo';
+  const sentId = React.useId();
+  // What the server will hold back of the question, as it is typed (the hold-back rule, as AnswerBox has it since #315).
+  const held = React.useMemo(() => (sent ? heldLine(heldCounts(question)) : ''), [sent, question]);
 
   // The record the answers come from: read once when the panel opens.
   React.useEffect(() => {
@@ -124,9 +132,11 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
         </div>
         <form className="sticky bottom-0 mt-6 border-t border-slate-100 bg-white pt-4" onSubmit={e => { e.preventDefault(); ask(question); }}>
           <label htmlFor="ask-question" className="sr-only">Your question</label>
-          <textarea id="ask-question" rows={2} value={question} maxLength={500} placeholder={subject.placeholder}
+          <textarea id="ask-question" rows={2} value={question} maxLength={500} placeholder={subject.placeholder} aria-describedby={sent ? sentId : undefined}
             onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(question); } }}
             className="block w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm leading-6 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20" />
+          {sent && <p id={sentId} className="mt-1.5 text-xs text-slate-500" data-testid="sent-line">{SENT_LINE}</p>}
+          {sent && <p className="text-xs font-medium text-slate-600" aria-live="polite" data-testid="held-line">{held}</p>}
           <ErrorNote message={error} />
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-500">Enter to ask, Shift + Enter for a new line</span>

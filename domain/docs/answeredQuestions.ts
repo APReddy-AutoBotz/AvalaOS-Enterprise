@@ -29,6 +29,9 @@ export function answerParts(answer: string | undefined): { said: string; quote: 
 }
 
 const missing = (text = 'Not recorded'): Cell => ({ text, missing: true });
+
+/** Who answered, when their id is on the record but they are no longer a member (owner, 7 December 2026). */
+export const GONE_MEMBER = 'No longer in this workspace';
 const byTime = (a: OpenQuestion, b: OpenQuestion) => (a.answeredAt ?? '￿').localeCompare(b.answeredAt ?? '￿') || a.question.localeCompare(b.question);
 
 export interface AnsweredRows { answered: Cell[][]; left: Cell[][]; recorded: number; total: number }
@@ -56,7 +59,7 @@ export function answeredRows(m: ProcessModel, ctx: { person: (id: string | null)
 export function questionsAnsweredSection(b: DocBuilder, number: string, m: ProcessModel, ctx: Parameters<typeof answeredRows>[1]): void {
   const rows = answeredRows(m, ctx);
   b.section(number, 'Questions answered', 1);
-  b.paragraph('Every question a person answered or left with someone: the answer, who, when and how, and the words it was read from. Where the record does not hold who, when or how, the cell says "Not recorded": for a question answered before Avala OS kept them, or closed by a reading of the sources.');
+  b.paragraph('Every question a person answered or left with someone: the answer, who, when and how, and the words it was read from. Where the record does not hold who, when or how, the cell says "Not recorded": for a question answered before Avala OS kept them, or closed by a reading of the sources. "No longer in this workspace" is a person on the record who has since left it.');
   b.table('Answered', ['Question', 'Answer', 'Who', 'When', 'How', 'Words it was read from'], rows.answered, 'No question has been answered yet.');
   b.table('Left with someone', ['Question', 'Left with', 'Who left it', 'When'], rows.left, 'No question is left with anyone.');
 }

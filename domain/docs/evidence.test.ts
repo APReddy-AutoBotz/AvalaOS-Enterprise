@@ -194,3 +194,14 @@ test('a pack kept with a version says whose approval it records, first; a copy k
   assert.deepEqual(tableOf(later, '1', 'Approved versions').rows.map(r => r.map(c => c.text)), [['Version 1', 'Ana Rao', '16 November 2026', 'The first approved version.', 'After approval, on 24 November 2026 by Ben Iyer']]);
   assert.deepEqual(tableOf(later, '1', 'Earlier approved revisions').rows.map(r => r[0]!.text), ['Revision 1'], 'the superseded approval had no copy');
 });
+
+test('"Questions answered" names a member, says "No longer in this workspace" for one who left, and "Not recorded" for no id', () => {
+  const ids = gold.openQuestions.filter(q => q.status === 'open').slice(0, 3).map(q => q.id);
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  const by = [ANA, 'u-left', undefined];
+  ids.forEach((id, i) => Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: `Answer ${i}.`, answeredAt: '2026-12-07T06:00:00.000Z', answeredHow: 'typed', ...(by[i] ? { answeredBy: by[i] } : {}) }));
+  const d = buildEvidence(fixture({ model: m }));
+  const rows = tableOf(d, '7', 'Answered').rows;
+  const who = (i: number) => rows.find(r => r[1]!.text === `Answer ${i}.`)![2]!.text;
+  assert.deepEqual([who(0), who(1), who(2)], ['Ana Rao', 'No longer in this workspace', NOT_RECORDED]);
+});
