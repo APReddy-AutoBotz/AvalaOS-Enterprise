@@ -24,6 +24,7 @@ import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.t
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
 import { discoveryQueue, nextRound, roundPlace } from '../../domain/discovery/queue.ts';
+import { cardAnnouncement } from '../../domain/discovery/announce.ts';
 import { startCards } from '../../domain/discovery/checklist.ts';
 import { inputEdit, type InputCard, type InputValue } from '../../domain/discovery/inputs.ts';
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
@@ -612,11 +613,18 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   const roundRef = React.useRef<string[] | null>(null);
   const round = React.useMemo(() => (roundRef.current = nextRound(roundRef.current, queue.map(c => c.key))), [queue]);
   const place = card ? roundPlace(round, card.key) : 1;
+  // Readiness 7.2: after Skip, Save, Leave it with them or Not applicable, the next card's question takes the focus and
+  // is announced once, politely, with its place and group. The first card shown here takes it only when the focus was
+  // lost (the button that started the session is gone), so opening the tab does not move it.
+  const firstKey = React.useRef(card?.key);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const announce = React.useMemo(() => (card && card.key !== firstKey.current ? cardAnnouncement(place, queue.length, GROUP_HEADING[card.group], card.question) : ''), [card?.key]);
   return (
     <>
+      <p className="sr-only" aria-live="polite" data-testid="discovery-announce">{announce}</p>
       {notice && <Notice text={notice} />}
       {card && !showSummary ? (
-        <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} n={place} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
+        <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} focusOnShow={card.key !== firstKey.current} n={place} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
@@ -647,8 +655,10 @@ function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<
   );
 }
 
-function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who, callAi, saveOp: saveOnPanel, commit: commitOnPanel, addWords, onAllowance, onNotice, onOpenStage, waiting, onActed, onSaid }: {
-  card: Card; item: TriageItem | undefined; model: ProcessModel; n: number; of: number; keys: string[]; capped: boolean; boxVoice: BoxVoice; waiting: number;
+function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoice, later, who, callAi, saveOp: saveOnPanel, commit: commitOnPanel, addWords, onAllowance, onNotice, onOpenStage, waiting, onActed, onSaid }: {
+  card: Card; item: TriageItem | undefined; model: ProcessModel; n: number; of: number; keys: string[];
+  /** Move the focus to the question when the card is shown (readiness 7.2). */
+  focusOnShow: boolean; capped: boolean; boxVoice: BoxVoice; waiting: number;
   /** The card was acted on (a raised question leaves the session's list); words were saved (they may be noticed). */
   onActed: () => Promise<void>; onSaid: (words: string) => void;
   /** Words kept on this card to read later: shown again in the box. */
@@ -677,6 +687,12 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
   const [named, setNamed] = React.useState<NamedValue>(emptyNamed);
   const ways = item && (item.kind === 'ways' || item.kind === 'access');
   const way = card.answer === 'words' && !item ? 'waits' : card.answer;
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (focusOnShow || lost) heading.current?.focus();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const done = (line: string | null, acted = true) => { onNotice(line); if (acted) void onActed(); };
   const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(messageOf(e)); } finally { setBusy(false); } };
@@ -731,10 +747,10 @@ function CardView({ card, item, model, n, of, keys, capped, boxVoice, later, who
   });
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-card">
+    <article className="rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-card" data-kind={way === 'field' ? (card as InputCard).field.kind : way === 'choose' && ways ? 'ways' : way}>
       <p className="text-xs font-medium text-slate-500">Question {n} of {of} · {GROUP_HEADING[card.group]}</p>
       <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700" data-testid="discovery-origin">{originLine(card.origin)}</p>
-      <h3 className="mt-2 font-display text-lg font-semibold leading-7 text-slate-900" data-testid="discovery-question">{card.question}</h3>
+      <h3 ref={heading} tabIndex={-1} className="mt-2 font-display text-lg font-semibold leading-7 text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#002C4B]/40 rounded" data-testid="discovery-question">{card.question}</h3>
       {card.why && <p className="mt-1 text-sm leading-6 text-slate-600">Why it matters: {card.why}</p>}
       {card.updates.length > 0 && <p className="mt-1 text-sm leading-6 text-slate-600">Your answer will update: {card.updates.join(', ')}.</p>}
 

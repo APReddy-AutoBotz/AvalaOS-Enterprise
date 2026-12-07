@@ -53,10 +53,13 @@ test('the Questions tab takes a spoken answer into the box; nothing is read or s
   // Typed words first, then spoken ones after them.
   await box.fill('The robot uses SAP.');
   await interview.getByRole('button', { name: 'Speak your answer' }).click();
-  await expect(interview.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+  // Readiness 7.3: one toggle, pressed while recording, described as "Recording, 0:…".
+  const mic = interview.getByRole('button', { name: 'Speak your answer', pressed: true });
+  await expect(mic).toBeVisible();
+  await expect(mic).toHaveAccessibleDescription(/^Recording, 0:\d\d\. Press again to stop\.$/);
   await expect(interview).toContainText('Listening');
   await page.waitForTimeout(1200);
-  await interview.getByRole('button', { name: 'Stop recording' }).click();
+  await mic.click();
   await expect(box).toHaveValue(`The robot uses SAP.\n${HEARD}`);
 
   // Heard, not read: no reading was asked for, and nothing was kept.
