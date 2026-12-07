@@ -197,8 +197,9 @@ export function InterviewPanel({ store, process, workspace, model, working, star
           {phase.kind === 'answer' && phase.followUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="interview-follow-up">{phase.followUp}</p>}
           <label htmlFor="interview-answer" className="block text-sm font-medium text-slate-700">Your answer, in your own words</label>
           {/* Typed, or spoken (owner, 24 November 2026): the words go into the box; nothing is read until "Read my answer". */}
+          {/* The line under the box (#311's follow-up): where the answer is read by the AI, not in the demo. */}
           <AnswerBox id="interview-answer" label="Your answer, in your own words" value={text} onChange={setText} rows={3} maxLength={INTERVIEW_LIMITS.answer}
-            placeholder="Type, or press the microphone and speak" {...voiceProps(voice, store, workspace.id)} />
+            sent={store.aiAvailable && store.kind !== 'demo'} placeholder="Type, or press the microphone and speak" {...voiceProps(voice, store, workspace.id)} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="accent">Read my answer</Button>
             <Button type="button" variant="ghost" onClick={skip}>Skip</Button>

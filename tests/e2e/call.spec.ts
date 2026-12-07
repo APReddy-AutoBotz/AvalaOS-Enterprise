@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
+import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -132,6 +133,8 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   await panel.getByTestId('private-line').getByRole('button', { name: 'Got it' }).click();
   await expect(panel.getByTestId('private-line')).toHaveCount(0);
   await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+  // #311's follow-up: the line under the notes box, read out with it, while the notes are read.
+  await expect(call.getByRole('textbox', { name: 'Your notes' })).toHaveAccessibleDescription(SENT_LINE);
 
   // A note is read within the minute: who does the match is found in it.
   await addNote(call, NOTE);
@@ -546,6 +549,8 @@ test('in the demo, the call opens under /demo with the briefing, and says the no
   await expect(page.getByTestId('no-ai-line')).toHaveText('The demo does not read your notes: that needs the AI, which the demo does not call. The panel still keeps your notes and follows this order.');
   await page.getByTestId('start-panel').click();
   await expect(page.getByTestId('call-panel')).toBeVisible();
+  // Nothing is sent in the demo, so no line under the notes box.
+  await expect(page.getByTestId('call-panel').getByTestId('sent-line')).toHaveCount(0);
   await page.getByTestId('end-call').click();
   await page.getByTestId('end-and-review').click();
   await expect(page.getByTestId('review-line')).toHaveText('Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.');

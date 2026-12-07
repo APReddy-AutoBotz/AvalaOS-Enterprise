@@ -146,7 +146,9 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
 
       <section aria-label="Your notes" className="space-y-2">
         {voice.transcribe && !micOnce && <p className="text-xs text-slate-600" data-testid="before-recording">{W.beforeRecording} <button type="button" className="font-semibold underline" onClick={() => setMicOnce(true)}>{W.gotIt}</button></p>}
-        <AnswerBox label="Your notes" value={note} onChange={setNote} rows={2} placeholder={W.notePlaceholder} maxSeconds={SPOKEN_NOTE_SECONDS}
+        {/* The line under the box (#311's follow-up, 7 December 2026): only while the notes are read, so not in the demo,
+            without AI, or once the month's allowance is used up, when nothing more is sent. */}
+        <AnswerBox label="Your notes" value={note} onChange={setNote} rows={2} placeholder={W.notePlaceholder} maxSeconds={SPOKEN_NOTE_SECONDS} sent={readings === 'ok'}
           onSpoken={() => setSpoken(true)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (note.trim()) add(); } }} {...voice} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
           <span>{W.whoSaid}</span>
