@@ -3,6 +3,7 @@
 // finished on this device ("Continue · Discard"), else on the briefing; Start opens the panel; End reads the notes
 // once more and opens the review; Save writes one "Call notes" source and one edit of the record. Nothing is written
 // to the server before Save, and the call is kept on this device only (callNotes.ts).
+import { answeredHow } from '../../domain/questions/answered.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
@@ -226,7 +227,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         apply: async (op, summary) => {
           // The record as saved: the editor's own state is not yet updated inside this handler.
           let after: ProcessModel | null = null;
-          const ok = await editor.apply(m => { const x = op(m); after = x.model; return x; }, summary);
+          const ok = await editor.apply(answeredHow(m => { const x = op(m); after = x.model; return x; }, 'call'), summary);
           return ok && after ? { model: after } : { error: null };
         },
       });

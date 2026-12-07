@@ -5,7 +5,7 @@
 // Edits made through these operations are a person's decisions: the element they touch becomes
 // 'user-confirmed' and keeps the sources it already had.
 import { applyPatch, diff, type JsonPatchOp } from './jsonPatch.ts';
-import type { AccessMethodKind, AccessStatus, ChangeLevel, Conflict, ElementTarget, Fact, Flow, MetricKind, ProcessBrief, ProcessModel, ProcessProfile, RaisedBy, Role, SourceRef, Step, StepTraits, SystemRef, TypicalTraits } from './types.ts';
+import type { AccessMethodKind, AccessStatus, AnsweredHow, ChangeLevel, Conflict, ElementTarget, Fact, Flow, MetricKind, ProcessBrief, ProcessModel, ProcessProfile, RaisedBy, Role, SourceRef, Step, StepTraits, SystemRef, TypicalTraits } from './types.ts';
 import { isProcessLevel, metricNumber, processMetricSlot } from './selectors.ts';
 import { errorsOf, validateModel, type ValidationIssue } from './validate.ts';
 import { mergeApplication, type Application } from '../workspace/applications.ts';
@@ -850,6 +850,25 @@ export function deferQuestion(model: ProcessModel, args: { questionIds: string[]
       if (!q) throw new ModelOpError('NOT_FOUND', `No question with id ${id}.`);
       q.status = 'deferred';
       q.owner = args.owner?.trim() || q.owner;
+    }
+  });
+}
+
+/**
+ * Who answered a question or left it with someone, when and how (tranche 2, item 3.1): set on each named
+ * question, every field given replacing the one before and every field not given taken off, so a record never
+ * outlives the answer it belongs to. With no field given, all three are taken off (a reopened question).
+ * Called by `stampAnswered` (domain/questions/answered.ts) after the edit that answered.
+ */
+export function markAnswered(model: ProcessModel, args: { marks: { questionId: string; by?: string | null; at?: string; how?: AnsweredHow }[] }): OpResult {
+  return commit(model, m => {
+    for (const k of args.marks) {
+      const q = m.openQuestions.find(x => x.id === k.questionId);
+      if (!q) throw new ModelOpError('NOT_FOUND', `No question with id ${k.questionId}.`);
+      delete q.answeredBy; delete q.answeredAt; delete q.answeredHow;
+      if (k.by && !k.by.includes('@')) q.answeredBy = k.by;
+      if (k.at) q.answeredAt = k.at;
+      if (k.how && q.status === 'answered') q.answeredHow = k.how;
     }
   });
 }

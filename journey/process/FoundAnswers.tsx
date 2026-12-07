@@ -3,6 +3,7 @@
 // the same edit the interview makes, keeping the source and its words, and History says it was suggested
 // from that source; "Not right" sets it aside in this browser and the question goes back to the people.
 // Used by Closing the gaps (Documents) and the Ask Avala panel.
+import { answeredHow } from '../../domain/questions/answered.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import type { TriageItem } from '../../domain/questions/triage.ts';
@@ -26,7 +27,7 @@ export function FoundAnswers({ processId, model, items, found, canEdit, onApply 
     const edit = item && interviewEdit(model, item, proposal, source);
     if (!edit) { setProblem('This answer no longer fits its question. Answer it yourself, or press Not right.'); return; }
     setBusy(s.key); setProblem(null);
-    try { await onApply(edit.op, edit.summary); } finally { setBusy(null); }
+    try { await onApply(answeredHow(edit.op, 'found'), edit.summary); } finally { setBusy(null); }
   };
   return (
     <div data-testid="found-answers">

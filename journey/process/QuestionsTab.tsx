@@ -1,5 +1,6 @@
 // Open questions (answered inline; an answer about a field writes that field as confirmed),
 // missing information found by rule, and conflicts between sources (the person picks the value).
+import { answeredHow } from '../../domain/questions/answered.ts';
 import React from 'react';
 import { addQuestion, answerQuestion, resolveConflict } from '../../domain/processModel/patch.ts';
 import { conflictValue } from '../../domain/questions/conflictValue.ts';
@@ -38,7 +39,7 @@ export function QuestionsTab({ model, editor, canEdit, questionsNote }: TabConte
       <section className="space-y-2">
         <h3 className="font-display text-sm font-semibold text-slate-900">Open questions</h3>
         {open.length === 0 ? <p className="text-sm text-slate-500">No open questions.</p> : (
-          <ul className="space-y-3">{open.map(q => <React.Fragment key={q.id}><QuestionCard q={q} model={model} canEdit={canEdit} onAnswer={(answer, value) => editor.apply(m => answerQuestion(m, { questionId: q.id, answer, ...(value !== undefined ? { value } : {}) }), `Answered: ${q.question}`)} /></React.Fragment>)}</ul>
+          <ul className="space-y-3">{open.map(q => <React.Fragment key={q.id}><QuestionCard q={q} model={model} canEdit={canEdit} onAnswer={(answer, value) => editor.apply(answeredHow(m => answerQuestion(m, { questionId: q.id, answer, ...(value !== undefined ? { value } : {}) }), 'typed'), `Answered: ${q.question}`)} /></React.Fragment>)}</ul>
         )}
       </section>
 
