@@ -48,7 +48,7 @@ test('the scanner: words that name no way in save nothing; "No way in" says what
   // Words that name no way in: a plain line, and nothing to save.
   const before = await kept(page);
   await card.getByLabel('Or say it').fill('Somebody scans them every morning.');
-  await expect(card.getByLabel('Or say it')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider, names included. Leave out account numbers, bank details and personal data the process does not need.");
+  await expect(card.getByLabel('Or say it')).toHaveAccessibleDescription("What you type is read by the workspace's AI provider. Names and email addresses are sent as typed; card, bank account, identity and phone numbers, keys and passwords are held back where recognised. Leave out personal data the process does not need.");
   await card.getByRole('button', { name: 'Fill in from my answer' }).click();
   await expect(card.getByRole('status').filter({ hasText: 'do not say how the automation reaches' })).toContainText('Your words do not say how the automation reaches Office scanner (Pune), so nothing is recorded yet.');
   await expect(card.getByRole('button', { name: 'Save answer' })).toBeDisabled();

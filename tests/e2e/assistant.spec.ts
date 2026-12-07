@@ -118,7 +118,8 @@ test('on a process, Ask Avala asks only the first list of questions, one at a ti
   const first = await interview.getByTestId('interview-question').textContent();
   const result = await new AxeBuilder({ page }).include('[data-testid="ask-panel"]').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
-  // The demo has no AI: the answer is not read, and nothing is recorded.
+  // The demo has no AI: the answer is not read, and nothing is recorded; so no line under the box says it is sent.
+  await expect(interview.getByTestId('sent-line')).toHaveCount(0);
   await interview.getByLabel('Your answer, in your own words').fill('Through its screens, with a service account.');
   await interview.getByRole('button', { name: 'Read my answer' }).click();
   await expect(interview.getByRole('alert')).toContainText('Reading answers needs the server');
@@ -127,9 +128,10 @@ test('on a process, Ask Avala asks only the first list of questions, one at a ti
   await interview.getByRole('button', { name: 'Skip' }).click();
   await expect(interview).toContainText(`Question 2 of ${count}`);
   await expect(interview.getByTestId('interview-question')).not.toHaveText(first!);
-  // Back to asking.
+  // Back to asking. The demo answers from recordings, so its Ask box has no line either.
   await panel.getByRole('tab', { name: 'Ask' }).click();
   await expect(panel.getByRole('group', { name: 'Questions to start with' })).toBeVisible();
+  await expect(panel.getByTestId('sent-line')).toHaveCount(0);
 });
 
 test('on a process, Ask Avala suggests changes to review where they are made, and never applies one itself', async ({ page }) => {
