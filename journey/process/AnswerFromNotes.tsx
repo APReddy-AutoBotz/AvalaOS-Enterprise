@@ -16,6 +16,7 @@ import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
+import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
@@ -60,7 +61,7 @@ const Mic = ({ className }: { className?: string }) => (
 );
 
 /** One place to answer: type, or press the microphone and speak. What is said is written into the box to check before saving. */
-export function AnswerBox({ value, onChange, label, placeholder, rows = 4, transcribe, voiceLine, maxLength, disabled, id, maxSeconds, onKeyDown, onSpoken }: {
+export function AnswerBox({ value, onChange, label, placeholder, rows = 4, transcribe, voiceLine, maxLength, disabled, id, maxSeconds, onKeyDown, onSpoken, sent }: {
   value: string; onChange: (v: string) => void; label: string; placeholder: string; rows?: number;
   /** Absent when speech cannot be turned into text here (local mode, or a provider that cannot: journey/process/voice.ts). */
   transcribe?: (audioDataUrl: string) => Promise<string>;
@@ -73,7 +74,10 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   /** Told when spoken words were written into the box (the call marks such a note "(spoken)"). */
   onSpoken?: () => void;
+  /** The box's words are read by the workspace's AI provider: a line under it says so (`SENT_LINE`, readiness 2.1). */
+  sent?: boolean;
 }) {
+  const sentId = React.useId();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // Spoken words past the box's limit are not added, and the box says so (review, 24 November 2026).
@@ -92,30 +96,35 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
+  const timeId = React.useId();
   const mmss = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
   const canSpeak = Boolean(transcribe) && recorder.state !== 'unsupported';
   return (
     <div>
       <div className={cx('relative rounded-xl border bg-white transition focus-within:border-[#002C4B] focus-within:ring-2 focus-within:ring-[#002C4B]/20', recording ? 'border-rose-300 ring-2 ring-rose-100' : 'border-slate-300')}>
-        <textarea id={id} aria-label={label} rows={rows} value={value} maxLength={maxLength} onChange={e => { setCut(false); onChange(e.target.value); }} onKeyDown={onKeyDown} disabled={disabled || busy || recording} placeholder={placeholder}
+        <textarea id={id} aria-label={label} aria-describedby={sent ? sentId : undefined} rows={rows} value={value} maxLength={maxLength} onChange={e => { setCut(false); onChange(e.target.value); }} onKeyDown={onKeyDown} disabled={disabled || busy || recording} placeholder={placeholder}
           className="block w-full resize-y rounded-xl bg-transparent px-3.5 py-3 pr-16 text-sm leading-6 focus:outline-none disabled:text-slate-500" />
         {canSpeak && (
           <button type="button" onClick={() => (recording ? recorder.stop() : recorder.start().catch(e => setError(microphoneProblem((e as { name?: string })?.name))))} disabled={disabled || busy}
-            aria-label={recording ? 'Stop recording' : 'Speak your answer'} title={recording ? 'Stop recording' : 'Speak your answer'}
+            aria-label="Speak your answer" aria-pressed={recording} aria-describedby={recording ? timeId : undefined} title={recording ? 'Stop recording' : 'Speak your answer'}
             className={cx('absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
               recording ? 'bg-rose-600 text-white focus-visible:ring-rose-400' : 'bg-[#002C4B] text-white hover:bg-[#003d68] focus-visible:ring-[#002C4B] disabled:opacity-50')}>
             {recording ? <span className="h-3.5 w-3.5 rounded-sm bg-white" /> : <Mic className="h-5 w-5" />}
           </button>
         )}
       </div>
+      {/* Readiness 7.3: the button is a toggle (pressed while recording) and its description says "Recording, 0:12" when
+          it has the focus. The ticking time is not in the live line, which would read out every second. */}
+      {recording && <span id={timeId} className="sr-only">{`Recording, ${mmss(recorder.seconds)}. Press again to stop.`}</span>}
       <p className="mt-1.5 min-h-[1.25rem] text-xs text-slate-500" role="status">
-        {recording ? <span className="font-semibold text-rose-700"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span>
+        {recording ? <span className="font-semibold text-rose-700"><span className="sr-only">Recording. Press the microphone button again to stop.</span><span aria-hidden="true"><span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-rose-600" />Listening {mmss(recorder.seconds)}{maxSeconds ? ` of ${mmss(maxSeconds)}` : ''}. Press the square to stop.</span></span>
           : busy ? 'Writing down what you said…'
           : error ? <span className="text-red-700">{error}</span>
           : cut ? <span className="text-amber-800" data-testid="answer-cut">{cutLine(maxLength!)}</span>
           : canSpeak ? 'Type, or press the microphone and speak. You can check and edit the words before saving.'
           : voiceLine ? <span data-testid="no-voice">{voiceLine}</span> : ''}
       </p>
+      {sent && <p id={sentId} className="text-xs text-slate-500" data-testid="sent-line">{SENT_LINE}</p>}
     </div>
   );
 }
@@ -171,7 +180,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
