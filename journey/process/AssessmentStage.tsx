@@ -5,6 +5,7 @@
 import { coverageNotice } from '../../domain/assess/coverage.ts';
 import React from 'react';
 import type { ProcessModel, SystemRef } from '../../domain/processModel/types.ts';
+import { answeredHow } from '../../domain/questions/answered.ts';
 import { addQuestion, answerApiCoverage, setStepTrait, setSystemUiAllowed, setSystemUiStable, type TraitName } from '../../domain/processModel/patch.ts';
 import { hashModel } from '../../domain/processModel/hash.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
@@ -159,7 +160,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   // A person's answer to "Does X have an API that covers <step>?" (package 13 B).
   const answerApi = (systemId: string, covers: string[], notCovers: string[]) => {
     const name = editor.model.systems.find(s => s.id === systemId)?.name ?? 'an application';
-    return editor.apply(m => answerApiCoverage(m, { systemId, covers, notCovers }), covers.length ? `API of ${name} does ${covers.length} ${covers.length === 1 ? 'step' : 'steps'}` : `API of ${name} does not do ${notCovers.length === 1 ? 'the step' : `${notCovers.length} steps`}`);
+    return editor.apply(answeredHow(m => answerApiCoverage(m, { systemId, covers, notCovers }), 'typed'), covers.length ? `API of ${name} does ${covers.length} ${covers.length === 1 ? 'step' : 'steps'}` : `API of ${name} does not do ${notCovers.length === 1 ? 'the step' : `${notCovers.length} steps`}`);
   };
 
   const steps = orderedSteps(editor.model);
@@ -506,7 +507,7 @@ function StepDetail({ model, result, decisions, canEdit, editor, onOverride, onC
                 {q.question}{result.apiWouldWin ? ' A confirmed API would make integration the first choice here.' : ''}
                 {system && <AbsentOperations system={system} />}
                 {canEdit && system && <ApiCoverageAnswer system={system.name} steps={[{ id: step.id, name: step.name }]}
-                  onSave={(covers, notCovers) => editor.apply(m => answerApiCoverage(m, { systemId: system.id, covers, notCovers }), covers.length ? `API of ${system.name} does "${step.name}"` : `API of ${system.name} does not do "${step.name}"`)} />}
+                  onSave={(covers, notCovers) => editor.apply(answeredHow(m => answerApiCoverage(m, { systemId: system.id, covers, notCovers }), 'typed'), covers.length ? `API of ${system.name} does "${step.name}"` : `API of ${system.name} does not do "${step.name}"`)} />}
               </li>
             );
           })}</ul>
