@@ -1,3 +1,4 @@
+import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
@@ -340,7 +341,7 @@ export interface JourneyStore {
   lookAtExtraction(runId: string): Promise<void>;
   /** Runs a registered AI task on segments; quotes in the result are already checked against them. */
   /** `recorded`: the demo's recorded reply on the sample case, not a live answer (domain/assistant/recorded.ts). */
-  runAiTask(workspaceId: string, task: string, segments: Segment[]): Promise<{ data: unknown; recorded?: boolean; /** Tokens the call used, as the server reports them. */ usage?: { input: number; output: number } }>;
+  runAiTask(workspaceId: string, task: string, segments: Segment[]): Promise<{ data: unknown; recorded?: boolean; /** Tokens the call used, as the server reports them. */ usage?: { input: number; output: number }; /** What the server held back before sending, counts by kind only (domain/ai/holdBack.ts). */ held?: HeldCounts }>;
 
   /** Overrides and the cost rate for a process's assessment (the latest saved). */
   /** What was looked up in the process's sources, shared by everyone (table process_source_looks); null when nothing is kept yet. */

@@ -20,6 +20,7 @@
 import { withCors } from '../../../domain/site/origins.ts';
 import { READING_LIMIT, readingRefusal, readStartAnswer, type StartAnswer } from '../../../domain/extract/startLimit.ts';
 import { buildImageRequest, buildListingRequest, buildOpenAIRequest, isRetryableStatus, missingListsMessage, verifyExcerpts, LIMITS, type TaskDefinition } from '../../../domain/ai/gateway.ts';
+import { holdBackSegments, holdBackTexts, restoreHeld } from '../../../domain/ai/holdBack.ts';
 import { toGatewaySegments, type IngestSegment } from '../../../domain/ingest/segment.ts';
 import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt } from '../../../domain/ingest/parsers/text.ts';
 import { parseDocx } from '../../../domain/ingest/parsers/docx.ts';
@@ -153,11 +154,19 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
   const off = unsupported(conn, 'image' in input ? 'vision' : taskNeed(task));
   if (off) throw new Error(`NOT_SUPPORTED: ${off}`);
   const model = conn.model;
-  const body = 'segments' in input ? buildOpenAIRequest(task, input.segments, model)
+  // The hold-back rule (domain/ai/holdBack.ts): the sources' passages and the listings built from them leave with card,
+  // bank account, identity and phone numbers and pasted secrets as placeholders, one map per call, never stored; the
+  // reply gets the person's values back here, so quotes are checked against the stored sources as before. A picture
+  // of a flowchart goes as it is. Only the counts by kind reach the log.
+  const sent = 'segments' in input ? holdBackSegments(input.segments) : null;
+  const held = sent ? sent.held : 'listing' in input ? holdBackTexts([input.listing]) : null;
+  const body = sent ? buildOpenAIRequest(task, sent.segments, model)
     : 'image' in input ? buildImageRequest(task, input.image, model)
-      : buildListingRequest(task, input.listing, model);
+      : buildListingRequest(task, held!.texts[0], model);
+  if (held && Object.keys(held.counts).length) console.log('held back', task.id, JSON.stringify(held.counts));
   if (takesReasoningEffort(model)) body.reasoning = { effort: task.reasoningEffort ?? EFFORT };
-  const parsed = await callProvider(conn, body);
+  const answer = await callProvider(conn, body);
+  const parsed = answer.ok && held ? { ...answer, data: restoreHeld(answer.data, held.restore) } : answer;
   if (!parsed.ok && parsed.trouble) {
     // The provider's own text goes to the log only; the reading's sentence names whose key it was (owner, 6 December 2026).
     console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble], String(parsed.message).slice(0, 300));
