@@ -12,6 +12,34 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 7 December 2026: the eighteenth release.** #304 to #312 and #317 are live (pull request #318, merge commit `de9016a` on `main`, merged by the review chat on the owner's yes at 05:17:42 UTC after its walk of preview 318 in "Avala check", from `next` at `9f42f17`). It carries:
+- a refused AI key (#305, `domain/ai/refused.ts`): plain words on screen in place of the provider's, by role; an email to the owner on the first platform-key trouble of each UTC day; "The platform AI key was last refused at …" in Settings → AI for the platform owner;
+- tranche 1 of the BA assistant readiness work (`claude/ba-assistant-readiness-review-6-dec.md`): the call panel says when two readings in a row failed and what is left of nearly full notes (#306); History's line for a saved call gives its length and the kinds of people on it (#307); "Answer several from notes" keeps the words on the device, says a failure plainly, holds 20,000 characters and reuses a saved source (#308); the call briefing says what to tell the people on the call and names a provider not measured for calls (#309); the call screens (#310) and Discovery (#312) by keyboard and screen reader; a line under each box the AI reads, saying names are sent (#311);
+- the release's own commit (#317): `UPDATED.privacy` 7 December 2026, with the privacy page's sentence about "Answer several from notes" (#308); terms and security keep their dates;
+- notes: #304 (the seventeenth release's notes).
+
+Where a section below says "in review", "built", "in `next`" or "waits for the release" about these, read "released". **No migration.**
+
+**The functions.** "Deploy edge functions" redeployed all five from `main` at `de9016a` (run `47755215664`, 05:17:47 to 05:18:06 UTC): `journey-ai` 86, `journey-extract` 89, `journey-inquiry` 15, `journey-invite` 23, `journey-notify` 23, each one version above the seventeenth's. `journey-ai` and `journey-extract` change (#305; both now also load `domain/site/trust.ts`), `journey-inquiry` in the privacy page's words only (#308, #317), `journey-invite` and `journey-notify` not at all (the import walk on `9f42f17`). The functions as they were before it: the branch `claude/functions-before-eighteenth-release` at `a98d853`, for all five. CI on `de9016a` passed (run `47755215680`). Checked straight after by the review chat: the live privacy page shows "7 December 2026" and the sentence about "Answer several from notes" once; one reading in the call panel in "Avala check" worked on the new `journey-ai`.
+
+**After it, 7 December 2026: the extraction check** on `main` at `de9016a`, case `ap-invoice`, on the platform key, on the owner's yes (run `47765450679`, check `55c05876`, about 3 minutes): **it passed every published target**, so `journey-extract`'s new handling of provider errors changes nothing in a normal reading. Beside the last passing run on the platform key (the fourteenth release's, check `46a08733`, run `46121737101`):
+
+| Target | 7 December | 28 November | Target |
+| --- | --- | --- | --- |
+| Steps found | 95.2% | 95.2% | 90% |
+| Steps correct | 95.2% | 100% | 90% |
+| Roles | 95% | 95% | 85% |
+| Applications | 86.7% | 89.2% | 85% |
+| Quotes verified | 100% (246) | 100% (241) | 100% |
+| Open questions | 90% | 90% | 80% |
+| Ways in overclaimed | 0 | 0 | 0 |
+
+Tokens: 73,845 in and 45,469 out, 119,314 in all (28 November: 72,823 and 44,580, 117,403). The same step missed as before ("Return invoice to vendor"), one extra ("Save approval evidence"); no way in corrected; questions 26 and conflicts 12, outside their usual ranges as on 28 November (27 and 13).
+
+**Not done yet, each on the owner's yes:** the wrong-key check in "Avala check" (the owner types a deliberately wrong key into Settings → AI there, sees "Your organization's AI key was refused by the provider. An admin can check it in Settings → AI.", then presses "Stop using this key"; the platform key is never touched for a test).
+
+**`next` after it.** The hold-back rule's first two pull requests were merged into `next` at 06:34 UTC on 7 December 2026: #313 (`domain/ai/holdBack.ts`, the rule and its false-match tests, `8f19e15`) and #314 (the doors in `journey-ai` and `journey-extract`, `11b00a4`), so `main` and `next` no longer hold the same code. #315 and #316 are in review. **No release goes out before the hold-back's runs** (`claude/hold-back-rule-built-6-dec.md`): the replay set `held` (about 40,000 tokens, which needs `journey-ai` with #314), the extraction check `ap-invoice` (about 120,000 tokens) and about 20 Ask Avala questions (about 320,000 tokens), each on the owner's yes. #314 and #315 go out in one release.
+
 **Update, 6 December 2026: the seventeenth release.** #299, #300 and #303 are live (pull request #302, merge commit `a98d853` on `main`, merged by the review chat on the owner's yes at 03:00:19 UTC, from `next` at `2faec9f`). It carries:
 - "Check this one" in the call panel and in "Answer several from notes" for a whole-process answer whose quote does not speak of the process (#300, `domain/questions/wholeProcess.ts`);
 - "Question N of M" counting in the order the round shows the cards (#299);
@@ -806,6 +834,7 @@ Added by the owner on 18 November 2026, with his go on part B: the coverage rule
 - Done on 26 November 2026 for the twelfth release: the branch `claude/functions-before-twelfth-release` points at `58ae491`, whose message has no `[deploy]`; it puts all five functions back (all five were still the eleventh release's deploys). No release's own commit: no date changed. Released the same day (merge commit `28fa072`); what was checked straight after is in section 1, "Update, 26 November 2026".
 - Done on 28 November 2026 for the fourteenth release: the branch `claude/functions-before-fourteenth-release` points at `ea822fa`, whose message has no `[deploy]`; it puts all five functions back. The release's own commit (#270) set `UPDATED.privacy` to 28 November 2026. Released the same day (merge commit `3203083`); what was checked straight after is in section 1, "Update, 28 November 2026".
 - Done on 2 December 2026 for the seventeenth release: the branch `claude/functions-before-seventeenth-release` points at `954f490`, whose message has no `[deploy]`; it puts all five functions back. No release commit (no date changed). Released on 6 December 2026 (merge commit `a98d853`); see section 1, "Update, 6 December 2026".
+- Done on 6 December 2026 for the eighteenth release: the branch `claude/functions-before-eighteenth-release` points at `a98d853`, whose message has no `[deploy]`; it puts all five functions back. The release's own commit (#317) set `UPDATED.privacy` to 7 December 2026. Released on 7 December 2026 (merge commit `de9016a`); what was checked straight after is in section 1, "Update, 7 December 2026".
 - Done on 1 December 2026 for the sixteenth release: the branch `claude/functions-before-sixteenth-release` points at `6a46f69`, whose message has no `[deploy]`; it puts all five functions back. No release commit (no date changed). Released the same day (merge commit `954f490`); what was checked straight after is in section 1, "Update, 1 December 2026".
 - Done on 29 November 2026 for the fifteenth release: the branch `claude/functions-before-fifteenth-release` points at `3203083`, whose message has no `[deploy]`; it puts all five functions back. The release's own commit (#283) set `UPDATED.privacy` to 29 November 2026. Released the same day (merge commit `6a46f69`); what was checked straight after is in section 1, "Update, 29 November 2026".
 - Done on 27 November 2026 for the thirteenth release: the branch `claude/functions-before-thirteenth-release` points at `28fa072`, whose message has no `[deploy]`; it puts all five functions back (all five were still the twelfth release's deploys). No release's own commit: no date changed. Released the same day (merge commit `ea822fa`); what was checked straight after is in section 1, "Update, 27 November 2026".

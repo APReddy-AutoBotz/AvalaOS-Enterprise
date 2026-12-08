@@ -1,6 +1,7 @@
 // Answers from notes or voice: the person types, pastes or speaks; the AI proposes which open
 // questions the text answers, each with the words that answer it; the person ticks what is right
 // and applies. The text is kept as a source of the process, so every answer can be traced to it.
+import { answeredHow, wordsHow } from '../../domain/questions/answered.ts';
 import { microphoneProblem } from '../../domain/site/microphone.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -17,6 +18,7 @@ import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
 import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
@@ -78,6 +80,7 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
   sent?: boolean;
 }) {
   const sentId = React.useId();
+  const held = React.useMemo(() => (sent ? heldLine(heldCounts(value)) : ''), [sent, value]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // Spoken words past the box's limit are not added, and the box says so (review, 24 November 2026).
@@ -125,6 +128,8 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
           : voiceLine ? <span data-testid="no-voice">{voiceLine}</span> : ''}
       </p>
       {sent && <p id={sentId} className="text-xs text-slate-500" data-testid="sent-line">{SENT_LINE}</p>}
+      {/* What the server will hold back of these words (domain/ai/holdBack.ts, the same rule): counts only, never a value. */}
+      {sent && <p className="text-xs font-medium text-slate-600" aria-live="polite" data-testid="held-line">{held}</p>}
     </div>
   );
 }
@@ -147,6 +152,8 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   const [proposals, setProposals] = React.useState<Proposal[] | null>(null);
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
   const [done, setDone] = React.useState<string | null>(null);
+  // Any words from the microphone make these answers spoken in the record (3.1); otherwise read by AI from notes.
+  const [spoken, setSpoken] = React.useState(false);
   const checkWhole = (p: Proposal) => checksWhole(items.find(i => i.key === p.itemKey)?.target, p.quote, model.meta.name);
 
   const find = async () => {
@@ -171,8 +178,8 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       savedSource.current = { key, notes };
       const picked = proposals.filter(p => chosen.has(p.itemKey));
       const ops = picked.map(p => buildAnswer(items.find(i => i.key === p.itemKey)!, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-      const ok = await editor.apply(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), `Answered ${ops.length} questions (${key})`);
-      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); savedSource.current = null; onSaved?.(before); }
+      const ok = await editor.apply(answeredHow(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), wordsHow(spoken, true)), `Answered ${ops.length} questions (${key})`);
+      if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); setSpoken(false); savedSource.current = null; onSaved?.(before); }
     } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
@@ -180,7 +187,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>

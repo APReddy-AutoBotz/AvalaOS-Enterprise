@@ -4,6 +4,7 @@
 // offered as "This will record: …" with their words and what it changes, asked back when only
 // inferred, or followed by one question when it holds no value. Nothing is written until they press
 // Save, and then only through the same edit Closing the gaps makes, with their words kept.
+import { answeredHow, wordsHow } from '../../domain/questions/answered.ts';
 import React from 'react';
 import type { JourneyStore, ProcessRow, Workspace } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
@@ -58,6 +59,8 @@ export function InterviewPanel({ store, process, workspace, model, working, star
   const [skipped, setSkipped] = React.useState<string[]>([]);
   const [analyst, setAnalyst] = React.useState<string | null>(null);
   const [text, setText] = React.useState('');
+  // Any words from the microphone make the answer spoken in the record (3.1).
+  const [spoken, setSpoken] = React.useState(false);
   const [phase, setPhase] = React.useState<Phase>({ kind: 'answer', attempt: 1, first: '' });
   const [error, setError] = React.useState<string | null>(null);
   const [recorded, setRecorded] = React.useState(0);
@@ -95,7 +98,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
   // A new question starts clean (after Save, Skip, or the answer closing it).
   const key = item?.key ?? '';
   React.useEffect(() => {
-    setText(''); setError(null);
+    setText(''); setError(null); setSpoken(false);
     const o = opening.current;
     if (o && o.itemKey === key) {
       setPhase({ kind: 'read', reading: { kind: 'record', proposal: o.proposal }, attempt: 1, first: '', from: o.source });
@@ -133,7 +136,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
     const edit = buildAnswer(item, editor.model, named, words ? `in their words: "${words}"` : '');
     if (!edit) { setError('Choose who does it, or type their name.'); return; }
     const what = namedChoice(item, editor.model, named)?.name ?? '';
-    if (await editor.apply(edit.op, edit.summary)) {
+    if (await editor.apply(answeredHow(edit.op, 'typed'), edit.summary)) {
       setRecorded(n => n + 1);
       setNamed(emptyNamed());
       setPhase({ kind: 'saved', what });
@@ -168,7 +171,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
   const save = async (reading: Extract<Reading, { kind: 'record' | 'confirm' }>, from?: string) => {
     const edit = interviewEdit(editor.model, item, reading.proposal, from);
     if (!edit) { setError('This answer cannot be recorded for this question.'); return; }
-    if (await editor.apply(edit.op, edit.summary)) {
+    if (await editor.apply(answeredHow(edit.op, from ? 'source' : wordsHow(spoken, true)), edit.summary)) {
       setRecorded(n => n + 1);
       setPhase({ kind: 'saved', what: reading.proposal.display });
     }
@@ -197,8 +200,9 @@ export function InterviewPanel({ store, process, workspace, model, working, star
           {phase.kind === 'answer' && phase.followUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="interview-follow-up">{phase.followUp}</p>}
           <label htmlFor="interview-answer" className="block text-sm font-medium text-slate-700">Your answer, in your own words</label>
           {/* Typed, or spoken (owner, 24 November 2026): the words go into the box; nothing is read until "Read my answer". */}
-          <AnswerBox id="interview-answer" label="Your answer, in your own words" value={text} onChange={setText} rows={3} maxLength={INTERVIEW_LIMITS.answer}
-            placeholder="Type, or press the microphone and speak" {...voiceProps(voice, store, workspace.id)} />
+          {/* The line under the box (#311's follow-up): where the answer is read by the AI, not in the demo. */}
+          <AnswerBox id="interview-answer" label="Your answer, in your own words" value={text} onChange={setText} onSpoken={() => setSpoken(true)} rows={3} maxLength={INTERVIEW_LIMITS.answer}
+            sent={store.aiAvailable && store.kind !== 'demo'} placeholder="Type, or press the microphone and speak" {...voiceProps(voice, store, workspace.id)} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="accent">Read my answer</Button>
             <Button type="button" variant="ghost" onClick={skip}>Skip</Button>

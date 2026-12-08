@@ -351,7 +351,24 @@ export interface OpenQuestion {
   answer?: string;
   /** What a person said that raised the question, in a discovery session (package B). Absent for every other question. */
   raisedBy?: RaisedBy;
+  /**
+   * Who answered the question or left it with someone, by their id (never an email address), and when (ISO time).
+   * Written by the edit that answered or set it aside (`stampAnswered` in domain/questions/answered.ts), taken off
+   * when it is reopened. Absent on questions closed before 7 December 2026 and on those a reading closed.
+   */
+  answeredBy?: string;
+  answeredAt?: string;
+  /** How an answered question was answered (`ANSWERED_HOW`). Absent on a question left with someone, and when not known. */
+  answeredHow?: AnsweredHow;
 }
+
+/**
+ * How a person answered a question: typed or picked it (`typed`); spoke it, turned into text and read by AI
+ * (`spoken`); AI read it from words they wrote, notes or one answer (`notes`); a call's review (`call`); a
+ * suggestion from a source (`source`); an answer found in the sources by the look (`found`).
+ */
+export const ANSWERED_HOW = ['typed', 'spoken', 'notes', 'call', 'source', 'found'] as const;
+export type AnsweredHow = typeof ANSWERED_HOW[number];
 
 /**
  * The words that raised a question, verbatim: in a source of the process (its key and place), or in an

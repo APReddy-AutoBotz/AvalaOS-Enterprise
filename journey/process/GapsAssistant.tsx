@@ -8,6 +8,7 @@ import { whatFollows } from '../../domain/plan/purpose.ts';
 import type { AccessStatus, ProcessModel } from '../../domain/processModel/types.ts';
 import { closeQuestions, deferQuestion, reopenQuestions } from '../../domain/processModel/patch.ts';
 import { ACCESS, all, buildAnswer, record, SOMEONE_ELSE, type Named, type Op } from '../../domain/questions/answer.ts';
+import { answeredHow, wordsHow } from '../../domain/questions/answered.ts';
 import { NamedChoice, takesNamed } from './NamedChoice.tsx';
 import { groupLabel, OWNER_LABEL, type QGroup, type QOwner, type TriageItem } from '../../domain/questions/triage.ts';
 import { holdReason, nowHeading, planSummary } from '../../domain/questions/firstList.ts';
@@ -270,6 +271,9 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
 
   const [said, setSaid] = React.useState('');
   const [filling, setFilling] = React.useState<string | null>(null);
+  // How the answer came, for the record (3.1): any words from the microphone, or a choice the AI filled in from words.
+  const [spoken, setSpoken] = React.useState(false);
+  const [filled, setFilled] = React.useState(false);
   const structured = item.kind !== 'free' && item.kind !== 'text';
   // A spoken or typed answer to a question that needs a choice (a role, a number, interface statuses) is read by the AI into that choice, for the person to check.
   const fill = async () => {
@@ -289,12 +293,13 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
       if (p.answer.pick) setPick(p.answer.pick);
       if (p.answer.statuses) { setStatuses(p.answer.statuses); if (item.kind === 'ways') setPick(''); }
       if (item.kind === 'number' && p.answer.text) setText(p.answer.text);
+      setFilled(true);
       setFilling(`Filled in from “${p.quote}”. Check it, then save.`);
     } catch (e) { setFilling(failedLine(e)); }
   };
   const answerOp = () => buildAnswer(item, model, { pick, text: structured ? (item.kind === 'number' ? text : said || text) : text, statuses, ...(pick === SOMEONE_ELSE ? { named } : {}) });
   const ready = answerOp() !== null;
-  const save = async () => { const a = answerOp(); if (a) await onApply(a.op, a.summary); };
+  const save = async () => { const a = answerOp(); if (a) await onApply(answeredHow(a.op, wordsHow(spoken, filled)), a.summary); };
 
   return (
     <article data-testid="gap-question">
@@ -347,12 +352,12 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
           {item.kind === 'number' && <input aria-label="Answer" inputMode="decimal" value={text} onChange={e => setText(e.target.value)} placeholder="A number" className={input} />}
           {structured ? (
             <div>
-              <AnswerBox label={notes ? 'Or say it' : 'Note (optional)'} value={said} onChange={setSaid} rows={2} sent={Boolean(notes)} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
+              <AnswerBox label={notes ? 'Or say it' : 'Note (optional)'} value={said} onChange={setSaid} onSpoken={() => setSpoken(true)} rows={2} sent={Boolean(notes)} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
                 placeholder={notes ? 'Or type or say the answer in your own words, then press Fill in' : 'Anything worth recording with the answer'} />
               {notes && <div className="-mt-1 flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={!said.trim() || filling === 'Reading your answer…'} onClick={fill}>Fill in from my answer</Button><span className="text-xs text-slate-600" role="status">{filling ?? ''}</span></div>}
             </div>
           ) : (
-            <AnswerBox label="Answer" value={text} onChange={setText} rows={4} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
+            <AnswerBox label="Answer" value={text} onChange={setText} onSpoken={() => setSpoken(true)} rows={4} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
               placeholder="Type the answer as you would say it, or press the microphone and speak" />
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -360,7 +365,7 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
             <Button variant="ghost" onClick={onSkip}>Skip</Button>
             {onBack && <Button variant="ghost" onClick={onBack}>Back</Button>}
             <span className="flex-1" />
-            <Button variant="ghost" onClick={() => onApply(record(item, 'Not applicable to this process.'), `Not applicable: ${item.question}`)}>Not applicable</Button>
+            <Button variant="ghost" onClick={() => onApply(answeredHow(record(item, 'Not applicable to this process.'), 'typed'), `Not applicable: ${item.question}`)}>Not applicable</Button>
             {item.deferred
               ? <Button variant="ghost" onClick={() => onApply(m => reopenQuestions(m, { questionIds: item.questionIds }), `Reopened: ${item.question}`)}>Reopen</Button>
               : <Button variant="ghost" onClick={() => setMode('later')}>Ask someone later</Button>}

@@ -22,6 +22,7 @@ import {
   validateRequest, buildOpenAIRequest, buildImageRequest, verifyExcerpts, missingListsMessage,
   isRetryableStatus, monthlyBudgetExceeded, type ParsedResponse,
 } from '../../../domain/ai/gateway.ts';
+import { holdBackSegments, restoreHeld } from '../../../domain/ai/holdBack.ts';
 import {
   KEY_TEST_LIMITED, keyTestLimited, RATE_LIMIT_UNAVAILABLE, admitArgs, rateLimitApplies, rateLimitedMessage, readAdmit, refusalOf, type AdmitAnswer,
 } from '../../../domain/ai/usage.ts';
@@ -468,7 +469,12 @@ Deno.serve(withCors(async (req: Request) => {
   if (over) return over;
 
   const segments = request.segments ?? [];
-  const openaiBody = task.input === 'image' ? buildImageRequest(task, request.image!, model) : buildOpenAIRequest(task, segments, model);
+  // The hold-back rule (domain/ai/holdBack.ts, plan claude/hold-back-rule-plan-6-dec.md): card, bank account, identity
+  // and phone numbers and pasted secrets leave as placeholders; the reply gets the person's values back before its
+  // quotes are checked against the person's own text. The values never reach a log; only the counts by kind do.
+  const held = holdBackSegments(segments);
+  if (Object.keys(held.held.counts).length) console.log('held back', task.id, JSON.stringify(held.held.counts));
+  const openaiBody = task.input === 'image' ? buildImageRequest(task, request.image!, model) : buildOpenAIRequest(task, held.segments, model);
   const effort = task.reasoningEffort || env('OPENAI_REASONING_EFFORT') || 'low';
   if (takesReasoningEffort(model)) openaiBody.reasoning = { effort };
   // An input the provider cannot take (an image over Anthropic's size limit) is refused before any call.
@@ -489,6 +495,7 @@ Deno.serve(withCors(async (req: Request) => {
     trouble = again.trouble; status = again.status;
     parsed = { ...again.parsed, usage: { ...again.parsed.usage, input: again.parsed.usage.input + first.input, output: again.parsed.usage.output + first.output } } as ParsedResponse;
   }
+  if (parsed.ok) parsed = { ...parsed, data: restoreHeld(parsed.data, held.held.restore) };
   // A reply lacking a list its task requires is refused, not passed on unchecked (F16).
   let verified: ReturnType<typeof verifyExcerpts> | null = null;
   if (parsed.ok && task.input !== 'image') {
@@ -518,6 +525,6 @@ Deno.serve(withCors(async (req: Request) => {
     return fail(502, parsed.code, parsed.message);
   }
   await used();
-  if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model });
-  return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model });
+  if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model, held: held.held.counts });
+  return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model, held: held.held.counts });
 }, env('ALLOWED_ORIGIN')));

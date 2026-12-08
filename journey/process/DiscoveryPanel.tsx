@@ -13,6 +13,7 @@ import { emptyModel } from '../../domain/processModel/empty.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { triage, type TriageItem } from '../../domain/questions/triage.ts';
 import { ACCESS, buildAnswer, namedChoice, type Op } from '../../domain/questions/answer.ts';
+import { answeredHow, answeredIn, historyLine, stampAnswered, wordsHow, type Op as HowOp } from '../../domain/questions/answered.ts';
 import { emptyNamed, NamedChoice, takesNamed, type NamedValue } from './NamedChoice.tsx';
 import { answerFromNotes, type NoteFinding } from '../../domain/questions/notes.ts';
 import { interviewAnswer, interviewSegments, readInterview, type Reading } from '../../domain/questions/interview.ts';
@@ -137,8 +138,9 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
-        const r = op(d.model);
-        if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', summary);
+        // Who answered, when and how (3.1), on what this edit answers or leaves with someone.
+        const r = stampAnswered(op, { by: me, at: new Date().toISOString() })(d.model);
+        if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', historyLine(summary, answeredIn(d.model, r.model), (op as HowOp).how));
         if (count) await commit(countSaved).catch(() => {});
         announceProcessChanged(process.id);
         return true;
@@ -668,6 +670,8 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
 }) {
   const [text, setText] = React.useState(later?.words ?? '');
+  // Any words from the microphone make the answer spoken in the record (3.1).
+  const [spoken, setSpoken] = React.useState(false);
   // A refused write is said on the card that asked, in plain words (review, 25 November 2026), not at the top.
   const [refused, setRefused] = React.useState<string | null>(null);
   // Skip on the only card left: said, since nothing else can come up (guide chat's notes).
@@ -711,7 +715,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     const e = wordsEdit(model, item!, r.proposal, keys);
     if (!e) { onError('This answer cannot be recorded for this question.'); return; }
     if (e.keepWords) await addWords(e.keepWords.key, e.keepWords.question, e.keepWords.words);
-    if (await saveOp(e.op, e.summary)) {
+    if (await saveOp(answeredHow(e.op, wordsHow(spoken, true)), e.summary)) {
       if (later) await commit(dropLater(card.key));
       // An answer that says more than the passage recorded is kept whole, to read with the update (note 6).
       const said = reading?.said ?? text;
@@ -725,7 +729,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     if (card.key === 'start:purpose' && pick === 'decided') { if (await commit(skip(card.key))) onNotice(WORDS.decided); return; }
     const e = chooseEdit(card, model, pick, { ...who, at: new Date().toISOString(), item, statuses });
     if (!e) { await commit(skip(card.key)); return; }
-    if (await saveOp(e.op, e.summary)) done(null);
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) done(null);
   });
   const keep = () => run(async () => {
     if (await commit(keepAnswer({ key: card.key, words: text.trim(), question: card.question, at: new Date().toISOString() }))) { onSaid(text); done(keptLine(waiting + 1)); }
@@ -743,7 +747,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     const what = namedChoice(item!, model, named)?.name;
     const e = chooseEdit(card, model, named.pick, { ...who, at: new Date().toISOString(), item, named: named.named, words: followUp?.first ?? reading?.said });
     if (!e || !what) { onError('Choose who does it, or type the name.'); return; }
-    if (await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
   });
 
   return (
@@ -788,7 +792,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
                 <Button variant="ghost" disabled={busy} onClick={() => run(async () => { if (await commit(dropLater(card.key))) setText(''); })}>Clear my kept words</Button>
               </div>
             )}
-            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} rows={3} sent maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
+            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
           </>
         )}
         {reading?.r.kind === 'unanswered' && <p className="text-sm text-slate-700">{reading.r.message}</p>}
@@ -818,7 +822,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
           <Button variant="secondary" onClick={() => setReading(null)}>Change my answer</Button>
         </>}
         <Button variant="ghost" onClick={() => setAsking(a => !a)}>Not known, ask someone</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
         <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { await commit(skip(card.key)); }); }}>Skip</Button>
       </div>
       {onlyLeft && <p role="status" className="mt-3 text-sm text-slate-600" data-testid="discovery-only-left">{WORDS.onlyLeft}</p>}

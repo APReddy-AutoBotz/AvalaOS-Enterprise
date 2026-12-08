@@ -20,6 +20,7 @@ import { decidedSummary } from '../assess/decided.ts';
 import { triage } from '../questions/triage.ts';
 import { NOT_RECORDED_WHO, whoChose } from '../assess/decisions.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
+import { GONE_MEMBER, questionsAnsweredSection } from './answeredQuestions.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
@@ -93,6 +94,16 @@ const date = (iso: string | null | undefined): string => {
 const notRecorded = (): Cell => ({ text: NOT_RECORDED, missing: true });
 /** A person by name; never an email address, which some older records hold in place of a name. */
 const personCell = (name: string | null | undefined): Cell => (name && name.trim() && !name.includes('@') && name !== 'you' ? { text: name.trim() } : notRecorded());
+
+/** What "Questions answered" needs from the pack's input: names by id, the pack's dates, and source titles. */
+const answeredCtx = (input: EvidenceInput) => {
+  const titles = new Map(input.allSources.map(s => [s.key, s.title]));
+  // An id on the record that is no longer among the members (owner, 7 December 2026): said so, apart from no id at all.
+  // Only once the list of members is there: an empty list means it has not loaded (or failed), never that all left.
+  const known = Object.keys(input.names).length > 0;
+  const person = (id: string | null): Cell => (id && known && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
+  return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
+};
 
 /** Where a requirement came from, in words, and the source passages behind that. */
 function originOf(r: Requirement, m: ProcessModel): { from: string; refs: SourceRef[] } {
@@ -257,8 +268,11 @@ export function buildEvidence(input: EvidenceInput): DocTree {
       return [i >= 0 ? `${i + 1}. ${order[i]!.name}` : 'A step no longer in the process', APPROACH_LABEL[o.approach], rec ? APPROACH_LABEL[rec] : notRecorded(), o.rationale, (whoChose(o, input.names) === NOT_RECORDED_WHO ? notRecorded() : personCell(whoChose(o, input.names))), date(o.at)];
     }), dec ? 'Nobody set a step themselves.' : 'Nobody has chosen another approach than the scoring recommends.');
 
-  // ---- 7 Review comments
-  b.section('7', 'Review comments', 1);
+  // ---- 7 Questions answered (tranche 2, item 3.2)
+  questionsAnsweredSection(b, '7', m, answeredCtx(input));
+
+  // ---- 8 Review comments
+  b.section('8', 'Review comments', 1);
   const docName = (t: string) => docShort(t as DocType);
   b.table('Comments on document sections', ['Document', 'Section', 'Comment', 'Written by', 'Written on', 'State'],
     [...input.comments].sort((a, z) => a.docType.localeCompare(z.docType) || a.sectionTitle.localeCompare(z.sectionTitle) || a.createdAt.localeCompare(z.createdAt)).map(c => [
@@ -266,8 +280,8 @@ export function buildEvidence(input: EvidenceInput): DocTree {
       c.resolvedAt ? (() => { const who = personCell(name(c.resolvedBy)); return `Resolved by ${who.text} on ${date(c.resolvedAt)}`; })() : 'Open',
     ]), 'No review comments were made.');
 
-  // ---- 8 What is not evidenced
-  b.section('8', 'What is not evidenced', 1);
+  // ---- 9 What is not evidenced
+  b.section('9', 'What is not evidenced', 1);
   const openQs = m.openQuestions.filter(q => q.status === 'open');
   const typical = typicalLeft(m);
   const noSource = reqs.filter(r => r.origin !== 'user' && !origins.get(r.code)!.refs.length);
@@ -333,7 +347,9 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
     parts.map(p => [p.kind, p.name, passagesCell(p.refs, titles), STATE[p.status] ?? NOT_RECORDED]),
     'No steps are recorded yet.');
 
-  b.section('4', 'Review comments', 1);
+  questionsAnsweredSection(b, '4', m, answeredCtx(input));
+
+  b.section('5', 'Review comments', 1);
   const docName = (t: string) => docShort(t as DocType);
   b.table('Comments on document sections', ['Document', 'Section', 'Comment', 'Written by', 'Written on', 'State'],
     [...input.comments].sort((a, z) => a.docType.localeCompare(z.docType) || a.sectionTitle.localeCompare(z.sectionTitle) || a.createdAt.localeCompare(z.createdAt)).map(c => [
@@ -341,7 +357,7 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
       c.resolvedAt ? (() => { const who = personCell(name(c.resolvedBy)); return `Resolved by ${who.text} on ${date(c.resolvedAt)}`; })() : 'Open',
     ]), 'No review comments were made.');
 
-  b.section('5', 'What is not evidenced', 1);
+  b.section('6', 'What is not evidenced', 1);
   const openQs = m.openQuestions.filter(q => q.status === 'open' && asksQuestion(m, q));
   const typical = typicalLeft(m);
   const noSource = parts.filter(p => !p.refs.length && p.status !== 'user-confirmed');

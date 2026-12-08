@@ -6,6 +6,7 @@ import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
+import { answeredIn, historyLine, stampAnswered, type Op } from '../../domain/questions/answered.ts';
 
 export type ModelOp = (m: ProcessModel) => OpResult;
 
@@ -31,6 +32,9 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
   const draft = React.useRef<Draft | null>(initial.working ? { revisionId: initial.working.id, seq: initial.working.seq, model: initial.model } : null);
   const queue = React.useRef<Promise<unknown>>(Promise.resolve());
   const pending = React.useRef(0);
+  // Who is editing, by id: an edit that answers or sets aside a question records it (3.1). Never an email address.
+  const me = React.useRef<string | null>(null);
+  React.useEffect(() => { let live = true; store.currentUser().then(u => { if (live) me.current = u?.id ?? null; }).catch(() => {}); return () => { live = false; }; }, [store]);
 
   // Adopt a model loaded by the page (for example after History or approval) when nothing is pending.
   React.useEffect(() => {
@@ -46,7 +50,9 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
     return draft.current;
   };
 
-  const run = async (op: ModelOp, summary: string): Promise<boolean> => {
+  const run = async (edit: ModelOp, summary: string): Promise<boolean> => {
+    if (!me.current) me.current = await store.currentUser().then(u => u?.id ?? null).catch(() => null);
+    const op = stampAnswered(edit, { by: me.current, at: new Date().toISOString() });
     let d: Draft;
     try { d = await ensureDraft(); } catch (e) { setError((e as Error).message); return false; }
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -57,10 +63,12 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
       }
       if (r.patch.length === 0) return true;
       setModel(r.model);
+      // History names the questions an edit answered and how (3.3).
+      const line = historyLine(summary, answeredIn(d.model, r.model), (edit as Op).how);
       try {
-        const { seq } = await store.savePatch(d.revisionId, d.seq, r.patch, 'user', summary);
+        const { seq } = await store.savePatch(d.revisionId, d.seq, r.patch, 'user', line);
         draft.current = { revisionId: d.revisionId, seq, model: r.model };
-        setLastChange({ before: d.model, after: r.model, summary, at: Date.now() });
+        setLastChange({ before: d.model, after: r.model, summary: line, at: Date.now() });
         return true;
       } catch (e) {
         if (e instanceof StoreError && e.status === 409 && attempt === 0) {

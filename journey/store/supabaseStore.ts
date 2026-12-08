@@ -1,3 +1,4 @@
+import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
@@ -97,6 +98,14 @@ const versionFrom = (r: Record<string, any>): VersionRow => ({
   reason: r.reason ?? null, changes: { sections: r.changes?.sections ?? [], documents: r.changes?.documents ?? [], look: r.changes?.look ?? [] }, keptAt: r.kept_at ?? null, keptByName: r.kept_by_name ?? null,
 });
 const toMe = (u: { id: string; email?: string | null } | null | undefined): Me | null => (u ? { id: u.id, email: u.email ?? '' } : null);
+
+/** The server's counts of what it held back (`journey-ai`'s `held`); anything else is no count. */
+function heldFrom(v: unknown): HeldCounts | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: HeldCounts = {};
+  for (const [k, n] of Object.entries(v)) if (k in HELD_LABEL && Number.isInteger(n) && (n as number) > 0) out[k as keyof HeldCounts] = n as number;
+  return out;
+}
 
 export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
   const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
@@ -399,7 +408,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async runAiTask(workspaceId, task, segments) {
       const r = await call('journey-ai', { action: 'run', workspaceId, task, segments });
       const u = r.usage as { input?: number; output?: number } | undefined;
-      return { data: r.data, usage: u ? { input: Number(u.input) || 0, output: Number(u.output) || 0 } : undefined };
+      return { data: r.data, usage: u ? { input: Number(u.input) || 0, output: Number(u.output) || 0 } : undefined, held: heldFrom(r.held) };
     },
     async getSourceLook(processId) {
       const { data, error } = await db.from('process_source_looks').select('look, dismissed, version').eq('process_id', processId).maybeSingle();
