@@ -68,6 +68,40 @@ test('with one call, a call\'s answer that quotes no note is that call\'s', () =
   assert.equal(untied, 0);
 });
 
+test('a call that only left a question with someone has no time to tie by: the count is not told, never 0', () => {
+  // The review chat's case (8 December 2026): one call, the question left at the Save's time, no answer quoting ans-3.
+  const q = open(gold);
+  const m = stampAnswered(x => deferQuestion(x, { questionIds: [q[0]!], owner: 'Meera' }), { by: 'u-priya', at: AT1 })(gold).model;
+  const history = [lineOf(T1, 0, 1)];
+  const { calls } = callBlocks(m, [sources[1]!], history);
+  assert.equal(calls[0]!.line?.left, 1);
+  assert.equal(calls[0]!.left, null);
+  // Nothing in the record could be this call's answer, so that count is told.
+  assert.equal(calls[0]!.answered, 0);
+  const b = new DocBuilder();
+  callsSection(b, '8', '7', m, [sources[1]!], history);
+  const rows = Object.fromEntries((b.sections[0]!.blocks.find(x => x.kind === 'keyValue') as any).rows.map((r: any) => [r.key, r.value]));
+  assert.deepEqual(rows['Left with someone on this call, as the record stands'], { text: CALLS_WORDS.notTold, missing: true });
+  assert.deepEqual(rows['Answered on this call, as the record stands'], { text: '0' });
+});
+
+test('the earlier of two calls with no quoted answer: what rests only on a time is not told; the later call keeps its counts', () => {
+  const q = open(gold);
+  const at = (id: string, answer: string, when: string) => (m: ProcessModel) =>
+    stampAnswered(answeredHow(x => closeQuestions(x, { questionIds: [id], answer }), 'call'), { by: 'u-priya', at: when })(m).model;
+  let m = gold;
+  // Call 1 (ans-3): a picked choice and a question left with someone, at its Save's time; nothing quotes ans-3.
+  m = at(q[0]!, 'Monthly', AT1)(m);
+  m = stampAnswered(x => deferQuestion(x, { questionIds: [q[1]!], owner: 'Meera' }), { by: 'u-priya', at: AT1 })(m).model;
+  // Call 2 (ans-4): one quoted answer.
+  m = at(q[2]!, 'Ravi (from ans-4: "Ravi owns it")', AT2)(m);
+  const { calls, untied } = callBlocks(m, sources, [lineOf(T1, 1, 1)]);
+  const [one, two] = calls;
+  assert.deepEqual({ answered: one!.answered, left: one!.left }, { answered: null, left: null });
+  assert.deepEqual({ answered: two!.answered, left: two!.left }, { answered: 1, left: 0 });
+  assert.equal(untied, 1);
+});
+
 test('the section: one block per call with its facts and counts, pointing to "Questions answered"', () => {
   const b = new DocBuilder();
   callsSection(b, '8', '7', model(), sources, [lineOf(T1, 3, 1, callFacts(30, ['business', 'it']))]);

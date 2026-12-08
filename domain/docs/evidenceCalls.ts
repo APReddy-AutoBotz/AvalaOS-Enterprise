@@ -29,9 +29,13 @@ export interface CallBlock {
   minutes: number;
   /** What History's line for its Save said; null when no line names these notes. */
   line: CallLine | null;
-  /** Questions this call answered or left with someone, as the record stands now. */
-  answered: number;
-  left: number;
+  /**
+   * Questions this call answered or left with someone, as the record stands now. Null when the record cannot tell:
+   * the call has no quoted answer, so no time to tie by, and the record holds what only a time could tie to it
+   * (review chat, 8 December 2026).
+   */
+  answered: number | null;
+  left: number | null;
 }
 
 /** A call's notes: an answering session's key (`ans-N`) whose title is the call's own. */
@@ -66,18 +70,22 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
       } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered' });
     } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left' });
   }
-  let untied = 0;
+  let untied = 0, untiedLeft = 0;
   for (const r of rest) {
     const byTime = r.at ? [...times].filter(([, t]) => t.has(r.at!)).map(([k]) => k) : [];
     const key = byTime.length === 1 ? byTime[0] : r.kind === 'answered' && found.length === 1 ? found[0]!.s.key : null;
     if (key) add(r.kind === 'answered' ? answered : left, key);
     else if (r.kind === 'answered') untied++;
+    else untiedLeft++;
   }
 
+  // A call with no time to tie by cannot be given what only a time could tie to it: its count is not told.
+  const noTime = (key: string) => !times.get(key)?.size;
   const calls = found.map(({ s, t }) => ({
     key: s.key, title: s.title, archived: s.archived, by: t.by, day: t.day, start: t.start, end: t.end, minutes: callMinutes(t.start, t.end),
     line: lines.find(l => l.notes === s.title) ?? null,
-    answered: answered.get(s.key) ?? 0, left: left.get(s.key) ?? 0,
+    answered: noTime(s.key) && untied ? null : answered.get(s.key) ?? 0,
+    left: noTime(s.key) && untiedLeft ? null : left.get(s.key) ?? 0,
   }));
   return { calls, untied };
 }
@@ -88,8 +96,12 @@ export const CALLS_WORDS = {
   intro: (answeredSection: string) => `Each call whose notes were saved: when it was, who saved it, what was planned and who took part, and what it recorded. The answers themselves are listed under "Questions answered" (section ${answeredSection}). Times are as the person who saved the call wrote them, on their own clock. People on a call are counted by kind, never named.`,
   none: 'No call\'s notes were saved.',
   saveCounts: (l: CallLine) => `${plural(l.answers, 'answer')}, ${plural(l.kept, 'question')} kept open, ${l.left} left with someone, ${plural(l.wanted, 'change')} wanted kept`,
+  notTold: 'Cannot be told from the record: no answer quotes this call\'s notes, so nothing ties to it by time',
   untied: (n: number) => `${plural(n, 'answer')} recorded from a call could not be tied to one call: they quote no note, and share no time with a call's other answers. They are listed under "Questions answered".`,
 };
+
+/** A count, or the pack's own words when the record cannot tell it. */
+const told = (n: number | null): Cell => (n === null ? { text: CALLS_WORDS.notTold, missing: true } : { text: String(n) });
 
 /** Who saved the call: the name in the title, never an email address. */
 const savedBy = (by: string | null): Cell => (by && by.trim() && !by.includes('@') ? { text: by.trim() } : missing());
@@ -107,8 +119,8 @@ export function callsSection(b: DocBuilder, number: string, answeredSection: str
       ['Notes', `${c.key}${c.archived ? ', archived' : ''}`],
       ['Planned, and who took part', c.line?.facts ? c.line.facts : missing()],
       ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : missing()],
-      ['Answered on this call, as the record stands', String(c.answered)],
-      ['Left with someone on this call, as the record stands', String(c.left)],
+      ['Answered on this call, as the record stands', told(c.answered)],
+      ['Left with someone on this call, as the record stands', told(c.left)],
     ]);
   }
   if (untied) b.paragraph(CALLS_WORDS.untied(untied));
