@@ -20,9 +20,9 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * again with readiness 1.2 (#308: the answers typed into "Answer several from notes" are kept in the browser until
  * saved or discarded); its date is set by the eighteenth release's own commit (owner, 6 December 2026). It changes
  * again with the hold-back rule (#315: what the server holds back before text goes to an AI provider, and what it
- * cannot); its date is set by the nineteenth release's own commit (owner, 7 December 2026).
+ * cannot); its date is set by the nineteenth release's own commit (owner, 8 December 2026).
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '7 December 2026', terms: '17 November 2026', security: '24 November 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '8 December 2026', terms: '17 November 2026', security: '24 November 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
