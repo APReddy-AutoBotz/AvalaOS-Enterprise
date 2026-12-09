@@ -271,7 +271,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       const id = uuid();
       const w: Workspace = { id, name: workspaceName.trim() || 'General', organizationName: organizationName.trim(), role: 'admin', canApprove: true, organizationId: id, modules: ['assess', 'documents', 'board'], canAddWorkspace: true };
-      if (!w.organizationName) throw new StoreError(400, 'Name the organization.');
+      if (!w.organizationName) throw new StoreError(400, 'Name the organisation.');
       state.workspaces.push(w);
       save();
       return { workspaceId: w.id };

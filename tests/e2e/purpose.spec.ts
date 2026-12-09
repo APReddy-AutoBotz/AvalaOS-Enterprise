@@ -16,9 +16,9 @@ test('documented as it is: no assessment, one map, two documents; switched back,
   await page.getByLabel('Email').fill('analyst@example.test');
   await page.getByLabel('Password').fill('secret-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
+  await page.getByLabel('Organisation').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organization' }).click();
+  await page.getByRole('button', { name: 'Create organisation' }).click();
   await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
 
   // The question is asked when the process is added; "Assess it and document it" is chosen to begin with.

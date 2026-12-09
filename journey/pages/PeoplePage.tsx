@@ -132,7 +132,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             <Button variant="ghost" onClick={() => setShowAudit(v => !v)} aria-expanded={showAudit}>{showAudit ? 'Hide' : 'Show'}</Button>
           </div>
           {showAudit && (audit === null ? <Spinner /> : audit.length === 0 ? (
-            <EmptyState title="Nothing yet">Changes to people and approvals of process revisions appear here.</EmptyState>
+            <EmptyState title="Nothing yet">Changes to people and approvals of process versions appear here.</EmptyState>
           ) : (
             <ol className={cx('mt-3 divide-y divide-slate-100')} data-testid="audit">
               {audit.map(a => (

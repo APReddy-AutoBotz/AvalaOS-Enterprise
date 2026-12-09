@@ -207,7 +207,7 @@ const REASONS = [
   },
   {
     title: 'A named person signs off',
-    text: 'Each process names its analyst, architect and approver. An approved revision is never changed.',
+    text: 'Each process names its analyst, architect and approver. An approved version is never changed.',
     more: 'Only an approver can approve a revision. Who invited, changed and approved what is kept in the audit trail.',
     id: 'why-people', img: 'reason-people', w: 1700, h: 963, tint: 'bg-emerald-100',
     alt: 'The list of what each of the six roles can do, above the audit trail',
