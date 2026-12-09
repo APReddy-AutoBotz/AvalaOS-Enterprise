@@ -10,6 +10,7 @@ import type { QOwner } from '../questions/triage.ts';
 import type { Card } from '../discovery/card.ts';
 import { NO_CALL_USE, type CallUse } from './limits.ts';
 import { CALL_WORDS, clock, day } from './words.ts';
+import { mergeShown, readShown, type Shown } from './measure.ts';
 
 /** The prefix of the key a call is kept under; sign-out removes every key with it. */
 export const CALL_KEY_PREFIX = 'avala:call:';
@@ -94,6 +95,8 @@ export interface CallState {
   followUpsInRow: number;
   /** A question raised from the notes that the analyst chose to ask now ("Ask it now"): the next suggestion. */
   pinned?: string;
+  /** The suggestions as the panel showed them, for the "Call measure" download (measure.ts); on this device only. */
+  shown?: Shown[];
   use: CallUse;
   /** When the list was built again for a call more than STALE_DAYS old. */
   rebuiltAt?: string;
@@ -156,6 +159,7 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     leftWith: objs(o.leftWith).filter(l => str(l.key) && str(l.name).trim()).map(l => ({ key: str(l.key), name: str(l.name).trim().slice(0, 120) })),
     dismissed: strs(o.dismissed), followUpsInRow: num(o.followUpsInRow) ? 1 : 0,
     ...(str(o.pinned) ? { pinned: str(o.pinned) } : {}),
+    ...(readShown(o.shown).length ? { shown: readShown(o.shown) } : {}),
     use: { tokens: num(use.tokens), calls: num(use.calls) },
     ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}), ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
   };
@@ -194,6 +198,9 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     asked: union(base.asked, other.asked), skipped: union(base.skipped, other.skipped), dismissed: union(base.dismissed, other.dismissed),
     leftWith: byKey([...base.leftWith, ...other.leftWith], l => l.key),
     use: { tokens: Math.max(base.use.tokens, other.use.tokens), calls: Math.max(base.use.calls, other.use.calls) },
+    // Both tabs' suggestions, joined (review chat, 9 December 2026): recording one never moves `changedAt`, so taking
+    // the newer tab's list alone dropped the other's.
+    ...(base.shown?.length || other.shown?.length ? { shown: mergeShown(base.shown ?? [], other.shown ?? []) } : {}),
   };
 }
 

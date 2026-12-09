@@ -7,13 +7,14 @@ import type { InputValue, Period } from '../../domain/discovery/inputs.ts';
 import type { Review, SaveChoice } from '../../domain/meeting/review.ts';
 import { figureText, type TimeUnit } from '../../domain/meeting/figures.ts';
 import { CALL_WORDS as W } from '../../domain/meeting/words.ts';
+import { MEASURE_WORDS } from '../../domain/meeting/measure.ts';
 import { Button, CARD, cx } from '../ui.tsx';
 import { FieldInput } from './InputField.tsx';
 
 const PERIODS: [string, string][] = [['day', 'a day'], ['week', 'a week'], ['month', 'a month'], ['quarter', 'a quarter'], ['year', 'a year']];
 const UNITS: [TimeUnit, string][] = [['minutes', 'minutes'], ['hours', 'hours']];
 
-export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, noAi = false, busy, error, onSave, onDiscard, onDownload }: {
+export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
   review: Review;
   /** The record, for the names of the steps an input's field lists. */
   model: ProcessModel;
@@ -26,6 +27,8 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   noAi?: boolean;
   busy: boolean; error: string | null;
   onSave: (choice: SaveChoice) => void; onDiscard: () => void; onDownload: () => void;
+  /** The "Call measure" download, with the entries ticked as they stand (numbers only, domain/meeting/measure.ts). */
+  onMeasure?: (ticked: ReadonlySet<string>) => void;
 }) {
   const initial = () => new Set([...review.answers, ...review.keepOpen, ...review.own, ...review.leftWith].filter(x => x.ticked).map(x => x.id));
   const [ticked, setTicked] = React.useState<Set<string>>(initial);
@@ -165,8 +168,10 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
       <footer className="flex flex-wrap gap-2">
         <Button variant="accent" onClick={save} disabled={busy} data-testid="save-call">{W.save}</Button>
         <Button variant="secondary" onClick={onDownload} disabled={busy}>{W.download}</Button>
+        {onMeasure && <Button variant="secondary" onClick={() => onMeasure(ticked)} disabled={busy} aria-describedby="call-measure-help" data-testid="download-measure">{MEASURE_WORDS.button}</Button>}
         <Button variant="ghost" onClick={onDiscard} disabled={busy}>{W.discardCall}</Button>
       </footer>
+      {onMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
     </div>
   );
 }
