@@ -54,3 +54,7 @@ export function judgeInterview(c: InterviewCase, reading: Reading): InterviewOut
   }
   return { id: c.id, pass: reasons.length === 0, reasons, kind: reading.kind, recorded, notStated };
 }
+
+/** The run's summary line (eval/ask/run.ts); eval/results/read.ts reads it back. */
+export const interviewLine = (passed: number, cases: number, notStated: readonly string[], tokens: number): string =>
+  `Interview: ${passed} of ${cases} answers read as expected. Values offered that the person did not give (target: none): ${notStated.length ? notStated.join(', ') : 'none'}. Tokens: ${tokens.toLocaleString('en')} (${Math.round(tokens / Math.max(1, cases)).toLocaleString('en')} an answer).`;

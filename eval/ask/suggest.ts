@@ -41,3 +41,7 @@ export function judgeSuggestions(c: SuggestCase, got: Suggestion[]): SuggestOutc
   }
   return { id: c.id, pass: reasons.length === 0, reasons, suggested: answers.map(s => `${s.title} → ${s.willDo}`), unsupported };
 }
+
+/** The run's summary line (eval/ask/run.ts); eval/results/read.ts reads it back. */
+export const suggestLine = (passed: number, cases: number, unsupported: readonly string[], asked: number, tokens: number): string =>
+  `Suggestions: ${passed} of ${cases} cases as expected. Suggested what the passages do not state (target: none): ${unsupported.length ? unsupported.join(', ') : 'none'}. ${asked} read with AI, ${tokens.toLocaleString('en')} tokens.`;
