@@ -222,7 +222,7 @@ export function jiraStandIn(projectKey = 'PROC', pageSize = 2): StandInJira {
         return answer(201, { id: issue.id, key: issue.key, self: `stand-in/${issue.id}` });
       }
       if (url.endsWith('/rest/api/3/search/jql')) {
-        const keys = String(body.jql ?? '').match(/[A-Z][A-Z0-9_]+-\d+/g) ?? [];
+        const keys: string[] = String(body.jql ?? '').match(/[A-Z][A-Z0-9_]+-\d+/g) ?? [];
         const all = issues.filter(i => keys.includes(i.key));
         const from = body.nextPageToken ? Number(body.nextPageToken) : 0;
         const page = all.slice(from, from + pageSize);
