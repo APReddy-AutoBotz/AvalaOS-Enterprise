@@ -52,10 +52,10 @@ const section = (d: DocTree, n: string) => d.sections.find(s => s.number === n)!
 const tableOf = (d: DocTree, n: string, caption?: string) => section(d, n).blocks.find(b => b.kind === 'table' && (!caption || b.caption === caption)) as Extract<DocTree['sections'][0]['blocks'][0], { kind: 'table' }>;
 const kv = (d: DocTree, n: string) => Object.fromEntries((section(d, n).blocks.find(b => b.kind === 'keyValue') as any).rows.map((r: any) => [r.key, r.value.text]));
 
-test('the pack has its nine sections, in order, built by rule from the record', () => {
+test('the pack has its ten sections, in order, built by rule from the record', () => {
   const d = buildEvidence(fixture());
   assert.equal(d.type, 'evidence');
-  assert.deepEqual(d.sections.map(s => s.title), ['What this pack covers', 'The sources', 'Requirements and where each came from', 'From requirement to work to test', 'The test cases as they stand', 'Decisions people made', 'Questions answered', 'Review comments', 'What is not evidenced']);
+  assert.deepEqual(d.sections.map(s => s.title), ['What this pack covers', 'The sources', 'Requirements and where each came from', 'From requirement to work to test', 'The test cases as they stand', 'Decisions people made', 'Questions answered', 'Calls', 'Review comments', 'What is not evidenced']);
   // The approval window's link (3.4) opens this section by its id.
   assert.equal(d.sections.find(s => s.title === 'Questions answered')!.id, answeredSectionId(false));
   // 1: who approved and when; earlier approvals, a person no longer in the workspace not recorded.
@@ -77,8 +77,8 @@ test('the pack has its nine sections, in order, built by rule from the record', 
   assert.equal(dec[0]![3]!.text, 'The team wants a person here.');
   assert.equal(dec[0]![4]!.text, NOT_RECORDED);
   assert.equal(dec[0]![5]!.text, '14 November 2026');
-  // 7: comments with who wrote and who resolved, by name only.
-  const com = tableOf(d, '8').rows.map(r => r.map(c => c.text));
+  // 9: comments with who wrote and who resolved, by name only.
+  const com = tableOf(d, '9').rows.map(r => r.map(c => c.text));
   assert.deepEqual(com.map(r => [r[0], r[1], r[3], r[5]]), [['BRD', 'Introduction', NOT_RECORDED, 'Open'], ['PDD', 'Detailed As-Is steps', 'Ben Iyer', 'Resolved by Ana Rao on 15 November 2026']]);
   // Nothing the record does not hold: no email address anywhere, no AI wording.
   assert.doesNotMatch(toMarkdown(d), /@|example\.com/);
@@ -117,10 +117,10 @@ test('a requirement with no test appears in section 9; a working draft says it i
   assert.equal(tableOf(draft, '1').rows.length, 2);
 });
 
-test('section 9 counts what is not evidenced from the record', () => {
+test('section 10 counts what is not evidenced from the record', () => {
   const f = fixture();
   const d = buildEvidence(f);
-  const k = kv(d, '9');
+  const k = kv(d, '10');
   assert.equal(k['Open questions'], String(gold.openQuestions.filter(q => q.status === 'open').length));
   assert.equal(k['Typical items not confirmed'], '0');
   const noWork = f.requirements!.filter(r => r.state === 'active' && r.kind === 'FR' && !f.proposals.some(p => p.requirements.includes(r.code)));

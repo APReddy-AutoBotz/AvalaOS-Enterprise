@@ -224,7 +224,7 @@ test('the evidence pack of a process documented as it is: the process and its so
     const m = asIs(make());
     const doc = buildEvidence({ ...input(m), revisions: [{ revNo: 1, state: 'working', createdAt: '2026-11-16T10:00:00Z', approvedAt: null, approvedBy: null }], revNo: 1,
       allSources: [{ key: 'S1', title: 'SOP', kind: 'Word document', createdAt: '2026-11-16T09:00:00Z', passages: 4, archived: false }], proposals: [], boardStatus: {}, testEdits: [], comments: [], names: {} });
-    assert.deepEqual(doc.sections.filter(s => s.level === 1).map(s => s.title), ['What this pack covers', 'The sources', 'The process and where each part came from', 'Questions answered', 'Review comments', 'What is not evidenced'], name);
+    assert.deepEqual(doc.sections.filter(s => s.level === 1).map(s => s.title), ['What this pack covers', 'The sources', 'The process and where each part came from', 'Questions answered', 'Calls', 'Review comments', 'What is not evidenced'], name);
     assert.equal(doc.sections.find(s => s.title === 'Questions answered')!.id, answeredSectionId(true), name);
     for (const x of ourText(doc as never, m)) assert.doesNotMatch(x, FORBIDDEN, `${name}: "${x}"`);
     const rows = doc.sections.find(s => s.title === 'The process and where each part came from')!.blocks.flatMap(b => (b.kind === 'table' ? b.rows : []));

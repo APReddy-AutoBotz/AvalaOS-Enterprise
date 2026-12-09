@@ -19,9 +19,9 @@ import { figureNeeds, figureText, unitFrom, type TimeUnit } from './figures.ts';
 import type { BriefItem } from './briefing.ts';
 import type { CallNote, CallState, Found, Raised } from './kept.ts';
 import { answerKey, itemFor } from './panel.ts';
-import { callFacts, callSummary, clock, day } from './words.ts';
+import { CALL_NOTES_KIND, callFacts, callNotesTitle, callSummary, clock, day } from './words.ts';
 
-export const CALL_NOTES_KIND = 'Call notes';
+export { CALL_NOTES_KIND };
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -38,11 +38,11 @@ const locatorOf = (n: CallNote, i: number, timeZone?: string): SourceLocator => 
 export function callNotesSource(s: CallState, a: { takenKeys: readonly string[]; by?: string; endedAt: string; timeZone?: string }): NotesSource | null {
   if (!s.notes.length) return null;
   const key = answersKey(a.takenKeys);
-  const when = `${day(s.startedAt, a.timeZone)}, ${clock(s.startedAt, a.timeZone)} to ${clock(a.endedAt, a.timeZone)}`;
+  const when = { day: day(s.startedAt, a.timeZone), start: clock(s.startedAt, a.timeZone), end: clock(a.endedAt, a.timeZone) };
   const segments: IngestSegment[] = s.notes.map((n, i) => ({ id: `${key}:${i + 1}`, sourceId: key, kind: 'paragraph' as const, text: flat(n.text), locator: locatorOf(n, i, a.timeZone) }));
   // A name, never an email address (review chat, 28 November 2026): the title then names no one.
   const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
-  return { key, title: by ? `${CALL_NOTES_KIND} by ${by}, ${when}` : `${CALL_NOTES_KIND}, ${when}`, kind: CALL_NOTES_KIND, segments, byteSize: new TextEncoder().encode(segments.map(x => x.text).join('\n')).length };
+  return { key, title: callNotesTitle(by, when), kind: CALL_NOTES_KIND, segments, byteSize: new TextEncoder().encode(segments.map(x => x.text).join('\n')).length };
 }
 
 // ---------------------------------------------------------------- what the review lists
