@@ -15,6 +15,9 @@ export function answeredSince(before: ProcessModel | null, now: ProcessModel, ve
   return { version, answered: fresh.length, readByAi: fresh.filter(q => readByAi(q.answeredHow)).length, howUnknown: fresh.filter(q => !q.answeredHow).length };
 }
 
+/** The link's words after the line: "it" for one question (the review chat's walk of 8 December 2026). */
+export const answeredLinkWords = (c: AnsweredSince | null): string => (c?.answered === 1 ? 'See it in the evidence pack' : 'See them in the evidence pack');
+
 /** The line (words for the owner). */
 export function answeredSinceLine(c: AnsweredSince | null): string | null {
   if (!c) return null;
