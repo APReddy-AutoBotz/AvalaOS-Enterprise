@@ -24,8 +24,13 @@ export interface ReadTally {
   failures: number;
 }
 
+/** How one question's read came out against its hand-written answer (the owner cases read one key's). */
+export type Outcome = 'right' | 'wrong' | 'missed' | 'rightlyEmpty' | 'failed';
+
 export interface CompareResult {
   id: string;
+  /** Each question's outcome, read alone and read together, by the key its answer is kept under. */
+  byKey?: Record<string, { alone: Outcome; together: Outcome }>;
   /** Questions with a hand-written answer that the call could read. */
   questions: number;
   /** Hand-written answers for a question the call had no way to read (left out of both tallies). */
@@ -39,10 +44,11 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const tally = (): ReadTally => ({ right: { stated: 0, inferred: 0 }, wrong: { stated: 0, inferred: 0 }, missed: 0, rightlyEmpty: 0, tokens: 0, calls: 0, failures: 0 });
 
 /** One answer (or none) against the hand-written one: null means the notes do not answer it, '*' any answer, else the words a right answer holds. */
-export function scoreAnswer(t: ReadTally, expected: string[] | null | '*', got: { display: string; certainty: 'stated' | 'inferred' } | undefined): void {
-  if (!got) { if (expected === null) t.rightlyEmpty++; else t.missed++; return; }
+export function scoreAnswer(t: ReadTally, expected: string[] | null | '*', got: { display: string; certainty: 'stated' | 'inferred' } | undefined): Outcome {
+  if (!got) { if (expected === null) { t.rightlyEmpty++; return 'rightlyEmpty'; } t.missed++; return 'missed'; }
   const right = expected === '*' || (expected !== null && expected.some(w => norm(got.display).includes(norm(w))));
   t[right ? 'right' : 'wrong'][got.certainty]++;
+  return right ? 'right' : 'wrong';
 }
 
 /** The call with every passage of the case taken as a note, as the replay takes them. */
@@ -78,7 +84,8 @@ export async function compareCall(c: CallCase, a: CallAnswers, ask: Ask): Promis
   const end = prepareEnd(s, { model: c.model, list, triage });
   const text = s.notes.map(n => n.text.replace(/\s+/g, ' ').trim()).join('\n\n');
   const items = end.batches.flatMap(b => b.items).filter(it => it.key in a.expected);
-  const out: CompareResult = { id: c.id, questions: items.length, notRead: Object.keys(a.expected).filter(k => !items.some(it => it.key === k)).length, alone: tally(), together: tally() };
+  const byKey: Record<string, { alone: Outcome; together: Outcome }> = Object.fromEntries(items.map(it => [it.key, { alone: 'failed', together: 'failed' }]));
+  const out: CompareResult = { id: c.id, byKey, questions: items.length, notRead: Object.keys(a.expected).filter(k => !items.some(it => it.key === k)).length, alone: tally(), together: tally() };
   // Together: the end reading's own calls, as it would make them.
   const together = new Map<string, { display: string; certainty: 'stated' | 'inferred' }>();
   let togetherFailed = false;
@@ -93,11 +100,11 @@ export async function compareCall(c: CallCase, a: CallAnswers, ask: Ask): Promis
       }
     } catch (e) { if (stops(e)) throw e; out.together.failures++; togetherFailed = true; }
   }
-  if (!togetherFailed) for (const it of items) scoreAnswer(out.together, a.expected[it.key]!, together.get(it.key));
+  if (!togetherFailed) for (const it of items) byKey[it.key]!.together = scoreAnswer(out.together, a.expected[it.key]!, together.get(it.key));
   // Alone: one call a question, with every note.
   for (const it of items) {
     const got = await read(c, [it], text, ask, out.alone);
-    if (got) scoreAnswer(out.alone, a.expected[it.key]!, got.get(it.key));
+    if (got) byKey[it.key]!.alone = scoreAnswer(out.alone, a.expected[it.key]!, got.get(it.key));
   }
   return out;
 }

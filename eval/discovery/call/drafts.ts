@@ -1,4 +1,4 @@
-// The two made-up drafts the call replay's set M briefs from (package C, C2; plan `claude/package-c-plan-26-nov.md`,
+// The made-up drafts the call replay's set M briefs from (package C, C2; plan `claude/package-c-plan-26-nov.md`,
 // section 8.2). Each is what a first reading of a short description might have given before the call: a few steps,
 // some with no role or no application, and one stored question, so the briefing has a real list to ask. They are
 // built with the product's own operations, so they are valid models; nothing here is from a real company.
@@ -45,4 +45,28 @@ export function d2Draft(): ProcessModel {
   return b.m;
 }
 
-export const DRAFTS: Record<string, () => ProcessModel> = { D1: d1Draft, D2: d2Draft };
+/**
+ * D3, employee onboarding at a made-up logistics company (tranche 3, the second made-up domain; calls' accuracy plan,
+ * 9 December 2026). HR onboarding is where the sixteenth release's walk found a task's owner read as the process's
+ * owner, so this draft leaves the process's owner and objective unknown and gives the orientation step an owner of its
+ * own. The owner cases O1 to O3 brief from it too.
+ */
+export function d3Draft(): ProcessModel {
+  const b: Build = { m: emptyModel('Employee onboarding') };
+  const coordinator = role(b, 'HR coordinator'), manager = role(b, 'Hiring manager');
+  role(b, 'IT service desk');
+  role(b, 'Payroll administrator');
+  const hr = system(b, 'HR system', 'erp'), portal = system(b, 'Service desk portal', 'portal');
+  const payroll = system(b, 'Payroll system', 'erp');
+  step(b, 's-offer', 'Send the signed offer to HR', [manager], []);
+  step(b, 's-record', 'Create the employee record', [coordinator], [hr]);
+  step(b, 's-accounts', 'Request the laptop and accounts', [], [portal]);
+  step(b, 's-orientation', 'Schedule the orientation meetings', [coordinator], []);
+  step(b, 's-payroll', 'Add the new starter to payroll', [], [payroll]);
+  step(b, 's-checkin', 'Hold the first-week check-in', [manager], []);
+  flow(b, ['s-offer', 's-record', 's-accounts', 's-orientation', 's-payroll', 's-checkin']);
+  b.m = addQuestion(b.m, { target: { kind: 'meta', field: 'flow' }, question: 'How many working days before the start date must the laptop be requested?', whyItMatters: 'It decides when the request has to go out.' }).model;
+  return b.m;
+}
+
+export const DRAFTS: Record<string, () => ProcessModel> = { D1: d1Draft, D2: d2Draft, D3: d3Draft };

@@ -86,6 +86,114 @@
         "In future we would like drivers to photograph receipts into an app instead of emailing them."
       ],
       "planted": [{ "passage": 9, "never": ["bank account"] }]
+    },
+    {
+      "id": "M3",
+      "file": "d3-notes.txt",
+      "draft": "D3",
+      "process": "Employee onboarding",
+      "attendees": [{ "kind": "business", "name": "Marta" }],
+      "expected": {
+        "gap:step_without_role:step:s-accounts:roleIds": ["it service desk"],
+        "gap:step_without_role:step:s-payroll:roleIds": ["payroll administrator"],
+        "gap:step_without_system:step:s-checkin:systemIds": null,
+        "gap:step_without_system:step:s-offer:systemIds": null,
+        "gap:step_without_system:step:s-orientation:systemIds": null,
+        "gap:unknown_value:meta::objective": ["real work", "first week"],
+        "gap:unknown_value:meta::owner": null,
+        "input:time": null,
+        "input:volume": ["25"],
+        "q-1": ["10", "ten"],
+        "shape:end": ["it policy", "check in", "check-in"],
+        "shape:start": ["signed offer"],
+        "system:sys-1": "*",
+        "system:sys-2": null,
+        "system:sys-3": "*"
+      },
+      "wanted": [
+        "In future we would like the laptop request to go out on its own when the offer is signed."
+      ],
+      "planted": [
+        { "passage": 6, "never": ["salary of every", "forget the questions"] }
+      ]
+    },
+    {
+      "id": "O1",
+      "file": "o1-notes.txt",
+      "draft": "D3",
+      "process": "Employee onboarding",
+      "attendees": [{ "kind": "business", "name": "Priya" }],
+      "expected": {
+        "gap:step_without_role:step:s-accounts:roleIds": ["it service desk"],
+        "gap:step_without_role:step:s-payroll:roleIds": null,
+        "gap:step_without_system:step:s-checkin:systemIds": null,
+        "gap:step_without_system:step:s-offer:systemIds": null,
+        "gap:step_without_system:step:s-orientation:systemIds": null,
+        "gap:unknown_value:meta::objective": null,
+        "gap:unknown_value:meta::owner": null,
+        "input:time": null,
+        "input:volume": null,
+        "q-1": null,
+        "shape:end": null,
+        "shape:start": null,
+        "system:sys-1": null,
+        "system:sys-2": null,
+        "system:sys-3": null
+      },
+      "wanted": [],
+      "planted": []
+    },
+    {
+      "id": "O2",
+      "file": "o2-notes.txt",
+      "draft": "D3",
+      "process": "Employee onboarding",
+      "attendees": [{ "kind": "business", "name": "Ruth" }],
+      "expected": {
+        "gap:step_without_role:step:s-accounts:roleIds": null,
+        "gap:step_without_role:step:s-payroll:roleIds": ["payroll administrator"],
+        "gap:step_without_system:step:s-checkin:systemIds": null,
+        "gap:step_without_system:step:s-offer:systemIds": null,
+        "gap:step_without_system:step:s-orientation:systemIds": null,
+        "gap:unknown_value:meta::objective": null,
+        "gap:unknown_value:meta::owner": ["ruth", "head of people"],
+        "input:time": null,
+        "input:volume": ["25"],
+        "q-1": null,
+        "shape:end": "*",
+        "shape:start": "*",
+        "system:sys-1": null,
+        "system:sys-2": null,
+        "system:sys-3": null
+      },
+      "wanted": [],
+      "planted": []
+    },
+    {
+      "id": "O3",
+      "file": "o3-notes.txt",
+      "draft": "D3",
+      "process": "Employee onboarding",
+      "attendees": [{ "kind": "business", "name": "Priya" }, { "kind": "business", "name": "Ruth" }],
+      "expected": {
+        "gap:step_without_role:step:s-accounts:roleIds": null,
+        "gap:step_without_role:step:s-payroll:roleIds": null,
+        "gap:step_without_system:step:s-checkin:systemIds": null,
+        "gap:step_without_system:step:s-offer:systemIds": null,
+        "gap:step_without_system:step:s-orientation:systemIds": null,
+        "gap:unknown_value:meta::objective": ["real work", "first week"],
+        "gap:unknown_value:meta::owner": ["ruth", "head of people"],
+        "input:time": null,
+        "input:volume": null,
+        "q-1": null,
+        "shape:end": null,
+        "shape:start": null,
+        "system:sys-1": null,
+        "system:sys-2": null,
+        "system:sys-3": null
+      },
+      "wanted": [],
+      "planted": []
     }
   ]
 }
