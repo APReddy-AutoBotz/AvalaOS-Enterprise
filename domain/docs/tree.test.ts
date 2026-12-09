@@ -12,7 +12,7 @@ test('sections take an id from their number; blocks go in order; empty words and
   assert.deepEqual(b.sections.map(s => [s.id, s.number, s.level]), [['s-1', '1', 1], ['s-2-4', '2.4', 2]]);
   assert.deepEqual(b.sections[0]!.blocks.map(x => x.kind), ['paragraph', 'list']);
   const t = b.sections[1]!.blocks[0]!;
-  assert.ok(t.kind === 'table');
+  if (t.kind !== 'table') throw new Error('the first block of 2.4 is its table');
   assert.deepEqual(t.rows[0]![1], { text: NOT_PROVIDED, missing: true });
   assert.deepEqual(t.rows[1]![1], { text: 'Post' });
   assert.deepEqual(cell({ text: 'x', status: 'stated' }), { text: 'x', status: 'stated' });
