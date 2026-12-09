@@ -75,6 +75,18 @@ async function addNote(call: Page, text: string) {
   await expect(call.getByTestId('notes')).toContainText(text);
 }
 
+/**
+ * Downloads the "Call measure" from the page and reads it: numbers only, so it must hold no note's words, no question,
+ * no name and no email address (tranche 3, domain/meeting/measure.ts).
+ */
+async function measureFile(call: Page): Promise<any> {
+  const [file] = await Promise.all([call.waitForEvent('download'), call.getByTestId('download-measure').click()]);
+  expect(file.suggestedFilename()).toMatch(/^call-measure-\d{4}-\d{2}-\d{2}\.json$/);
+  const text = fs.readFileSync((await file.path())!, 'utf8');
+  for (const never of [NOTE, MATCH, FIRST, SECOND, THIRD, 'Meera', '@', 'item:', 'said:']) expect(text).not.toContain(never);
+  return JSON.parse(text);
+}
+
 test('the briefing: for each kind of person and length, in order, with the agenda holding the questions only', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await withStandIns(context, replies);
@@ -180,8 +192,21 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   await expect(review.getByTestId('notes-kept')).toContainText('Call notes');
   expect(await written(call)).toBe(before);
 
+  // The "Call measure" from the review (tranche 3): numbers only, as the review stands; nothing is written.
+  const fromReview = await measureFile(call);
+  expect(fromReview.review).toMatchObject({ ticked: 1, leftWithSomeone: 1, saved: false });
+  expect(fromReview.review.answersFound).toBeGreaterThanOrEqual(1);
+  expect(fromReview.counts).toMatchObject({ asked: 1, skipped: 1, leftWithSomeone: 1 });
+  expect(fromReview.suggestions.length).toBeGreaterThanOrEqual(3);
+  expect(fromReview.suggestions[0]).toMatchObject({ n: 1, from: 'list', asked: true, sinceNoteSeconds: null, notesBefore: 0 });
+  expect(fromReview.suggestions[0].question).toMatch(/^[a-z]+ #1$/);
+  expect(fromReview.notes).toMatchObject({ count: 1 });
+  expect(await written(call)).toBe(before);
+
   await review.getByTestId('save-call').click();
   await expect(call.getByTestId('call-saved')).toContainText('Saved: 1 answer recorded, 1 left with someone.');
+  // And after Save, with the ticks saved.
+  expect((await measureFile(call)).review).toMatchObject({ ticked: 1, saved: true });
 
   // One source, the call's notes; one edit, with History's line; the role recorded on the match; the call forgotten.
   const after = await memory(call);

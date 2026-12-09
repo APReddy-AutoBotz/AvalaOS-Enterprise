@@ -35,6 +35,8 @@ export interface PanelActions {
   readNow(): void;
   end(): void;
   download(): void;
+  /** The "Ask next" shown changed: recorded for the "Call measure" download (domain/meeting/measure.ts). */
+  shown?(s: Suggestion): void;
 }
 
 function Origin({ s, t, zone }: { s: Suggestion; t: CallState; zone?: string }) {
@@ -98,6 +100,9 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
   const focusNext = React.useRef(false);
   const sugKey = sug?.card.key ?? null;
   React.useEffect(() => { if (focusNext.current) { focusNext.current = false; next.current?.focus(); } }, [sugKey]);
+  // Each suggestion is recorded once as it shows, for the "Call measure" download (numbers only).
+  const shownKey = sug ? `${sug.card.key}|${sug.from}|${sug.toConfirm ? 1 : 0}` : null;
+  React.useEffect(() => { if (sug) actions.shown?.(sug); }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const heading = sug ? (sug.toConfirm ? W.toConfirm : sug.own ? W.ownHeading : GROUP_HEADING[sug.card.group] ?? itemHeading({ card: sug.card })) : '';
 
   return (
