@@ -2,6 +2,7 @@
 // the working draft (started on the first edit), shown at once, and saved as a JSON Patch.
 // Saves run one at a time so each carries the sequence number of the one before. When the server
 // says the draft moved on (409), the draft is reloaded and the operation is run again once.
+import { answeredMeanwhile, meanwhileLine } from '../../domain/questions/meanwhile.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
@@ -72,7 +73,13 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
         return true;
       } catch (e) {
         if (e instanceof StoreError && e.status === 409 && attempt === 0) {
-          try { d = await ensureDraft(true); continue; } catch { /* report below */ }
+          const seen = d.model;
+          try { d = await ensureDraft(true); } catch { setError((e as Error).message); setModel(seen); return false; }
+          // Someone else answered or set aside the same question in between (readiness 1.4): theirs stands, and
+          // the person is shown it, rather than a second answer written over the first.
+          const taken = answeredMeanwhile(seen, d.model, edit);
+          if (taken.length) { setError(meanwhileLine(taken)); setModel(d.model); return false; }
+          continue;
         }
         setError((e as Error).message);
         try { const again = await ensureDraft(true); setModel(again.model); } catch { setModel(d.model); }
