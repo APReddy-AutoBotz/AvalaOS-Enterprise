@@ -39,7 +39,7 @@ function build(m: ProcessModel) {
     model: m, assessment, decisions: emptyDecisions(), sources: [], requirements,
     revision: { label: 'Working draft', state: 'working', date: '10 December 2026' },
     edits: [], testEdits: [], layouts: {},
-    evidence: { revisions: [{ revNo: 1, state: 'working', createdAt: '2026-12-10T00:00:00Z', approvedAt: null, approvedBy: null }], revNo: 1, allSources: [], proposals: [], boardStatus: {}, comments: [], names: {} },
+    evidence: { revisions: [{ revNo: 1, state: 'working', createdAt: '2026-12-10T00:00:00Z', approvedAt: null, approvedBy: null }], revNo: 1, allSources: [], proposals: [], boardStatus: {}, comments: [] },
   };
   return { assessment, requirements, input, docs: buildKeptDocuments(input).documents, types: keptTypes(input) };
 }
