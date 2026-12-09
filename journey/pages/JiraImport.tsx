@@ -4,7 +4,7 @@ import React from 'react';
 import type { JourneyStore, Member } from '../store/types.ts';
 import { STATUS_LABEL } from '../../domain/workitems/board.ts';
 import { ImportError, planJiraImport, type ImportPlan } from '../../domain/workitems/jiraImport.ts';
-import { Button, ErrorNote, messageOf, TypeGlyph, WORK_TYPE } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf, TypeGlyph, WORK_TYPE } from '../ui.tsx';
 
 const SHOWN = 12;
 
@@ -22,12 +22,12 @@ export function JiraImportDialog({ store, projectId, projectName, members, onDon
     setPlan(null); setError(null);
     if (!file) return;
     setFileName(file.name);
-    try { setPlan(planJiraImport(await file.text(), members)); } catch (x) { setError(x instanceof ImportError ? x.message : messageOf(x)); }
+    try { setPlan(planJiraImport(await file.text(), members)); } catch (x) { setError(x instanceof ImportError ? x.message : troubleOf(x)); }
   };
   const go = async () => {
     if (!plan) return;
     setBusy(true); setError(null);
-    try { onDone(await store.importWorkItems(projectId, plan.items)); } catch (x) { setError(messageOf(x)); setBusy(false); }
+    try { onDone(await store.importWorkItems(projectId, plan.items)); } catch (x) { setError(troubleOf(x)); setBusy(false); }
   };
   const owner = (id: string | null) => (id ? members.find(m => m.userId === id)?.name : null);
   const kinds = plan ? (Object.entries(plan.counts) as [keyof typeof WORK_TYPE, number][]).map(([t, n]) => `${n} ${n === 1 ? WORK_TYPE[t].label.toLowerCase() : WORK_TYPE[t].plural.toLowerCase()}`).join(', ') : '';

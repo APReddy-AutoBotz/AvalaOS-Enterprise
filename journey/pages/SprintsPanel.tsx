@@ -5,13 +5,13 @@ import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import { BoardError, type WorkItem } from '../../domain/workitems/board.ts';
 import { closeEffect, daysLeft, daysLeftText, moveTargets, nextSprintName, SPRINT_STATE_LABEL, sprintOrder, sprintSummary, startProblem, validateSprint, type Sprint } from '../../domain/workitems/sprints.ts';
-import { Button, cx, ErrorNote, messageOf, Progress, Tag } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf, Progress, Tag } from '../ui.tsx';
 
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 const fmt = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null);
 export const sprintDates = (s: Pick<Sprint, 'startsOn' | 'endsOn'>) => (s.startsOn || s.endsOn ? `${fmt(s.startsOn) ?? '…'} – ${fmt(s.endsOn) ?? '…'}` : null);
 const today = () => new Date().toISOString().slice(0, 10);
-const errorText = (x: unknown) => (x instanceof BoardError ? x.message : messageOf(x));
+const errorText = (x: unknown) => (x instanceof BoardError ? x.message : troubleOf(x));
 
 /** The strip above the board when one sprint is shown: its goal, dates, progress, and Start or Complete. */
 export function SprintBar({ sprint, sprints, items, canEdit, onStart, onComplete }: { sprint: Sprint; sprints: Sprint[]; items: WorkItem[]; canEdit: boolean; onStart: () => Promise<void>; onComplete: () => void }) {

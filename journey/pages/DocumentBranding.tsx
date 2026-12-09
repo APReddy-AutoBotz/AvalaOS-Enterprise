@@ -3,7 +3,7 @@
 import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import { BrandingError, FONTS, readWordTemplate, validateBranding, type Branding, type DocumentSettings } from '../../domain/docs/branding.ts';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf, Spinner } from '../ui.tsx';
 import { DocumentSections } from './DocumentSections.tsx';
 
 const input = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20 disabled:bg-slate-50 disabled:text-slate-600';
@@ -16,7 +16,7 @@ export function DocumentBranding({ store, workspace }: { store: JourneyStore; wo
   const [note, setNote] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const isAdmin = workspace.role === 'admin';
-  React.useEffect(() => { store.getDocumentSettings(workspace.id).then(s => { setSettings(s); setDraft(s.branding); }).catch(e => setError(messageOf(e))); }, [store, workspace.id]);
+  React.useEffect(() => { store.getDocumentSettings(workspace.id).then(s => { setSettings(s); setDraft(s.branding); }).catch(e => setError(troubleOf(e))); }, [store, workspace.id]);
   if (!settings || !draft) return error ? <ErrorNote message={error} /> : <Spinner />;
   const set = (patch: Partial<Branding>) => { setDraft({ ...draft, ...patch }); setNote(null); };
 
@@ -33,7 +33,7 @@ export function DocumentBranding({ store, workspace }: { store: JourneyStore; wo
       const r = await readWordTemplate(f.name, new Uint8Array(await f.arrayBuffer()));
       setDraft({ ...draft, template: r.template, ...(r.font ? { font: r.font } : {}), ...(r.accent ? { accent: r.accent } : {}) });
       setNote(`Read ${f.name}: ${r.template.headings.length} headings${r.font ? `, font ${r.font}` : ''}${r.accent ? `, heading colour #${r.accent}` : ''}. Save to use it.`);
-    } catch (e) { setError(e instanceof BrandingError ? e.message : messageOf(e)); }
+    } catch (e) { setError(e instanceof BrandingError ? e.message : troubleOf(e)); }
   };
   const save = async () => {
     setBusy(true); setError(null);
@@ -41,7 +41,7 @@ export function DocumentBranding({ store, workspace }: { store: JourneyStore; wo
       const branding = validateBranding(draft);
       await store.saveDocumentSettings(workspace.id, { ...settings, branding });
       setSettings({ ...settings, branding }); setDraft(branding); setNote('Saved. Documents in this workspace use it now.');
-    } catch (e) { setError(e instanceof BrandingError ? e.message : messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { setError(e instanceof BrandingError ? e.message : troubleOf(e)); } finally { setBusy(false); }
   };
 
   return (

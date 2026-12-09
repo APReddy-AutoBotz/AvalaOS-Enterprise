@@ -5,7 +5,7 @@ import type { AiUsage, JourneyStore, Member, Workspace } from '../store/types.ts
 import { summarizeUsage, tokenWords, VOICE_COUNT_NOTE, type UsageSummary } from '../../domain/ai/usage.ts';
 import { platformTroubleLine } from '../../domain/ai/refused.ts';
 import { platformRecoveredLine } from '../../domain/ai/watch.ts';
-import { ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { ErrorNote, troubleOf, Spinner } from '../ui.tsx';
 
 const dateWords = (iso: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) =>
   new Date(iso).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
@@ -20,7 +20,7 @@ export function AiUsagePanel({ store, workspace }: { store: JourneyStore; worksp
     let live = true;
     Promise.all([store.getAiUsage(workspace.id), store.listMembers(workspace.id).catch(() => [] as Member[])])
       .then(([usage, members]) => { if (live) setData({ usage, members }); })
-      .catch(e => { if (live) setError(messageOf(e)); });
+      .catch(e => { if (live) setError(troubleOf(e)); });
     return () => { live = false; };
   }, [store, workspace.id]);
 

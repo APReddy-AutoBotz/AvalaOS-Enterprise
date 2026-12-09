@@ -5,7 +5,7 @@ import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import { checkName, NAME_MAX, NAME_WORDS, nameFromAddress } from '../../domain/people/name.ts';
 import { NAME_LINE_CLOSED } from '../../domain/site/storage.ts';
-import { Button, CARD, cx, ErrorNote, messageOf } from '../ui.tsx';
+import { Button, CARD, cx, ErrorNote, troubleOf } from '../ui.tsx';
 
 /** Other screens (the account menu, My work's line) read the name again when this event fires. */
 export const NAME_CHANGED = 'avala:name-changed';
@@ -31,7 +31,7 @@ export function YourName({ store }: { store: JourneyStore }) {
       const name = await store.setMyName(checked.name);
       setStored(name); setValue(name); setSaved(true);
       window.dispatchEvent(new Event(NAME_CHANGED));
-    } catch (x) { setError(messageOf(x)); } finally { setBusy(false); }
+    } catch (x) { setError(troubleOf(x)); } finally { setBusy(false); }
   };
   const showReason = !checked.ok && changed;
   return (

@@ -1,5 +1,6 @@
 // Small shared pieces for the journey screens.
 import React from 'react';
+import { troubleWords } from '../domain/site/trouble.ts';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -142,6 +143,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
 export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+/** messageOf, with plain words when the server cannot be reached, the session has ended, the person has no access or someone else changed it first (domain/site/trouble.ts). Used by the first chat's screens. */
+export const troubleOf = (e: unknown) => troubleWords(e);
 
 // ---- Shared look: one colour and one mark per kind of work, one way to show a tag and progress.
 // Every screen uses these, so an epic, a story or a "needs review" reads the same everywhere.

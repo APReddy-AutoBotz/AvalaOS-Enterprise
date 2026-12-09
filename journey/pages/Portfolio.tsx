@@ -11,7 +11,7 @@ import { buildPortfolio, type Portfolio as PortfolioData, type PortfolioRow } fr
 import { QUADRANT, type Quadrant } from '../../domain/assess/priority.ts';
 import type { AssessmentSettings } from '../../domain/assess/settings.ts';
 import { APPROACH_LABEL } from '../../domain/assess/scoring.ts';
-import { cx, EmptyState, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { cx, EmptyState, ErrorNote, troubleOf, Spinner } from '../ui.tsx';
 
 const hrs = (n: number) => Math.round(n).toLocaleString('en');
 const mo = (n: number) => `${n.toLocaleString('en', { maximumFractionDigits: 1 })} mo`;
@@ -86,7 +86,7 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
     }).then(items => {
       const kept = items.filter((i): i is NonNullable<typeof i> => i !== null);
       if (live) { setData(buildPortfolio(kept.filter(i => i.assessed))); setTotals(effortTotals(kept.map(i => i.effort))); setNotAssessed(kept.filter(i => !i.assessed && !i.decided).map(i => i.name)); setDecided(kept.filter(i => i.decided).map(i => i.name)); }
-    }).catch(e => { if (live) setError(messageOf(e)); });
+    }).catch(e => { if (live) setError(troubleOf(e)); });
     return () => { live = false; };
   }, [store, processes, workspaceId]);
 
