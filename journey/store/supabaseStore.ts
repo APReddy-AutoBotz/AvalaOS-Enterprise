@@ -1,3 +1,4 @@
+import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
@@ -875,6 +876,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       return {
         id: data.id, status: data.status, error: data.error, createdAt: data.created_at, updatedAt: data.updated_at, model: (data.result as any)?.model ?? null,
         tokens: (Number(data.input_tokens) || 0) + (Number(data.output_tokens) || 0),
+        readSoFar: readSoFarOf((data.result as any)?.failure?.readSoFar),
       };
     },
     async history(processId) {

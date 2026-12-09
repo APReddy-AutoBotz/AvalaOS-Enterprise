@@ -40,6 +40,7 @@ import { readFlowchart, readingToGraph } from '../../../domain/flowchart/vision.
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { watchPlatformKey } from '../../../domain/ai/watch.ts';
+import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
@@ -266,11 +267,13 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
   const message = String((e as Error)?.message ?? e);
   const code = codeOf(e), { detail } = classify(message), usage = spentOn(e);
   await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, err));
+  // What it had read before it stopped, by source id and stage only (domain/extract/readSoFar.ts); never a passage.
+  const sofar = await failedReadSoFar(runId);
   // The first stage to fail the run writes its sentence (stages run side by side, and each failed one comes here);
   // that one alone may email the owner about the platform key, so a reading sends at most one email.
   const first = await rest(`extraction_runs?id=eq.${runId}&status=neq.failed&select=created_at`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ status: 'failed', error: plainFailure(step, code, runId, detail, twice), result: { failure: { step: stepKey, code, detail: message.slice(0, 1000) } } }),
+    body: JSON.stringify({ status: 'failed', error: plainFailure(step, code, runId, detail, twice), result: { failure: { step: stepKey, code, detail: message.slice(0, 1000), ...(sofar ? { readSoFar: sofar } : {}) } } }),
   }).catch(err => { console.error('failure write', runId, err); return null; });
   const row = Array.isArray(first) ? first[0] : null;
   const [whose, provider, , status] = detail.split(' ');
@@ -287,6 +290,18 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
       },
       send: async req => { const r = await fetch(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'error' }); await r.body?.cancel(); return r.status; },
     });
+  }
+}
+
+/** The sources a failed run was asked to read and the parts it stored; null when they cannot be read (only logged). */
+async function failedReadSoFar(runId: string): Promise<ReadSoFar | null> {
+  try {
+    const [run] = await rest(`extraction_runs?id=eq.${runId}&select=source_ids`) as { source_ids: string[] | null }[];
+    const parts = await rest(`extraction_run_parts?run_id=eq.${runId}&select=part`) as { part: string }[];
+    return readSoFar(parts.map(p => p.part), run?.source_ids ?? []);
+  } catch (err) {
+    console.error('read so far', runId, (err as Error).message);
+    return null;
   }
 }
 
@@ -592,9 +607,10 @@ async function lookAtRun(req: Request, body: any): Promise<Response> {
   const step = stepOfRun(run.status, parts.map(p => p.part));
   const detail = `stopped from outside: no change for more than ${STALL_MS / 60_000} minutes while ${run.status}`;
   console.error('stage stalled', run.id, run.status, run.updated_at);
+  const sofar = await failedReadSoFar(run.id);
   await rest(`extraction_runs?id=eq.${run.id}&status=eq.${run.status}&updated_at=eq.${encodeURIComponent(run.updated_at)}`, {
     method: 'PATCH', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ status: 'failed', error: plainFailure(step, 'STOPPED', run.id), result: { failure: { step: step.key, code: 'STOPPED', detail } } }),
+    body: JSON.stringify({ status: 'failed', error: plainFailure(step, 'STOPPED', run.id), result: { failure: { step: step.key, code: 'STOPPED', detail, ...(sofar ? { readSoFar: sofar } : {}) } } }),
   });
   return reply(200, { ok: true, stalled: true });
 }
