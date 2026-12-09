@@ -12,6 +12,22 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 10 December 2026 (night): the first chat's overnight work, nothing merged or released** (`claude/overnight-plan-9-dec.md`; report `claude/overnight-first-chat-10-dec.md` in the owner's project).
+- **#342, the platform's own watch, in review** (plan `claude/platform-watch-plan-10-dec.md`). On 9 December the platform's OpenAI key ran out of credit, and nobody was told.
+  - **What it does:** when the platform key is refused or out of credit, `journey-ai` and `journey-extract` send one event to the error monitor (Sentry), at most once per kind per clock hour, read from `ai_usage`. No person's text, workspace, person or key is sent.
+  - **It does nothing until the server's secret `SENTRY_DSN` is set.**
+  - **Settings → AI,** for the platform owner, still says for seven days after the key works again when it last failed and why.
+  - It changes `journey-ai` and `journey-extract` at a release. No database change.
+- **The weekday email's link for open questions** was already fixed by #252 (released 27 November 2026, the thirteenth release). `tests/e2e/email-questions-link.spec.ts` covers the "Assess" set-up. The line under "Small faults" below is closed.
+- **The next three releases, in order:**
+  1. the twentieth (#340, prepared);
+  2. the one that carries #333, after its runs;
+  3. the content security policy (#330), alone.
+
+  Every release redeploys all five server functions from `main`. Details in `claude/twentieth-release-plan-9-dec.md` and `claude/csp-enforce-plan-9-dec.md`.
+- **For the guide chat:** what a person sees differently in releases 16 to 20, in `claude/guide-notes-releases-16-to-20-10-dec.md`.
+- **Push to Jira and Azure DevOps:** a plan only, `claude/tracker-push-plan-10-dec.md`. Advice: still wait for a pilot that asks; then Jira Cloud first, a service account's token, and status read back by looking every few minutes.
+
 **Update, 8 December 2026: the nineteenth release.** #313 to #316 and #320 to #324 are live (pull request #327, merge commit `084a48e` on `main`, merged by the review chat on the owner's yes at 15:53:40 UTC after its walk of preview 327, from `next` at `1a7e3d2`). It carries:
 - the hold-back rule (#313, `domain/ai/holdBack.ts`) and its doors in `journey-ai` and `journey-extract` (#314): card, bank account, identity and phone numbers, keys and passwords are held back before text goes to the AI provider, where recognised, and put back in the answer; names and email addresses are sent as typed;
 - the words (#315): the line under each box ending "…held back where recognised.", "Held back before sending: …" as a person types (counts only), and the privacy paragraph; and the same line under the call's notes box and Ask Avala's Ask and interview boxes (#320);
@@ -292,8 +308,8 @@ The map's single shape, the repeated look in the sources and the other small fau
 ### Small faults that need a change to the live server or database (ask first, one by one)
 
 - A failed extraction keeps no detail of what it had read.
-- Errors in the server functions are only in the Supabase logs, not in the error monitor.
-- The weekday email's link for open questions opens Documents (`domain/work/home.ts`, the stage of the questions need), which the "Assess" set-up does not have. Due before the first organisation on that set-up; `journey-notify` loads that file, so the fix changes the function at a release. Package 16 fixes My work's screen only (section 3g).
+- Errors in the server functions are only in the Supabase logs, not in the error monitor. A refused or out-of-credit platform key reaches the error monitor with #342 (in review, once `SENTRY_DSN` is set); every other error in a function is still in the logs only. Next step, advised: a catch around each function's handler that reports the error's kind and place, never its text, in its own pull request.
+- ~~The weekday email's link for open questions opens Documents, which the "Assess" set-up does not have.~~ Fixed by #252, released 27 November 2026 (the thirteenth release): the link carries `?gaps=all` and the page opens Closing the gaps where the process answers questions (`questionsLanding` in `domain/work/home.ts`); `tests/e2e/email-questions-link.spec.ts`.
 
 The weekday email's count, review comments in it and on My work, and the look in the sources shared by everyone are built (section 3b), in review.
 
@@ -301,7 +317,7 @@ The weekday email's count, review comments in it and on My work, and the look in
 
 | Feature | State |
 | --- | --- |
-| Push to Jira and Azure DevOps, with status coming back | Not built. The owner has not decided. Today: CSV export for both, CSV import from Jira. |
+| Push to Jira and Azure DevOps, with status coming back | Not built. The owner has not decided. Today: CSV export for both, CSV import from Jira. Plan only: `claude/tracker-push-plan-10-dec.md` (10 December 2026). |
 | Evidence pack for regulated clients | Built (section 3b, package 6), released. |
 | Documents without the assessment: "Document it as it is", and "how it will be built is already decided" | Built (section 3c, packages 8 and 9), released 17 November 2026. |
 | "Custom software" as an approach, with a solution design for an application | Not built. The owner decides later; larger than section 3c. |
