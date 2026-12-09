@@ -28,6 +28,41 @@ Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a prod
 - **For the guide chat:** what a person sees differently in releases 16 to 20, in `claude/guide-notes-releases-16-to-20-10-dec.md`.
 - **Push to Jira and Azure DevOps:** a plan only, `claude/tracker-push-plan-10-dec.md`. Advice: still wait for a pilot that asks; then Jira Cloud first, a service account's token, and status read back by looking every few minutes.
 
+**Update, 10 December 2026 (night, round 2): the first chat's second list, nothing merged or released** (`claude/overnight-plan-round-2-9-dec.md`; report "Round 2" in `claude/overnight-first-chat-10-dec.md`). Each pull request stands on the one before.
+- **Item 0:** #345 merged into #342's branch; `journey-extract` keeps both imports.
+- **#354, server errors to the error monitor:**
+  - all five functions report an unexpected error (its kind and place only) to Sentry, once per kind and place an hour (`domain/site/serverErrors.ts`, `watchServer`);
+  - nothing is sent until `SENTRY_DSN` is set;
+  - changes all five functions at a release.
+- **#357, the security read's fixes** (`claude/security-read-10-dec.md`, no High finding):
+  - a limit on invitation emails, 3 a day per address and 20 an hour per workspace (`domain/people/inviteLimit.ts`). Its migration `20261210010000_invite_send_limit.sql` is **a file only, not trialled**. `journey-invite` sends as before until it is applied;
+  - plain words when an invitation email cannot be built;
+  - changes `journey-invite` at a release.
+- **#362, the roles, action by action:** the table is `claude/roles-by-action-10-dec.md`. No screen disagrees with the server. A browser test per role.
+- **#365, the first chat's screens when things go wrong:**
+  - one plain line each when the server cannot be reached, the session has ended, there is no access, or someone else changed it first (`domain/site/trouble.ts`, `troubleOf` in `journey/ui.tsx`);
+  - a board item's failed save shows inside its panel;
+  - the Supabase store tells "removed meanwhile" from "not allowed" (`refusedOrGone`);
+  - a test-build-only hook, `window.__avalaTrouble` (`journey/store/troubleForTests.ts`), kept out of the release by `scripts/check-no-stand-ins.mjs`.
+- **#366, accessibility and narrow windows:**
+  - axe and a 380-pixel check on every first-chat screen (`tests/e2e/reach.spec.ts`);
+  - the Board's five dialogs take focus, keep Tab inside and give it back (`useModalFocus`).
+- **#368, one word for each thing:**
+  - the glossary is `claude/glossary-10-dec.md`;
+  - "organisation" on the set-up screen and Settings → AI;
+  - "version" on the homepage, People and the approver's summary;
+  - a list whose versions cannot be read says "Approved", with no number.
+- **#377, Jira Cloud behind a switch that is off, awaiting the owner's decision** (`domain/workitems/tracker.ts`, `TRACKER_PUSH.on = false`):
+  - tested against a stand-in Jira only;
+  - its migration `20261210020000_tracker_links.sql` is a file only;
+  - no screen and no server function yet.
+- **Project docs, no pull request:**
+  - runbooks: the platform key, taking back a release, a migration gone wrong, restoring from backup, a person locked out;
+  - `claude/production-checklist-10-dec.md`, which replaces that of 18 November;
+  - `claude/enterprise-buyer-drafts-10-dec.md` (not published);
+  - `claude/user-guide-10-dec.md` (the guide up to the twentieth release, with the pictures to retake);
+  - `claude/packages-and-build-10-dec.md`: no advisory, nothing unused, so no removal pull request.
+
 **Update, 8 December 2026: the nineteenth release.** #313 to #316 and #320 to #324 are live (pull request #327, merge commit `084a48e` on `main`, merged by the review chat on the owner's yes at 15:53:40 UTC after its walk of preview 327, from `next` at `1a7e3d2`). It carries:
 - the hold-back rule (#313, `domain/ai/holdBack.ts`) and its doors in `journey-ai` and `journey-extract` (#314): card, bank account, identity and phone numbers, keys and passwords are held back before text goes to the AI provider, where recognised, and put back in the answer; names and email addresses are sent as typed;
 - the words (#315): the line under each box ending "…held back where recognised.", "Held back before sending: …" as a person types (counts only), and the privacy paragraph; and the same line under the call's notes box and Ask Avala's Ask and interview boxes (#320);
