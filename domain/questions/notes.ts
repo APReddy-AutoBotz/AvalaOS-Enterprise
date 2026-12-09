@@ -8,6 +8,9 @@ import { settlesWaysIn } from './ways.ts';
 
 const str = { type: 'string' } as const;
 
+/** The line on whole-process questions (readiness plan for the calls, section 4; tranche 3). */
+export const WHOLE_PROCESS_RULE = 'A question about the process as a whole (who owns it, what it is for) is answered only by a note about the whole process. A note about one task, step or meeting within it does not answer it: who owns one task is not who owns the process.';
+
 export const answerFromNotes: TaskDefinition = {
   id: 'answerFromNotes',
   schemaName: 'answers_from_notes',
@@ -22,6 +25,8 @@ export const answerFromNotes: TaskDefinition = {
     '- text: the answer in the person\'s words, shortened to one sentence.',
     '- access: one finding per interface the notes settle; give its number in "interface" and value "confirmed" (can be used), "reported" (exists but not confirmed for use) or "confirmed_absent" (not available).',
     '- free: the answer in the person\'s words, shortened to one or two sentences.',
+    // Tranche 3 of the readiness review (owner, 6 December 2026): a task's owner was offered as the process's owner.
+    WHOLE_PROCESS_RULE,
     'interface: the interface number for access questions, otherwise an empty string.',
     'certainty: "stated" when the notes say it outright, "inferred" when it clearly follows.',
   ].join('\n'),
