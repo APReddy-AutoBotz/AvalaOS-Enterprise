@@ -19,6 +19,7 @@ import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
+import { voiceFailedLine } from '../../domain/ai/unavailable.ts';
 import { partlyReadLine, readInBatches, readingFailedLine, readingLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
@@ -95,7 +96,8 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
       const next = text ? (latest.current.trim() ? `${latest.current.trim()}\n${text}` : text) : '';
       if (next) { onChange(maxLength ? next.slice(0, maxLength) : next); setCut(Boolean(maxLength && next.length > maxLength)); if (text) onSpoken?.(); }
     }
-    catch (e) { setError(messageOf(e)); }
+    // Speaking cannot work again soon after a key or allowance failure: the line says typing still does.
+    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, messageOf(e))); }
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';

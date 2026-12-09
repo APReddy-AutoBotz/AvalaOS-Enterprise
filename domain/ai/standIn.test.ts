@@ -66,3 +66,14 @@ test('noticing (5b) reads a person\'s own words kept as sources; every other tas
   assert.match(standInRefusal(replies, 'answerFromNotes', own)!, /not passages of own-1, ans-2/);
   assert.match(standInRefusal(replies, 'discoveryQuestions', [{ id: 's:1', text: 'SOP text', sourceId: 'sop-1' }])!, /not passages of sop-1/);
 });
+
+test('a recording or a reading\'s start can stand for the server refusing with its own code', async () => {
+  const { standInTranscript, standInFailure, TRANSCRIBE } = await import('./standIn.ts');
+  const refusal = { standInError: { status: 429, code: 'BUDGET_EXCEEDED', message: 'This workspace has used its AI allowance for the month.' } };
+  const used: Record<string, number> = {};
+  assert.deepEqual(standInTranscript({ [TRANSCRIBE]: [refusal, 'Heard words.'] }, used), { error: refusal.standInError });
+  assert.deepEqual(standInTranscript({ [TRANSCRIBE]: [refusal, 'Heard words.'] }, used), { text: 'Heard words.' });
+  assert.deepEqual(standInFailure(refusal), refusal.standInError);
+  assert.equal(standInFailure({ steps: [] }), null);
+  assert.equal(standInFailure({ standInError: { status: 'x' } }), null);
+});

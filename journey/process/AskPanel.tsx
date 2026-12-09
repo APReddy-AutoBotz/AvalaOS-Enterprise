@@ -17,6 +17,7 @@ import { TEARDOWN_ASK_NOTE } from '../../domain/site/teardowns.ts';
 import { DEMO_BASE } from '../../domain/site/pages.ts';
 import { useTeardown } from '../teardown.tsx';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { aiFailureOf, canTryAgain, notAskedLine } from '../../domain/ai/unavailable.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
 
 type Turn = { question: string; answer?: Answer; error?: string; recorded?: boolean };
@@ -40,6 +41,8 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
   const [error, setError] = React.useState<string | null>(null);
   // Questions asked before the panel could answer them: kept, shown, and asked in order once it can.
   const [waiting, setWaiting] = React.useState<string[]>([]);
+  const waitingNow = React.useRef(waiting);
+  waitingNow.current = waiting;
   const end = React.useRef<HTMLDivElement>(null);
   // The line under the box (#311's follow-up, 7 December 2026): a question is sent to the workspace's AI provider, except
   // in the demo, which answers from recordings, and where the workspace has no AI.
@@ -82,7 +85,18 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
       const answer = readAnswer(r.data, facts);
       setTurns(t => t.map((x, i) => (i === t.length - 1 ? { ...x, answer, recorded: r.recorded } : x)));
     } catch (x) {
-      setTurns(t => t.map((y, i) => (i === t.length - 1 ? { ...y, error: askFailure(messageOf(x)) } : y)));
+      const line = askFailure(messageOf(x));
+      setTurns(t => t.map((y, i) => (i === t.length - 1 ? { ...y, error: line } : y)));
+      // The question goes back into the box, unless something else has been typed there since (overnight plan of
+      // 9 December 2026: what the person typed stays in the box).
+      setQuestion(cur => (cur.trim() ? cur : q));
+      // After a failure that trying again cannot mend (the AI unavailable, a key, the allowance), the questions
+      // waiting are not sent one after another to fail the same way: each is shown, not asked, with the line.
+      const left = waitingNow.current;
+      if (!canTryAgain(aiFailureOf(x)) && left.length) {
+        setWaiting([]);
+        setTurns(t => [...t, ...left.map(question => ({ question, error: notAskedLine(line) }))]);
+      }
     } finally { setBusy(false); }
   };
 

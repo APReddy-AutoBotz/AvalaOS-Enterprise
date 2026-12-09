@@ -21,6 +21,7 @@ import { NO_WAY_IN, NO_WAY_IN_LABEL, waysMissing, waysRecordLine } from '../../d
 import { offersPurpose } from '../../domain/plan/purpose.ts';
 import { ownWordsSource, sourceDate } from '../../domain/plan/start.ts';
 import { failedLine } from '../../domain/extract/failure.ts';
+import { aiFailureKind, canTryAgain } from '../../domain/ai/unavailable.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
@@ -365,7 +366,8 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>
             </div>
           )}
-          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} /><Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button></div>}
+          {/* A reading the AI could not do because of a key or the allowance says so, with no "Try again": trying again cannot work (overnight plan, 9 December 2026). */}
+          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} />{canTryAgain(aiFailureKind(undefined, run.error ?? '')) && <Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button>}</div>}
           {reviewing && (
             <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-review">
               <p className="mb-2 text-sm font-semibold text-slate-900">{REVIEW_WORDS.heading}</p>
@@ -494,7 +496,8 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       <div className="space-y-2" data-testid="discovery-first">
         {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
-        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run ? 'Try again' : 'Read it'}</Button>
+        {/* After a failure trying again cannot mend, the button reads the words again without promising it will work. */}
+        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run && canTryAgain(aiFailureKind(undefined, run.error ?? '')) ? 'Try again' : 'Read it'}</Button>
       </div>
     );
   }
