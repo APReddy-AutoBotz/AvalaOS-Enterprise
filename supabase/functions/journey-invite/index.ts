@@ -96,7 +96,7 @@ Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), envi
   if (admit && admit.status !== 404) {
     const said = admit.ok ? readAdmit(await admit.json().catch(() => null)) : null;
     if (!said) { console.error('invite send limit could not be checked', admit.status); return fail(503, 'LIMIT_UNAVAILABLE', 'The invitation could not be sent just now. Try again in a minute.'); }
-    if (!said.ok) return fail(429, 'TOO_MANY_INVITES', inviteLimitWords(said.reason));
+    if ('reason' in said) return fail(429, 'TOO_MANY_INVITES', inviteLimitWords(said.reason));
   } else if (!admit) {
     console.error('invite send limit could not be checked', 'unreachable');
     return fail(503, 'LIMIT_UNAVAILABLE', 'The invitation could not be sent just now. Try again in a minute.');
