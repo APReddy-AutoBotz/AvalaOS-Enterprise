@@ -11,8 +11,9 @@ export interface InterviewCase {
   id: string; key: string; answer: string;
   expect: { none?: true; pick?: string; statuses?: Record<string, AccessStatus>; say?: string[][]; maybe?: boolean };
 }
-export const loadInterviewCases = (): InterviewCase[] =>
-  (JSON.parse(fs.readFileSync(new URL('./interview.json', import.meta.url), 'utf8')) as { cases: InterviewCase[] }).cases;
+/** The invoice sample's answers, or another domain's (`hr/interview.json`, tranche 3). */
+export const loadInterviewCases = (file = 'interview.json'): InterviewCase[] =>
+  (JSON.parse(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')) as { cases: InterviewCase[] }).cases;
 
 const NUMBER_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', hundred: '100' };
 /** The figures in a text, number words read as digits ("two" is 2). */

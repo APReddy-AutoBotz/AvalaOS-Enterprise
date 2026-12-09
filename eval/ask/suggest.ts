@@ -12,8 +12,9 @@ export interface SuggestCase {
   id: string; passages: string[];
   expect: { key: string; say?: string[][]; pick?: string; statuses?: Record<string, AccessStatus> }[];
 }
-export const loadSuggestCases = (): SuggestCase[] =>
-  (JSON.parse(fs.readFileSync(new URL('./suggest.json', import.meta.url), 'utf8')) as { cases: SuggestCase[] }).cases;
+/** The invoice sample's cases, or another domain's (`hr/suggest.json`, tranche 3). */
+export const loadSuggestCases = (file = 'suggest.json'): SuggestCase[] =>
+  (JSON.parse(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')) as { cases: SuggestCase[] }).cases;
 
 /** A case's passages as a source of its own, "Case notes", one section each. */
 export const casePassages = (c: SuggestCase): Passage[] =>
