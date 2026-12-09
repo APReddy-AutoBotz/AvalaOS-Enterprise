@@ -74,10 +74,14 @@ test('a large process: "Answer several" works through what can wait in parts of 
   expect(count).toBeGreaterThan(300);
   await tab.click();
   await assistant.getByLabel('Your answers').fill('Nothing here answers these.');
+  // The page's own look in the sources uses the same task when it opens (at most three calls): count only what
+  // "Answer several" sends, once the look has settled.
+  const asked = () => page.evaluate(() => ((window as unknown as { __avalaStandInLog?: { task: string }[] }).__avalaStandInLog ?? []).filter(c => c.task === 'answerFromNotes').length);
+  let before = await asked();
+  await expect.poll(async () => { await page.waitForTimeout(500); const now = await asked(); const settled = now === before; before = now; return settled; }, { timeout: 20_000 }).toBe(true);
   await timed(`"Answer several" over ${count} questions`, () => assistant.getByRole('button', { name: 'Find the answers' }).click(),
     () => expect(assistant.getByTestId('proposals')).toBeVisible({ timeout: BOUND_MS * 3 }));
-  const calls = await page.evaluate(() => ((window as unknown as { __avalaStandInLog?: { task: string }[] }).__avalaStandInLog ?? []).filter(c => c.task === 'answerFromNotes').length);
-  expect(calls).toBe(Math.ceil(count / 30));
+  expect((await asked()) - before).toBe(Math.ceil(count / 30));
 });
 
 test('a large process: Ask Avala\'s Questions and Discovery tabs open within the bound', async ({ page }) => {
