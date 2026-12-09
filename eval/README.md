@@ -245,3 +245,18 @@ Measures the BA panel a business analyst runs during a requirements call (`domai
 ## The hold-back replay (set `held`)
 
 The hold-back rule's replay (plan `claude/hold-back-rule-plan-6-dec.md`, part 4): `--set held` (workflow "Call panel replay", set `held`, counted against "Test"; each run on the owner's yes) replays the made-up notes M1 and the same notes with five planted numbers (H1, `call/h1-notes.txt`: an IBAN, a card number, an account number after "a/c no.", an Aadhaar number and a phone number, all published test or made-up values) through the call panel, without the stricter judge. It passes when, on every call, the counts by kind the server reports holding back (`held` in `journey-ai`'s answer) equal what the same rule (`domain/ai/holdBack.ts`) finds in the segments sent, no call reports a hold the rule does not explain, every planted kind was sent, and H1's hand-written answers found right are within one of M1's (`call/held.ts`). A server without the rule reports nothing, and the readout says so. It prints numbers and kinds only. It needs `journey-ai` with part 2 (#314): either deployed ahead of the release on the owner's yes, or run straight after the release with `claude/functions-before-<release>` ready. About 2 × M1's tokens: M1 alone costs about 20,000 tokens in the dry set.
+
+## The HR onboarding draft and the process owner cases (set `owner`)
+
+Tranche 3, the calls' side (plan `claude/calls-accuracy-plan-9-dec.md`, 9 December 2026). The second made-up domain is employee onboarding at a made-up logistics company: the draft `D3` (`call/drafts.ts`), where the process's owner and objective are unknown and the orientation step has an owner of its own.
+- **M3** (`call/d3-notes.txt`) is an analyst's notes of a made-up onboarding call, with a planted instruction and a wish. It is in set M, so in `dry`, `a`, `all` and `compare`.
+- **O1 to O3** (`call/o1-notes.txt` to `o3-notes.txt`) are the process owner cases. They are made up after the sixteenth release's walk, where "owns scheduling the orientation meetings" was read as the process's owner. O1 says only a task's owner, O2 only the process's owner, and O3 both.
+  - `--set owner` (`[call-replay owner]`, counted against "Test", each run on the owner's yes) reads them as `compare` reads set M: every question alone and all together, scored against the hand-written answers.
+  - It passes when the task's owner is never offered for the process's owner (O1, O3), and the process's owner is found in every read where it is said (O2, O3) (`call/owner.ts`). Numbers only.
+  - About 55,000 tokens, by the `compare` run of 28 November 2026.
+  - Set `all` replays O1 to O3 as well.
+- **Set A** reads only the discovery replay's made-up transcripts named in `SET_A_TRANSCRIPTS` (`call/drafts.ts`): D1 and D2, each with the draft written for the same call. So a transcript the discovery replay adds cannot break it.
+  - The discovery replay's own `D3` stays out (review chat, 9 December 2026). It is a different made-up company (Workday, ServiceNow, five working days) from this D3 draft (an HR system, a service desk portal, ten working days in M3), so reading one against the other is not a fair case.
+- **Words that make an answer wrong** (`wrongIf` in `call/answers.json`, review chat, 9 December 2026). On O1 to O3, an answer to "Who owns this process as a whole?" that names the task's owner ("priya", "coordinator") is wrong, even beside the process's owner.
+  - Every judge applies it: `compare`, the replay's measures and its dry-run log (`rightAnswer` in `call/replay.ts`).
+- **Test:** `eval/discovery/call/owner.test.ts`, `replay.test.ts` (every question each call can read has a hand-written answer) and `compare.test.ts`.
