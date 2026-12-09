@@ -209,7 +209,8 @@ test('Settings → Applications: an application someone else changed or removed 
   await list.getByRole('button', { name: 'Add application', exact: true }).click();
   await expect(list.getByTestId('application-row')).toHaveCount(1);
   await list.getByRole('button', { name: 'Edit SAP S/4HANA' }).click();
-  const form = list.getByRole('form', { name: 'Edit SAP S/4HANA' });
+  // The form is named after the draft's name, which changes as it is typed: find the one form open.
+  const form = list.getByRole('form');
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('SAP ECC');
   await failNow(page, { kind: 'changed', methods: ['saveApplication'] });
   await form.getByRole('button', { name: 'Save changes' }).click();
