@@ -128,19 +128,25 @@ test('section 10 counts what is not evidenced from the record', () => {
 });
 
 test('the pack says what its count of open questions is: every one as recorded, and what the screens show when they differ', async () => {
-  const { openCountNote } = await import('./evidence.ts');
+  const { openCountNote, screensCount } = await import('./evidence.ts');
   const open = (m: ProcessModel) => m.openQuestions.filter(q => q.status === 'open');
-  // One question each: the pack and the screens agree, and the sentence says only what the count is.
+  // One question each, on a process that raises nothing of its own (every step with its people and applications):
+  // the pack and the screens agree, and the sentence says only what the count is.
   const one = structuredClone(gold);
+  for (const st of one.steps) { if (!st.roleIds.length) st.roleIds = [one.roles[0]!.id]; if (!st.systemIds.length) st.systemIds = [one.systems[0]!.id]; }
+  for (const sy of one.systems) if (!sy.access.length) sy.access = [{ method: 'ui', operations: [], access: 'confirmed', status: 'user-confirmed', sources: [] } as never];
   const first = open(one).find(q => q.target.kind === 'metric')!;
   one.openQuestions = [first];
   assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 1 in all.');
   // A second wording of the same question: the pack counts both, the screens show it once.
   one.openQuestions.push({ ...first, id: 'q-again', question: `${first.question.replace(/\?$/, '')}?` });
   assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 2 in all. The screens show 1: they show repeated wordings of a question once.');
-  // The sample: several questions about one application's access are one question on the screens, and one the record already answers is left out.
+  // The sample: several questions about one application's access are one question on the screens, one the record
+  // already answers is left out, and the five the process raises itself (steps with no one or no application named)
+  // are on the screens too (night 2, item 8: the pack said 7 where the screens show 12).
   const note = openCountNote(gold, assessProcess(gold), open(gold));
-  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 7: they show repeated wordings of a question once and leave out 1 the record already answers.`);
+  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 12: they show repeated wordings of a question once, leave out 1 the record already answers and add 5 the process itself raises where something is not recorded yet.`);
+  assert.equal(screensCount(gold, assessProcess(gold)), 12);
   // And the sentence is under the count in the pack.
   const pack = buildEvidence(fixture());
   assert.ok(JSON.stringify(pack.sections.find(s => s.title === 'What is not evidenced')).includes(openCountNote(gold, fixture().assessment, open(gold))));

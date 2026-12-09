@@ -26,20 +26,34 @@ import { callsSection } from './evidenceCalls.ts';
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
  * the screens said 43). The pack lists every open question as recorded; the screens show the questions as
- * triage groups them: two wordings of the same question once, and none the record already answers.
+ * triage groups them: two wordings of the same question once, none the record already answers, and the questions
+ * the process itself raises where something is not recorded yet (a step with no one named), which are not stored
+ * questions. Night 2, item 8: the number given for the screens is the number they show, the same as My work's,
+ * the weekday email's and Closing the gaps' (`screensCount`); before, the questions the process raises were left
+ * out, so the pack said 7 where the screens said 12.
  */
 export function openCountNote(m: ProcessModel, assessment: ProcessAssessment, recorded: readonly { id: string }[]): string {
   const ids = new Set(recorded.map(q => q.id));
   const t = triage(m, assessment);
   const onScreens = t.items.filter(i => i.questionIds.some(id => ids.has(id))).length;
+  const raised = t.items.filter(i => !i.deferred && i.questionIds.length === 0).length;
   const known = t.alreadyKnown.filter(k => ids.has(k.questionId)).length;
   const n = recorded.length;
+  const shown = onScreens + raised;
   const every = `This is every open question as recorded${n ? `, ${n} in all` : ''}.`;
-  if (onScreens === n) return every;
   const merged = n - known - onScreens;
-  const why = [merged > 0 ? 'show repeated wordings of a question once' : '', known > 0 ? `leave out ${known} the record already answers` : ''].filter(Boolean);
-  return `${every} The screens show ${onScreens}${why.length ? `: they ${why.join(' and ')}` : ''}.`;
+  if (merged <= 0 && known === 0 && raised === 0) return every;
+  const why = [
+    merged > 0 ? 'show repeated wordings of a question once' : '',
+    known > 0 ? `leave out ${known} the record already answers` : '',
+    raised > 0 ? `add ${raised} the process itself raises where something is not recorded yet` : '',
+  ].filter(Boolean);
+  const said = why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0];
+  return `${every} The screens show ${shown}: they ${said}.`;
 }
+
+/** What the screens count as open: Closing the gaps' questions, My work's and the weekday email's first list together. */
+export const screensCount = (m: ProcessModel, assessment: ProcessAssessment): number => triage(m, assessment).items.filter(i => !i.deferred).length;
 
 export const NOT_RECORDED = 'Not recorded';
 
