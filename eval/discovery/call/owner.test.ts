@@ -44,3 +44,27 @@ test('the report holds numbers and the made-up cases\' ids only', () => {
   const text = renderOwner(ownerReadout([result('O1', 'wrong', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'missed')]));
   assert.doesNotMatch(text, /Ruth|Priya|coordinator|orientation/i);
 });
+
+test('an owner answer that names the task\'s owner is wrong, even beside the process\'s (review chat, 9 December 2026)', async () => {
+  const { scoreAnswer } = await import('./compare.ts');
+  const { rightAnswer } = await import('./replay.ts');
+  const answers = JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')).cases as import('./replay.ts').CallAnswers[];
+  const tally = () => ({ right: { stated: 0, inferred: 0 }, wrong: { stated: 0, inferred: 0 }, missed: 0, rightlyEmpty: 0, tokens: 0, calls: 0, failures: 0 });
+  for (const id of OWNER_SET.cases) {
+    const a = answers.find(x => x.id === id)!;
+    assert.deepEqual(a.wrongIf?.[OWNER_SET.key], ['priya', 'coordinator'], id);
+  }
+  const o3 = answers.find(x => x.id === 'O3')!;
+  const score = (display: string) => scoreAnswer(tally(), o3.expected[OWNER_SET.key]!, { display, certainty: 'stated' }, o3.wrongIf?.[OWNER_SET.key]);
+  // The review chat's case: both people named. The task's owner beside the process's is still the fault.
+  assert.equal(score('Priya and Ruth'), 'wrong');
+  assert.equal(score('Ruth, Head of People; Priya the HR coordinator runs orientation'), 'wrong');
+  assert.equal(score('The HR coordinator'), 'wrong');
+  assert.equal(score('Ruth Okafor, Head of People'), 'right');
+  // The replay's own judging (its measures and its dry-run log) uses the same rule.
+  assert.equal(rightAnswer(o3, OWNER_SET.key, 'Priya and Ruth'), false);
+  assert.equal(rightAnswer(o3, OWNER_SET.key, 'Ruth, Head of People'), true);
+  // So the owner readout fails a run that offers both people in O3.
+  const both = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', score('Priya and Ruth'), 'right')]);
+  assert.deepEqual([both.taskTaken, both.passed], [1, false]);
+});

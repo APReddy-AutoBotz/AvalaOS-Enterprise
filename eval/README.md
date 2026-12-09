@@ -255,5 +255,8 @@ Tranche 3, the calls' side (plan `claude/calls-accuracy-plan-9-dec.md`, 9 Decemb
   - It passes when the task's owner is never offered for the process's owner (O1, O3), and the process's owner is found in every read where it is said (O2, O3) (`call/owner.ts`). Numbers only.
   - About 55,000 tokens, by the `compare` run of 28 November 2026.
   - Set `all` replays O1 to O3 as well.
-- **Set A** takes the discovery replay's made-up transcripts only where the call replay has a draft of the same id. So a transcript the discovery replay adds cannot break it; one named `D3` would use this draft.
+- **Set A** reads only the discovery replay's made-up transcripts named in `SET_A_TRANSCRIPTS` (`call/drafts.ts`): D1 and D2, each with the draft written for the same call. So a transcript the discovery replay adds cannot break it.
+  - The discovery replay's own `D3` stays out (review chat, 9 December 2026). It is a different made-up company (Workday, ServiceNow, five working days) from this D3 draft (an HR system, a service desk portal, ten working days in M3), so reading one against the other is not a fair case.
+- **Words that make an answer wrong** (`wrongIf` in `call/answers.json`, review chat, 9 December 2026). On O1 to O3, an answer to "Who owns this process as a whole?" that names the task's owner ("priya", "coordinator") is wrong, even beside the process's owner.
+  - Every judge applies it: `compare`, the replay's measures and its dry-run log (`rightAnswer` in `call/replay.ts`).
 - **Test:** `eval/discovery/call/owner.test.ts`, `replay.test.ts` (every question each call can read has a hand-written answer) and `compare.test.ts`.

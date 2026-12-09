@@ -322,3 +322,18 @@ test('the stricter judge in the scorecard and the report: its count, why the res
   // Without hand-written answers, no such line.
   assert.ok(!renderCallScorecard(scoreCalls([{ ...base, id: 'B1', suggested }], answers), 'set b1').includes('hand-written answers ('));
 });
+
+test('the hand-written words that make an answer wrong name only questions the call can be judged on', () => {
+  const answers = JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')).cases as CallAnswers[];
+  for (const a of answers) for (const [k, words] of Object.entries(a.wrongIf ?? {})) {
+    assert.ok(k in a.expected, `${a.id}: ${k}`);
+    assert.ok(words.length > 0 && words.every(w => w === w.toLowerCase()), `${a.id}: ${k}`);
+  }
+});
+
+test('set A reads only the transcripts with a draft written for the same call: D1 and D2, not the discovery replay\'s own D3', async () => {
+  const { DRAFTS, SET_A_TRANSCRIPTS } = await import('./drafts.ts');
+  assert.deepEqual([...SET_A_TRANSCRIPTS], ['D1', 'D2']);
+  for (const id of SET_A_TRANSCRIPTS) assert.equal(typeof DRAFTS[id], 'function', id);
+  assert.ok(!SET_A_TRANSCRIPTS.includes('D3'));
+});

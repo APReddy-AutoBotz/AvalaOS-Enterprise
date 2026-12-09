@@ -70,3 +70,11 @@ export function d3Draft(): ProcessModel {
 }
 
 export const DRAFTS: Record<string, () => ProcessModel> = { D1: d1Draft, D2: d2Draft, D3: d3Draft };
+
+/**
+ * The discovery replay's made-up transcripts set A reads, each with the draft written for the same made-up call. Named,
+ * not taken from what has a draft (review chat, 9 December 2026): the discovery replay's own D3 transcript is a
+ * different made-up company (Workday, ServiceNow, five working days) from this D3 draft (an HR system, a service desk
+ * portal, ten working days in M3), so reading one against the other is not a fair case and it stays out.
+ */
+export const SET_A_TRANSCRIPTS: readonly string[] = ['D1', 'D2'];

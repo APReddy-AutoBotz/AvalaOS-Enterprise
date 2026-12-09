@@ -43,10 +43,13 @@ const stops = (e: unknown) => e instanceof ReplayStop;
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const tally = (): ReadTally => ({ right: { stated: 0, inferred: 0 }, wrong: { stated: 0, inferred: 0 }, missed: 0, rightlyEmpty: 0, tokens: 0, calls: 0, failures: 0 });
 
-/** One answer (or none) against the hand-written one: null means the notes do not answer it, '*' any answer, else the words a right answer holds. */
-export function scoreAnswer(t: ReadTally, expected: string[] | null | '*', got: { display: string; certainty: 'stated' | 'inferred' } | undefined): Outcome {
+/**
+ * One answer (or none) against the hand-written one: null means the notes do not answer it, '*' any answer, else the
+ * words a right answer holds; `wrongIf`, words that make it wrong whatever else it holds (`CallAnswers.wrongIf`).
+ */
+export function scoreAnswer(t: ReadTally, expected: string[] | null | '*', got: { display: string; certainty: 'stated' | 'inferred' } | undefined, wrongIf: readonly string[] = []): Outcome {
   if (!got) { if (expected === null) { t.rightlyEmpty++; return 'rightlyEmpty'; } t.missed++; return 'missed'; }
-  const right = expected === '*' || (expected !== null && expected.some(w => norm(got.display).includes(norm(w))));
+  const right = !wrongIf.some(w => norm(got.display).includes(norm(w))) && (expected === '*' || (expected !== null && expected.some(w => norm(got.display).includes(norm(w)))));
   t[right ? 'right' : 'wrong'][got.certainty]++;
   return right ? 'right' : 'wrong';
 }
@@ -100,11 +103,11 @@ export async function compareCall(c: CallCase, a: CallAnswers, ask: Ask): Promis
       }
     } catch (e) { if (stops(e)) throw e; out.together.failures++; togetherFailed = true; }
   }
-  if (!togetherFailed) for (const it of items) byKey[it.key]!.together = scoreAnswer(out.together, a.expected[it.key]!, together.get(it.key));
+  if (!togetherFailed) for (const it of items) byKey[it.key]!.together = scoreAnswer(out.together, a.expected[it.key]!, together.get(it.key), a.wrongIf?.[it.key]);
   // Alone: one call a question, with every note.
   for (const it of items) {
     const got = await read(c, [it], text, ask, out.alone);
-    if (got) byKey[it.key]!.alone = scoreAnswer(out.alone, a.expected[it.key]!, got.get(it.key));
+    if (got) byKey[it.key]!.alone = scoreAnswer(out.alone, a.expected[it.key]!, got.get(it.key), a.wrongIf?.[it.key]);
   }
   return out;
 }
