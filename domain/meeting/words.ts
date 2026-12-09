@@ -234,14 +234,21 @@ export function readCallSummary(line: string): CallLine | null {
 }
 
 /**
- * History's line for a call saved with nothing to record: its edit holds one operation that changes nothing, so it is
- * not counted as a change (domain/meeting/review.ts, `callEdit`).
+ * What a call's notes source keeps about the call, in its `fileName` (a call's notes come from no file, so it was empty;
+ * it is shown under the source on Sources and is never sent to the AI or a server function, `fileName.test.ts`): what
+ * was planned and who took part (`callFacts`), and, when Save had nothing to record in the process, that it recorded
+ * nothing. So a Save with nothing ticked writes no edit and the draft's edit number does not move, while the evidence
+ * pack's "Calls" still says what was planned and who took part (review chat and owner's plan, 9 December 2026).
  */
-export function recordsNoChange(line: string): boolean {
-  const c = readCallSummary(line);
-  return c !== null && c.answers + c.kept + c.left + c.wanted === 0;
+export const NOTHING_RECORDED = 'nothing recorded in the process at Save';
+export function callSourceFacts(facts: string, nothingRecorded: boolean): string {
+  return `${facts}${nothingRecorded ? `; ${NOTHING_RECORDED}` : ''}`;
 }
-export const NO_CHANGE_TO_RECORD = 'no change to the record';
+/** Reads `callSourceFacts` back; null for any other text (an uploaded file's name, or an older call's empty one). */
+export function readCallSourceFacts(fileName: string | null | undefined): { facts: string; nothingRecorded: boolean } | null {
+  const m = new RegExp(`^(\\d+ minutes planned(?:, with .+?)?)(; ${NOTHING_RECORDED})?$`).exec(fileName ?? '');
+  return m ? { facts: m[1]!, nothingRecorded: Boolean(m[2]) } : null;
+}
 
 /** The notes' kind, the start of every call's notes title. */
 export const CALL_NOTES_KIND = 'Call notes';

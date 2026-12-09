@@ -5,7 +5,6 @@ import { PROCESS_MODEL_SCHEMA_VERSION } from '../../domain/processModel/types.ts
 import type { DraftChangeRow, EditRow, JourneyStore, RevisionRow, VersionRow } from '../store/types.ts';
 import { CHANGE_RECORD_HEADING, CHANGE_RECORD_SINCE, changeEntry, keptAsRevisionLine } from '../../domain/docs/changeRecord.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
-import { NO_CHANGE_TO_RECORD, recordsNoChange } from '../../domain/meeting/words.ts';
 import { Button, ErrorNote, messageOf, Spinner, when } from '../ui.tsx';
 
 const STATE_LABEL = { working: 'Working draft', approved: 'Approved', superseded: 'Superseded' } as const;
@@ -77,7 +76,7 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose }: { stor
                 {data.edits.map(e => (
                   <li key={`${e.revisionId}-${e.seq}`} className="border-l-2 border-slate-200 pl-3">
                     <p className="text-slate-800">{e.summary || ORIGIN_LABEL[e.origin] || e.origin}</p>
-                    <p className="text-xs text-slate-500">{when(e.createdAt)} · edit {e.seq} · {recordsNoChange(e.summary) ? NO_CHANGE_TO_RECORD : `${e.operations} change${e.operations === 1 ? '' : 's'}`}</p>
+                    <p className="text-xs text-slate-500">{when(e.createdAt)} · edit {e.seq} · {e.operations} change{e.operations === 1 ? '' : 's'}</p>
                   </li>
                 ))}
               </ol>

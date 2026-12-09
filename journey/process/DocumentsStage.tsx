@@ -260,7 +260,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       const doc = buildEvidence({
         ...input, revNo: current?.revNo ?? 0,
         revisions: evidenceRecord.revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
-        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
+        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived, fileName: s.fileName })),
         proposals: evidenceRecord.proposals, boardStatus: evidenceRecord.boardStatus, testEdits, comments, history: evidenceRecord.history,
         names: Object.fromEntries(members.map(m => [m.userId, m.name])),
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.

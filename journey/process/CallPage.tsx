@@ -245,7 +245,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         s, review: buildReview(s, rctx), choice, ctx: rctx, takenKeys: data.sources.map(x => x.key), keptKey: savedKey,
         by: { id: me.id, name: data.myName }, endedAt: s.endedAt ?? nowIso(), at: nowIso(), date: day(s.startedAt, ZONE),
       }, {
-        addSource: async src => { await store.addSource(processId, { key: src.key, title: src.title, fileName: '', format: 'txt', kind: src.kind, segments: src.segments, inferred: false, warnings: [], byteSize: src.byteSize }); },
+        addSource: async src => { await store.addSource(processId, { key: src.key, title: src.title, fileName: src.fileName ?? '', format: 'txt', kind: src.kind, segments: src.segments, inferred: false, warnings: [], byteSize: src.byteSize }); },
         apply: async (op, summary) => {
           // The record as saved: the editor's own state is not yet updated inside this handler.
           let after: ProcessModel | null = null;

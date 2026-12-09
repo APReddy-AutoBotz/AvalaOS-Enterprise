@@ -7,7 +7,7 @@ import type { ProcessModel } from '../processModel/types.ts';
 import type { Op } from '../questions/answer.ts';
 import type { CallState } from './kept.ts';
 import { callEdit, callNotesSource, type CallCounts, type NotesSource, type Review, type ReviewContext, type SaveChoice } from './review.ts';
-import { CALL_WORDS } from './words.ts';
+import { CALL_WORDS, callFacts, callSourceFacts } from './words.ts';
 
 /** A name for the notes' title: the person's name, else none (the title then names no one); never an email address. */
 export const savedBy = (name: string | null | undefined): string | undefined => {
@@ -41,8 +41,12 @@ export async function saveCall(a: {
   if (!source) return { ok: false, key: a.keptKey, error: 'There are no notes to keep.' };
   let key = a.keptKey;
   try {
-    if (!key) { await w.addSource(source); key = source.key; }
-    const edit = callEdit(a.s, a.review, a.choice, { ...a.ctx, source: { ...source, key }, date: a.date, by: { id: a.by.id, name: name ?? '' }, at: a.at });
+    const edit = callEdit(a.s, a.review, a.choice, { ...a.ctx, source: { ...source, key: key ?? source.key }, date: a.date, by: { id: a.by.id, name: name ?? '' }, at: a.at });
+    // Nothing to record in the process: the notes are kept with what was planned and who took part, and no edit is
+    // written, so the draft's edit number does not move (review chat and owner's plan, 9 December 2026).
+    const nothing = edit.op(a.ctx.model).patch.length === 0;
+    if (!key) { await w.addSource({ ...source, fileName: callSourceFacts(callFacts(a.s.minutes, a.s.attendees.map(x => x.kind)), nothing) }); key = source.key; }
+    if (nothing) return { ok: true, key, before: a.ctx.model, after: a.ctx.model, counts: edit.counts };
     const r = await w.apply(edit.op, edit.summary);
     if (!('model' in r)) return { ok: false, key, error: CALL_WORDS.notSaved(r.error ?? 'The record could not be saved', key) };
     return { ok: true, key, before: a.ctx.model, after: r.model, counts: edit.counts };

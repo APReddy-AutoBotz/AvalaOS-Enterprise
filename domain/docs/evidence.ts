@@ -49,7 +49,7 @@ export interface EvidenceInput extends DocInput {
   /** The revision the pack is built from. */
   revNo: number;
   /** Every source, archived ones too; `kind` in words ("Word document", "Call transcript"). */
-  allSources: { key: string; title: string; kind: string; createdAt: string; passages: number; archived: boolean }[];
+  allSources: { key: string; title: string; kind: string; createdAt: string; passages: number; archived: boolean; /** A call's notes keep what was planned and who took part here ("Calls"). */ fileName?: string }[];
   /** The work proposals, with the board item each became; and each board item's status. */
   proposals: Proposal[];
   boardStatus: Record<string, string>;

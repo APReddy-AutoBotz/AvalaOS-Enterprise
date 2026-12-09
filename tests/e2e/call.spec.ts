@@ -466,7 +466,7 @@ test('the fallback lines: a failed reading, the minute limit and the month\'s al
 // The review chat's walk of preview 340 (9 December 2026, the platform key out of credit): an unavailable AI is said in
 // the usual words, never "tries again with your next note"; a review after a failed end reading never says the notes
 // answered nothing; and a call saved with nothing ticked still records what was planned and who took part.
-test('the AI unavailable: the usual words in the panel and the review; Save with nothing ticked keeps History\'s line', async ({ page, context }) => {
+test('the AI unavailable: the usual words in the panel and the review; Save with nothing ticked keeps the call\'s facts with its notes', async ({ page, context }) => {
   test.setTimeout(150_000);
   const noCredit = { standInError: { status: 429, code: 'KEY_NO_CREDIT', message: PLATFORM_UNAVAILABLE } };
   // Every reading meets the key out of credit: the minute reading, then the end's answer call (noticing has none).
@@ -499,22 +499,74 @@ test('the AI unavailable: the usual words in the panel and the review; Save with
 
   await review.getByTestId('save-call').click();
   await expect(call.getByTestId('call-saved')).toContainText('Saved: your notes are kept as a source.');
-  // One source and one edit: History's line keeps what was planned and who took part, and names the notes.
+  // One source, which keeps what was planned and who took part; no edit, so the draft's edit number does not move.
   const after = await memory(call);
   const source = after.sources.at(-1);
-  const editsBefore = JSON.parse(before).edits.length;
-  expect(after.edits.length).toBe(editsBefore + 1);
-  expect(after.edits.at(-1).summary).toMatch(/^Call of [^(]+\(30 minutes planned, with Process owner or SME\): 0 answers, 0 questions kept open, 0 left with someone/);
-  expect(after.edits.at(-1).summary).toContain(`Notes kept as "${source.title}"`);
-  const working = (m: any) => JSON.stringify(m.revisions.find((r: { state: string }) => r.state === 'working').model);
-  expect(working(after)).toBe(working(JSON.parse(before)));
+  expect(source.fileName).toBe('30 minutes planned, with Process owner or SME; nothing recorded in the process at Save');
+  expect(after.edits.length).toBe(JSON.parse(before).edits.length);
+  const working = (m: any) => m.revisions.find((r: { state: string }) => r.state === 'working');
+  expect(working(after).seq).toBe(working(JSON.parse(before)).seq);
+  expect(JSON.stringify(working(after).model)).toBe(JSON.stringify(working(JSON.parse(before)).model));
 
   // "Calls" in the evidence pack: no "Not recorded" for this call.
   await page.goto(`${processUrl}/documents?doc=evidence`);
   const block = page.locator('section#s-8').getByRole('table', { name: source.title });
   await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
-  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('0 answers, 0 questions kept open, 0 left with someone');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('Nothing in the process; the notes were kept as a source');
   for (const row of [/Planned, and who took part/, /Recorded at Save/]) await expect(block.getByRole('row', { name: row })).not.toContainText('Not recorded');
+});
+
+// The overnight plan of 9 December 2026, choice 1: on an approved process, a call saved with nothing ticked writes no
+// edit; its notes are a new source, which counts as a change since approval, as any new source does; the header, the
+// approval window and Documents name the source as that change; "Calls" says what was planned and who took part.
+test('an approved process: a call saved with nothing ticked moves no edit number, and its notes are the change named', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await withStandIns(context, { answerFromNotes: Array(10).fill({ answers: [] }), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page);
+  await page.goto(`${processUrl}/process`);
+  const status = page.getByTestId('revision-status');
+  await page.getByTestId('approve').click();
+  await expect(status).toHaveText('Approved version 1', { timeout: 30_000 });
+  const approved = await memory(page);
+  const seqOf = (m: any) => m.revisions.map((r: { state: string; seq: number }) => `${r.state}:${r.seq}`).join(',');
+
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.');
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('call-saved')).toContainText('Saved: your notes are kept as a source.');
+
+  // No edit: the edit number of every revision is as it was at approval; one new source, keeping the call's facts.
+  const after = await memory(call);
+  expect(after.edits.length).toBe(approved.edits.length);
+  expect(seqOf(after)).toBe(seqOf(approved));
+  const source = after.sources.at(-1);
+  expect(source.fileName).toBe('30 minutes planned, with Process owner or SME; nothing recorded in the process at Save');
+
+  // The new source is the change since approval: the header, Documents and the approval window say so.
+  await page.goto(`${processUrl}/documents`);
+  await expect(status).toHaveText('Approved version 1 · unapproved changes');
+  await page.getByRole('tab', { name: /^PDD/ }).click();
+  const line = page.getByTestId('version-line');
+  await expect(line).toContainText('reads differently');
+  await line.getByRole('button', { name: 'Review changes' }).click();
+  await expect(line.getByTestId('change-list')).toContainText(source.title);
+  await page.getByTestId('approve').click();
+  const dialog = page.getByTestId('approve-dialog');
+  await expect(dialog.getByTestId('approve-changes')).toContainText('PDD: Sources changed.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(status).toHaveText('Approved version 1 · unapproved changes');
+
+  // "Calls": what was planned and who took part, read from the notes, and that Save recorded nothing in the process.
+  await page.goto(`${processUrl}/documents?doc=evidence`);
+  const block = page.locator('section#s-8').getByRole('table', { name: source.title });
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('Nothing in the process; the notes were kept as a source');
 });
 
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;

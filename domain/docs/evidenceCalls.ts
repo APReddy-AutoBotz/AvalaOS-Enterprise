@@ -6,7 +6,7 @@
 // stored for it and nothing is sent to AI. People on the call are counted by kind, never named; who saved the call is
 // the name in the title, never an email address.
 import type { ProcessModel } from '../processModel/types.ts';
-import { readCallNotesTitle, readCallSummary, callMinutes, type CallLine } from '../meeting/words.ts';
+import { readCallNotesTitle, readCallSourceFacts, readCallSummary, callMinutes, type CallLine } from '../meeting/words.ts';
 import { answerParts } from './answeredQuestions.ts';
 import type { Cell, DocBuilder } from './tree.ts';
 
@@ -15,7 +15,7 @@ const missing = (): Cell => ({ text: NOT_RECORDED, missing: true });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A source as the pack lists it. */
-export interface CallSourceRow { key: string; title: string; createdAt: string; archived: boolean }
+export interface CallSourceRow { key: string; title: string; createdAt: string; archived: boolean; /** What the notes keep about the call (`callSourceFacts`); empty for calls saved before 10 December 2026. */ fileName?: string }
 
 /** One call, read from the record. */
 export interface CallBlock {
@@ -29,6 +29,10 @@ export interface CallBlock {
   minutes: number;
   /** What History's line for its Save said; null when no line names these notes. */
   line: CallLine | null;
+  /** What was planned and who took part: kept with the notes, else read from History's line; null when neither says. */
+  facts: string | null;
+  /** The notes say Save recorded nothing in the process, so no History line is expected. */
+  nothingRecorded: boolean;
   /**
    * Questions this call answered or left with someone, as the record stands now. Null when the record cannot tell:
    * the call has no quoted answer, so no time to tie by, and the record holds what only a time could tie to it
@@ -81,12 +85,18 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
 
   // A call with no time to tie by cannot be given what only a time could tie to it: its count is not told.
   const noTime = (key: string) => !times.get(key)?.size;
-  const calls = found.map(({ s, t }) => ({
+  const calls = found.map(({ s, t }) => {
+    const line = lines.find(l => l.notes === s.title) ?? null;
+    const kept = readCallSourceFacts(s.fileName);
+    return {
     key: s.key, title: s.title, archived: s.archived, by: t.by, day: t.day, start: t.start, end: t.end, minutes: callMinutes(t.start, t.end),
-    line: lines.find(l => l.notes === s.title) ?? null,
+    line,
+    facts: kept?.facts ?? line?.facts ?? null,
+    nothingRecorded: Boolean(kept?.nothingRecorded),
     answered: noTime(s.key) && untied ? null : answered.get(s.key) ?? 0,
     left: noTime(s.key) && untiedLeft ? null : left.get(s.key) ?? 0,
-  }));
+  };
+  });
   return { calls, untied };
 }
 
@@ -95,6 +105,8 @@ export const CALLS_WORDS = {
   title: 'Calls',
   intro: (answeredSection: string) => `Each call whose notes were saved: when it was, who saved it, what was planned and who took part, and what it recorded. The answers themselves are listed under "Questions answered" (section ${answeredSection}). Times are as the person who saved the call wrote them, on their own clock. People on a call are counted by kind, never named.`,
   none: 'No call\'s notes were saved.',
+  /** Save had nothing to record in the process: the notes were kept, and no edit was written. */
+  nothingRecorded: 'Nothing in the process; the notes were kept as a source',
   saveCounts: (l: CallLine) => `${plural(l.answers, 'answer')}, ${plural(l.kept, 'question')} kept open, ${l.left} left with someone, ${plural(l.wanted, 'change')} wanted kept`,
   notTold: 'Cannot be told from the record: no answer quotes this call\'s notes, so nothing ties to it by time',
   untied: (n: number) => `${plural(n, 'answer')} recorded from a call could not be tied to one call: they quote no note, and share no time with a call's other answers. They are listed under "Questions answered".`,
@@ -117,8 +129,8 @@ export function callsSection(b: DocBuilder, number: string, answeredSection: str
       ['When', `${c.day}, ${c.start} to ${c.end} (${plural(c.minutes, 'minute')})`],
       ['Saved by', savedBy(c.by)],
       ['Notes', `${c.key}${c.archived ? ', archived' : ''}`],
-      ['Planned, and who took part', c.line?.facts ? c.line.facts : missing()],
-      ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : missing()],
+      ['Planned, and who took part', c.facts ?? missing()],
+      ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : c.nothingRecorded ? CALLS_WORDS.nothingRecorded : missing()],
       ['Answered on this call, as the record stands', told(c.answered)],
       ['Left with someone on this call, as the record stands', told(c.left)],
     ]);
