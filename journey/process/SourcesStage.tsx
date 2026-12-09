@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
@@ -238,7 +239,7 @@ function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onAppl
         : <p className="text-sm text-slate-500">Extraction runs on the server and is not available in local mode.</p>)}
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
-      {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+      {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources ?? []} /></>}
       {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
     </section>
   );
