@@ -150,12 +150,18 @@ export const CALL_WORDS = {
   endAndReview: 'End and review',
   backToCall: 'Back to the call',
   endReadingLimited: (n: number) => `Read against the ${n} questions that matter most. The rest can be answered from these notes in Closing the gaps.`,
+  /** Readiness plan 5.4: past 60 questions, the rest read on the analyst's word, within the call's cap. */
+  readRest: (n: number, tokens: number | null) => `Read the other ${n} ${n === 1 ? 'question' : 'questions'}${tokens ? `: about ${tokens.toLocaleString('en-GB')} tokens` : ''}`,
+  readingRest: 'Reading your notes against the other questions…',
+  restNoRoom: (n: number) => `The other ${n} ${n === 1 ? 'question' : 'questions'} cannot be read here: this call has used its share of AI. They stay open on the process.`,
   reviewHeading: 'What the call settled',
   reviewLine: 'Tick what to keep. Nothing is saved until you press Save.',
   /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */
   reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
   reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
   /** The end reading failed, or could not run (review chat's walk of preview 340, 9 December 2026): never "did not answer". */
+  /** Nothing found in the questions read so far, past 60 with the rest not read yet (readiness plan 5.4). */
+  reviewNothingYet: 'Nothing to tick in the questions read so far. Save keeps your notes with the process.',
   reviewNotRead: 'Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.',
   /** Part of the end reading failed, and something is listed: the list may miss what the notes not read answer. */
   reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer.',

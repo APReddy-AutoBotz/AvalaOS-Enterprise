@@ -7,7 +7,7 @@
 import { answerFromNotes } from '../../domain/questions/notes.ts';
 import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
-import { applyEnd, applyEndNotice, applyReading, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
+import { applyEnd, applyEndNotice, applyReading, endKeys, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
 import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -101,7 +101,7 @@ export async function runReading(store: JourneyStore, workspaceId: string, s: Ca
  * every open question against all the notes, at most two calls, within the cap's last share. `noticeFailed` says the
  * noticing call failed, so the review can say so.
  */
-export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; asked?: readonly string[]; timeZone?: string; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number; noticeFailed: boolean; /** How many of the end's answer calls failed, of how many. */ endFailed: { failed: number; of: number } }> {
+export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; asked?: readonly string[]; timeZone?: string; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number; noticeFailed: boolean; /** How many of the end's answer calls failed, of how many. */ endFailed: { failed: number; of: number }; /** The questions it read, by key. */ keys: string[] }> {
   let call = s;
   let noticeFailed = false;
   const notice = prepareEndNotice(call, ctx);
@@ -114,5 +114,17 @@ export async function runEnd(store: JourneyStore, workspaceId: string, s: CallSt
   const results: CallResult[] = [];
   for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
   const endFailed = { failed: results.filter(r => r === 'failed').length, of: results.length };
-  return { call: applyEnd(call, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read, noticeFailed, endFailed };
+  return { call: applyEnd(call, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read, noticeFailed, endFailed, keys: endKeys(prep) };
+}
+
+/**
+ * "Read the other N" (readiness plan 5.4): the next at most 60 questions the end reading did not read, against all the
+ * notes, within the call's cap; the call keeps the time it ended. No noticing call: the end already noticed.
+ */
+export async function runRest(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; at: string }, skip: ReadonlySet<string>, onError: (e: unknown) => void): Promise<{ call: CallState; read: number; left: number; endFailed: { failed: number; of: number }; keys: string[] }> {
+  const prep = prepareEnd(s, ctx, skip);
+  const results: CallResult[] = [];
+  for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
+  const call = { ...applyEnd(s, prep, results, { model: ctx.model, at: ctx.at }), endedAt: s.endedAt ?? ctx.at };
+  return { call, read: prep.read, left: prep.total - prep.read, endFailed: { failed: results.filter(r => r === 'failed').length, of: results.length }, keys: endKeys(prep) };
 }

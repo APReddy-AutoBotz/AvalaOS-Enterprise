@@ -31,7 +31,8 @@ import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
 import { useProcessChanged } from '../processChanged.ts';
-import { aiDownAfter, aiDownWordsAfter, forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading } from './callNotes.ts';
+import { aiDownAfter, aiDownWordsAfter, forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading, runRest } from './callNotes.ts';
+import { restEstimate, roomForRest } from '../../domain/meeting/panel.ts';
 import { endReadOf, type EndRead } from '../../domain/meeting/readFailures.ts';
 
 const ZONE = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
@@ -109,6 +110,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   // How far the end reading read the notes, and the usual words when it failed because the AI is unavailable.
   const [endRead, setEndRead] = React.useState<EndRead>('read');
   const [endDown, setEndDown] = React.useState<string | null>(null);
+  // Past 60 questions (readiness plan 5.4): what the end reading read, so "Read the other N" reads the rest.
+  const [rest, setRest] = React.useState<{ keys: Set<string>; left: number; read: number; tokens: number } | null>(null);
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
@@ -221,6 +224,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
         latest.current = r.call; setCallState(r.call); keepCall(r.call);
         setLimited(r.total > r.read ? r.read : null);
+        setRest(r.total > r.read ? { keys: new Set(r.keys), left: r.total - r.read, read: r.read, tokens: Math.max(0, r.call.use.tokens - s.use.tokens) } : null);
         setNoticeFailed(r.noticeFailed);
         setEndRead(endReadOf(r.endFailed));
         setEndDown(down);
@@ -234,6 +238,24 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         latest.current = ended; setCallState(ended); keepCall(ended);
       }
       setEnding(false); setView('review');
+    } finally { setBusy(false); }
+  };
+  const readRest = async () => {
+    const s = latest.current;
+    if (!s || !rest) return;
+    setBusy(true); setError(null);
+    try {
+      let failed: unknown = null;
+      let down: string | null = null;
+      const r = await runRest(store, data.workspace.id, s, { model, list, triage, at: nowIso() }, rest.keys, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
+      latest.current = r.call; setCallState(r.call); keepCall(r.call);
+      const read = rest.read + r.read;
+      setLimited(r.left > 0 ? read : null);
+      setRest(r.left > 0 ? { keys: new Set([...rest.keys, ...r.keys]), left: r.left, read, tokens: rest.tokens + Math.max(0, r.call.use.tokens - s.use.tokens) } : null);
+      if (r.endFailed.failed) setEndRead('partly');
+      if (down) setEndDown(down);
+      const stop = failed ? readingsAfter(failed) : null;
+      if (stop) setReadings(stop);
     } finally { setBusy(false); }
   };
   const save = async (choice: SaveChoice) => {
@@ -323,7 +345,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${editor.error}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
 
   return shell(

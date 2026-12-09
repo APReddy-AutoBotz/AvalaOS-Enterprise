@@ -652,6 +652,39 @@ test('the cap reached: the list\'s order with its line, no reading during the ca
   expect((await standInLog(call)).filter(c => c.task === 'answerFromNotes').length).toBeGreaterThan(0);
 });
 
+// Readiness plan 5.4: past 60 open questions the end reads the 60 that matter most; the rest are read on the
+// analyst's word, within the call's cap, and what they find joins the review ticked as the review ticks it.
+test('past 60 questions: "Read the other N" reads the rest, and what it finds joins the review', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const topics = ['freight', 'rebates', 'duty', 'retention', 'escrow', 'royalties', 'samples', 'consignment', 'warranty', 'insurance'];
+  const many = { ...gold, openQuestions: [...gold.openQuestions, ...Array.from({ length: 70 }, (_, i) => ({ id: `q-many-${i + 1}`, target: { kind: 'meta', field: 'flow' }, question: `How are ${topics[i % 10]} charges of kind ${i + 1} approved in batch ${Math.floor(i / 10) + 1}?`, whyItMatters: 'Asked in a made-up test.', owner: null, status: 'open' }))] };
+  // Every reply names the last of them; it is kept only when that question is in the call read.
+  const found = { answers: [{ questionId: '@kind 70 approved', value: 'The buyer', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'Freight is approved by the buyer' }] };
+  await withStandIns(context, { answerFromNotes: Array(10).fill(found), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page, 'admin', many);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Freight is approved by the buyer.');
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('end-limited')).toHaveText('Read against the 60 questions that matter most. The rest can be answered from these notes in Closing the gaps.');
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick in the questions read so far. Save keeps your notes with the process.');
+  const before = (await standInLog(call)).filter(c => c.task === 'answerFromNotes').length;
+  const button = review.getByTestId('read-rest');
+  await expect(button).toHaveText(/^Read the other \d+ questions$/);
+
+  await button.click();
+  await expect(review.getByTestId('review-answers')).toContainText('The buyer', { timeout: 20_000 });
+  expect((await standInLog(call)).filter(c => c.task === 'answerFromNotes').length).toBeGreaterThan(before);
+  await expect(review.getByTestId('read-rest')).toHaveCount(0);
+  await expect(review.getByTestId('end-limited')).toHaveCount(0);
+  await expect(review.getByTestId('review-line')).toHaveText('Tick what to keep. Nothing is saved until you press Save.');
+  // Found after End, it comes in ticked, as a stated answer is.
+  await expect(review.getByTestId('review-answers').getByRole('checkbox').first()).toBeChecked();
+});
+
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;
 // from 80% of the notes' room the panel says what is left. Download my notes is on the panel all through the call (1.2).
 test('two failed readings in a row say so; nearly full notes say what is left; Download my notes is on the panel', async ({ page, context }) => {
