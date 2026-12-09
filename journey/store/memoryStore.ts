@@ -168,6 +168,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const rows = (state.draftChanges ??= []);
     rows.push({ id: (rows[rows.length - 1]?.id ?? 0) + 1, workspaceId, processId, kind, person, change, items, actor: state.me?.id ?? null, at: now() });
   };
+  /** Another tab's saved drafts, edits and change record, read again before a draft is opened or saved (not in the demo). */
+  const readDraftsAgain = () => {
+    if (demo) return;
+    const fresh = load();
+    state = { ...state, revisions: fresh.revisions ?? state.revisions, edits: fresh.edits ?? state.edits, draftChanges: fresh.draftChanges ?? state.draftChanges };
+  };
   const changesSeen = (workspaceId: string, processId: string) => (state.draftChanges ?? []).filter(d => (d.processId === processId && d.person) || (d.workspaceId === workspaceId && d.processId === null)).length;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   /** The workspace of a board item, for the member rules. */
@@ -353,6 +359,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async getModel(revisionId) { requireMe(); return state.revisions.find(r => r.id === revisionId)?.model ?? null; },
     async startDraft(processId) {
       requireMe();
+      // What another tab saved counts, as on the server: the drafts are read again first (two people, readiness 1.4).
+      readDraftsAgain();
       const { p, w } = workspaceOf(processId);
       const existing = state.revisions.find(r => r.processId === processId && r.state === 'working');
       if (existing) return { revisionId: existing.id, revNo: existing.revNo, seq: existing.seq, model: existing.model, modelHash: existing.modelHash };
@@ -368,6 +376,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async savePatch(revisionId, expectedSeq, patch, origin, summary) {
       requireMe();
+      readDraftsAgain();
       const rev = state.revisions.find(r => r.id === revisionId);
       if (!rev) throw new StoreError(404, 'Revision not found.');
       const { w } = workspaceOf(rev.processId);

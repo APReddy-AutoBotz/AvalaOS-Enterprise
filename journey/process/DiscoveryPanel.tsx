@@ -32,6 +32,8 @@ import { inputEdit, type InputCard, type InputValue } from '../../domain/discove
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
 import { CAP_LINE, canReadWords, canUpdateDraft } from '../../domain/discovery/limits.ts';
 import { sessionSummary } from '../../domain/discovery/summary.ts';
+import { answeredMeanwhile, meanwhileLine } from '../../domain/questions/meanwhile.ts';
+import { resumedLine } from '../../domain/discovery/resumed.ts';
 import {
   BUSY_LINE, commitSessionStep, countedReading, countSaved, dropLater, emptyState, FULL_LINE, keepAnswer, keepLater, keysBeingWritten, laterFor, readingsReviewed, readingsStarted, sourcesRead, takingInto, waitingAgainst,
   readState, reviewedReading, savedCount, skip, startedLine, startedReading, tookIntoSource, usedCall, type LaterWords, type SessionStep, type StoredSession,
@@ -82,11 +84,14 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [allowanceGone, setAllowanceGone] = React.useState(false);
+  const [resumed, setResumed] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const [s, r] = await Promise.all([store.getDiscoverySession(process.id), store.latestExtraction(process.id)]);
     setSession(s);
     setRun(r);
+    // A session opened again after the draft changed under it says so once (readiness 1.5); a failed read says nothing.
+    if (s?.status === 'open') store.history(process.id).then(h => setResumed(resumedLine(s, h.revisions.find(x => x.state === 'working')?.updatedAt))).catch(() => {});
   }, [store, process.id]);
   React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
   React.useEffect(() => {
@@ -140,6 +145,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
+        // Someone else answered or set aside the same question since this screen last read the draft (readiness
+        // 1.4): theirs stands, the person is shown it, and the screen reads the draft again.
+        const taken = model ? answeredMeanwhile(model, d.model, op) : [];
+        if (taken.length) { say(meanwhileLine(taken)); announceProcessChanged(process.id); return false; }
         // Who answered, when and how (3.1), on what this edit answers or leaves with someone.
         const r = stampAnswered(op, { by: me, at: new Date().toISOString() })(d.model);
         if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', historyLine(summary, answeredIn(d.model, r.model), (op as HowOp).how));
@@ -302,6 +311,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     <section aria-label="Discovery" data-testid="discovery">
       {header}
       {notice && stage !== 'cards' && <Notice text={notice} />}
+      {resumed && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="discovery-resumed">{resumed}</p>}
       <ErrorNote message={error} />
       {allowanceGone && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-allowance">{WORDS.allowance(MONTH())}</p>}
       {capped && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-cap">{CAP_LINE}</p>}
