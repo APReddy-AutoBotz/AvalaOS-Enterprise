@@ -16,6 +16,7 @@
 // unsubscribe needs only the person's own token.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { commentLines, digestFacts, namedNeeds, needsDigest, type AssignedItem, type DigestProcessRow } from '../../../domain/work/digest.ts';
 import type { OpenComment } from '../../../domain/work/home.ts';
 import type { AccessLevel, Job } from '../../../domain/people/roles.ts';
@@ -113,7 +114,8 @@ async function digest(): Promise<Response> {
 }
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-notify', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -135,4 +137,4 @@ Deno.serve(withCors(async (req: Request) => {
     console.error('journey-notify', (e as Error).message);
     return fail(500, 'FAILED', 'Something went wrong. Try again in a minute.');
   }
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

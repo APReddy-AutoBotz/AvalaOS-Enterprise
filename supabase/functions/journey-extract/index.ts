@@ -18,6 +18,7 @@
 // Deployed with verify_jwt = false: 'create' checks the user's session; stages check the run token.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { READING_LIMIT, readingRefusal, readStartAnswer, type StartAnswer } from '../../../domain/extract/startLimit.ts';
 import { buildImageRequest, buildListingRequest, buildOpenAIRequest, isRetryableStatus, missingListsMessage, verifyExcerpts, LIMITS, type TaskDefinition } from '../../../domain/ai/gateway.ts';
 import { holdBackSegments, holdBackTexts, restoreHeld } from '../../../domain/ai/holdBack.ts';
@@ -644,7 +645,8 @@ async function recordCutoff(run: Run) {
 // ---- entry ----------------------------------------------------------------------------------
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-extract', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   // The platform key is not needed here: a workspace on its own key extracts without it (F04); a run that
@@ -689,4 +691,4 @@ Deno.serve(withCors(async (req: Request) => {
     default: return fail(400, 'INVALID_REQUEST', 'Unknown action.');
   }
   return reply(202, { ok: true });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

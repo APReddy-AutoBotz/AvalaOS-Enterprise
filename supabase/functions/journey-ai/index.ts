@@ -18,6 +18,7 @@
 // Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import {
   validateRequest, buildOpenAIRequest, buildImageRequest, verifyExcerpts, missingListsMessage,
   isRetryableStatus, monthlyBudgetExceeded, type ParsedResponse,
@@ -273,7 +274,8 @@ function withError(json: any, status: number, ok = false) {
 const STATUS_FOR: Record<string, string> = { PROVIDER_ERROR: 'provider_error', INVALID_OUTPUT: 'invalid_output', TRUNCATED: 'truncated', REFUSED: 'refused' };
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -547,4 +549,4 @@ Deno.serve(withCors(async (req: Request) => {
   await used();
   if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model, held: held.held.counts });
   return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model, held: held.held.counts });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

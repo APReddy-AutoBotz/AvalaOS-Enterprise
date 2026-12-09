@@ -9,6 +9,7 @@
 // ALLOWED_ORIGIN. Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { inviteEmail } from '../../../domain/people/inviteEmail.ts';
 import { validateEmail, type AccessLevel, type Job } from '../../../domain/people/roles.ts';
 
@@ -36,7 +37,8 @@ interface People {
 }
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async req => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async req => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -92,4 +94,4 @@ Deno.serve(withCors(async req => {
     return fail(502, 'EMAIL_FAILED', sent.status === 429 ? 'Too many emails sent today. Try again later.' : 'The email could not be sent. Try again later.');
   }
   return reply(200, { ok: true, sent: true, id: result?.id ?? null });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

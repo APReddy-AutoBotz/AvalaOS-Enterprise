@@ -1,0 +1,173 @@
+// Every server function tells the error monitor about an unexpected error (overnight plan, round 2, item 1;
+// advised in claude/platform-watch-plan-10-dec.md). Before this, a function's errors were only in the Supabase
+// logs, so nobody knew. What leaves: the function, the error's kind (its class name, or the function's own
+// code for an answer of 500 and above), its place in our code (file and line), and the HTTP status. Never the
+// error's message, the request, a person, a workspace or a key: an error's message can quote a person's text.
+//
+// Pure: the sending and the clock are passed in (`ServerWatchIo`), so each function adds one import and one
+// call. Nothing is sent until the server's secret SENTRY_DSN is set. At most once per kind and place per hour
+// in each running copy of a function (an edge function's copies come and go, so it is "at most", not "exactly").
+
+import { parseDsn, sentryEnvelope, sentryRequest } from '../ai/watch.ts';
+
+/**
+ * Codes that are the AI provider's trouble, not ours: the provider refused, timed out, or the key is out of
+ * credit. The platform key's trouble has its own watch (domain/ai/watch.ts), and a workspace's own key is the
+ * customer's; reporting these too would only repeat them.
+ */
+export const NOT_OURS = new Set([
+  'PROVIDER_ERROR', 'PROVIDER_LIMIT', 'PROVIDER_AUTH', 'PROVIDER_TIMEOUT', 'MODEL_UNAVAILABLE',
+  'KEY_REFUSED', 'KEY_NO_CREDIT', 'PLATFORM_UNAVAILABLE',
+]);
+
+/** What a caller gets when the function threw: plain words, no detail. */
+export const UNEXPECTED = { code: 'UNEXPECTED', message: 'Something went wrong. Try again in a minute.' };
+
+const word = (s: unknown, max: number) => String(s ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, max);
+
+/** The error's kind: its class name only (TypeError, ModelOpError …), cut to letters, digits and underscores. */
+export function errorKind(e: unknown): string {
+  if (e && typeof e === 'object') {
+    const n = word((e as { name?: unknown }).name, 40);
+    if (n) return n;
+    const c = word((e as { constructor?: { name?: unknown } }).constructor?.name, 40);
+    if (c && c !== 'Object') return c;
+  }
+  return typeof e === 'string' ? 'ThrownString' : 'Unknown';
+}
+
+/**
+ * The error's place: the first frame of its stack that is in our own code, as a path from the repository's
+ * root and a line ("domain/ai/gateway.ts:120"). Frames of the runtime or a library are skipped; nothing else of
+ * the stack leaves. Null when no frame is ours.
+ */
+export function errorPlace(e: unknown): string | null {
+  const stack = e && typeof e === 'object' ? (e as { stack?: unknown }).stack : null;
+  if (typeof stack !== 'string') return null;
+  for (const line of stack.split('\n').slice(1)) {
+    const m = /((?:supabase\/functions|domain|eval)\/[A-Za-z0-9_./-]+\.ts):(\d+)/.exec(line);
+    if (m) return `${m[1].replace(/\.\.\//g, '')}:${m[2]}`;
+  }
+  return null;
+}
+
+/** One thing to report: thrown, or answered with a status of 500 and above and one of our own codes. */
+export interface ServerError {
+  fn: string;
+  /** 'threw' when the handler threw; 'answered' when it answered 500 or above itself. */
+  how: 'threw' | 'answered';
+  /** The class name when thrown; the function's own code when answered. */
+  kind: string;
+  place: string | null;
+  status: number;
+}
+
+/** The key the hourly limit counts by: the function, how, kind and place. */
+export const errorKey = (e: ServerError) => [e.fn, e.how, e.kind, e.place ?? '-'].join('|');
+
+export function serverErrorEvent(e: ServerError, at: Date, eventId: string, environment = 'production'): Record<string, unknown> {
+  const fn = word(e.fn.replace(/-/g, '_'), 30).replace(/_/g, '-') || 'unknown';
+  const kind = word(e.kind, 40) || 'Unknown';
+  const place = e.place && /^[A-Za-z0-9_./-]+:\d+$/.test(e.place) ? e.place.slice(0, 120) : null;
+  const status = Number(e.status) || 0;
+  const title = e.how === 'threw'
+    ? `${fn}: unexpected ${kind}${place ? ` at ${place}` : ''}`
+    : `${fn}: answered ${status} ${kind}`;
+  return {
+    event_id: eventId,
+    timestamp: at.getTime() / 1000,
+    platform: 'javascript',
+    level: 'error',
+    logger: 'server-watch',
+    environment: word(environment, 30) || 'production',
+    message: { formatted: title },
+    fingerprint: ['server-error', fn, e.how, kind, place ?? '-'],
+    tags: { watch: 'server-error', fn, how: e.how, kind, status: String(status), ...(place ? { place } : {}) },
+  };
+}
+
+export interface ServerWatchIo {
+  /** The server's secret SENTRY_DSN ('' when not set). */
+  dsn: string;
+  environment?: string;
+  now?: () => Date;
+  newId?: () => string;
+  send: (req: { url: string; headers: Record<string, string>; body: string }) => Promise<number>;
+  log: (line: string) => void;
+}
+
+const HOUR = 60 * 60 * 1000;
+const randomId = () => {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+};
+
+/** A reporter for one running copy of a function: at most once per key per hour. Never throws. */
+export function serverReporter(io: ServerWatchIo) {
+  const last = new Map<string, number>();
+  return async (e: ServerError): Promise<'sent' | 'not_due' | 'no_dsn' | 'send_failed'> => {
+    try {
+      const now = (io.now ?? (() => new Date()))();
+      const key = errorKey(e), seen = last.get(key);
+      if (seen !== undefined && now.getTime() - seen < HOUR) return 'not_due';
+      last.set(key, now.getTime());
+      const dsn = parseDsn(io.dsn);
+      if (!dsn) { io.log(`server watch: ${e.fn} ${e.how} ${word(e.kind, 40)}; the error monitor is not set up (SENTRY_DSN)`); return 'no_dsn'; }
+      const event = serverErrorEvent(e, now, (io.newId ?? randomId)(), io.environment || 'production');
+      const status = await io.send(sentryRequest(dsn, sentryEnvelope(dsn, event, now)));
+      if (status < 200 || status >= 300) { io.log(`server watch: the error monitor answered ${status}`); return 'send_failed'; }
+      return 'sent';
+    } catch (err) {
+      io.log(`server watch: could not report (${errorKind(err)})`);
+      return 'send_failed';
+    }
+  };
+}
+
+/** Our own code in an answer `{ ok: false, error: { code } }`, cut to a word; null otherwise. */
+export function answerCode(body: unknown): string | null {
+  const code = body && typeof body === 'object' ? (body as { error?: { code?: unknown } }).error?.code : null;
+  const w = word(code, 40);
+  return w || null;
+}
+
+/** Whether an answer is ours to report: 500 and above, with a code that is not the provider's trouble. */
+export function answerToReport(status: number, code: string | null): boolean {
+  return status >= 500 && !(code && NOT_OURS.has(code));
+}
+
+/**
+ * Wraps a function's handler. A throw is reported (kind and place) and answered 500 with plain words, where
+ * before it reached Deno's own bare 500 with no CORS headers; an answer of 500 and above with one of our own
+ * codes is reported (status and code) and passed on as it was. It goes inside withCors, so the 500 it makes still
+ * gets the CORS headers: `Deno.serve(withCors(watchServer(fn, io)(handler), …))`.
+ */
+export function watchServer(fn: string, io: ServerWatchIo) {
+  const report = serverReporter(io);
+  return (handler: (req: Request) => Response | Promise<Response>) => async (req: Request): Promise<Response> => {
+    let res: Response;
+    try {
+      res = await handler(req);
+    } catch (e) {
+      io.log(`${fn}: unexpected ${errorKind(e)}${errorPlace(e) ? ` at ${errorPlace(e)}` : ''}`);
+      await report({ fn, how: 'threw', kind: errorKind(e), place: errorPlace(e), status: 500 });
+      return new Response(JSON.stringify({ ok: false, error: UNEXPECTED }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (res.status >= 500) {
+      let code: string | null = null;
+      try { code = answerCode(await res.clone().json()); } catch { code = null; }
+      if (answerToReport(res.status, code)) await report({ fn, how: 'answered', kind: code ?? 'NO_CODE', place: null, status: res.status });
+    }
+    return res;
+  };
+}
+
+/** The sending, from a fetch the function passes in. The answer's body is not read. */
+export function monitorSend(f: typeof fetch): ServerWatchIo['send'] {
+  return async req => {
+    const r = await f(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'error' });
+    try { await r.body?.cancel(); } catch { /* nothing to read */ }
+    return r.status;
+  };
+}
