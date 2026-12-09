@@ -41,7 +41,7 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
-import { keepSettingFrom, keptFromAi } from '../../../domain/ai/keepFromAi.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
 } from '../../../domain/ai/providers.ts';
@@ -69,15 +69,6 @@ async function rest(path: string, init: RequestInit = {}): Promise<any> {
   const text = await res.text();
   if (!res.ok) throw new Error(`database ${res.status}: ${text.slice(0, 300)}`);
   return text ? JSON.parse(text) : null;
-}
-
-/** Whether the workspace keeps Discovery answers and notes away from the AI (keepFromAi.ts). Not migrated yet: off. */
-async function keepFromAiSetting(workspaceId: string): Promise<boolean> {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/workspace_settings?workspace_id=eq.${workspaceId}&select=keep_from_ai`, { headers: service() });
-  // 400: the column is not in the database yet (the migration keep_from_ai not applied), so no workspace keeps it.
-  if (res.status === 400) { await res.body?.cancel(); return false; }
-  if (!res.ok) throw new Error(`settings lookup failed (${res.status})`);
-  return keepSettingFrom(await res.json());
 }
 
 async function sha256hex(s: string): Promise<string> {
@@ -526,11 +517,9 @@ async function createRun(req: Request, body: any): Promise<Response> {
   const rows: any[] = await rest(`process_sources?process_id=eq.${processId}&id=in.(${sourceIds.join(',')})&archived_at=is.null&select=source_key,title,kind,format,inferred,segments`);
   if (!Array.isArray(rows) || rows.length !== new Set(sourceIds).size) return fail(404, 'SOURCE_NOT_FOUND', 'A source was not found for this process.');
   const sources = rows.map(r => ({ sourceId: r.source_key, title: r.title, kind: r.kind || r.format, segments: r.segments, ...(r.inferred ? { inferred: true } : {}) }));
-  // Readiness 2.3 (night 2, item 9; awaits the owner's decision): a workspace that keeps Discovery answers and notes
-  // away from the AI reads no source holding a person's own words. Off unless its settings row says so; a database
-  // without the setting's column reads as off, as today.
-  const kept = keptFromAi(await keepFromAiSetting(workspaceId), { action: 'read', sourceKeys: sources.map(s => String(s.sourceId)) });
-  if (kept) return fail(422, kept.code, kept.message);
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts).
+  const kept = await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(workspaceId)}`, { headers: service() }), { action: 'read', sourceKeys: sources.map(s => String(s.sourceId)) });
+  if (kept) return fail(kept.status, kept.code, kept.message);
   const total = sources.reduce((n, s) => n + s.segments.reduce((k: number, x: any) => k + String(x?.text ?? '').length, 0), 0);
   if (total > LIMITS.maxTotalChars * 2) return fail(413, 'TOO_LARGE', 'The sources are too large for one extraction.');
   const processName = String(procRows[0].name ?? '');
