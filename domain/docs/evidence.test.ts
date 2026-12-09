@@ -11,7 +11,7 @@ import { deriveProposals } from '../workitems/derive.ts';
 import type { Proposal } from '../workitems/register.ts';
 import { testPack } from './tests.ts';
 import { toMarkdown } from './markdown.ts';
-import { buildEvidence, NOT_RECORDED, type EvidenceInput } from './evidence.ts';
+import { buildEvidence, NOT_RECORDED, type EvidenceInput, dateTime } from './evidence.ts';
 import type { DocTree } from './tree.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
@@ -213,4 +213,15 @@ test('while the list of members has not loaded (or failed), nobody reads "No lon
   const rows = tableOf(buildEvidence(fixture({ model: m, names: {} })), '7', 'Answered').rows;
   assert.equal(rows.find(r => r[1]!.text === 'Answer x.')![2]!.text, NOT_RECORDED);
   assert.ok(!JSON.stringify(rows).includes('No longer in this workspace'));
+});
+
+test('"Questions answered" gives the day and the time of an answer, in UTC', () => {
+  const id = gold.openQuestions.find(q => q.status === 'open')!.id;
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: 'Answer t.', answeredBy: ANA, answeredAt: '2026-12-08T14:03:41.000Z', answeredHow: 'typed' });
+  const rows = tableOf(buildEvidence(fixture({ model: m })), '7', 'Answered').rows;
+  assert.equal(rows.find(r => r[1]!.text === 'Answer t.')![3]!.text, '8 December 2026, 14:03 UTC');
+  assert.equal(dateTime('2026-12-08T04:05:00.000Z'), '8 December 2026, 04:05 UTC');
+  assert.equal(dateTime(null), NOT_RECORDED);
+  assert.equal(dateTime('yesterday'), NOT_RECORDED);
 });

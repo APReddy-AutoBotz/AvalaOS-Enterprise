@@ -3,7 +3,7 @@
 // reached while it is open.
 import React from 'react';
 import { approvalCountsLine } from '../../domain/questions/approvalCounts.ts';
-import { answeredSinceLine } from '../../domain/questions/answeredSince.ts';
+import { answeredLinkWords, answeredSinceLine } from '../../domain/questions/answeredSince.ts';
 import { changeLines, keepIntro, keepTitle, reasonHelp, reasonProblem, REASON_LABEL, UNNAMED_APPROVER } from '../../domain/docs/versions.ts';
 import { longDate } from './keepVersion.ts';
 import type { PreparedApproval } from './keepVersion.ts';
@@ -49,7 +49,7 @@ export function ApproveDialog({ prepared, busy, error, onApprove, onClose, reaso
         {/* The two numbers (part L, pull request 5): open questions that could still change what is approved. */}
         {countsLine && <p className={cx('mt-4 rounded-lg px-3 py-1.5 text-sm', prepared.counts?.open ? 'bg-amber-50 text-amber-950 ring-1 ring-inset ring-amber-200' : 'bg-slate-50 text-slate-700')} data-testid="approve-counts">{countsLine}</p>}
         {/* Questions answered since the version before, and how many the AI read (3.4). */}
-        {answeredLine && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700" data-testid="approve-answered">{answeredLine}{evidenceHref && prepared.answered?.answered ? <> <a href={evidenceHref} target="_blank" rel="noopener" className="font-semibold text-[#002C4B] underline underline-offset-2">See them in the evidence pack</a></> : null}</p>}
+        {answeredLine && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700" data-testid="approve-answered">{answeredLine}{evidenceHref && prepared.answered?.answered ? <> <a href={evidenceHref} target="_blank" rel="noopener" className="font-semibold text-[#002C4B] underline underline-offset-2">{answeredLinkWords(prepared.answered)}</a></> : null}</p>}
         <label className="mt-5 block text-sm font-semibold text-slate-900" htmlFor="approve-reason">{REASON_LABEL}</label>
         <p className="text-xs text-slate-500" id="approve-reason-help">{reasonHelp(N)}</p>
         <textarea id="approve-reason" name="reason" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} aria-describedby="approve-reason-help" aria-invalid={(tried || Boolean(reason.trim())) && Boolean(problem) || undefined}

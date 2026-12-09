@@ -97,6 +97,13 @@ const date = (iso: string | null | undefined): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? NOT_RECORDED : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
+/** The day and the time, in UTC: "8 December 2026, 14:03 UTC" (the review chat's walk of 8 December 2026: the day alone left two answers of one day unordered). */
+export const dateTime = (iso: string | null | undefined): string => {
+  const day = date(iso);
+  if (day === NOT_RECORDED) return day;
+  const d = new Date(iso!);
+  return `${day}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+};
 const notRecorded = (): Cell => ({ text: NOT_RECORDED, missing: true });
 /** A person by name; never an email address, which some older records hold in place of a name. */
 const personCell = (name: string | null | undefined): Cell => (name && name.trim() && !name.includes('@') && name !== 'you' ? { text: name.trim() } : notRecorded());
@@ -108,7 +115,7 @@ const answeredCtx = (input: EvidenceInput) => {
   // Only once the list of members is there: an empty list means it has not loaded (or failed), never that all left.
   const known = Object.keys(input.names).length > 0;
   const person = (id: string | null): Cell => (id && known && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
-  return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
+  return { person, date: (iso: string | null) => dateTime(iso), source: (key: string) => titles.get(key) ?? null };
 };
 
 /** Where a requirement came from, in words, and the source passages behind that. */
