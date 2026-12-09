@@ -125,6 +125,9 @@ export type MemoryStore = JourneyStore & { approveWithoutCopy(revisionId: string
 export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore {
   const demo = options.demo !== undefined;
   let state: State = demo ? { ...empty(), ...(structuredClone(options.demo) as Partial<State>) } : load();
+  // Another window of this browser wrote the store (here, the server): follow it, as the live site's next read of the
+  // server would. So a call window sees a question answered in the main window while the call ran (readiness plan 1.5).
+  if (!demo && typeof window !== 'undefined') window.addEventListener('storage', e => { if (e.key === KEY) state = load(); });
   const listeners = new Set<(me: Me | null) => void>();
   const save = () => {
     if (demo) return;

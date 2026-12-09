@@ -154,6 +154,8 @@ export const CALL_WORDS = {
   readRest: (n: number, tokens: number | null) => `Read the other ${n} ${n === 1 ? 'question' : 'questions'}${tokens ? `: about ${tokens.toLocaleString('en-GB')} tokens` : ''}`,
   readingRest: 'Reading your notes against the other questions…',
   restNoRoom: (n: number) => `The other ${n} ${n === 1 ? 'question' : 'questions'} cannot be read here: this call has used its share of AI. They stay open on the process.`,
+  /** Readiness plan 1.5: someone else answered the question while this call ran; not ticked, so Save does not replace it. */
+  answeredSince: (answer: string) => `Answered since this call started${answer ? `: "${answer.length > 160 ? `${answer.slice(0, 157)}…` : answer}"` : ''}. Not ticked, so Save keeps that answer; tick it to record this call's answer in its place.`,
   reviewHeading: 'What the call settled',
   reviewLine: 'Tick what to keep. Nothing is saved until you press Save.',
   /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */

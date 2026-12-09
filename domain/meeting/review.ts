@@ -68,6 +68,11 @@ function originOf(key: string, s: CallState, ctx: { list: BriefItem[]; triage: T
 export interface ReviewAnswer {
   /** The entry's id: `answer:{key}`. */
   id: string;
+  /**
+   * Its question was answered by someone else since this call started (readiness plan 1.5): that answer, and the entry
+   * is not ticked, so Save does not replace it unless the analyst ticks it.
+   */
+  answeredSince?: string;
   key: string;
   question: string;
   display: string;
@@ -154,7 +159,21 @@ export interface Review {
   shape: boolean;
 }
 
-export interface ReviewContext { model: ProcessModel; list: BriefItem[]; triage: Triage; timeZone?: string }
+export interface ReviewContext {
+  model: ProcessModel; list: BriefItem[]; triage: Triage; timeZone?: string;
+  /** The record as it stands at End, read again: a question answered since the call started is not ticked. */
+  recordNow?: ProcessModel | null;
+}
+
+/** The answer given since the call started to a question open when it started, if any (readiness plan 1.5). */
+export function answeredSinceOf(item: { questionIds?: readonly string[] }, before: ProcessModel, now: ProcessModel | null | undefined): string | null {
+  if (!now) return null;
+  for (const id of item.questionIds ?? []) {
+    const was = before.openQuestions.find(q => q.id === id), is = now.openQuestions.find(q => q.id === id);
+    if (was?.status === 'open' && is?.status === 'answered') return (is.answer ?? '').trim();
+  }
+  return null;
+}
 
 /** The provisional reference of a quote, before the notes are a source: used only for the confirmed-value line. */
 const DRAFT_REF = (excerpt: string): SourceRef => ({ sourceId: 'call-notes', excerpt, locator: {} });
@@ -191,10 +210,11 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     const needs = o.kind === 'input' ? figureNeeds(f.itemKey, n.text) : null;
     const held = heldBack(f);
     const whole = checkWholeOf(f, s, { name: ctx.model.meta.name, list: ctx.list, triage: ctx.triage });
+    const since = o.kind === 'item' ? answeredSinceOf(o.item, ctx.model, ctx.recordNow) : null;
     const out = o.kind === 'item' ? answerAgainstConfirmed(ctx.model, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: DRAFT_REF(f.quote) }, write: x => ({ model: x, patch: [] }) }) : null;
     answers.push({
       id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), certainty: f.certainty,
-      ticked: f.certainty === 'stated' && !needs && !held && !whole, heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
+      ticked: f.certainty === 'stated' && !needs && !held && !whole && since === null, ...(since !== null ? { answeredSince: since } : {}), heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
       input: o.kind === 'input', line: out?.line ?? null, needsPeriod: needs === 'period', needsUnit: needs === 'unit',
     });
   }

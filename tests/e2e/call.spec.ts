@@ -685,6 +685,38 @@ test('past 60 questions: "Read the other N" reads the rest, and what it finds jo
   await expect(review.getByTestId('review-answers').getByRole('checkbox').first()).toBeChecked();
 });
 
+// Readiness plan 1.5: two analysts on one process. A question someone answered in another window while this call ran
+// is listed in the review with that answer and not ticked, so Save keeps it.
+test('a question answered elsewhere while the call ran: the review shows that answer and leaves this one unticked', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const QUESTION = 'Who approves credit notes above the limit?';
+  const withCredit = { ...gold, openQuestions: [...gold.openQuestions, { id: 'q-credit', target: { kind: 'meta', field: 'flow' }, question: QUESTION, whyItMatters: 'Made up for this test.', owner: null, status: 'open' }] };
+  const found = { answers: [{ questionId: '@Who approves credit notes', value: 'The finance manager', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'Credit notes above the limit go to the finance manager' }] };
+  await withStandIns(context, { answerFromNotes: Array(8).fill(found), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page, 'admin', withCredit);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Credit notes above the limit go to the finance manager.');
+
+  // Another analyst answers it meanwhile (here, written from the main window, as a Save there would).
+  await page.evaluate(KEY => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    const w = s.revisions.find((r: { state: string }) => r.state === 'working');
+    const q = w.model.openQuestions.find((x: { id: string }) => x.id === 'q-credit');
+    Object.assign(q, { status: 'answered', answer: 'The controller', answeredAt: new Date().toISOString(), answeredHow: 'typed' });
+    w.seq += 1;
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, KEY);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  const entry = review.getByTestId('review-answers').locator('li').filter({ hasText: QUESTION });
+  await expect(entry.getByTestId('answered-since')).toHaveText('Answered since this call started: "The controller". Not ticked, so Save keeps that answer; tick it to record this call\'s answer in its place.');
+  await expect(entry.getByRole('checkbox')).not.toBeChecked();
+});
+
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;
 // from 80% of the notes' room the panel says what is left. Download my notes is on the panel all through the call (1.2).
 test('two failed readings in a row say so; nearly full notes say what is left; Download my notes is on the panel', async ({ page, context }) => {

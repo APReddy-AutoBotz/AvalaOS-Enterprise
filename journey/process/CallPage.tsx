@@ -43,6 +43,15 @@ interface Loaded {
   sources: SourceRow[]; session: ReturnType<typeof readState> | null; myName: string;
 }
 
+/** The record as it stands now (the working draft, else the approved revision); null when it cannot be read. */
+async function readRecordNow(store: JourneyStore, processId: string): Promise<ProcessModel | null> {
+  try {
+    const revisions = await store.listRevisions(processId);
+    const current = revisions.find((r: RevisionRow) => r.state === 'working') ?? revisions.find((r: RevisionRow) => r.state === 'approved');
+    return current ? await store.getModel(current.id) : null;
+  } catch { return null; }
+}
+
 async function load(store: JourneyStore, processId: string, me: Me): Promise<Loaded | string> {
   const process = await store.getProcess(processId);
   if (!process) return 'This process could not be found, or you are not a member of its workspace.';
@@ -110,6 +119,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   // How far the end reading read the notes, and the usual words when it failed because the AI is unavailable.
   const [endRead, setEndRead] = React.useState<EndRead>('read');
   const [endDown, setEndDown] = React.useState<string | null>(null);
+  // The record as it stands at End, read again (readiness plan 1.5): a question someone answered since is not ticked.
+  const [recordNow, setRecordNow] = React.useState<ProcessModel | null>(null);
   // Past 60 questions (readiness plan 5.4): what the end reading read, so "Read the other N" reads the rest.
   const [rest, setRest] = React.useState<{ keys: Set<string>; left: number; read: number; tokens: number } | null>(null);
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
@@ -218,6 +229,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     if (!s) return;
     setBusy(true); setError(null);
     try {
+      setRecordNow(await readRecordNow(store, processId));
       if (readings === 'ok') {
         let failed: unknown = null;
         let down: string | null = null;
@@ -262,7 +274,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const s = latest.current;
     if (!s) return;
     setBusy(true); setError(null);
-    const rctx = { model, list, triage, timeZone: ZONE };
+    const rctx = { model, list, triage, timeZone: ZONE, recordNow };
     try {
       // The notes are kept as a source first, then the one edit (domain/meeting/save.ts); a retry reuses that source.
       const r = await saveCall({
@@ -341,7 +353,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   </>);
 
   if (view === 'review' && call) {
-    const review = buildReview(call, { model, list, triage, timeZone: ZONE });
+    const review = buildReview(call, { model, list, triage, timeZone: ZONE, recordNow });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${editor.error}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
