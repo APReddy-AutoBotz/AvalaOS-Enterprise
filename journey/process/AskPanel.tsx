@@ -10,6 +10,7 @@ import { RECORDED_LABEL } from '../../domain/assistant/recorded.ts';
 import { answerAction, citedFacts, figureTiles, followUps, STAGE_ORDER } from '../../domain/assistant/present.ts';
 import type { ProcessAssessment } from '../../domain/assess/process.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
+import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
 import { AskMark, Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
 import { SidePanel, SourceList } from './widgets.tsx';
 import { nextQuestion, submitQuestion, waitingNote } from '../../domain/assistant/queue.ts';
@@ -55,7 +56,7 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
   React.useEffect(() => {
     let live = true;
     subject.load().then(r => { if (live) setRecord(r); })
-      .catch(e => { if (live) setLoadError(messageOf(e)); });
+      .catch(e => { if (live) setLoadError(storeFailureOf(e, 'load')); });
     return () => { live = false; };
   }, [subject]);
 
@@ -64,7 +65,7 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
   const ask = (text: string) => {
     setError(null);
     let q: string;
-    try { q = validateQuestion(text, subject.noun); } catch (x) { setError(x instanceof AskError ? x.message : messageOf(x)); return; }
+    try { q = validateQuestion(text, subject.noun); } catch (x) { setError(x instanceof AskError ? x.message : storeFailureOf(x, 'load')); return; }
     setQuestion('');
     const step = submitQuestion({ ready: Boolean(record), busy, waiting }, q);
     if (step.ask) run(step.ask); else setWaiting(step.waiting);
@@ -85,7 +86,7 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
       const answer = readAnswer(r.data, facts);
       setTurns(t => t.map((x, i) => (i === t.length - 1 ? { ...x, answer, recorded: r.recorded } : x)));
     } catch (x) {
-      const line = askFailure(messageOf(x));
+      const line = askFailure(storeFailureOf(x, 'load'));
       setTurns(t => t.map((y, i) => (i === t.length - 1 ? { ...y, error: line } : y)));
       // The question goes back into the box, unless something else has been typed there since (overnight plan of
       // 9 December 2026: what the person typed stays in the box).

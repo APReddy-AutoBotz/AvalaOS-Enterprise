@@ -12,6 +12,7 @@ import { applicationNames, ownWordsEdits, ownWordsSource, sourceDate } from '../
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { openDiscovery } from './openDiscovery.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
 import { Button, ErrorNote, messageOf } from '../ui.tsx';
 
 const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
@@ -43,7 +44,7 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
         if (patch.length) await store.savePatch(draft.revisionId, draft.seq, patch, 'user', 'The brief, from the start in your own words');
       }
       onSaved();
-    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { setError(storeFailureOf(e)); } finally { setBusy(false); }
   };
 
   return (

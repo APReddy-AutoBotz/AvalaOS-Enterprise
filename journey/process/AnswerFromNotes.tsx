@@ -9,6 +9,7 @@ import type { IngestSegment } from '../../domain/ingest/segment.ts';
 import type { TriageItem } from '../../domain/questions/triage.ts';
 import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding, type Proposal } from '../../domain/questions/notes.ts';
 import type { JourneyStore } from '../store/types.ts';
+import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
 import { Button, cx, messageOf } from '../ui.tsx';
 import type { ModelEditor } from './useModelEditor.ts';
 import { buildAnswer } from '../../domain/questions/answer.ts';
@@ -97,7 +98,7 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
       if (next) { onChange(maxLength ? next.slice(0, maxLength) : next); setCut(Boolean(maxLength && next.length > maxLength)); if (text) onSpoken?.(); }
     }
     // Speaking cannot work again soon after a key or allowance failure: the line says typing still does.
-    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, messageOf(e))); }
+    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, storeFailureOf(e, 'load'))); }
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
@@ -240,7 +241,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
 }
 
 /** A failed reading in plain words: the server's code decides (`readingFailedLine`). */
-export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, messageOf(e));
+export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, storeFailureOf(e, 'load'));
 
 /** The words kept on this device; never throws (storage may be off or full). */
 function readKept(key: string): string {

@@ -15,6 +15,7 @@ import { planQuestions } from '../../domain/questions/firstList.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
+import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { InlineText } from './widgets.tsx';
@@ -58,7 +59,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       const [list, latest] = await Promise.all([store.listSources(processId), store.latestExtraction(processId)]);
       setSources(list);
       setRun(latest);
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(storeFailureOf(e, 'load')); }
   }, [store, processId]);
   React.useEffect(() => { load(); }, [load]);
 
@@ -99,7 +100,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
         out.push({ file: file.name, message: `Added: ${what}.`, ok: true });
       } catch (e) {
-        out.push({ file: file.name, message: messageOf(e), ok: false });
+        out.push({ file: file.name, message: storeFailureOf(e), ok: false });
       }
     }
     setUploading(null);
@@ -121,7 +122,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(messageOf(e));
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(storeFailureOf(e, 'load'));
     }
   };
 
@@ -200,7 +201,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(messageOf(e)); } }}>Archive</button>
+                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(storeFailureOf(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
@@ -274,7 +275,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
     setSet(cs);
     setPicked(new Set(cs.changes.filter(c => c.defaultSelected).map(c => c.id)));
   }, [store, processId, extracted]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(storeFailureOf(e, 'load'))); }, [load]);
 
   if (error && !set) return <ErrorNote message={error} />;
   if (!set || !current) return <p className="text-sm text-slate-500">{REVIEW_WORDS.comparing}</p>;
@@ -295,7 +296,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(messageOf(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(storeFailureOf(e)); setBusy(false); return; }
       }
     }
   };

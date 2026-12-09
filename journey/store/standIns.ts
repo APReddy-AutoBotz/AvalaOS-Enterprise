@@ -10,7 +10,7 @@
 // The rules (which calls are answered, which refused) are domain/ai/standIn.ts.
 import type { Segment } from '../../domain/ai/gateway.ts';
 import { EXTRACTION, standInFailure, standInReading, standInRefusal, standInReply, standInTranscript, TRANSCRIBE, type ReadSources, type StandInReplies } from '../../domain/ai/standIn.ts';
-import { StoreError } from './types.ts';
+import { StoreError, type JourneyStore } from './types.ts';
 
 export interface StandInCall { task: string; answered: boolean; why?: string; sources?: ReadSources[]; /** Noticing (5b): the person's words it was given, segment by segment. */ said?: string[] }
 export interface StandIn {
@@ -76,4 +76,27 @@ export function standInFromPage(): StandIn | undefined {
       return heard.text;
     },
   };
+}
+
+/**
+ * The browser tests' stand-in for a server that fails apart from the AI (night 2, item 1): a test sets
+ * `window.__avalaFaults = { savePatch: [{ status: 0, message: 'Failed to fetch' }], … }` before the page loads, and
+ * each named store call throws the next failure in its list once, as the live store would, then works as before.
+ * Only a test build reaches this file (scripts/check-no-stand-ins.mjs).
+ */
+export function withFaultsFromPage(store: JourneyStore): JourneyStore {
+  const page = globalThis as unknown as { __avalaFaults?: Record<string, { status: number; message: string; code?: string }[]> };
+  const faults = page.__avalaFaults;
+  if (!faults || typeof faults !== 'object') return store;
+  return new Proxy(store, {
+    get(target, name, receiver) {
+      const value = Reflect.get(target, name, receiver);
+      if (typeof name !== 'string' || typeof value !== 'function' || !Array.isArray(faults[name])) return value;
+      return (...args: unknown[]) => {
+        const next = faults[name]!.shift();
+        if (next) return Promise.reject(new StoreError(next.status, next.message, next.code));
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
 }

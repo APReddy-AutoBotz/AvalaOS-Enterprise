@@ -13,6 +13,7 @@ import { DEFAULT_DOCUMENT_SETTINGS } from '../../domain/docs/branding.ts';
 import { applicationSuggestions, suggestionsFor, workItemSuggestions, type Suggestion } from '../../domain/assistant/suggest.ts';
 import { lookSummary } from '../../domain/assistant/sourceLook.ts';
 import { lookInSources, useQuestionPlan, useSourceLook, writeDismissed } from './sourceLook.ts';
+import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
 import { Button, ErrorNote, messageOf, Spinner } from '../ui.tsx';
 
 const KIND_LABEL: Record<Suggestion['kind'], string> = { answer: 'An answer from the sources', 'work-item': 'Work to plan', application: 'From the applications list' };
@@ -41,14 +42,14 @@ export function SuggestionsPanel({ store, process, workspace, model, onReview }:
       // Documented as it is, no work is planned, so none is suggested (domain/plan/purpose.ts).
       const work = decisions && whatFollows(model).plansWork ? workItemSuggestions(planWork(model, decisions, reqs, docs.layouts).cov.notPlanned) : [];
       setRuled([...work, ...applicationSuggestions(model, apps)]);
-    }).catch(e => { if (live) setError(messageOf(e)); });
+    }).catch(e => { if (live) setError(storeFailureOf(e, 'load')); });
     return () => { live = false; };
   }, [store, process.id, process.workspaceId, model]);
 
   const lookAgain = async () => {
     setError(null);
     try { await lookInSources(store, process, model, true); } catch (x) {
-      setError(x instanceof StoreError && x.status === 501 ? 'Reading the sources needs the server. Sign in to Avala OS to look for answers there.' : messageOf(x));
+      setError(x instanceof StoreError && x.status === 501 ? 'Reading the sources needs the server. Sign in to Avala OS to look for answers there.' : storeFailureOf(x, 'load'));
     }
   };
 
