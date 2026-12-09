@@ -11,7 +11,7 @@ import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
-import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE } from '../ui.tsx';
+import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
@@ -342,6 +342,8 @@ function useAutosize(value: string) {
 }
 
 function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+  const modal = React.useRef<HTMLElement>(null);
+  useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);
   const [writing, setWriting] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
@@ -369,7 +371,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
   const heading = 'text-[13px] font-semibold text-slate-900';
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/25" onClick={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label={item.title} className="flex h-full w-full max-w-[44rem] flex-col bg-white shadow-[-28px_0_56px_-28px_rgba(15,23,42,0.35)]" onClick={e => e.stopPropagation()} data-testid="item-panel">
+      <aside ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={item.title} className="flex h-full w-full max-w-[44rem] flex-col bg-white shadow-[-28px_0_56px_-28px_rgba(15,23,42,0.35)]" onClick={e => e.stopPropagation()} data-testid="item-panel">
         <header className="flex items-center gap-2 border-b border-slate-100 px-6 py-3">
           <TypeGlyph type={item.type} />
           <span className="text-sm font-medium text-slate-700">{TYPE[item.type].label}</span>
@@ -510,6 +512,8 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
 
 /** New item: what kind, its title and, where it fits, its parent, owner, priority and description. */
 function NewItemDialog({ items, members, onAdd, onClose }: { items: WorkItem[]; members: Member[]; onAdd: (n: Parameters<typeof validateNewItem>[0]) => Promise<void>; onClose: () => void }) {
+  const modal = React.useRef<HTMLFormElement>(null);
+  useModalFocus(modal);
   const [type, setType] = React.useState<ManualType>('task');
   const [title, setTitle] = React.useState('');
   const [parentId, setParentId] = React.useState('');
@@ -535,7 +539,7 @@ function NewItemDialog({ items, members, onAdd, onClose }: { items: WorkItem[]; 
   };
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/25 px-4 py-16" onClick={() => { if (empty) onClose(); }}>
-      <form role="dialog" aria-modal="true" aria-label="New item" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); submit(); }}
+      <form ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New item" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); submit(); }}
         className="w-full max-w-lg rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="new-item">
         <h2 className="font-display text-lg font-semibold text-slate-900">New item</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">

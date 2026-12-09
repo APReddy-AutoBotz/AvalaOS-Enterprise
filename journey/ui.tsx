@@ -196,3 +196,31 @@ export function ago(iso: string | null, now = Date.now()): string {
   if (mins < 60 * 24 * 7) return `${Math.round(mins / 1440)} days ago`;
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
+
+/**
+ * A modal dialog built from a div (overnight plan, round 2, item 5): on opening, focus moves into it (to the element
+ * with `autoFocus` if any, else its first control, else the dialog itself); Tab and Shift+Tab stay inside it; on
+ * closing, focus goes back to what had it before, so a keyboard user carries on where they were. Pass the dialog's
+ * ref; the dialog needs `tabIndex={-1}` for the last case.
+ */
+export function useModalFocus(ref: React.RefObject<HTMLElement | null>) {
+  // What had focus when the dialog was first drawn: read during the first render, before an `autoFocus` inside it moves focus.
+  const [before] = React.useState(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  React.useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const inside = () => Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!box.contains(document.activeElement)) (inside()[0] ?? box).focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const all = inside();
+      if (!all.length) { e.preventDefault(); box.focus(); return; }
+      const first = all[0]!, last = all[all.length - 1]!;
+      if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); if (before && before.isConnected) before.focus(); };
+  }, [ref, before]);
+}

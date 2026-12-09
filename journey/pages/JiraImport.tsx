@@ -4,11 +4,13 @@ import React from 'react';
 import type { JourneyStore, Member } from '../store/types.ts';
 import { STATUS_LABEL } from '../../domain/workitems/board.ts';
 import { ImportError, planJiraImport, type ImportPlan } from '../../domain/workitems/jiraImport.ts';
-import { Button, ErrorNote, troubleOf, TypeGlyph, WORK_TYPE } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf, TypeGlyph, WORK_TYPE, useModalFocus } from '../ui.tsx';
 
 const SHOWN = 12;
 
 export function JiraImportDialog({ store, projectId, projectName, members, onDone, onClose }: { store: JourneyStore; projectId: string; projectName: string; members: Member[]; onDone: (count: number) => void; onClose: () => void }) {
+  const modal = React.useRef<HTMLDivElement>(null);
+  useModalFocus(modal);
   const [plan, setPlan] = React.useState<ImportPlan | null>(null);
   const [fileName, setFileName] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
@@ -33,7 +35,7 @@ export function JiraImportDialog({ store, projectId, projectName, members, onDon
   const kinds = plan ? (Object.entries(plan.counts) as [keyof typeof WORK_TYPE, number][]).map(([t, n]) => `${n} ${n === 1 ? WORK_TYPE[t].label.toLowerCase() : WORK_TYPE[t].plural.toLowerCase()}`).join(', ') : '';
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/25 px-4 py-16" onClick={() => { if (!busy) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Import from Jira" onClick={e => e.stopPropagation()} className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="jira-import">
+      <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import from Jira" onClick={e => e.stopPropagation()} className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="jira-import">
         <h2 className="font-display text-lg font-semibold text-slate-900">Import from Jira</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">In Jira, search for the issues to bring over, then choose Export → Export CSV (all fields). Pick that file here. You will see what comes over before anything is added to {projectName}.</p>
         <label className="mt-4 block text-sm font-medium text-slate-800">Jira CSV file
