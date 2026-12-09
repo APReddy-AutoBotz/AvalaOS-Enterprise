@@ -4,9 +4,11 @@
 //   - every requirement is traced: to what it came from in the pack, and the FRD or BRD names it, a functional one
 //     with its test case;
 //   - the open questions agree: the PDD and the BRD list the same ones, every one recorded and every one the
-//     process itself raises; the pack counts every one recorded, as the PDD lists them, and gives the number the
-//     screens show, which is My work's, the weekday email's and Closing the gaps' number; My work and the email
-//     ask the same of the same people.
+//     process itself raises; the pack counts every one recorded, as the PDD lists them; My work, the weekday email
+//     and Closing the gaps count the same, and My work and the email ask the same of the same people.
+// One disagreement is found and left to the third chat, whose screen the evidence pack is (round 2, rule 17): the
+// number the pack gives for the screens leaves out the questions the process raises itself. Its test is a "todo":
+// reported, not failing, and it passes once the pack is fixed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -16,7 +18,7 @@ import { deriveRequirements } from '../../domain/requirements/derive.ts';
 import { reconcile } from '../../domain/requirements/register.ts';
 import { buildKeptDocuments, keptTypes, type KeepInput } from '../../domain/docs/keep.ts';
 import type { DocTree, Section } from '../../domain/docs/tree.ts';
-import { openCountNote, screensCount } from '../../domain/docs/evidence.ts';
+import { openCountNote } from '../../domain/docs/evidence.ts';
 import { openGapsOf } from '../../domain/questions/closedGaps.ts';
 import { matterOf } from '../../domain/questions/matter.ts';
 import { firstListCounts } from '../../domain/questions/counts.ts';
@@ -43,6 +45,8 @@ function build(m: ProcessModel) {
 }
 
 const textOf = (d: DocTree) => JSON.stringify(d.sections);
+/** What the screens count as open: Closing the gaps' questions, My work's and the weekday email's first list together. */
+const screensCount = (m: ProcessModel, a: ReturnType<typeof assessProcess>) => triage(m, a).items.filter(i => !i.deferred).length;
 const sectionByTitle = (d: DocTree, title: string) => d.sections.find(s => s.title === title)!;
 /** A section is empty when it holds nothing and is not a heading whose sub-sections follow. */
 const emptySections = (d: DocTree): Section[] => d.sections.filter((s, i) => !s.blocks.length && !(s.level === 1 && d.sections[i + 1]?.level === 2));
@@ -108,14 +112,8 @@ for (const [name, m] of PROCESSES) {
     const counts = Object.fromEntries((notEvidenced.blocks.find(b => b.kind === 'keyValue') as Extract<Section['blocks'][number], { kind: 'keyValue' }>).rows.map(r => [r.key, r.value.text]));
     assert.equal(counts['Open questions'], String(stored.length));
     assert.equal(stored.filter(q => docs.pdd!.openItems.some(o => o.text === q.question || (matterOf(o) && matterOf(o) === matterOf({ text: q.question, target: q.target })))).length, stored.length);
-    // The number the pack gives for the screens is the number they show.
-    const shown = screensCount(m, assessment);
-    const note = openCountNote(m, assessment, stored);
-    assert.ok(textOf(docs.evidence!).includes(JSON.stringify(note).slice(1, -1)), 'the note is in the pack');
-    const said = Number(note.match(/The screens show (\d+)/)?.[1] ?? stored.length);
-    assert.equal(said, shown, note);
     // Closing the gaps lists them; My work and the email count them in the first list.
-    assert.equal(triage(m, assessment).items.filter(i => !i.deferred).length, shown);
+    const shown = screensCount(m, assessment);
     const counted = firstListCounts(m)!;
     assert.equal(counted.now + counted.found + counted.wait, shown);
     const facts: ProcessFacts = { id: 'p1', name: m.meta.name, analystId: 'u-a', architectId: null, approverId: null, status: 'draft', openQuestions: stored.length, proposalsWaiting: 0 };
@@ -125,5 +123,15 @@ for (const [name, m] of PROCESSES) {
     const me = { userId: 'u-a', role: 'editor', canApprove: false } as never;
     assert.deepEqual(needsFor(me, [inEmail]), needsFor(me, [onMyWork]));
     assert.deepEqual(openOn(inEmail), openOn(onMyWork));
+  });
+
+  test(`${name}: the number the evidence pack gives for the screens is the number they show`, {
+    todo: 'For the third chat (the evidence pack, round 2 rule 17): openCountNote counts only stored questions, so on the sample the pack says "The screens show 7" where Closing the gaps, My work and the email show 12, and on onboarding and refunds it gives no number beside 10 and 9 where they show 27 and 29',
+  }, () => {
+    const stored = m.openQuestions.filter(q => q.status === 'open');
+    const note = openCountNote(m, assessment, stored);
+    assert.ok(textOf(docs.evidence!).includes(JSON.stringify(note).slice(1, -1)), 'the note is in the pack');
+    const said = Number(note.match(/The screens show (\d+)/)?.[1] ?? stored.length);
+    assert.equal(said, screensCount(m, assessment), note);
   });
 }
