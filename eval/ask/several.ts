@@ -15,15 +15,16 @@ import { interviewQueue } from '../../domain/questions/interview.ts';
 import { says } from './scorer.ts';
 import { figuresNotIn, namesNotIn, quotedFrom, statusesNotExpected } from './stated.ts';
 
-export type Domain = 'ap' | 'hr';
+export type Domain = 'ap' | 'hr' | 'refunds';
 
 export interface SeveralExpect { key: string; say?: string[][]; pick?: string; statuses?: Record<string, AccessStatus> }
 export interface SeveralCase { id: string; domain: Domain; notes: string; expect: SeveralExpect[]; maybe?: string[]; never?: string[] }
 
 export const SEVERAL_TARGETS = { found: 0.9, notStated: 0, wholeProcess: 0 } as const;
 
-export const loadSeveralCases = (): SeveralCase[] =>
-  (JSON.parse(fs.readFileSync(new URL('./several.json', import.meta.url), 'utf8')) as { cases: SeveralCase[] }).cases;
+/** The invoice sample's and onboarding's set, or the refunds set (`refunds/several.json`, night 2, item 6), kept apart. */
+export const loadSeveralCases = (file = 'several.json'): SeveralCase[] =>
+  (JSON.parse(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')) as { cases: SeveralCase[] }).cases;
 
 /** The questions "Answer several" lists for a process: every open question, as the interview orders them. */
 export const severalItems = (model: ProcessModel): TriageItem[] => interviewQueue(triage(model, assessProcess(model)));

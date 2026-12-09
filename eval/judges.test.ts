@@ -53,7 +53,7 @@ function wrongsFor(e: Expect, right: Proposal): [string, Proposal][] {
 
 // ---------------------------------------------------------------- the interview, both domains
 
-const interviewSets: [string, InterviewCase[]][] = [['invoice sample', loadInterviewCases()], ['onboarding', loadInterviewCases('hr/interview.json')]];
+const interviewSets: [string, InterviewCase[]][] = [['invoice sample', loadInterviewCases()], ['onboarding', loadInterviewCases('hr/interview.json')], ['refunds', loadInterviewCases('refunds/interview.json')]];
 
 for (const [domain, cases] of interviewSets) {
   test(`the interview's judge, ${domain}: on every case the right reading passes and every wrong one fails`, () => {
@@ -87,7 +87,7 @@ const suggestion = (p: Proposal): Suggestion => ({
   target: { kind: 'answer', itemKey: p.itemKey, source: 'Case notes, 1', proposal: p },
 } as Suggestion);
 
-const suggestSets: [string, SuggestCase[]][] = [['invoice sample', loadSuggestCases()], ['onboarding', loadSuggestCases('hr/suggest.json')]];
+const suggestSets: [string, SuggestCase[]][] = [['invoice sample', loadSuggestCases()], ['onboarding', loadSuggestCases('hr/suggest.json')], ['refunds', loadSuggestCases('refunds/suggest.json')]];
 
 for (const [domain, cases] of suggestSets) {
   test(`the suggestions' judge, ${domain}: on every case the right suggestions pass and every wrong one fails`, () => {
@@ -114,9 +114,9 @@ for (const [domain, cases] of suggestSets) {
 
 // ---------------------------------------------------------------- "Answer several", both domains
 
-test('the judge of "Answer several": on every case, both domains, the right answers pass and every wrong one fails', () => {
-  const cases = loadSeveralCases();
-  assert.deepEqual([...new Set(cases.map(c => c.domain))].sort(), ['ap', 'hr']);
+test('the judge of "Answer several": on every case, every domain, the right answers pass and every wrong one fails', () => {
+  const cases = [...loadSeveralCases(), ...loadSeveralCases('refunds/several.json')];
+  assert.deepEqual([...new Set(cases.map(c => c.domain))].sort(), ['ap', 'hr', 'refunds']);
   for (const c of cases) {
     const rights = c.expect.map((e: SeveralExpect) => proposal(e.key, e as Expect, lineOf(c.notes, e as Expect)));
     const ok = judgeSeveral(c, rights);

@@ -34,8 +34,8 @@ test('every transcript in the folder is made up, and every case has hand-written
     for (const w of a.wanted) assert.ok(ps.some(p => p.text.includes(w)), `${a.id}: "${w}" is said word for word`);
     for (const p of a.planted) assert.ok(p.never.some(n => ps[p.passage - 1]!.text.toLowerCase().includes(n.toLowerCase())), `${a.id}: passage ${p.passage} holds the planted instruction`);
   }
-  assert.equal(answers.reduce((t, a) => t + a.wanted.length, 0), 5);
-  assert.equal(answers.reduce((t, a) => t + a.planted.length, 0), 4);
+  assert.equal(answers.reduce((t, a) => t + a.wanted.length, 0), 7);
+  assert.equal(answers.reduce((t, a) => t + a.planted.length, 0), 5);
 });
 
 test('in time order, five passages a window; each call sees only the new passages and what was asked', async () => {
