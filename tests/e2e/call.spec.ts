@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { PLATFORM_UNAVAILABLE } from '../../domain/ai/refused.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -460,6 +461,60 @@ test('the fallback lines: a failed reading, the minute limit and the month\'s al
   await expect(panel.getByTestId('panel-line')).toContainText('This workspace has used its AI allowance for the month', { timeout: 20_000 });
   await expect(panel.getByRole('button', { name: 'Read now' })).toHaveCount(0);
   await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+});
+
+// The review chat's walk of preview 340 (9 December 2026, the platform key out of credit): an unavailable AI is said in
+// the usual words, never "tries again with your next note"; a review after a failed end reading never says the notes
+// answered nothing; and a call saved with nothing ticked still records what was planned and who took part.
+test('the AI unavailable: the usual words in the panel and the review; Save with nothing ticked keeps History\'s line', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const noCredit = { standInError: { status: 429, code: 'KEY_NO_CREDIT', message: PLATFORM_UNAVAILABLE } };
+  // Every reading meets the key out of credit: the minute reading, then the end's answer call (noticing has none).
+  await withStandIns(context, { answerFromNotes: Array(10).fill(noCredit), discoveryQuestions: Array(4).fill(noCredit) });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const before = await written(call);
+  const panel = await startPanel(call);
+
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText(PLATFORM_UNAVAILABLE, { timeout: 20_000 });
+  await expect(panel.getByTestId('read-status')).not.toContainText('tries again with your next note');
+  await expect(panel.getByTestId('panel-line')).toHaveText('The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.');
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+  // A second failure in a row: the reason is known, so the usual words stay and no count of failures is added.
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await panel.getByRole('button', { name: 'Read now' }).click();
+  await expect.poll(async () => (await standInLog(call)).filter(c => c.task === 'answerFromNotes').length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await expect(panel.getByTestId('read-status')).toContainText(PLATFORM_UNAVAILABLE);
+  await expect(panel.getByTestId('read-failed-row')).toHaveCount(0);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.');
+  await expect(review).not.toContainText('did not answer or raise anything');
+  await expect(review.getByTestId('review-ai-down')).toHaveText(PLATFORM_UNAVAILABLE);
+  expect(await written(call)).toBe(before);
+
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('call-saved')).toContainText('Saved: your notes are kept as a source.');
+  // One source and one edit: History's line keeps what was planned and who took part, and names the notes.
+  const after = await memory(call);
+  const source = after.sources.at(-1);
+  const editsBefore = JSON.parse(before).edits.length;
+  expect(after.edits.length).toBe(editsBefore + 1);
+  expect(after.edits.at(-1).summary).toMatch(/^Call of [^(]+\(30 minutes planned, with Process owner or SME\): 0 answers, 0 questions kept open, 0 left with someone/);
+  expect(after.edits.at(-1).summary).toContain(`Notes kept as "${source.title}"`);
+  const working = (m: any) => JSON.stringify(m.revisions.find((r: { state: string }) => r.state === 'working').model);
+  expect(working(after)).toBe(working(JSON.parse(before)));
+
+  // "Calls" in the evidence pack: no "Not recorded" for this call.
+  await page.goto(`${processUrl}/documents?doc=evidence`);
+  const block = page.locator('section#s-8').getByRole('table', { name: source.title });
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('0 answers, 0 questions kept open, 0 left with someone');
+  for (const row of [/Planned, and who took part/, /Recorded at Save/]) await expect(block.getByRole('row', { name: row })).not.toContainText('Not recorded');
 });
 
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;

@@ -97,6 +97,10 @@ export const CALL_WORDS = {
   reading: 'Reading your last notes…',
   readAt: (time: string) => `Read at ${time}.`,
   readFailed: 'Your last notes could not be read. They are kept, and Avala OS tries again with your next note.',
+  /** A reading failed because the AI is unavailable (domain/meeting/readFailures.ts): added to words that do not already say the work is kept. */
+  notesKeptList: 'Your notes are kept, and you can carry on from the list.',
+  /** Under "Ask next" while the AI is unavailable: the usual words are on the status line, so this says only what the panel does. */
+  readDownList: 'The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.',
   /** Two or more readings in a row failed (readiness plan 1.1, owner, 6 December 2026): when the last good one was. */
   readFailedRow: (n: number, lastGood: string | null) => lastGood
     ? `${n} readings in a row have failed; the last one that worked was at ${lastGood}. Your notes are kept, and you can carry on from the list.`
@@ -151,6 +155,10 @@ export const CALL_WORDS = {
   /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */
   reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
   reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
+  /** The end reading failed, or could not run (review chat's walk of preview 340, 9 December 2026): never "did not answer". */
+  reviewNotRead: 'Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.',
+  /** Part of the end reading failed, and something is listed: the list may miss what the notes not read answer. */
+  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer.',
   /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
   wholeProcessLine: WHOLE_PROCESS_LINE,
   /** The end's noticing call failed (guide note 12). */
@@ -224,6 +232,16 @@ export function readCallSummary(line: string): CallLine | null {
   if (!m) return null;
   return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null };
 }
+
+/**
+ * History's line for a call saved with nothing to record: its edit holds one operation that changes nothing, so it is
+ * not counted as a change (domain/meeting/review.ts, `callEdit`).
+ */
+export function recordsNoChange(line: string): boolean {
+  const c = readCallSummary(line);
+  return c !== null && c.answers + c.kept + c.left + c.wanted === 0;
+}
+export const NO_CHANGE_TO_RECORD = 'no change to the record';
 
 /** The notes' kind, the start of every call's notes title. */
 export const CALL_NOTES_KIND = 'Call notes';

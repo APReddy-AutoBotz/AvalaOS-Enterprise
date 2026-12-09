@@ -31,7 +31,8 @@ import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
 import { useProcessChanged } from '../processChanged.ts';
-import { forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading } from './callNotes.ts';
+import { aiDownAfter, aiDownWordsAfter, forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading } from './callNotes.ts';
+import { endReadOf, type EndRead } from '../../domain/meeting/readFailures.ts';
 
 const ZONE = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
 const nowIso = () => new Date().toISOString();
@@ -105,6 +106,9 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [error, setError] = React.useState<string | null>(null);
   const [limited, setLimited] = React.useState<number | null>(null);
   const [noticeFailed, setNoticeFailed] = React.useState(false);
+  // How far the end reading read the notes, and the usual words when it failed because the AI is unavailable.
+  const [endRead, setEndRead] = React.useState<EndRead>('read');
+  const [endDown, setEndDown] = React.useState<string | null>(null);
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
@@ -158,10 +162,11 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       const stop = failed ? readingsAfter(failed) : null;
       if (stop) setReadings(stop);
       const minute = failed ? minuteLimitLine(failed) : null;
+      const down = failed ? aiDownAfter(failed) : null;
       const at2 = nowIso();
       if (failed) inRow.current += 1; else { inRow.current = 0; lastGood.current = at2; }
       const row = { inRow: inRow.current, lastGood: lastGood.current };
-      setStatus(minute ? { kind: 'minute', line: minute, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
+      setStatus(minute ? { kind: 'minute', line: minute, ...row } : down ? { kind: 'down', line: down, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
     } finally { reading.current = false; }
   }, [store, data.workspace.id, readings, list, triage, ctx.asked, model, setCall]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -210,13 +215,19 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     try {
       if (readings === 'ok') {
         let failed: unknown = null;
-        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; });
+        let down: string | null = null;
+        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
         latest.current = r.call; setCallState(r.call); keepCall(r.call);
         setLimited(r.total > r.read ? r.read : null);
         setNoticeFailed(r.noticeFailed);
+        setEndRead(endReadOf(r.endFailed));
+        setEndDown(down);
         const stop = failed ? readingsAfter(failed) : null;
         if (stop) setReadings(stop);
       } else {
+        // No reading could run: the month's allowance is used up (the demo, with no AI, has its own line).
+        setEndRead(endReadOf(null, readings === 'allowance'));
+        setEndDown(null);
         const ended = { ...s, endedAt: nowIso(), changedAt: nowIso() };
         latest.current = ended; setCallState(ended); keepCall(ended);
       }
@@ -310,7 +321,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${editor.error}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
 
   return shell(

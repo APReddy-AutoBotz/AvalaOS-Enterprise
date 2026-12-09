@@ -8,13 +8,14 @@ import type { Review, SaveChoice } from '../../domain/meeting/review.ts';
 import { figureText, type TimeUnit } from '../../domain/meeting/figures.ts';
 import { CALL_WORDS as W } from '../../domain/meeting/words.ts';
 import { MEASURE_WORDS } from '../../domain/meeting/measure.ts';
+import { reviewOpening, type EndRead } from '../../domain/meeting/readFailures.ts';
 import { Button, CARD, cx } from '../ui.tsx';
 import { FieldInput } from './InputField.tsx';
 
 const PERIODS: [string, string][] = [['day', 'a day'], ['week', 'a week'], ['month', 'a month'], ['quarter', 'a quarter'], ['year', 'a year']];
 const UNITS: [TimeUnit, string][] = [['minutes', 'minutes'], ['hours', 'hours']];
 
-export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
+export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, endRead = 'read', endDown = null, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
   review: Review;
   /** The record, for the names of the steps an input's field lists. */
   model: ProcessModel;
@@ -23,6 +24,10 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   limited: number | null;
   /** The end's noticing call failed: the last notes were not read for wishes or new questions. */
   noticeFailed?: boolean;
+  /** How far the end reading read the notes: a review with nothing to tick never says they answered nothing when they were not read. */
+  endRead?: EndRead;
+  /** The usual words when the end reading failed because the AI is unavailable. */
+  endDown?: string | null;
   /** The store has no AI, which is only the demo: the line when there is nothing to tick says why. */
   noAi?: boolean;
   busy: boolean; error: string | null;
@@ -43,12 +48,15 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   const heading = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { heading.current?.focus(); }, []);
   const nothing = [review.answers, review.choose, review.keepOpen, review.own, review.leftWith, review.wanted].every(x => x.length === 0);
+  const opening = reviewOpening(nothing, endRead, noAi);
 
   return (
     <div className="space-y-5" data-testid="call-review">
       <header>
         <h1 ref={heading} tabIndex={-1} className="font-display text-2xl font-semibold text-[#002C4B] outline-none">{W.reviewHeading}</h1>
-        <p className="mt-1 text-sm text-slate-600" data-testid="review-line">{nothing ? (noAi ? W.reviewNothingDemo : W.reviewNothing) : W.reviewLine}</p>
+        <p className="mt-1 text-sm text-slate-600" data-testid="review-line">{opening.line}</p>
+        {opening.partly && <p className="mt-1 text-sm text-amber-900" data-testid="review-partly-read">{opening.partly}</p>}
+        {endDown && <p className="mt-1 text-sm text-amber-900" data-testid="review-ai-down">{endDown}</p>}
         {noticeFailed && <p className="mt-1 text-sm text-amber-900" data-testid="end-notice-failed">{W.endNoticeFailed}</p>}
         {limited !== null && <p className="mt-1 text-sm text-slate-600">{W.endReadingLimited(limited)}</p>}
       </header>

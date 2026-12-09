@@ -143,8 +143,10 @@ test('a whole call: found answers, the hold, the next question, the review and t
   assert.ok(sapIds.length > 0);
   assert.deepEqual(after.openQuestions.filter(q => q.status === 'deferred' && q.owner === 'Anil').map(q => q.id).sort(), [...sapIds].sort(), 'the SAP question, with every wording merged into it, is left with Anil');
   assert.ok(after.openQuestions.some(q => q.status === 'answered' && q.answer?.includes('from ans-2: "The buyer does the three-way match"')), 'the answer quotes the note in the source');
-  // Nothing ticked: the edit changes nothing (Save then keeps only the notes).
-  assert.deepEqual(callEdit(s, review, { ticked: new Set() }, { model: gold, list, triage: t, timeZone: 'UTC', source, date: '26 November 2026' }).op(gold).patch, []);
+  // Nothing ticked: the edit changes nothing, and holds one operation that only checks the name, so History keeps its line.
+  const none = callEdit(s, review, { ticked: new Set() }, { model: gold, list, triage: t, timeZone: 'UTC', source, date: '26 November 2026' }).op(gold);
+  assert.deepEqual(none.patch, [{ op: 'test', path: '/meta/name', value: gold.meta.name }]);
+  assert.equal(none.model, gold);
 });
 
 test('a value a person confirmed is never overwritten: the review says so and Save records the difference', () => {

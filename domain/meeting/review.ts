@@ -335,6 +335,14 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     ops.push(m2 => { const r = keepWanted(m2, { statement: w.excerpt, sources: [q] }); return { model: r.model, patch: r.patch }; });
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
-  const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
+  // A Save that changes nothing still writes History's line (the review chat's walk of preview 340, 9 December 2026:
+  // a call saved with nothing ticked had no line, so the evidence pack's "Calls" said "Not recorded" for what was
+  // planned and who took part). An edit must hold an operation, so it holds one that only checks the process's name
+  // and changes nothing; History says the line records no change (`recordsNoChange`).
+  const changes: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
+  const op: Op = (x: ProcessModel): OpResult => {
+    const r = changes(x);
+    return r.patch.length ? r : { ...r, patch: [{ op: 'test', path: '/meta/name', value: x.meta.name }] };
+  };
   return { op, summary: callSummary(ctx.date, counts, { notes: ctx.source.title, facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
 }

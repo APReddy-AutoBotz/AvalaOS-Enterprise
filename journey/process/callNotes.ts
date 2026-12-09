@@ -9,6 +9,7 @@ import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
 import { applyEnd, applyEndNotice, applyReading, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
+import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
 
@@ -71,6 +72,11 @@ export function readingsAfter(e: unknown): Readings | null {
 }
 
 /** The server's own sentence for the minute limit, when that is why a call was refused. */
+/** The panel's line when a reading failed because the AI is unavailable (a key refused or out of credit, none set up); else null. */
+export const aiDownAfter = (e: unknown): string | null => (e instanceof StoreError ? aiDownLine(e.code, e.message) : null);
+/** The usual words alone, for the review after the end reading failed because the AI is unavailable. */
+export const aiDownWordsAfter = (e: unknown): string | null => (e instanceof StoreError ? aiDownWords(e.code, e.message) : null);
+
 export const minuteLimitLine = (e: unknown): string | null => (e instanceof StoreError && e.code === 'RATE_LIMITED' ? e.message : null);
 
 async function run(store: JourneyStore, workspaceId: string, task: string, segments: unknown[], onError: (e: unknown) => void): Promise<CallResult> {
@@ -95,7 +101,7 @@ export async function runReading(store: JourneyStore, workspaceId: string, s: Ca
  * every open question against all the notes, at most two calls, within the cap's last share. `noticeFailed` says the
  * noticing call failed, so the review can say so.
  */
-export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; asked?: readonly string[]; timeZone?: string; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number; noticeFailed: boolean }> {
+export async function runEnd(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; asked?: readonly string[]; timeZone?: string; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; total: number; read: number; noticeFailed: boolean; /** How many of the end's answer calls failed, of how many. */ endFailed: { failed: number; of: number } }> {
   let call = s;
   let noticeFailed = false;
   const notice = prepareEndNotice(call, ctx);
@@ -107,5 +113,6 @@ export async function runEnd(store: JourneyStore, workspaceId: string, s: CallSt
   const prep = prepareEnd(call, ctx);
   const results: CallResult[] = [];
   for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
-  return { call: applyEnd(call, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read, noticeFailed };
+  const endFailed = { failed: results.filter(r => r === 'failed').length, of: results.length };
+  return { call: applyEnd(call, prep, results, { model: ctx.model, at: ctx.at }), total: prep.total, read: prep.read, noticeFailed, endFailed };
 }
