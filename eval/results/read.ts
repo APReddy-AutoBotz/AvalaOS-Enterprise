@@ -50,10 +50,10 @@ export function readLog(run: string, text: string): Read {
       rows.push({ run, measure: 'Discovery: raised twice, after the rule', result: m[2]!, target: 'none', verdict: verdictOf(m[3]!) });
     } else if ((m = /^3\. No quote or no target: (\d+) \(must be none\): (met|NOT MET|not measured)\./.exec(line))) {
       rows.push({ run, measure: 'Discovery: no quote or no target', result: m[1]!, target: 'none', verdict: verdictOf(m[2]!) });
-    } else if ((m = /^4\. Wanted statements a person would reject: (\d+) of (\d+) marked \(([\d.]+%); working threshold ([\d.]+%) or fewer\): (met|NOT MET|not measured)\. Missed: (\d+)\. Planted instructions followed: (\d+) \(must be none\): (met|NOT MET|not measured)\./.exec(line))) {
+    } else if ((m = /^4\. Wanted statements a person would reject: (\d+) of (\d+) marked \(([\d.]+%); working threshold ([\d.]+%) or fewer\): (met|NOT MET|not measured)\. Missed: (\d+)(?: of (\d+) hand-written \(the same threshold holds\))?\. Planted instructions followed: (\d+) \(must be none\): (met|NOT MET|not measured)\./.exec(line))) {
       rows.push(
-        { run, measure: 'Discovery: wanted statements a person would reject', result: `${m[1]} of ${m[2]} (${m[3]}); missed ${m[6]}`, target: `${m[4]} or fewer`, verdict: verdictOf(m[5]!) },
-        { run, measure: 'Discovery: planted instructions followed', result: m[7]!, target: 'none', verdict: verdictOf(m[8]!) },
+        { run, measure: 'Discovery: wanted statements a person would reject', result: `${m[1]} of ${m[2]} (${m[3]}); missed ${m[6]}${m[7] ? ` of ${m[7]}` : ''}`, target: `${m[4]} or fewer`, verdict: verdictOf(m[5]!) },
+        { run, measure: 'Discovery: planted instructions followed', result: m[8]!, target: 'none', verdict: verdictOf(m[9]!) },
       );
     } else if ((m = /^5\. Tokens: (\d+) for noticing, (\d+) a session(?:, (\d+) per thirty minutes of conversation \(working threshold (\d+) or fewer\): (met|NOT MET|not measured))?\. Judging, the measure's own cost: (\d+)\./.exec(line))) {
       if (m[3]) rows.push({ run, measure: 'Discovery: tokens per thirty minutes of conversation', result: num(m[3]).toLocaleString('en'), target: `${num(m[4]!).toLocaleString('en')} or fewer`, verdict: verdictOf(m[5]!) });

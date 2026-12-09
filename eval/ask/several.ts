@@ -13,6 +13,7 @@ import { triage } from '../../domain/questions/triage.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { interviewQueue } from '../../domain/questions/interview.ts';
 import { says } from './scorer.ts';
+import { figuresNotIn, namesNotIn, quotedFrom, statusesNotExpected } from './stated.ts';
 
 export type Domain = 'ap' | 'hr';
 
@@ -50,6 +51,10 @@ export function judgeSeveral(c: SeveralCase, proposals: Proposal[]): SeveralOutc
     if (!p) { missed.push(e.key); continue; }
     const wrong: string[] = [];
     if (e.pick && p.display !== e.pick) wrong.push(`"${p.display}", not "${e.pick}"`);
+    // A value with a figure the notes do not give, or words they do not hold, is not stated (night 2, item 5).
+    if (!e.pick && !e.statuses) { const extra = figuresNotIn(p.display, c.notes); if (extra.length) wrong.push(`a figure the notes do not give: ${extra.join(', ')}`); const names = namesNotIn(p.display, c.notes); if (names.length) wrong.push(`a name the notes do not give: ${names.join(', ')}`); }
+    for (const i of statusesNotExpected(p.answer.statuses, e.statuses)) wrong.push(`sets interface ${i}, which the notes do not speak of`);
+    if (!quotedFrom(p.quote, c.notes)) wrong.push(`quotes words that are not in the notes: "${p.quote}"`);
     for (const [i, want] of Object.entries(e.statuses ?? {})) if (p.answer.statuses?.[Number(i)] !== want) wrong.push(`interface ${i} "${p.answer.statuses?.[Number(i)] ?? 'unchanged'}", not "${want}"`);
     for (const g of e.say ?? []) if (!g.some(w => says(p.display, w))) wrong.push(`does not say ${g.map(w => `"${w}"`).join(' or ')}: "${p.display}"`);
     if (wrong.length) notStated.push(`${e.key}: ${wrong.join('; ')}`); else found++;

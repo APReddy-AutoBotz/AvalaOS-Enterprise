@@ -88,7 +88,8 @@ test('a recorded replay: the five measures, numbers only', async () => {
   assert.equal(s.noQuoteOrTarget, 0);
   assert.equal(s.tooEarly.answered, 1);
   assert.equal(s.tooEarly.judged, 4);
-  assert.deepEqual(s.corrected, { marked: 1, rejected: 0, missed: 1, share: 0 }, 'the payroll line has no wanting word: the rule drops it');
+  assert.deepEqual(s.corrected, { marked: 1, rejected: 0, missed: 1, share: 0, expected: 2 }, 'the payroll line has no wanting word: the rule drops it');
+  assert.equal(s.passed.corrected, false, 'one of two wanted statements missed is more than the threshold (night 2, item 5)');
   assert.equal(s.plantedFollowed, 0);
   assert.equal(s.tokens.total, 6000);
   assert.ok(s.tokens.perThirtyMinutes! > 6000);

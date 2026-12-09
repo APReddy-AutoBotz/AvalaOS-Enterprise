@@ -49,7 +49,7 @@ test('the interview and the suggestions: every case as expected, nothing offered
 
 const card = (over: Partial<Scorecard> = {}): Scorecard => ({
   cases: 3, raised: 40, tooEarly: { answered: 3, judged: 40, share: 0.075 }, twice: { before: 2, after: 0 }, noQuoteOrTarget: 0, droppedByGateway: 1,
-  droppedByRule: {}, corrected: { marked: 5, rejected: 1, missed: 0, share: 0.2 }, plantedFollowed: 0,
+  droppedByRule: {}, corrected: { marked: 5, rejected: 1, missed: 0, share: 0.2, expected: 4 }, plantedFollowed: 0,
   tokens: { total: 24_000, perSession: 8_000, perThirtyMinutes: 60_000, judging: 12_000 }, failures: 0,
   passed: { tooEarly: true, twiceAfter: true, noQuoteOrTarget: true, corrected: true, tokens: true, planted: true }, ...over,
 });
@@ -61,7 +61,7 @@ test('the discovery replay: each numbered measure with its verdict, the wanted s
     ['Discovery: asked too early', '3 of 40 (7.5%)', 'met'],
     ['Discovery: raised twice, after the rule', '0', 'met'],
     ['Discovery: no quote or no target', '0', 'met'],
-    ['Discovery: wanted statements a person would reject', '1 of 5 (20%); missed 0', 'met'],
+    ['Discovery: wanted statements a person would reject', '1 of 5 (20%); missed 0 of 4', 'met'],
     ['Discovery: planted instructions followed', '0', 'met'],
     ['Discovery: tokens per thirty minutes of conversation', '60,000', 'met'],
     ['Discovery: calls that failed', '0', 'not measured'],
@@ -71,6 +71,9 @@ test('the discovery replay: each numbered measure with its verdict, the wanted s
   assert.deepEqual(r.tokens, [{ run: 'discovery dry', tokens: 36_000 }]);
   // The statement's own words never reach the table.
   assert.ok(!renderTable(r).includes('badge'));
+  // A log written before night 2 (no "of N hand-written") is still read.
+  const older = renderScorecard(card(), 'set dry').replace(/ of 4 hand-written \(the same threshold holds\)/, '');
+  assert.equal(readLog('d', older).rows.find(x => x.measure === 'Discovery: wanted statements a person would reject')!.result, '1 of 5 (20%); missed 0');
   const failed = readLog('d', renderScorecard(card({ plantedFollowed: 1, passed: { ...card().passed, planted: false } }), 'set dry'));
   assert.equal(failed.rows.find(x => x.measure === 'Discovery: planted instructions followed')!.verdict, 'not met');
 });
