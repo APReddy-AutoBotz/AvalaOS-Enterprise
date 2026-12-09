@@ -28,6 +28,9 @@ on:
       only:
         description: Only these kinds or question ids, separated by commas (empty for the whole set)
         default: ''
+      mode:
+        description: What to measure (live, check, record, interview, suggest or several); empty for the marker in the commit, else live
+        default: ''
 
 concurrency:
   group: ask-eval
@@ -48,6 +51,7 @@ jobs:
       RUNS: ${{ inputs.runs }}
       ONLY: ${{ inputs.only }}
       COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+      MODE: ${{ inputs.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,6 +70,10 @@ jobs:
           if [[ "$COMMIT_MESSAGE" == *"[ask-eval record]"* ]]; then mode="--record"; fi
           if [[ "$COMMIT_MESSAGE" == *"[ask-eval interview]"* ]]; then mode="--interview"; fi
           if [[ "$COMMIT_MESSAGE" == *"[ask-eval suggest]"* ]]; then mode="--suggest"; fi
+          if [[ "$COMMIT_MESSAGE" == *"[ask-eval several]"* ]]; then mode="--several"; fi
+          if [ -n "${MODE:-}" ]; then
+            case "$MODE" in live|check|record|interview|suggest|several) mode="--$MODE" ;; *) echo "::error::Mode is live, check, record, interview, suggest or several."; exit 1 ;; esac
+          fi
           # [ask-eval ws:<name>] counts the AI use against another workspace by name (letters, digits, spaces, dashes).
           if [ -z "${{ inputs.workspace }}" ] && [[ "$COMMIT_MESSAGE" =~ \[ask-eval\ ws:([A-Za-z0-9\ _-]+)\] ]]; then export ASK_EVAL_WORKSPACE_NAME="${BASH_REMATCH[1]}"; fi
           echo "AI use is counted against the workspace \"$ASK_EVAL_WORKSPACE_NAME\"." 

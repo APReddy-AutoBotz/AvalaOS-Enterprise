@@ -20,13 +20,15 @@ import { askBoard } from '../../domain/assistant/board.ts';
 import { askWorkspace } from '../../domain/assistant/workspace.ts';
 import type { RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { STARTERS } from '../../journey/process/askSubjects.ts';
-import { answerFromNotes, type NoteFinding } from '../../domain/questions/notes.ts';
+import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding } from '../../domain/questions/notes.ts';
 import { interviewQueue, interviewSegments, readInterview } from '../../domain/questions/interview.ts';
 import { triage } from '../../domain/questions/triage.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { judgeInterview, loadInterviewCases, type InterviewOutcome } from './interview.ts';
 import { answerSuggestions, sourceSegments } from '../../domain/assistant/suggest.ts';
 import { casePassages, judgeSuggestions, loadSuggestCases, type SuggestOutcome } from './suggest.ts';
+import { judgeSeveral, loadSeveralCases, severalCard, severalItems, severalLine, type SeveralOutcome } from './several.ts';
+import { hrModel } from './hr/model.ts';
 import { factsFor, loadQuestions, loadSample, plantedFor, type Sample } from './sample.ts';
 import { holders, judge, KINDS, KIND_ORDER, renderScorecard, scorecard, ungrounded, type Outcome, type Question, type QuestionSet } from './scorer.ts';
 
@@ -214,6 +216,35 @@ async function suggest(server: Server, sample: Sample, only?: string[]) {
   }
 }
 
+/**
+ * "Answer several from notes" (eval/ask/several.json): each set of notes read with every open question of its
+ * process, as Closing the gaps reads them (tranche 3). Targets: nothing the notes do not state, no task's owner taken
+ * for the process's, and 90% of the expected answers found.
+ */
+async function several(server: Server, sample: Sample, only?: string[]) {
+  const models = { ap: sample.model, hr: hrModel() };
+  const cases = loadSeveralCases().filter(c => !only?.length || only.includes(c.id) || only.includes(c.domain));
+  const outcomes: SeveralOutcome[] = [];
+  let tokens = 0;
+  await pool(cases, CONCURRENCY, async c => {
+    const model = models[c.domain], items = severalItems(model);
+    const { segments, ids } = notesSegments(model, items, c.notes);
+    const r = await gateway(server, { action: 'run', task: answerFromNotes.id, segments });
+    if (r.status !== 200 || !r.json?.ok) { outcomes.push({ id: c.id, domain: c.domain, pass: false, expected: c.expect.length, found: 0, notStated: [`${r.status} ${r.json?.error?.code ?? ''}`], wholeProcess: [], missed: c.expect.map(e => e.key), offered: [] }); return; }
+    tokens += Number(r.json.usage?.input ?? 0) + Number(r.json.usage?.output ?? 0);
+    outcomes.push(judgeSeveral(c, proposalsFrom(model, items, ids, ((r.json.data as { answers?: NoteFinding[] })?.answers ?? []))));
+  });
+  outcomes.sort((a, b) => a.id.localeCompare(b.id));
+  console.log(severalLine(severalCard(outcomes), tokens));
+  for (const o of outcomes) {
+    console.log(`\n${o.id} (${o.domain}) ${o.pass ? 'passed' : 'NOT PASSED'}: ${o.found} of ${o.expected} found`);
+    for (const x of o.offered) console.log(`  Offered: ${x}`);
+    for (const x of o.wholeProcess) console.log(`  - taken for the whole process: ${x}`);
+    for (const x of o.notStated) console.log(`  - not stated in the notes: ${x}`);
+    for (const x of o.missed) console.log(`  - not found: ${x}`);
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const flag = (name: string) => args.includes(name);
@@ -225,12 +256,13 @@ async function main() {
   const questions = only ? set.questions.filter(q => only.includes(q.id) || only.includes(q.kind)) : set.questions;
   if (!questions.length && !flag('--record')) throw new Error('No question matches --only.');
 
-  if (!flag('--live') && !flag('--check') && !flag('--record') && !flag('--interview') && !flag('--suggest')) { describeSet(questions, sample, set); return; }
+  if (!flag('--live') && !flag('--check') && !flag('--record') && !flag('--interview') && !flag('--suggest') && !flag('--several')) { describeSet(questions, sample, set); return; }
 
   const server = await connect();
   const before = await allowance(server);
   console.log(`The workspace's AI runs on ${keyWords(before)}.${before.budget ? ` This month ${Number(before.used ?? 0).toLocaleString('en')} of ${before.budget.toLocaleString('en')} tokens of its allowance are used.` : ''}`);
   if (flag('--check')) { console.log('Sign-in and workspace are in order. No AI was called.'); return; }
+  if (flag('--several')) { await several(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }
   if (flag('--suggest')) { await suggest(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }
   if (flag('--interview')) { await interview(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }
   if (flag('--record')) { await record(server, sample, set, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }
