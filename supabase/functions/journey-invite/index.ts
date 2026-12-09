@@ -11,6 +11,7 @@
 import { withCors } from '../../../domain/site/origins.ts';
 import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { inviteEmail } from '../../../domain/people/inviteEmail.ts';
+import { INVITE_SEND_LIMIT, inviteLimitWords, readAdmit } from '../../../domain/people/inviteLimit.ts';
 import { validateEmail, type AccessLevel, type Job } from '../../../domain/people/roles.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
@@ -80,7 +81,25 @@ Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), envi
       siteUrl: env('SITE_URL') || 'https://avalaos.com',
     });
   } catch (e) {
-    return fail(500, 'NOT_CONFIGURED', (e as Error).message);
+    // The detail goes to the log only; the admin gets plain words (security read S2).
+    console.error('invitation email could not be built', (e as Error).message);
+    return fail(500, 'NOT_CONFIGURED', 'Invitation emails are not set up correctly yet. Tell the person to sign in at avalaos.com with this address.');
+  }
+
+  // At most a few emails to one address a day, and a few dozen from one workspace an hour (security read S1,
+  // domain/people/inviteLimit.ts). Asked as the caller; until the migration invite_send_limit is applied the
+  // function is not there (404) and the email is sent as before.
+  const admit = await fetch(`${SUPABASE_URL}/rest/v1/rpc/invite_send_admit`, {
+    method: 'POST', headers: asCaller,
+    body: JSON.stringify({ target_workspace: workspaceId, target_email: email, per_address_day: INVITE_SEND_LIMIT.perAddressDay, per_workspace_hour: INVITE_SEND_LIMIT.perWorkspaceHour }),
+  }).catch(() => null);
+  if (admit && admit.status !== 404) {
+    const said = admit.ok ? readAdmit(await admit.json().catch(() => null)) : null;
+    if (!said) { console.error('invite send limit could not be checked', admit.status); return fail(503, 'LIMIT_UNAVAILABLE', 'The invitation could not be sent just now. Try again in a minute.'); }
+    if (!said.ok) return fail(429, 'TOO_MANY_INVITES', inviteLimitWords(said.reason));
+  } else if (!admit) {
+    console.error('invite send limit could not be checked', 'unreachable');
+    return fail(503, 'LIMIT_UNAVAILABLE', 'The invitation could not be sent just now. Try again in a minute.');
   }
 
   const sent = await fetch('https://api.resend.com/emails', {
