@@ -569,6 +569,89 @@ test('an approved process: a call saved with nothing ticked moves no edit number
   await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('Nothing in the process; the notes were kept as a source');
 });
 
+// The overnight plan of 9 December 2026, item 3: the call's screens under every failure. A workspace's own key refused,
+// then one that can no longer be read: the workspace's own words, that the notes are kept, and the list followed.
+test('a workspace\'s own key refused, then missing: its own words in the panel, the notes kept, the list followed', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const refusedWords = 'Your organization\'s AI key was refused by the provider. An admin can check it in Settings → AI.';
+  const missingWords = 'This workspace is set to use its own AI key, which can no longer be read. An administrator should enter it again in Settings → AI provider.';
+  await withStandIns(context, {
+    answerFromNotes: [{ standInError: { status: 401, code: 'KEY_REFUSED', message: refusedWords } }, { standInError: { status: 409, code: 'WORKSPACE_KEY_MISSING', message: missingWords } }],
+    discoveryQuestions: [],
+  });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const panel = await startPanel(call);
+
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText(`${refusedWords} Your notes are kept, and you can carry on from the list.`, { timeout: 20_000 });
+  await expect(panel.getByTestId('panel-line')).toHaveText('The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.');
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await panel.getByRole('button', { name: 'Read now' }).click();
+  await expect(panel.getByTestId('read-status')).toContainText(`${missingWords} Your notes are kept, and you can carry on from the list.`, { timeout: 20_000 });
+  await expect(panel).not.toContainText('tries again with your next note');
+  await expect(panel.getByTestId('read-failed-row')).toHaveCount(0);
+  await expect(call.getByTestId('notes')).toContainText('Invoices arrive by email.');
+  await expect(call.getByTestId('notes')).toContainText('The clerk checks the mandatory fields.');
+});
+
+// The month's allowance used up at the end: no answer call can run, so the review says the notes could not be read.
+test('the month\'s allowance used up at the end: the review says the notes could not be read, never that they answered nothing', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const used = { standInError: { status: 402, code: 'BUDGET_EXCEEDED', message: 'This workspace has used its AI allowance for the month.' } };
+  // The minute reading works and finds nothing; every answer call of the end meets the allowance.
+  await withStandIns(context, { answerFromNotes: [{ answers: [] }, used, used, used, used], discoveryQuestions: [{ questions: [], wanted: [] }, { questions: [], wanted: [] }] });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const panel = await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText('Read at', { timeout: 20_000 });
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.');
+  await expect(review).not.toContainText('did not answer or raise anything');
+  await expect(review.getByTestId('review-ai-down')).toHaveCount(0);
+});
+
+// The call's cap reached (its tokens for reading during the call used): the order still works, nothing more is read
+// during the call, and the end reading still runs on the share kept for it.
+test('the cap reached: the list\'s order with its line, no reading during the call, and the end reading still runs', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await withStandIns(context, { answerFromNotes: Array(6).fill({ answers: [] }), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  // The call kept on this device has used its share for the call (30 minutes: 150,000 tokens, of which 23,000 kept for the end).
+  await call.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('avala:call:'))!;
+    const s = JSON.parse(localStorage.getItem(key)!);
+    s.use = { tokens: 140_000, calls: 10 };
+    s.changedAt = new Date().toISOString();
+    localStorage.setItem(key, JSON.stringify(s));
+  });
+  await call.reload();
+  await call.getByRole('button', { name: 'Continue' }).click();
+  const panel = call.getByTestId('call-panel');
+  await expect(panel.getByTestId('panel-line')).toHaveText('This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.');
+  await expect(panel.getByRole('button', { name: 'Read now' })).toHaveCount(0);
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+  const before = (await standInLog(call)).length;
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await call.waitForTimeout(7_000);
+  expect((await standInLog(call)).length).toBe(before);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  await expect(call.getByTestId('call-review')).toBeVisible({ timeout: 20_000 });
+  expect((await standInLog(call)).filter(c => c.task === 'answerFromNotes').length).toBeGreaterThan(0);
+});
+
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;
 // from 80% of the notes' room the panel says what is left. Download my notes is on the panel all through the call (1.2).
 test('two failed readings in a row say so; nearly full notes say what is left; Download my notes is on the panel', async ({ page, context }) => {

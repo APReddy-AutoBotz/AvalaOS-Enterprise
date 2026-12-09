@@ -153,16 +153,18 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     reading.current = true;
     setStatus({ kind: 'reading' });
     let failed: unknown = null;
+    // The AI-unavailable words from whichever of the reading's calls met them (both meet the same key in use).
+    let downSeen: string | null = null;
     try {
       // The Discovery session is read again before each reading, so a question asked there in another tab counts.
       const session = await store.getDiscoverySession(processId).catch(() => null);
       const askedNow = session ? callAsked(model, readState(session.state)) : ctx.asked;
-      const apply = await runReading(store, data.workspace.id, s, { ...ctx, asked: askedNow, now: at, at: nowIso }, e => { failed = failed ?? e; });
+      const apply = await runReading(store, data.workspace.id, s, { ...ctx, asked: askedNow, now: at, at: nowIso }, e => { failed = failed ?? e; downSeen = downSeen ?? aiDownAfter(e); });
       setCall(apply);
       const stop = failed ? readingsAfter(failed) : null;
       if (stop) setReadings(stop);
       const minute = failed ? minuteLimitLine(failed) : null;
-      const down = failed ? aiDownAfter(failed) : null;
+      const down = minute ? null : downSeen;
       const at2 = nowIso();
       if (failed) inRow.current += 1; else { inRow.current = 0; lastGood.current = at2; }
       const row = { inRow: inRow.current, lastGood: lastGood.current };
