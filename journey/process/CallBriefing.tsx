@@ -39,7 +39,7 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
   );
 }
 
-export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, onStart, onOpenFiles }: {
+export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, running = null, onStart, onOpenFiles }: {
   process: string; briefing: Briefing; choices: BriefingChoices; onChoices: (c: BriefingChoices) => void;
   /** An editor: the panel can be started. */
   canRun: boolean;
@@ -47,6 +47,8 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
   noReadingLine: string | null;
   /** The workspace's AI provider, when calls have not been measured on it (`notMeasuredFor`). */
   notMeasured?: string | null;
+  /** Someone else is running a call on this process (`runningLine`, readiness plan 1.4); null when nobody is. */
+  running?: string | null;
   onStart: () => void; onOpenFiles: () => void;
 }) {
   const [own, setOwn] = React.useState('');
@@ -156,6 +158,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
       {canRun && noReadingLine && <p className="text-sm text-slate-600" data-testid="no-ai-line">{noReadingLine}</p>}
       {canRun && !noReadingLine && <p className="text-sm text-slate-600" data-testid="tell-them">{W.tellThem}</p>}
       {canRun && !noReadingLine && notMeasured && <p className="text-sm text-amber-800" data-testid="not-measured">{W.notMeasured(notMeasured)}</p>}
+      {canRun && running && <p className="text-sm text-amber-800" data-testid="someone-running">{running}</p>}
     </div>
   );
 }

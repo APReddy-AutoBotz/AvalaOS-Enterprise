@@ -44,6 +44,7 @@ import { validateApplication, type Application } from '../../domain/workspace/ap
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
+import type { RunningCall } from '../../domain/meeting/running.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -448,6 +449,26 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
     async finishDiscoverySession(sessionId, version) {
       return sessionWrite(db.from('discovery_sessions').update({ status: 'finished', version }).eq('id', sessionId).eq('version', version).select('version'));
+    },
+    // Readiness plan 1.4: table running_calls (migration 20261210090000_running_calls.sql, not applied; awaits the
+    // owner's decision). Rows past their time are left out by the database's select rule.
+    async listRunningCalls(processId) {
+      const { data: rows, error } = await db.from('running_calls').select('user_id, started_at, minutes').eq('process_id', processId);
+      if (error) fail(error);
+      const ids = [...new Set((rows ?? []).map(r => r.user_id as string))];
+      if (!ids.length) return [];
+      const { data: profiles, error: e2 } = await db.from('profiles').select('id, display_name').in('id', ids);
+      if (e2) fail(e2);
+      const name = new Map<string, string>((profiles ?? []).map(p => [p.id as string, String(p.display_name ?? '').trim()] as [string, string]));
+      return (rows ?? []).map((r): RunningCall => ({ userId: r.user_id as string, name: name.get(r.user_id as string) ?? '', startedAt: r.started_at as string, minutes: Number(r.minutes) }));
+    },
+    async markCallRunning(processId, workspaceId, minutes) {
+      const { error } = await db.rpc('call_started', { target_process: processId, target_workspace: workspaceId, call_minutes: minutes });
+      if (error) fail(error);
+    },
+    async markCallDone(processId) {
+      const { error } = await db.rpc('call_finished', { target_process: processId });
+      if (error) fail(error);
     },
     async getAssessmentDecisions(processId) {
       const { data, error } = await db.from('assessments').select('overrides').eq('process_id', processId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
