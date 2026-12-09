@@ -41,3 +41,19 @@ test('the screens: a refusal under the setting is not tried again, and its words
   assert.equal(voiceFailedLine(KEPT_FROM_AI, KEPT_FROM_AI_WORDS), KEPT_FROM_AI_WORDS);
   assert.match(KEPT_FROM_AI_WORDS, /typing/i);
 });
+
+test('the servers\' one call: no lookup for other actions; the column not there yet is off; a failed read refuses; on refuses a person\'s words', async () => {
+  const { keptRefusal, keepSettingPath, SETTINGS_UNAVAILABLE } = await import('./keepFromAi.ts');
+  let asked = 0;
+  const answer = (status: number, body: unknown) => async () => { asked++; return { status, ok: status >= 200 && status < 300, json: async () => body, body: null }; };
+  assert.equal(await keptRefusal(answer(200, [{ keep_from_ai: true }]), { action: 'health' }), null);
+  assert.equal(asked, 0, 'the setting is not read for a key test');
+  const words = { action: 'run' as const, segments: [{ sourceId: 'answers' }] };
+  assert.equal(await keptRefusal(answer(400, { code: '42703' }), words), null, 'the migration not applied: as today');
+  assert.equal(await keptRefusal(answer(200, []), words), null, 'no settings row');
+  assert.deepEqual(await keptRefusal(answer(500, null), words), { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE });
+  assert.deepEqual(await keptRefusal(async () => { throw new Error('network'); }, words), { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE });
+  assert.deepEqual(await keptRefusal(answer(200, [{ keep_from_ai: true }]), words), { status: 422, code: KEPT_FROM_AI, message: KEPT_FROM_AI_WORDS });
+  assert.equal(await keptRefusal(answer(200, [{ keep_from_ai: true }]), { action: 'run', segments: [{ sourceId: 'S1' }] }), null);
+  assert.equal(keepSettingPath('w-1'), 'workspace_settings?workspace_id=eq.w-1&select=keep_from_ai');
+});

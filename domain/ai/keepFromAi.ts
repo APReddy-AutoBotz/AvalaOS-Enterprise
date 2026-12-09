@@ -7,7 +7,8 @@
 // - journey-ai: a task whose segments hold a person's words (notes, answers, a call's notes, Discovery's own words
 //   and answers kept as sources), and every recording to be written down;
 // - journey-extract: a reading whose sources include a person's own words or answers (`own-N`, `ans-N`).
-// The sources a person uploads (documents, transcripts of meetings) are read as today. Pure: no I/O.
+// The sources a person uploads (documents, transcripts of meetings) are read as today. No I/O of its own: the
+// server functions pass their database lookup in (`keptRefusal`).
 import type { Segment } from './gateway.ts';
 
 /** The server's code for a refusal under this setting. */
@@ -38,3 +39,33 @@ export function keptFromAi(keep: boolean, r: KeptRequest): { code: typeof KEPT_F
   if (r.action === 'run') return r.segments.some(s => personsWords(s.sourceId)) ? refuse : null;
   return r.sourceKeys.some(k => personsWords(k)) ? refuse : null;
 }
+
+/** What a server function's REST lookup of the setting answers with (a fetch Response will do). */
+export interface SettingLookup { status: number; ok: boolean; json(): Promise<unknown>; body?: { cancel(): Promise<void> } | null }
+
+export const SETTINGS_UNAVAILABLE = 'The workspace\'s AI settings could not be read just now. Try again in a minute.';
+
+/**
+ * The one call each server function makes (round 1, rule 9: one import and one call in a function's index.ts): reads
+ * the setting only for a request that may hold a person's words, and gives the refusal to send, or null to go on. A
+ * 400 from the database is the column not there yet (the migration not applied): off, as today. Any other failed read
+ * refuses, as the other settings lookups do.
+ */
+export async function keptRefusal(lookup: () => Promise<SettingLookup>, r: KeptRequest | { action: string }): Promise<{ status: number; code: string; message: string } | null> {
+  if (r.action !== 'run' && r.action !== 'transcribe' && r.action !== 'read') return null;
+  let keep = false;
+  try {
+    const res = await lookup();
+    if (res.status === 400) { await res.body?.cancel(); return null; }
+    if (!res.ok) throw new Error(`settings lookup failed (${res.status})`);
+    keep = keepSettingFrom(await res.json());
+  } catch {
+    // Nothing is logged here (domain code does no I/O); the caller's reply says the settings could not be read.
+    return { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE };
+  }
+  const kept = keptFromAi(keep, r as KeptRequest);
+  return kept ? { status: 422, ...kept } : null;
+}
+
+/** The REST path of the lookup, for the server functions. */
+export const keepSettingPath = (workspaceId: string) => `workspace_settings?workspace_id=eq.${workspaceId}&select=keep_from_ai`;

@@ -31,7 +31,7 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { TASKS } from '../../../domain/ai/tasks.ts';
 import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
-import { keepSettingFrom, keptFromAi } from '../../../domain/ai/keepFromAi.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, testRequestBody, transcriptionTarget,
@@ -160,15 +160,6 @@ async function noteWorkspaceAi(workspaceId: string, fields: Record<string, unkno
     method: 'PATCH', headers: { ...serviceHeaders(), Prefer: 'return=minimal' }, body: JSON.stringify(fields),
   });
   if (!res.ok) console.error('workspace_ai_settings update failed', res.status);
-}
-
-/** Whether the workspace keeps Discovery answers and notes away from the AI (keepFromAi.ts). Not migrated yet: off. */
-async function keepFromAiSetting(workspaceId: string): Promise<boolean> {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/workspace_settings?workspace_id=eq.${workspaceId}&select=keep_from_ai`, { headers: serviceHeaders() });
-  // 400: the column is not in the database yet (the migration keep_from_ai not applied), so no workspace keeps it.
-  if (res.status === 400) { await res.body?.cancel(); return false; }
-  if (!res.ok) throw new Error(`settings lookup failed (${res.status})`);
-  return keepSettingFrom(await res.json());
 }
 
 /** Whether the person is an admin of the workspace (for the words about the workspace's own key). */
@@ -424,18 +415,9 @@ Deno.serve(withCors(async (req: Request) => {
     return fail(502, KEY_CODE[trouble], keyTroubleWords(trouble, conn.source === 'workspace' ? 'workspace' : 'platform', admin));
   };
 
-  // Readiness 2.3 (night 2, item 9; awaits the owner's decision): a workspace that keeps Discovery answers and notes
-  // away from the AI sends no person's own words and no recording. Off unless its settings row says so; never asked
-  // for the trusted server (the measures send made-up words only).
-  if (!serverCaller && (request.action === 'transcribe' || request.action === 'run')) {
-    let keep: boolean;
-    try { keep = await keepFromAiSetting(request.workspaceId); } catch (e) {
-      console.error('keep-from-AI lookup failed', (e as Error).message);
-      return fail(500, 'AI_SETTINGS_UNAVAILABLE', 'The workspace\'s AI settings could not be read just now. Try again in a minute.');
-    }
-    const kept = keptFromAi(keep, request.action === 'transcribe' ? { action: 'transcribe' } : { action: 'run', segments: request.segments ?? [] });
-    if (kept) return fail(422, kept.code, kept.message);
-  }
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts): never for the trusted server.
+  const kept = serverCaller ? null : await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(request.workspaceId)}`, { headers: serviceHeaders() }), { action: request.action, segments: request.segments ?? [] } as never);
+  if (kept) return fail(kept.status, kept.code, kept.message);
 
   if (request.action === 'transcribe') {
     const off = unsupported(conn, 'transcription');
