@@ -48,7 +48,7 @@ const Root = React.lazy(async (): Promise<{ default: React.ComponentType }> => {
 });
 
 // Errors are reported only when the build has VITE_SENTRY_DSN (journey/monitoring.ts), and so is what the
-// content security policy would block (netlify.toml, domain/site/csp.ts).
+// content security policy blocks (domain/site/csp.ts, written into the built site by vite.config.ts).
 watchPolicy();
 startMonitoring();
 
