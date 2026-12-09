@@ -18,6 +18,9 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose }: { stor
   const [changes, setChanges] = React.useState<ChangeView | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  // Focus goes back to what opened the drawer when it closes (overnight plan, round 2, item 5).
+  const opener = React.useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
+  React.useEffect(() => () => { (opener.current as HTMLElement | null)?.focus?.(); }, []);
 
   React.useEffect(() => {
     store.history(processId).then(setData).catch(e => setError(messageOf(e)));
