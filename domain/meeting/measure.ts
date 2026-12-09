@@ -38,6 +38,25 @@ export function noteShown(s: CallState, sug: Suggestion | null, at: string): Cal
   return { ...s, shown: [...shown, { key: sug.card.key, from: sug.from, ...(sug.toConfirm ? { toConfirm: true as const } : {}), at }] };
 }
 
+const sameSuggestion = (a: Shown, b: Shown) => a.key === b.key && a.from === b.from && Boolean(a.toConfirm) === Boolean(b.toConfirm);
+
+/**
+ * Two tabs' records of one call, joined (review chat, 9 December 2026): in time order, without repeats. An entry the
+ * same as the one just before it in time (the same question, shown the same way, as both tabs showed it) is a repeat,
+ * as `noteShown` would treat it; the earlier is kept. At most `SHOWN_CAP`, the earliest kept.
+ */
+export function mergeShown(a: readonly Shown[], b: readonly Shown[]): Shown[] {
+  const all = [...a, ...b].sort((x, y) => Date.parse(x.at) - Date.parse(y.at) || x.key.localeCompare(y.key));
+  const out: Shown[] = [];
+  for (const x of all) {
+    const last = out.at(-1);
+    if (last && sameSuggestion(last, x)) continue;
+    out.push(x);
+    if (out.length === SHOWN_CAP) break;
+  }
+  return out;
+}
+
 const FROMS: readonly Suggestion['from'][] = ['list', 'note', 'raised', 'pinned'];
 
 /** The recorded suggestions as read back from the browser: anything malformed is left out. */

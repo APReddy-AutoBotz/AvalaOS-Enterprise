@@ -5,7 +5,7 @@ import type { Card } from '../discovery/card.ts';
 import { addNote, mergeCalls, newCall, readCall, type CallState } from './kept.ts';
 import type { Suggestion } from './panel.ts';
 import type { Review, ReviewAnswer } from './review.ts';
-import { callMeasure, measureFileName, measureJson, MEASURE_WORDS, noteShown, readShown, SHOWN_CAP } from './measure.ts';
+import { callMeasure, measureFileName, measureJson, MEASURE_WORDS, mergeShown, noteShown, readShown, SHOWN_CAP } from './measure.ts';
 
 const T0 = '2026-12-09T10:00:00.000Z';
 const at = (seconds: number) => new Date(Date.parse(T0) + seconds * 1000).toISOString();
@@ -104,4 +104,26 @@ test('kept with the call: read back from the browser, malformed entries left out
   assert.equal(readCall(JSON.parse(JSON.stringify({ ...s, shown: undefined })), 'p-1')!.shown, undefined);
   const older = { ...s, changedAt: T0 };
   assert.deepEqual(mergeCalls(older, { ...s, changedAt: at(9999) }).shown, s.shown);
+});
+
+test('two tabs: the merge joins both records in time order, without repeats, whichever tab holds the newer note', () => {
+  // The review chat's case (9 December 2026): each tab recorded suggestions; the other tab then took a newer note.
+  const start = newCall({ processId: 'p', at: T0, attendees: [], minutes: 30 });
+  let mine = noteShown(start, sug('input:volume', 'q'), at(10));
+  mine = noteShown(mine, sug('item:q-1', 'q'), at(40));
+  let theirs = noteShown(start, sug('input:volume', 'q'), at(12)); // the same suggestion, shown in the other tab too
+  theirs = noteShown(theirs, sug('shape:start', 'q'), at(25));
+  theirs = addNote(theirs, { id: 'n9', at: at(50), text: 'a newer note' }) as CallState;
+  const want = [{ key: 'input:volume', from: 'list', at: at(10) }, { key: 'shape:start', from: 'list', at: at(25) }, { key: 'item:q-1', from: 'list', at: at(40) }];
+  assert.deepEqual(mergeCalls(mine, theirs).shown, want);
+  assert.deepEqual(mergeCalls(theirs, mine).shown, want);
+  // Shown again later, after something else: not a repeat, so it stays.
+  assert.equal(mergeShown(want, [{ key: 'input:volume', from: 'list', at: at(60) }]).length, 4);
+  // Turning to confirm, or coming from elsewhere, is a new entry.
+  assert.equal(mergeShown(want, [{ key: 'item:q-1', from: 'list', toConfirm: true, at: at(41) }]).length, 4);
+  // Neither tab recorded any: no list at all.
+  assert.equal(mergeCalls(start, theirs.shown ? { ...theirs, shown: undefined } : theirs).shown, undefined);
+  // The cap holds across both.
+  const many = (from: number) => Array.from({ length: SHOWN_CAP }, (_, i) => ({ key: `input:k${from + i}`, from: 'list' as const, at: at(from + i) }));
+  assert.equal(mergeShown(many(0), many(SHOWN_CAP)).length, SHOWN_CAP);
 });

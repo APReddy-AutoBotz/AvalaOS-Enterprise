@@ -10,7 +10,7 @@ import type { QOwner } from '../questions/triage.ts';
 import type { Card } from '../discovery/card.ts';
 import { NO_CALL_USE, type CallUse } from './limits.ts';
 import { CALL_WORDS, clock, day } from './words.ts';
-import { readShown, type Shown } from './measure.ts';
+import { mergeShown, readShown, type Shown } from './measure.ts';
 
 /** The prefix of the key a call is kept under; sign-out removes every key with it. */
 export const CALL_KEY_PREFIX = 'avala:call:';
@@ -198,6 +198,9 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     asked: union(base.asked, other.asked), skipped: union(base.skipped, other.skipped), dismissed: union(base.dismissed, other.dismissed),
     leftWith: byKey([...base.leftWith, ...other.leftWith], l => l.key),
     use: { tokens: Math.max(base.use.tokens, other.use.tokens), calls: Math.max(base.use.calls, other.use.calls) },
+    // Both tabs' suggestions, joined (review chat, 9 December 2026): recording one never moves `changedAt`, so taking
+    // the newer tab's list alone dropped the other's.
+    ...(base.shown?.length || other.shown?.length ? { shown: mergeShown(base.shown ?? [], other.shown ?? []) } : {}),
   };
 }
 
