@@ -63,7 +63,9 @@ jobs:
     # runs these checks; it runs none until it is marked ready for review, which runs them all.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 30 since night 2 of 10 December 2026: with round 2's browser tests the whole run takes over 20 minutes on two
+    # workers, and the job was cancelled at the limit before it reported (it was 18 minutes before them).
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
