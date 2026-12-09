@@ -78,7 +78,7 @@ export function ProcessEditor({ processId, editor, canEdit, me, sourceTitle, imp
             <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
               className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', tab === t.id ? 'bg-white text-[#002C4B] shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
               {t.label}
-              {t.count !== undefined && t.count > 0 && <span className={cx('ml-1.5 text-xs tabular-nums', (t.id === 'questions' || t.id === 'conflicts') ? 'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900' : 'font-normal text-slate-500')}>{t.count}</span>}
+              {t.count !== undefined && t.count > 0 && <span className={cx('ml-1.5 text-xs tabular-nums', (t.id === 'questions' || t.id === 'conflicts') ? 'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900' : 'font-normal text-slate-600')}>{t.count}</span>}
             </button>
           ))}
         </div>
