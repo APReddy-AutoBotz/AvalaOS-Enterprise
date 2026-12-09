@@ -21,7 +21,6 @@ import { NO_WAY_IN, NO_WAY_IN_LABEL, waysMissing, waysRecordLine } from '../../d
 import { offersPurpose } from '../../domain/plan/purpose.ts';
 import { ownWordsSource, sourceDate } from '../../domain/plan/start.ts';
 import { failedLine } from '../../domain/extract/failure.ts';
-import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
@@ -49,6 +48,7 @@ import { openCall } from './openCall.ts';
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { useVoice, voiceProps } from './voice.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
