@@ -64,9 +64,12 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
   const open = t.items.filter(i => !i.deferred);
   const tiles: [View, number, string][] = [['now', plan.now.length, 'Only your people can tell us'], ['found', plan.found.length, 'Found in your sources: confirm'], ['wait', plan.wait.length, 'Can wait until sign-off']];
   const lookLine = looking ? 'Looking in your sources for answers…' : lookSummary(look, found.length);
+  const [saidLine, setSaidLine] = React.useState('');
+  const afterSave = React.useRef(false);
 
   return (
     <div className="space-y-5" data-testid="gaps-assistant">
+      <p className="sr-only" role="status" data-testid="gaps-saved">{saidLine}</p>
       <section className="rounded-xl bg-[#002C4B] p-6 text-white shadow-sm sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -158,7 +161,14 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
               </>
             ) : (
               <QuestionCard key={item.key} item={item} model={model} canEdit={canEdit} position={`${at + 1} of ${list.length}`} notes={ai ? notes : undefined} waits={shown === 'wait' ? holdReason(plan.held[item.key]) : ''}
-                onApply={(op, summary) => editor.apply(op, summary)}
+                focusOnShow={afterSave.current}
+                onApply={async (op, summary) => {
+                  // Night 2, item 2: what was saved is read out, and the next question takes the focus (it was lost
+                  // to the page when the answered card left). Nothing on screen changes.
+                  const ok = await editor.apply(op, summary);
+                  if (ok) { afterSave.current = true; setSaidLine(`Saved. ${summary}`); }
+                  return ok;
+                }}
                 onSkip={() => setIndex((at + 1) % list.length)} onBack={at > 0 ? () => setIndex(at - 1) : undefined} />
             )}
           </section>
@@ -255,9 +265,9 @@ function MeetingResultPanel({ before, after, onSend, onClose }: { before: Proces
   );
 }
 
-function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack, notes, waits }: {
+function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack, notes, waits, focusOnShow }: {
   key?: React.Key; item: TriageItem; model: ProcessModel; canEdit: boolean; position: string; notes?: NotesContext; waits?: string;
-  onApply: (op: Op, summary: string) => Promise<boolean>; onSkip: () => void; onBack?: () => void;
+  onApply: (op: Op, summary: string) => Promise<boolean>; onSkip: () => void; onBack?: () => void; focusOnShow?: boolean;
 }) {
   const voice = useVoice(notes?.store, notes?.workspaceId);
   const [text, setText] = React.useState('');
@@ -301,6 +311,9 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
   const ready = answerOp() !== null;
   const save = async () => { const a = answerOp(); if (a) await onApply(answeredHow(a.op, wordsHow(spoken, filled)), a.summary); };
 
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  // The card shown after a save takes the focus, so the keyboard goes on from the next question.
+  React.useEffect(() => { if (focusOnShow) heading.current?.focus(); }, [focusOnShow]);
   return (
     <article data-testid="gap-question">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -308,7 +321,7 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
         <span className={cx('rounded-full px-2.5 py-0.5 font-semibold', GROUP_TONE[item.group])}>{groupLabel(item)}</span>
         <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-900 ring-1 ring-inset ring-amber-200">Ask: {item.assignedTo ?? OWNER_LABEL[item.owner]}</span>
       </div>
-      <h4 className="mt-3 font-display text-lg font-semibold leading-snug text-slate-900">{item.question}</h4>
+      <h4 ref={heading} tabIndex={-1} className="mt-3 font-display text-lg font-semibold leading-snug text-slate-900 focus:outline-none" data-testid="gap-question-heading">{item.question}</h4>
       <p className="mt-1 text-xs text-slate-500">Updates: {item.affects.join(' · ')}</p>
       {waits && <p className="mt-1 text-xs text-slate-500" data-testid="gap-waits">Why it can wait: {waits}</p>}
       {(item.also?.length ?? 0) > 0 && <p className="mt-1 text-xs text-slate-500">Also asked as: {item.also!.map(q => `“${q}”`).join('; ')}</p>}

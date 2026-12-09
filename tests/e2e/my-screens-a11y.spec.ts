@@ -40,8 +40,13 @@ async function nothingCutOff(page: Page, selector: string, what: string) {
   expect(out, what).toEqual([]);
 }
 
-/** Presses Tab until the control has the focus, within `max` presses: it is reached by keyboard. */
-async function tabTo(page: Page, control: Locator, max = 80) {
+/**
+ * Presses Tab until the control has the focus, within `max` presses: it is reached by keyboard. With `fromTop`, the
+ * keyboard starts from the top of the page, as after a page opens, whatever an earlier step left focused.
+ */
+async function tabTo(page: Page, control: Locator, max = 80, fromTop = false) {
+  await control.waitFor();
+  if (fromTop) await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
   for (let i = 0; i < max; i++) {
     if (await control.evaluate(el => el === document.activeElement)) return;
     await page.keyboard.press('Tab');
@@ -156,8 +161,11 @@ test('by keyboard alone: a question answered in Closing the gaps, and what was s
   await page.keyboard.type('Credit notes go to the AP lead.');
   await tabTo(page, card.getByRole('button', { name: 'Save answer' }));
   await page.keyboard.press('Enter');
-  // What was closed is said in a region a screen reader reads out.
-  await expect(assistant.getByRole('status').filter({ hasText: /closed|Saved|saved/ }).first()).toBeVisible();
+  // What was saved is said in a region a screen reader reads out, and the next question has the focus.
+  await expect(assistant.getByTestId('gaps-saved')).toHaveText(/^Saved\. /);
+  await expect(assistant.getByTestId('gaps-saved')).toHaveAttribute('role', 'status');
+  await expect(assistant.getByTestId('gap-question-heading')).toBeFocused();
+  await expect(assistant.getByTestId('gap-question-heading')).not.toHaveText('How are vendor credit notes processed?');
   const q = await page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).revisions.find((r: { state: string }) => r.state === 'working').model.openQuestions.find((x: { question: string }) => x.question === 'How are vendor credit notes processed?'), KEY);
   expect(q.status).toBe('answered');
 });
@@ -167,7 +175,8 @@ test('by keyboard alone: a question asked on Ask Avala\'s Ask tab, its answer in
   await withStandIns(page, { askProcess: [{ sentences: [] }] });
   const processUrl = await sampleProcess(page);
   await page.goto(`${processUrl}/process`);
-  await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }));
+  await expect(page.getByTestId('save-state')).toBeVisible();
+  await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }), 40, true);
   await page.keyboard.press('Enter');
   const panel = page.getByTestId('ask-panel');
   await expect(panel).toBeVisible();
