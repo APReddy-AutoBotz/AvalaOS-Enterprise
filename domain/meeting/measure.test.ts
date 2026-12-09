@@ -5,7 +5,7 @@ import type { Card } from '../discovery/card.ts';
 import { addNote, mergeCalls, newCall, readCall, type CallState } from './kept.ts';
 import type { Suggestion } from './panel.ts';
 import type { Review, ReviewAnswer } from './review.ts';
-import { callMeasure, measureFileName, measureJson, MEASURE_WORDS, mergeShown, noteShown, readShown, SHOWN_CAP } from './measure.ts';
+import { callMeasure, measureFileName, measureJson, MEASURE_WORDS, mergeShown, noteShown, readShown, SHOWN_CAP, type Shown } from './measure.ts';
 
 const T0 = '2026-12-09T10:00:00.000Z';
 const at = (seconds: number) => new Date(Date.parse(T0) + seconds * 1000).toISOString();
@@ -114,7 +114,7 @@ test('two tabs: the merge joins both records in time order, without repeats, whi
   let theirs = noteShown(start, sug('input:volume', 'q'), at(12)); // the same suggestion, shown in the other tab too
   theirs = noteShown(theirs, sug('shape:start', 'q'), at(25));
   theirs = addNote(theirs, { id: 'n9', at: at(50), text: 'a newer note' }) as CallState;
-  const want = [{ key: 'input:volume', from: 'list', at: at(10) }, { key: 'shape:start', from: 'list', at: at(25) }, { key: 'item:q-1', from: 'list', at: at(40) }];
+  const want: Shown[] = [{ key: 'input:volume', from: 'list', at: at(10) }, { key: 'shape:start', from: 'list', at: at(25) }, { key: 'item:q-1', from: 'list', at: at(40) }];
   assert.deepEqual(mergeCalls(mine, theirs).shown, want);
   assert.deepEqual(mergeCalls(theirs, mine).shown, want);
   // Shown again later, after something else: not a repeat, so it stays.
