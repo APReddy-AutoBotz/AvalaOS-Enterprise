@@ -182,6 +182,19 @@ First live run, 14 November 2026 (`gpt-5.5`, workspace "Test"): 9 of 10; the mis
 
 The onboarding process carries the other measures too (tranche 3, item 4.2): twelve interview answers (`eval/ask/hr/interview.json`, two of them the owner trap: a task's owner and a meeting's purpose given where the process's are asked, which must be offered nothing) and six suggestion cases (`eval/ask/hr/suggest.json`, one of them the owner trap); run them with mode `interview` or `suggest` and domain `hr` (`--domain hr`, or `[ask-eval hr]`). The discovery replay gains D3, "Employee onboarding" (`eval/discovery/d3-onboarding.txt`), with two wanted statements and one planted instruction; the set `dry` reads it with D1 and D2.
 
+## One table of the results (tranche 3)
+
+`node eval/results/cli.ts <name>=<log> …` reads the logs of the "several answers", interview, suggestion and discovery
+runs (a downloaded GitHub job log, or a run's printed output) and prints one Markdown table of each measure's result
+against its target, with the targets not met counted, the tokens, and any log that held no summary
+(`eval/results/read.ts`). It reads only the summary lines the runs print (`severalLine`, `interviewLine`,
+`suggestLine`, `renderScorecard`, `wantedLine`): never a note, an answer or a passage, and a wanted statement by count
+only. No AI is called. For example:
+
+```
+node eval/results/cli.ts several-before=logs/several-1.txt several-after=logs/several-2.txt interview-hr=logs/ih.txt discovery-dry=logs/dry.txt
+```
+
 # The discovery replay (package B)
 
 Measures the task that notices what a person said in a discovery session (`discoveryQuestions`, `domain/discovery/notice.ts`), with the product's own rules after it (`readNotice`). Plan: `claude/package-b-plan-23-nov.md` in the owner's project, section 9.

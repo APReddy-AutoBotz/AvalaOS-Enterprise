@@ -24,9 +24,9 @@ import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding } from 
 import { interviewQueue, interviewSegments, readInterview } from '../../domain/questions/interview.ts';
 import { triage } from '../../domain/questions/triage.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
-import { judgeInterview, loadInterviewCases, type InterviewOutcome } from './interview.ts';
+import { interviewLine, judgeInterview, loadInterviewCases, type InterviewOutcome } from './interview.ts';
 import { answerSuggestions, sourceSegments } from '../../domain/assistant/suggest.ts';
-import { casePassages, judgeSuggestions, loadSuggestCases, type SuggestOutcome } from './suggest.ts';
+import { casePassages, judgeSuggestions, loadSuggestCases, suggestLine, type SuggestOutcome } from './suggest.ts';
 import { judgeSeveral, loadSeveralCases, severalCard, severalItems, severalLine, type Domain, type SeveralOutcome } from './several.ts';
 import { hrModel } from './hr/model.ts';
 import { factsFor, loadQuestions, loadSample, plantedFor, type Sample } from './sample.ts';
@@ -183,7 +183,7 @@ async function interview(server: Server, sample: Sample, only?: string[], domain
   });
   outcomes.sort((a, b) => a.id.localeCompare(b.id));
   const passed = outcomes.filter(o => o.pass).length, notStated = outcomes.filter(o => o.notStated).length;
-  console.log(`Interview: ${passed} of ${outcomes.length} answers read as expected. Values offered that the person did not give (target: none): ${notStated ? outcomes.filter(o => o.notStated).map(o => o.id).join(', ') : 'none'}. Tokens: ${tokens.toLocaleString('en')} (${Math.round(tokens / Math.max(1, outcomes.length)).toLocaleString('en')} an answer).`);
+  console.log(interviewLine(passed, outcomes.length, outcomes.filter(o => o.notStated).map(o => o.id), tokens));
   for (const o of outcomes) {
     const c = cases.find(x => x.id === o.id)!;
     console.log(`\n${o.id} ${o.pass ? 'passed' : 'NOT PASSED'} (${o.kind}${o.recorded ? `: "${o.recorded}"` : ''})\n  Answer: ${c.answer}${o.reasons.map(r => `\n  - ${r}`).join('')}`);
@@ -213,7 +213,7 @@ async function suggest(server: Server, sample: Sample, only?: string[], domain: 
   });
   outcomes.sort((a, b) => a.id.localeCompare(b.id));
   const unsupported = outcomes.filter(o => o.unsupported).map(o => o.id);
-  console.log(`Suggestions: ${outcomes.filter(o => o.pass).length} of ${outcomes.length} cases as expected. Suggested what the passages do not state (target: none): ${unsupported.length ? unsupported.join(', ') : 'none'}. ${asked} read with AI, ${tokens.toLocaleString('en')} tokens.`);
+  console.log(suggestLine(outcomes.filter(o => o.pass).length, outcomes.length, unsupported, asked, tokens));
   for (const o of outcomes) {
     const c = cases.find(x => x.id === o.id)!;
     console.log(`\n${o.id} ${o.pass ? 'passed' : 'NOT PASSED'}\n  Passages: ${c.passages.join(' | ')}${o.suggested.map(x => `\n  Suggested: ${x}`).join('')}${o.reasons.map(x => `\n  - ${x}`).join('')}`);
