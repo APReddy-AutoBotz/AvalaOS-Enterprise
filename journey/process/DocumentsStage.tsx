@@ -16,7 +16,7 @@ import type { JourneyStore, RevisionRow, SourceRow } from '../store/types.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import { buildEvidence } from '../../domain/docs/evidence.ts';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, plainMessageOf as messageOf, plainWords, Spinner } from '../ui.tsx';
 import { StatusBadge } from './widgets.tsx';
 import { GapsAssistant } from './GapsAssistant.tsx';
 import { useOpenGaps, type GapsMode } from './openGaps.ts';
@@ -405,7 +405,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   return (
     <div className="space-y-5">
       <style>{PRINT_CSS}</style>
-      <ErrorNote message={error ?? editor.error} />
+      <ErrorNote message={error ?? plainWords(editor.error)} />
       {toAnswer && (toAnswer.now.length + toAnswer.found.length + toAnswer.wait.length > 0 || toAnswer.counts.alreadyKnown > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4" data-testid="gaps-banner">
           <p className="text-sm text-amber-950"><span className="font-semibold">{nowHeading(toAnswer)}</span>. {planSummary(toAnswer)}</p>

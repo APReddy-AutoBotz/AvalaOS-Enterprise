@@ -1,5 +1,6 @@
 // Small shared pieces for the journey screens.
 import React from 'react';
+import { failureWords } from '../domain/site/failures.ts';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -142,6 +143,13 @@ export function EmptyState({ title, children, action }: { title: string; childre
 export const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+/**
+ * An error in plain words for the four failures that are not the AI's (the server not reached, the session ended,
+ * someone else saved first, no access; domain/site/failures.ts), else as `messageOf` (overnight plan, round 2).
+ */
+export const plainMessageOf = (e: unknown) => failureWords(e instanceof Error ? { name: e.name, message: e.message, status: (e as { status?: number }).status, code: (e as { code?: string }).code } : typeof e === 'string' ? e : null, messageOf(e));
+/** The same for words already taken from an error (a model editor's `error`). */
+export const plainWords = (m: string | null | undefined): string | null => (m ? failureWords(m, m) : null);
 
 // ---- Shared look: one colour and one mark per kind of work, one way to show a tag and progress.
 // Every screen uses these, so an epic, a story or a "needs review" reads the same everywhere.

@@ -13,7 +13,7 @@ import { modelToBpmnVertical } from '../../domain/flowchart/svg.ts';
 import { applyFlowPlan, lintFlow, planFlowEdits, type FlowPlan } from '../../domain/flowchart/edit.ts';
 import { useModelEditor } from './useModelEditor.ts';
 import type { CanvasApi } from './BpmnCanvas.tsx';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, plainMessageOf as messageOf, plainWords, Spinner } from '../ui.tsx';
 import { impactSummary } from '../../domain/docs/impact.ts';
 import { ImpactDetails, previewImpact, useImpactContext } from './ImpactNote.tsx';
 import { shapeInEffect, type MapShape } from '../../domain/flowchart/shape.ts';
@@ -152,7 +152,7 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
           <Button variant="secondary" onClick={() => save(new Blob([downloadXml], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : 'As-Is'}.bpmn`)}>Download BPMN</Button>
         </div>
       </div>
-      <ErrorNote message={error ?? editor.error} />
+      <ErrorNote message={error ?? plainWords(editor.error)} />
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">{note}</p>}
 
       {view !== 'edit' ? (
