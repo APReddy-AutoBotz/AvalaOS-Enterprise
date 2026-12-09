@@ -71,11 +71,11 @@ export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }
 
 /** Every sprint of the board: add one, rename it, set its goal and dates, start or delete it. */
 export function SprintsDialog({ store, projectId, sprints, items, canEdit, onChange, onComplete, onShow, onClose }: {
-  const modal = React.useRef<HTMLDivElement>(null);
-  useModalFocus(modal);
   store: JourneyStore; projectId: string; sprints: Sprint[]; items: WorkItem[]; canEdit: boolean;
   onChange: (next: Sprint[], itemsChanged?: boolean) => void; onComplete: (s: Sprint) => void; onShow: (id: string) => void; onClose: () => void;
 }) {
+  const modal = React.useRef<HTMLDivElement>(null);
+  useModalFocus(modal);
   const [editing, setEditing] = React.useState<{ id: string | null; name: string; goal: string; startsOn: string; endsOn: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
