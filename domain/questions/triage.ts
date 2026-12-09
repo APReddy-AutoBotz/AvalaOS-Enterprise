@@ -67,8 +67,21 @@ const ORDER: Record<QGroup, number> = { decides: 0, signoff: 1, detail: 2 };
 // non-PO invoices" stay two questions.
 const STOP = new Set('a an and any are as at be been by can could do does for from has have how if in into is it its of on or should that the their them there these this those to was were what when where which who whom why will with would'.split(' '));
 const NEGATION = new Set(['no', 'non', 'not', 'never', 'without', 'except', 'unless']);
-/** The words of a question that carry its meaning, lower case, without common words. */
-export const contentWords = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
+/**
+ * The words of a question that carry its meaning, lower case, without common words. Kept once worked out (night 2,
+ * item 3): on a process of 400 questions triage compares wordings pairwise, and working the words out again each time
+ * was most of its time. The set returned is shared: read it, never change it.
+ */
+const WORDS_KEPT = new Map<string, ReadonlySet<string>>();
+const WORDS_KEPT_MAX = 20_000;
+export const contentWords = (s: string): ReadonlySet<string> => {
+  const kept = WORDS_KEPT.get(s);
+  if (kept) return kept;
+  if (WORDS_KEPT.size >= WORDS_KEPT_MAX) WORDS_KEPT.clear();
+  const words: ReadonlySet<string> = new Set(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
+  WORDS_KEPT.set(s, words);
+  return words;
+};
 /** Shared content words, from 0 (none) to 1 (the same words). */
 export function wordOverlap(a: string, b: string): number {
   const x = contentWords(a), y = contentWords(b);
