@@ -31,6 +31,9 @@ on:
       mode:
         description: What to measure (live, check, record, interview, suggest or several); empty for the marker in the commit, else live
         default: ''
+      domain:
+        description: For interview and suggest, the process (ap, the invoice sample; hr, the made-up onboarding process)
+        default: ap
 
 concurrency:
   group: ask-eval
@@ -52,6 +55,7 @@ jobs:
       ONLY: ${{ inputs.only }}
       COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
       MODE: ${{ inputs.mode }}
+      DOMAIN: ${{ inputs.domain }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -85,6 +89,9 @@ jobs:
           if [ -n "$only" ] && ! [[ "$only" =~ ^[A-Za-z0-9,_-]+$ ]]; then echo "::error::Only takes kinds or question ids separated by commas."; exit 1; fi
           args=("$mode" --runs "$runs")
           if [ -n "$only" ]; then args+=(--only "$only"); fi
+          domain="${DOMAIN:-}"
+          if [ -z "$domain" ] && [[ "$COMMIT_MESSAGE" == *"[ask-eval hr]"* ]]; then domain="hr"; fi
+          case "${domain:-ap}" in ap|hr) args+=(--domain "${domain:-ap}") ;; *) echo "::error::Domain is ap or hr."; exit 1 ;; esac
 
           # The server key the functions themselves hold: the project's secret key named "default",
           # else the older service key. Nothing of the reply is printed.
