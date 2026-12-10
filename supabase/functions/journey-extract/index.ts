@@ -42,6 +42,7 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
+import { passesLeft, readingVersionText, REUSE, reusablePasses, reusedReport, type FailedRun, type ReusedPass } from '../../../domain/extract/reuse.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
@@ -185,13 +186,13 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
 interface SourceInput { sourceId: string; title: string; kind: string; segments: IngestSegment[]; inferred?: boolean }
 interface Run {
   id: string; kind: 'process' | 'eval'; status: string; token_hash: string; source_ids: string[];
-  input: { processName?: string; sources?: SourceInput[]; gold?: unknown; factsStart?: FactsStart }; case_id: string | null; ref: string | null;
-  workspace_id: string | null; created_by: string | null; updated_at: string;
+  input: { processName?: string; sources?: SourceInput[]; gold?: unknown; factsStart?: FactsStart; readingVersion?: string }; case_id: string | null; ref: string | null;
+  workspace_id: string | null; created_by: string | null; updated_at: string; process_id: string | null;
 }
 
 async function loadRun(id: string, token: string): Promise<Run | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id) || typeof token !== 'string' || token.length < 32) return null;
-  const rows = await rest(`extraction_runs?id=eq.${id}&select=id,kind,status,token_hash,source_ids,input,case_id,ref,workspace_id,created_by,updated_at`);
+  const rows = await rest(`extraction_runs?id=eq.${id}&select=id,kind,status,token_hash,source_ids,input,case_id,ref,workspace_id,created_by,updated_at,process_id`);
   const run: Run | undefined = rows?.[0];
   if (!run) return null;
   const hash = await sha256hex(token);
@@ -335,8 +336,28 @@ const startMerges = (run: Run, token: string) => Promise.all([
   trigger({ action: 'merge', ...stageBody(run, token, { which: 'flow' }) }),
   ...startParts(run.input.factsStart).map(part => trigger({ action: 'merge', ...stageBody(run, token, { which: 'facts', part }) })),
 ]);
-async function startPasses(run: Run, token: string, sourceIds: string[]) {
-  await Promise.all(sourceIds.flatMap(sourceId => ['facts', 'steps'].map(pass => trigger({ action: 'pass', ...stageBody(run, token, { sourceId, pass }) }))));
+async function startPasses(run: Run, token: string, sourceIds: string[], reused: readonly ReusedPass[] = []) {
+  await Promise.all(passesLeft(sourceIds, reused).map(({ sourceId, pass }) => trigger({ action: 'pass', ...stageBody(run, token, { sourceId, pass }) })));
+}
+
+/**
+ * The passes a new process reading takes over from the last failed reading of the same process (domain/extract/reuse.ts,
+ * night of 10 December 2026, block 4): read only, and any trouble reading them means none is taken over.
+ */
+async function passesToTakeOver(run: Run, input: Run['input']): Promise<ReusedPass[]> {
+  if (run.kind !== 'process' || !run.process_id || !input.readingVersion) return [];
+  try {
+    const since = new Date(Date.now() - REUSE.maxAgeMs).toISOString();
+    const rows = await rest(`extraction_runs?process_id=eq.${run.process_id}&kind=eq.process&status=eq.failed&id=neq.${run.id}&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1&select=id,status,kind,created_at,input`);
+    const f = Array.isArray(rows) ? rows[0] : null;
+    if (!f) return [];
+    const failed: FailedRun = { id: f.id, status: f.status, kind: f.kind, createdAt: f.created_at, input: f.input };
+    const parts = await rest(`extraction_run_parts?run_id=eq.${f.id}&part=like.pass:*&select=part,output`);
+    return reusablePasses({ now: new Date(), version: input.readingVersion, sources: input.sources ?? [], failed, parts: Array.isArray(parts) ? parts : [] });
+  } catch (e) {
+    console.error('passes to take over', run.id, (e as Error).message);
+    return [];
+  }
 }
 
 // ---- eval cases -----------------------------------------------------------------------------
@@ -377,11 +398,24 @@ async function loadEvalInput(run: Run, files: Map<string, Uint8Array>) {
 
 async function stageStart(run: Run, token: string, files: Map<string, Uint8Array> | null, factsStart: FactsStart) {
   if (run.status !== 'queued') return;
-  const input = run.kind === 'eval' ? { ...(await loadEvalInput(run, files!)), ...(factsStart === 'kinds' ? { factsStart } : {}) } : run.input;
+  let input: Run['input'] = run.kind === 'eval' ? { ...(await loadEvalInput(run, files!)), ...(factsStart === 'kinds' ? { factsStart } : {}) } : run.input;
   const sourceIds = (input.sources ?? []).map(s => s.sourceId);
   if (!sourceIds.length) throw new Error('no sources');
+  // A process reading keeps the version of the code and model that reads its passes, so a later reading can tell
+  // whether this one's passes may be taken over (domain/extract/reuse.ts). The extraction check always reads afresh.
+  // A connection that cannot be made here takes nothing over; the passes then meet the trouble as they did before.
+  if (run.kind === 'process') {
+    try { const c = await connectionFor(run); input = { ...input, readingVersion: await sha256hex(readingVersionText({ provider: c.provider, model: c.model, endpoint: c.endpoint, effort: env('OPENAI_REASONING_EFFORT') || null })) }; }
+    catch (e) { console.error('reading version', run.id, (e as Error).message); }
+  }
+  const reused = await passesToTakeOver(run, input);
   await patchRun(run.id, { input, source_ids: sourceIds, status: 'running' });
-  await startPasses(run, token, sourceIds);
+  // Passes taken over are stored with no tokens counted (what they saved is in each); the last one in starts the merges.
+  for (const p of reused) {
+    const next = await putPart(run.id, p.part, p.output, { input: 0, output: 0 });
+    if (next === 'merge') await startMerges(run, token);
+  }
+  await startPasses(run, token, sourceIds, reused);
 }
 
 async function stagePass(run: Run, token: string, sourceId: string, pass: 'facts' | 'steps') {
@@ -396,7 +430,8 @@ async function stagePass(run: Run, token: string, sourceId: string, pass: 'facts
     // A reply lacking a list its task requires is refused, not stored unchecked (F16).
     if (v.missing.length) throw new TaskError(`${task.id}: INVALID_OUTPUT ${missingListsMessage(v.missing)}`, r.usage, 'INVALID_OUTPUT');
     await logUsage(run, conn, task.id, r.usage, true);
-    const next = await putPart(run.id, `pass:${pass}:${sourceId}`, { data: v.data, dropped: v.dropped }, r.usage);
+    // The pass keeps the tokens it used, so a later reading that takes it over knows what it saved (reuse.ts).
+    const next = await putPart(run.id, `pass:${pass}:${sourceId}`, { data: v.data, dropped: v.dropped, usage: r.usage }, r.usage);
     if (next === 'merge') await startMerges(run, token);
   } catch (e) {
     await logUsage(run, conn, task.id, spentOn(e), false, (e as Error).message, codeOf(e));
@@ -492,7 +527,7 @@ async function stageAssemble(run: Run) {
     }
     ({ model, report } = finishAgain(name, set, again, facts));
   }
-  const result: Record<string, unknown> = { model, report: { ...report, droppedQuotes: dropped, candidates: set.items.length }, model_name: MODEL };
+  const result: Record<string, unknown> = { model, report: { ...report, droppedQuotes: dropped, candidates: set.items.length, reused: reusedReport(parts) }, model_name: MODEL };
   if (run.kind === 'eval') {
     const gold = run.input.gold;
     if (!gold) throw new Error('the run has no gold to score against');
