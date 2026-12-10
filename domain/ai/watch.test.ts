@@ -124,6 +124,22 @@ test('a failed lookup, a refused send or a thrown send never throws: one log lin
   assert.equal(c.logs.length, 1);
 });
 
+test('a monitor that never answers, or a look-up that never ends, holds the call up for about 3 seconds at most', { timeout: 6_000 }, async () => {
+  const never = <T>() => new Promise<T>(() => {});
+  // The default limit: a send that never answers is given up after about 3 seconds, with one log line.
+  const started = Date.now();
+  const slow = io({ send: () => never<number>() });
+  assert.equal(await watchPlatformKey(T, slow.io), 'send_failed');
+  const took = Date.now() - started;
+  assert.ok(took >= 2_900 && took < 4_000, `took ${took} ms`);
+  assert.deepEqual(slow.logs, ['platform watch: could not report (no answer within 3 s)']);
+  // The look-up the same way (a short limit, to keep the test quick).
+  const stuck = io({ timeoutMs: 50, earlier: () => never<string[]>() });
+  assert.equal(await watchPlatformKey(T, stuck.io), 'lookup_failed');
+  assert.equal(stuck.sent.length, 0);
+  assert.deepEqual(stuck.logs, ['platform watch: the lookup failed (no answer within 0.1 s)']);
+});
+
 test('what is sent names neither the DSN\'s key in the body nor anything of a person', async () => {
   const w = io();
   await watchPlatformKey({ ...T, kind: 'no_credit', fn: 'journey-extract' }, w.io);
