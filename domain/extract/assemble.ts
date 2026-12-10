@@ -9,9 +9,9 @@ import type { AccessMethod, AccessMethodKind, AccessStatus, BusinessRule, Confli
 import { PROCESS_MODEL_SCHEMA_VERSION } from '../processModel/types.ts';
 import { validateModel, errorsOf } from '../processModel/validate.ts';
 import { gaps } from '../processModel/selectors.ts';
-// The rule triage already uses for two wordings of one question (night of 10 December 2026, block 3); triage.ts is
-// another chat's file, read here and not changed.
-import { contentWords, sameQuestion } from '../questions/triage.ts';
+// The one rule for two wordings of one question (night of 10 December 2026, block 3), in its own file since round 2
+// so this file loads it without the rest of triage.
+import { sameQuestion } from '../questions/same.ts';
 import { sameMatter } from '../questions/matter.ts';
 import { formatMetric, type Candidate, type CandidateSet } from './candidates.ts';
 
@@ -61,31 +61,16 @@ export interface AssembleReport {
 export interface RepeatedQuestion { question: string; keptAs: string }
 
 /**
- * Every word that carries meaning is the same, in any order (triage's `contentWords`), and so is every number.
- * `contentWords` drops one-letter words, a single digit with them, so "Is the tolerance 2%?" and "… 5%?" would share
- * all their words; the numbers are compared here on their own.
- */
-function sameWords(a: string, b: string): boolean {
-  const x = contentWords(a), y = contentWords(b);
-  const numbers = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join(' ');
-  return x.size > 0 && x.size === y.size && [...x].every(w => y.has(w)) && numbers(a) === numbers(b);
-}
-
-/**
- * The question already listed that asks the same as this one, or null. Only when it is the same question by the rule
- * triage uses (`sameQuestion`) with every word that carries meaning the same, or the same matter (`sameMatter`: both
- * ask only for the objective, or only for the owner). When unsure, both stay, because a question left out here is gone,
- * where triage only lists two wordings once:
- * - `sameQuestion` alone counts "Is the tolerance 2%?" and "Is the tolerance 5%?" as one (a single digit is not a word
- *   to it), so the numbers must be the same too;
- * - `sameQuestion` alone counts "How many non-PO invoices arrive each month?" and "… are rejected each month?" as one
- *   (six words of seven shared), so assembly also asks for the same words;
- * - before 10 December 2026 a looser likeness (0.8 of all words) left out different questions here, such as the volume
- *   of price variance cases against the volume of missing-GR cases.
+ * The question already listed that asks the same as this one, or null. Only when it is the same question by the one
+ * rule triage uses (`sameQuestion` in domain/questions/same.ts: the same words that carry meaning, the same numbers,
+ * no "not" on one side only, no word put in place of another) or the same matter (`sameMatter`: both ask only for the
+ * objective, or only for the owner). When unsure, both stay. Before 10 December 2026 a looser likeness (0.8 of all
+ * words) left out different questions here, such as the volume of price variance cases against the volume of
+ * missing-GR cases.
  */
 export function repeatOf(listed: readonly { target: ElementTarget; question: string }[], target: ElementTarget, question: string): string | null {
   const q = question.trim();
-  const hit = listed.find(x => (sameQuestion(x.question, q) && sameWords(x.question, q)) || sameMatter({ target: x.target, text: x.question }, { target, text: q }));
+  const hit = listed.find(x => sameQuestion(x.question, q) || sameMatter({ target: x.target, text: x.question }, { target, text: q }));
   return hit ? hit.question : null;
 }
 

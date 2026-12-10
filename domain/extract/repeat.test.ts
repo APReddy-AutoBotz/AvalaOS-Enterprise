@@ -42,6 +42,9 @@ test('hand-made lists: the same question in other words is stored once; a differ
     ['Who approves non-PO invoices?', 'Who approves the non-PO invoices?'],
     ['What is the objective of this process?', 'What is the objective of this process as a whole?'],
     ['Who owns this process?', 'Who is the owner of this process?'],
+    // A near repeat the stored runs hold: one side only adds words ("active", "API"), so by the one rule since round 2
+    // (domain/questions/same.ts) it is the same question, as the screens list it.
+    ['Is there any ServiceNow integration for AP vendor master change tickets?', 'Is there an active ServiceNow integration/API for AP vendor master change tickets?'],
   ];
   for (const [a, b] of same) assert.equal(repeatOf([{ target: META, question: a }], META, b), a, `${a} / ${b}`);
   const different: [string, string][] = [
@@ -51,8 +54,7 @@ test('hand-made lists: the same question in other words is stored once; a differ
     ['Is the tolerance 2%?', 'Is the tolerance 5%?'],
     ['What is the next review date of SOP-FIN-AP-004?', 'What is the exact effective date of SOP-FIN-AP-004?'],
     ['Who owns this process?', 'Who owns the duplicate check?'],
-    // Near repeats the stored runs hold: a person may read them as one, the rule cannot tell, so both stay.
-    ['Is there any ServiceNow integration for AP vendor master change tickets?', 'Is there an active ServiceNow integration/API for AP vendor master change tickets?'],
+    ['Who approves invoices?', 'Who checks invoices?'],
   ];
   for (const [a, b] of different) assert.equal(repeatOf([{ target: META, question: a }], META, b), null, `${a} / ${b}`);
   // A gap's question on a step is never the same as a question about the process.
