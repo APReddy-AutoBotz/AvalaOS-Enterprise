@@ -126,6 +126,9 @@ export type MemoryStore = JourneyStore & { approveWithoutCopy(revisionId: string
 export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore {
   const demo = options.demo !== undefined;
   let state: State = demo ? { ...empty(), ...(structuredClone(options.demo) as Partial<State>) } : load();
+  // Another window of this browser wrote the store (here, the server): follow it, as the live site's next read of the
+  // server would. So a call window sees a question answered in the main window while the call ran (readiness plan 1.5).
+  if (!demo && typeof window !== 'undefined') window.addEventListener('storage', e => { if (e.key === KEY) state = load(); });
   const listeners = new Set<(me: Me | null) => void>();
   const save = () => {
     if (demo) return;
@@ -212,7 +215,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return ok;
   };
 
-  return {
+  const store: MemoryStore = {
     kind: demo ? 'demo' : 'memory',
     async currentUser() { return state.me; },
     onAuthChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -286,7 +289,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async createWorkspace(organizationId, name) {
       requireMe();
       const first = state.workspaces.find(w => (w.organizationId ?? w.id) === organizationId);
-      if (!first) throw new StoreError(404, 'Organisation not found');
+      if (!first) throw new StoreError(404, 'Organization not found');
       if (!name.trim() || name.trim().length > 120) throw new StoreError(400, 'Workspace name must be 1 to 120 characters');
       const w: Workspace = { id: uuid(), name: name.trim(), organizationName: first.organizationName, role: 'admin', canApprove: true, organizationId, modules: first.modules, canAddWorkspace: true };
       state.workspaces.push(w);
@@ -296,7 +299,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async setOrganizationModules(organizationId, modules) {
       requireMe();
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
-      if (!list.length) throw new StoreError(404, 'Organisation not found');
+      if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
       for (const w of list) w.modules = [...chosen];
       save();
@@ -1129,4 +1132,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       };
     },
   };
+  // The browser tests only (overnight plan, round 2): a test may make named calls fail as the server would, when it
+  // cannot be reached, the session has ended, someone else saved first or the person has no access (`storeFault`).
+  const fault = options.standIn?.fault;
+  if (!fault) return store;
+  return new Proxy(store, {
+    get(target, name, receiver) {
+      const v = Reflect.get(target, name, receiver);
+      if (typeof v !== 'function' || typeof name !== 'string') return v;
+      return function (this: unknown, ...args: unknown[]) {
+        const e = fault(name);
+        if (e) return Promise.reject(e);
+        return (v as (...a: unknown[]) => unknown).apply(receiver, args);
+      };
+    },
+  });
 }

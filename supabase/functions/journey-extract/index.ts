@@ -18,6 +18,7 @@
 // Deployed with verify_jwt = false: 'create' checks the user's session; stages check the run token.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { READING_LIMIT, readingRefusal, readStartAnswer, type StartAnswer } from '../../../domain/extract/startLimit.ts';
 import { buildImageRequest, buildListingRequest, buildOpenAIRequest, isRetryableStatus, missingListsMessage, verifyExcerpts, LIMITS, type TaskDefinition } from '../../../domain/ai/gateway.ts';
 import { holdBackSegments, holdBackTexts, restoreHeld } from '../../../domain/ai/holdBack.ts';
@@ -39,6 +40,7 @@ import { graphToSegments } from '../../../domain/flowchart/graph.ts';
 import { readFlowchart, readingToGraph } from '../../../domain/flowchart/vision.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
+import { watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import {
@@ -276,7 +278,20 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
   }).catch(err => { console.error('failure write', runId, err); return null; });
   const row = Array.isArray(first) ? first[0] : null;
   const [whose, provider, , status] = detail.split(' ');
-  if (row && KEY_CODES.includes(code) && whose === 'platform') await alertOwner(code === KEY_CODE.no_credit ? 'no_credit' : 'refused', String(row.created_at), provider || 'unknown', Number(status) || 0);
+  if (row && KEY_CODES.includes(code) && whose === 'platform') {
+    const kind: KeyTrouble = code === KEY_CODE.no_credit ? 'no_credit' : 'refused', startedAt = String(row.created_at);
+    await alertOwner(kind, startedAt, provider || 'unknown', Number(status) || 0);
+    // The error monitor hears it too, at most once per kind per clock hour, counting only rows from before this reading
+    // began, since its own failed calls are logged first (domain/ai/watch.ts); nothing until SENTRY_DSN is set.
+    await watchPlatformKey({ kind, fn: 'journey-extract', provider: provider || 'unknown', status: Number(status) || 0 }, {
+      dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), log: l => console.error(l),
+      earlier: async (k, since) => {
+        const rows = await rest(`ai_usage?key_source=eq.platform&error_code=eq.${KEY_CODE[k]}&created_at=gte.${since.toISOString()}&created_at=lt.${encodeURIComponent(startedAt)}&select=created_at&limit=1`);
+        return Array.isArray(rows) ? rows.map((r: { created_at: string }) => r.created_at) : [];
+      },
+      send: async req => { const r = await fetch(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'error' }); await r.body?.cancel(); return r.status; },
+    });
+  }
 }
 
 /** The sources a failed run was asked to read and the parts it stored; null when they cannot be read (only logged). */
@@ -630,7 +645,8 @@ async function recordCutoff(run: Run) {
 // ---- entry ----------------------------------------------------------------------------------
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-extract', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   // The platform key is not needed here: a workspace on its own key extracts without it (F04); a run that
@@ -675,4 +691,4 @@ Deno.serve(withCors(async (req: Request) => {
     default: return fail(400, 'INVALID_REQUEST', 'Unknown action.');
   }
   return reply(202, { ok: true });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

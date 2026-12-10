@@ -74,6 +74,17 @@ async function sessionWrite(q: PromiseLike<{ data: { version: number }[] | null;
   return data && data.length ? { version: Number(data[0]!.version) } : 'stale';
 }
 
+/**
+ * No row changed. Either the person may not change it (the words given) or someone else removed it first: which
+ * one is read from whether the row is still there (overnight plan, round 2, item 4; `GONE` reads as
+ * "Someone else changed this first", domain/site/trouble.ts).
+ */
+async function refusedOrGone(still: PromiseLike<{ data: unknown }>, refused: string): Promise<never> {
+  const { data } = await still;
+  if (!data) throw new StoreError(409, 'Someone else removed this first.', 'GONE');
+  throw new StoreError(403, refused);
+}
+
 function fail(error: { message: string; code?: string; status?: number } | null, fallback = 500): never {
   const code = error?.code ?? '';
   const status = /^PT\d{3}$/.test(code) ? Number(code.slice(2)) : code === '42501' ? 403 : error?.status ?? fallback;
@@ -612,7 +623,10 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
           used: typeof allowance.used === 'number' ? allowance.used : null,
         } : null,
         keyTrouble: allowance?.ok && allowance.keyTrouble && typeof allowance.keyTrouble.at === 'string'
-          ? { at: allowance.keyTrouble.at, kind: allowance.keyTrouble.kind === 'no_credit' ? 'no_credit' : 'refused' } : null,
+          ? {
+            at: allowance.keyTrouble.at, kind: allowance.keyTrouble.kind === 'no_credit' ? 'no_credit' : 'refused',
+            workedAgainAt: typeof allowance.keyTrouble.workedAgainAt === 'string' ? allowance.keyTrouble.workedAgainAt : null,
+          } : null,
       };
     },
     async cancelInvite(workspaceId, email) {
@@ -655,7 +669,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async deleteWorkItem(id) {
       const { data, error } = await db.from('delivery_work_items').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'This item could not be deleted. Deleting needs the editor or admin role.');
+      if (!data?.length) return refusedOrGone(db.from('delivery_work_items').select('id').eq('id', id).maybeSingle(), 'This item could not be deleted. Deleting needs the editor or admin role.');
     },
     async listComments(workItemId) {
       const { data, error } = await db.from('delivery_work_item_comments').select(COMMENT_COLUMNS).eq('work_item_id', workItemId).order('created_at');
@@ -672,13 +686,13 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async editComment(id, body) {
       const { data, error } = await db.from('delivery_work_item_comments').update({ body }).eq('id', id).select(COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment can edit it.');
+      if (!data?.length) return refusedOrGone(db.from('delivery_work_item_comments').select('id').eq('id', id).maybeSingle(), 'Only the person who wrote a comment can edit it.');
       return commentFrom(data[0]);
     },
     async deleteComment(id) {
       const { data, error } = await db.from('delivery_work_item_comments').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
+      if (!data?.length) return refusedOrGone(db.from('delivery_work_item_comments').select('id').eq('id', id).maybeSingle(), 'Only the person who wrote a comment, or an admin, can delete it.');
     },
     async listApplications(workspaceId) {
       const { data, error } = await db.from('workspace_applications').select(APP_COLUMNS).eq('workspace_id', workspaceId).order('name');
@@ -696,13 +710,13 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         if ((error as { code?: string }).code === '23505') throw new StoreError(409, `"${v.name}" is already on the list.`);
         fail(error);
       }
-      if (!data?.length) throw new StoreError(403, 'Changing the applications list needs the editor or admin role.');
+      if (!data?.length) { if (id) return refusedOrGone(db.from('workspace_applications').select('id').eq('id', id).maybeSingle(), 'Changing the applications list needs the editor or admin role.'); throw new StoreError(403, 'Changing the applications list needs the editor or admin role.'); }
       return applicationFrom(data[0]);
     },
     async deleteApplication(id) {
       const { data, error } = await db.from('workspace_applications').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Changing the applications list needs the editor or admin role.');
+      if (!data?.length) return refusedOrGone(db.from('workspace_applications').select('id').eq('id', id).maybeSingle(), 'Changing the applications list needs the editor or admin role.');
     },
     async listSprints(projectId) {
       const { data, error } = await db.from('delivery_sprints').select(SPRINT_COLUMNS).eq('project_id', projectId).order('created_at');
@@ -728,7 +742,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         if ((error as { code?: string }).code === '23505') throw new StoreError(409, 'Another sprint is already running on this board. Complete it first.');
         fail(error);
       }
-      if (!data?.length) throw new StoreError(403, 'Changing a sprint needs the editor or admin role.');
+      if (!data?.length) return refusedOrGone(db.from('delivery_sprints').select('id').eq('id', id).maybeSingle(), 'Changing a sprint needs the editor or admin role.');
       return sprintFrom(data[0]);
     },
     async closeSprint(id, moveTo) {
@@ -739,7 +753,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async deleteSprint(id) {
       const { data, error } = await db.from('delivery_sprints').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Deleting a sprint needs the editor or admin role.');
+      if (!data?.length) return refusedOrGone(db.from('delivery_sprints').select('id').eq('id', id).maybeSingle(), 'Deleting a sprint needs the editor or admin role.');
     },
     async importWorkItems(projectId, planned) {
       if (!planned.length) return 0;

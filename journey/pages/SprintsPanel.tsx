@@ -5,13 +5,13 @@ import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import { BoardError, type WorkItem } from '../../domain/workitems/board.ts';
 import { closeEffect, daysLeft, daysLeftText, moveTargets, nextSprintName, SPRINT_STATE_LABEL, sprintOrder, sprintSummary, startProblem, validateSprint, type Sprint } from '../../domain/workitems/sprints.ts';
-import { Button, cx, ErrorNote, messageOf, Progress, Tag } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf, Progress, Tag, useModalFocus } from '../ui.tsx';
 
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 const fmt = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null);
 export const sprintDates = (s: Pick<Sprint, 'startsOn' | 'endsOn'>) => (s.startsOn || s.endsOn ? `${fmt(s.startsOn) ?? '…'} – ${fmt(s.endsOn) ?? '…'}` : null);
 const today = () => new Date().toISOString().slice(0, 10);
-const errorText = (x: unknown) => (x instanceof BoardError ? x.message : messageOf(x));
+const errorText = (x: unknown) => (x instanceof BoardError ? x.message : troubleOf(x));
 
 /** The strip above the board when one sprint is shown: its goal, dates, progress, and Start or Complete. */
 export function SprintBar({ sprint, sprints, items, canEdit, onStart, onComplete }: { sprint: Sprint; sprints: Sprint[]; items: WorkItem[]; canEdit: boolean; onStart: () => Promise<void>; onComplete: () => void }) {
@@ -39,6 +39,8 @@ export function SprintBar({ sprint, sprints, items, canEdit, onStart, onComplete
 
 /** Complete the running sprint: choose where its unfinished work goes. */
 export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }: { sprint: Sprint; sprints: Sprint[]; items: WorkItem[]; onDone: (moveTo: string | null) => Promise<void>; onClose: () => void }) {
+  const modal = React.useRef<HTMLDivElement>(null);
+  useModalFocus(modal);
   const targets = moveTargets(sprint, sprints);
   const [to, setTo] = React.useState(targets[0]?.id ?? '');
   const [busy, setBusy] = React.useState(false);
@@ -46,7 +48,7 @@ export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }
   const { open } = sprintSummary(sprint, items);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/25 px-4 py-24" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Complete ${sprint.name}`} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="complete-sprint">
+      <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Complete ${sprint.name}`} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="complete-sprint">
         <h2 className="font-display text-lg font-semibold text-slate-900">Complete {sprint.name}</h2>
         {open > 0 && (
           <label className="mt-4 block text-sm font-medium text-slate-800">Move the unfinished work to
@@ -72,6 +74,8 @@ export function SprintsDialog({ store, projectId, sprints, items, canEdit, onCha
   store: JourneyStore; projectId: string; sprints: Sprint[]; items: WorkItem[]; canEdit: boolean;
   onChange: (next: Sprint[], itemsChanged?: boolean) => void; onComplete: (s: Sprint) => void; onShow: (id: string) => void; onClose: () => void;
 }) {
+  const modal = React.useRef<HTMLDivElement>(null);
+  useModalFocus(modal);
   const [editing, setEditing] = React.useState<{ id: string | null; name: string; goal: string; startsOn: string; endsOn: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -103,7 +107,7 @@ export function SprintsDialog({ store, projectId, sprints, items, canEdit, onCha
   );
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/25 px-4 py-16" onClick={() => { if (!editing) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Sprints" onClick={e => e.stopPropagation()} className="w-full max-w-2xl rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="sprints">
+      <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Sprints" onClick={e => e.stopPropagation()} className="w-full max-w-2xl rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="sprints">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-lg font-semibold text-slate-900">Sprints</h2>
           {canEdit && !editing && <Button className="ml-auto" onClick={() => setEditing({ id: null, name: nextSprintName(sprints), goal: '', startsOn: '', endsOn: '' })}>New sprint</Button>}
