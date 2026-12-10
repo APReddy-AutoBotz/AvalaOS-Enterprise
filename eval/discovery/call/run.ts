@@ -31,6 +31,7 @@ import { fromSegments, readTranscript, ReplayStop, SET_B_NOT_ON_PLATFORM, setBAl
 import { DRAFTS, SET_A_DRAFTS, SET_A_TRANSCRIPTS } from './drafts.ts';
 import { HELD_SET, heldReadout, renderHeld, sentCounts, type HeldCall } from './held.ts';
 import { OWNER_SET, ownerReadout, renderOwner } from './owner.ts';
+import { refundsAnswers, refundsCases } from './refunds.ts';
 import { matchedKeys, renderCallScorecard, replayCall, scoreCalls, type CallAnswers, type CallCase, type CallCaseResult } from './replay.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -119,7 +120,7 @@ async function main() {
     console.log('Set B (the two transcripts of "Project time writing") is read only in a live run, in the workflow.');
     return;
   }
-  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long', 'held', 'owner'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare, long, held or owner.');
+  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long', 'held', 'owner', 'refunds'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare, long, held, owner or refunds.');
   if (judging !== 'all' && judging !== 'said') throw new ReplayStop('--judge is all or said.');
   const withB = set === 'b' || set === 'b1' || set === 'all';
   const server = await connect();
@@ -160,6 +161,21 @@ async function main() {
     console.log('');
     console.log(renderOwner(readout));
     if (!readout.passed) process.exitCode = 1;
+    return;
+  }
+  // refunds: the refunds company's call (R1), a set of its own; the other sets never read it.
+  if (set === 'refunds') {
+    const theirs = refundsAnswers();
+    const results: CallCaseResult[] = [];
+    for (const c of refundsCases()) {
+      const r = await replayCall(c, ask, { judge: judging === 'said' ? 'said' : true });
+      results.push(r);
+      console.log(`${c.id}: ${r.passages} passages in ${r.windows} windows; ${r.suggested.length} suggested; ${r.raised.length} raised; ${r.found.length} answers found; ${r.tokens} tokens in ${r.calls} calls, ${r.judgingTokens} judging; ${r.failures} calls failed.`);
+      const k = matchedKeys(r, theirs.find(x => x.id === c.id)!);
+      console.log(`  ${c.id} hand-written answers, by key: right ${k.right.join(', ') || 'none'}; rejected ${k.rejected.join(', ') || 'none'}; missed ${k.missed.join(', ') || 'none'}.`);
+    }
+    console.log('');
+    console.log(renderCallScorecard(scoreCalls(results, theirs), 'set refunds'));
     return;
   }
   // compare: the independent check on set M alone, each question read alone and together, against the hand-written answers.
