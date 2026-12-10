@@ -9,6 +9,7 @@
 // in each running copy of a function (an edge function's copies come and go, so it is "at most", not "exactly").
 
 import { parseDsn, sentryEnvelope, sentryRequest } from '../ai/watch.ts';
+import { TookTooLong, withinTime } from './withinTime.ts';
 
 /**
  * Codes that are the AI provider's trouble, not ours: the provider refused, timed out, or the key is out of
@@ -25,13 +26,31 @@ export const UNEXPECTED = { code: 'UNEXPECTED', message: 'Something went wrong. 
 
 const word = (s: unknown, max: number) => String(s ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, max);
 
-/** The error's kind: its class name only (TypeError, ModelOpError …), cut to letters, digits and underscores. */
+/**
+ * Class names the runtime and our own code throw that do not end in "Error" or "Exception": Deno's own
+ * (`Deno.errors.*`) and ours. Any other name is sent only when it reads as a class name.
+ */
+export const KNOWN_KINDS = new Set([
+  'NotFound', 'PermissionDenied', 'ConnectionRefused', 'ConnectionReset', 'ConnectionAborted', 'NotConnected', 'AddrInUse',
+  'AddrNotAvailable', 'BrokenPipe', 'AlreadyExists', 'InvalidData', 'TimedOut', 'Interrupted', 'WriteZero', 'UnexpectedEof',
+  'BadResource', 'Http', 'Busy', 'NotSupported', 'TookTooLong',
+]);
+/** A class name: a capital, then letters and digits, ending in "Error" or "Exception", at most 40 characters. */
+const CLASS_NAME = /^(?:[A-Z][A-Za-z0-9]{0,30})?(?:Error|Exception)$/;
+const kindOf = (n: unknown): string | null => (typeof n === 'string' && (CLASS_NAME.test(n) || KNOWN_KINDS.has(n)) ? n : null);
+
+/**
+ * The error's kind: its class name only (TypeError, ModelOpError …). A `name` that does not read as a class name
+ * (it could hold a person's text: review of 10 December 2026, finding 2) is not sent; then the constructor's
+ * name, by the same rule; otherwise "Unknown".
+ */
 export function errorKind(e: unknown): string {
   if (e && typeof e === 'object') {
-    const n = word((e as { name?: unknown }).name, 40);
+    const n = kindOf((e as { name?: unknown }).name);
     if (n) return n;
-    const c = word((e as { constructor?: { name?: unknown } }).constructor?.name, 40);
-    if (c && c !== 'Object') return c;
+    const c = kindOf((e as { constructor?: { name?: unknown } }).constructor?.name);
+    if (c) return c;
+    return 'Unknown';
   }
   return typeof e === 'string' ? 'ThrownString' : 'Unknown';
 }
@@ -93,6 +112,8 @@ export interface ServerWatchIo {
   now?: () => Date;
   newId?: () => string;
   send: (req: { url: string; headers: Record<string, string>; body: string }) => Promise<number>;
+  /** How long a send may take (default `MONITOR_TIMEOUT_MS`, about 3 seconds); past it the person is answered anyway. */
+  timeoutMs?: number;
   log: (line: string) => void;
 }
 
@@ -115,11 +136,11 @@ export function serverReporter(io: ServerWatchIo) {
       const dsn = parseDsn(io.dsn);
       if (!dsn) { io.log(`server watch: ${e.fn} ${e.how} ${word(e.kind, 40)}; the error monitor is not set up (SENTRY_DSN)`); return 'no_dsn'; }
       const event = serverErrorEvent(e, now, (io.newId ?? randomId)(), io.environment || 'production');
-      const status = await io.send(sentryRequest(dsn, sentryEnvelope(dsn, event, now)));
+      const status = await withinTime(io.send(sentryRequest(dsn, sentryEnvelope(dsn, event, now))), io.timeoutMs);
       if (status < 200 || status >= 300) { io.log(`server watch: the error monitor answered ${status}`); return 'send_failed'; }
       return 'sent';
     } catch (err) {
-      io.log(`server watch: could not report (${errorKind(err)})`);
+      io.log(`server watch: could not report (${err instanceof TookTooLong ? err.message : errorKind(err)})`);
       return 'send_failed';
     }
   };
