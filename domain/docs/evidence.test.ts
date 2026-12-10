@@ -127,20 +127,33 @@ test('section 10 counts what is not evidenced from the record', () => {
   assert.equal(k['Functional requirements with no work item'], String(noWork.length));
 });
 
-test('the pack says what its count of open questions is: every one as recorded, and what the screens show when they differ', async () => {
+test('the pack says what its count of open questions is: every one as recorded, and the number the screens show', async () => {
   const { openCountNote } = await import('./evidence.ts');
+  const { firstListCounts } = await import('../questions/counts.ts');
+  const { hrModel } = await import('../../eval/ask/hr/model.ts');
   const open = (m: ProcessModel) => m.openQuestions.filter(q => q.status === 'open');
-  // One question each: the pack and the screens agree, and the sentence says only what the count is.
-  const one = structuredClone(gold);
-  const first = open(one).find(q => q.target.kind === 'metric')!;
-  one.openQuestions = [first];
-  assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 1 in all.');
-  // A second wording of the same question: the pack counts both, the screens show it once.
-  one.openQuestions.push({ ...first, id: 'q-again', question: `${first.question.replace(/\?$/, '')}?` });
-  assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 2 in all. The screens show 1: they show repeated wordings of a question once.');
-  // The sample: several questions about one application's access are one question on the screens, and one the record already answers is left out.
+  // What Closing the gaps, My work and the weekday email show: the first list's three groups together.
+  const onScreens = (m: ProcessModel) => { const c = firstListCounts(m)!; return c.now + c.found + c.wait; };
+  const said = (note: string, m: ProcessModel) => Number(note.match(/The screens show (\d+)/)?.[1] ?? open(m).length);
+  // The sample: the screens show 12 (night 2: the pack said 7, counting only questions written down).
   const note = openCountNote(gold, assessProcess(gold), open(gold));
-  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 7: they show repeated wordings of a question once and leave out 1 the record already answers.`);
+  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 12: they show repeated wordings of a question once, leave out 1 the record already answers and also ask 5 the process raises itself about what the record lacks.`);
+  assert.equal(said(note, gold), onScreens(gold));
+  // The made-up onboarding process: 10 recorded, 27 on the screens (the pack gave no number before).
+  const hr = hrModel();
+  const hrNote = openCountNote(hr, assessProcess(hr), open(hr));
+  assert.equal(hrNote, 'This is every open question as recorded, 10 in all. The screens show 27: they also ask 17 the process raises itself about what the record lacks.');
+  assert.equal(said(hrNote, hr), onScreens(hr));
+  // A second wording of the same question: the pack counts both, the screens show it once.
+  const two = structuredClone(gold);
+  const first = open(two).find(q => q.target.kind === 'metric')!;
+  two.openQuestions.push({ ...first, id: 'q-again', question: `${first.question.replace(/\?$/, '')}?` });
+  const twoNote = openCountNote(two, assessProcess(two), open(two));
+  assert.match(twoNote, /show repeated wordings of a question once/);
+  assert.equal(said(twoNote, two), onScreens(two));
+  // Nothing to say when the record and the screens hold the same questions: no gap, one question.
+  const bare = { ...structuredClone(gold), openQuestions: [] as ProcessModel['openQuestions'] };
+  if (onScreens(bare) === 0) assert.equal(openCountNote(bare, assessProcess(bare), []), 'This is every open question as recorded.');
   // And the sentence is under the count in the pack.
   const pack = buildEvidence(fixture());
   assert.ok(JSON.stringify(pack.sections.find(s => s.title === 'What is not evidenced')).includes(openCountNote(gold, fixture().assessment, open(gold))));
