@@ -1,0 +1,91 @@
+// The file a workspace's content downloads as (domain/workspace/exportFile.ts): what never goes in, names for ids,
+// and its words. Made-up people and text only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { APPROVED_BEFORE_COPIES, buildExportFile, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
+
+const input = (over: Partial<ExportInput> = {}): ExportInput => ({
+  exportedAt: '2026-12-11T00:00:00.000Z', exportedByName: 'Asha Rao',
+  workspace: { id: 'w1', name: 'Finance Operations', organizationName: 'Made-up Co' },
+  people: [
+    { userId: 'u1', name: 'Asha Rao', role: 'admin', email: 'asha.rao@made-up.example', canApprove: true },
+    { userId: 'u2', name: 'Vikram Shah', role: 'editor', email: 'vikram@made-up.example' },
+  ],
+  applications: [],
+  settings: null,
+  processes: [{
+    id: 'p1', name: 'Supplier invoices', description: '', updatedAt: '2026-12-10T00:00:00.000Z',
+    people: { analystId: 'u2', architectId: null, approverId: 'gone' },
+    sources: [{ key: 'doc-1', title: 'SOP', fileName: 'sop.docx', kind: 'sop', format: 'docx', createdAt: '2026-12-01T00:00:00.000Z', archived: false,
+      passages: [{ locator: { paragraph: 1 }, kind: 'paragraph', text: 'Write to ap-team@made-up.example when an invoice is late.' }] }],
+    revisions: [{ revNo: 1, state: 'approved', createdAt: '2026-12-01T00:00:00.000Z', approvedAt: '2026-12-02T00:00:00.000Z', approvedBy: 'u1' }],
+    workingDraft: null,
+    versions: [{ number: null, revNo: 1, approvedAt: '2026-12-02T00:00:00.000Z', approvedByName: null, approvedById: 'u1', reason: null, keptAt: null, keptByName: null, model: { meta: { owner: { by: 'old.style@made-up.example' } } }, documents: null }],
+    documents: null, requirements: [], proposals: [],
+    reviewComments: [{ docType: 'pdd', sectionKey: 's-1', sectionTitle: 'Purpose', authorId: 'u2', body: 'Looks right.', createdAt: '2026-12-03T00:00:00.000Z', editedAt: null, resolvedAt: null, resolvedBy: null }],
+    testEdits: [], choices: null, history: [],
+  }],
+  boards: [{
+    id: 'b1', name: 'Invoice automation', description: '', sprints: [],
+    items: [{ id: 'i1', ownerId: 'u2', title: 'Read invoices', status: 'todo' }],
+    comments: { i1: [{ authorId: 'u1', body: 'Start here.', createdAt: '2026-12-04T00:00:00.000Z', editedAt: null }] },
+    history: { i1: [{ actorId: 'u1', kind: 'changed', field: 'owner', oldValue: null, newValue: 'u2', createdAt: '2026-12-04T00:00:00.000Z' }] },
+  }],
+  problems: [],
+  ...over,
+});
+
+test('the file says what it is, and holds no person\'s email address', () => {
+  const file = buildExportFile(input());
+  assert.equal(file.format, EXPORT_FORMAT);
+  assert.equal(file.version, 1);
+  const text = JSON.stringify(file);
+  assert.ok(!text.includes('asha.rao@made-up.example'), "an admin's address passed in is not written");
+  assert.ok(!text.includes('vikram@made-up.example'));
+  assert.ok(!('email' in file.people[0]!), 'people have no email field');
+  // A value that was only an address (an old choice's "by") is replaced; text a person wrote is kept as written.
+  assert.ok(!text.includes('old.style@made-up.example'));
+  assert.ok(text.includes(EMAIL_LEFT_OUT));
+  assert.ok(text.includes('Write to ap-team@made-up.example when an invoice is late.'));
+  assert.ok(file.about.some(l => l.includes('Email addresses are left out')));
+  assert.ok(file.about.some(l => l.includes('AI keys')));
+});
+
+test('people are named wherever the store gives an id; an id nobody has reads "Not recorded"', () => {
+  const file = buildExportFile(input());
+  const p = file.processes[0]!;
+  assert.deepEqual(p.people, { analyst: 'Vikram Shah', architect: null, approver: NAME_NOT_RECORDED });
+  assert.equal(p.record.revisions[0]!.approvedBy, 'Asha Rao');
+  assert.equal(p.reviewComments![0]!.author, 'Vikram Shah');
+  assert.equal(p.reviewComments![0]!.document, 'PDD');
+  const item = file.boards[0]!.items![0]!;
+  assert.equal(item.owner, 'Vikram Shah');
+  assert.ok(!('ownerId' in item));
+  assert.equal(item.comments![0]!.author, 'Asha Rao');
+  assert.deepEqual([item.history![0]!.by, item.history![0]!.to], ['Asha Rao', 'Vikram Shah'], "an owner's id in the history reads as the name");
+  const v = p.record.approvedVersions[0]!;
+  assert.equal(v.approvedBy, 'Asha Rao');
+  assert.equal((v as { note?: string }).note, APPROVED_BEFORE_COPIES);
+  assert.equal(file.exportedBy, 'Asha Rao');
+});
+
+test('only a value that is wholly an email address counts as one', () => {
+  assert.ok(isEmailAddress('a.b@c.example'));
+  assert.ok(isEmailAddress('  a@b.co '));
+  assert.ok(!isEmailAddress('Write to a@b.co today'));
+  assert.ok(!isEmailAddress('Rahul Deshpande'));
+  assert.ok(!isEmailAddress('@handle'));
+  assert.deepEqual(withoutEmailAddresses({ a: ['x@y.example', 'keep me'], b: { c: 'z@w.example' }, n: 3, nil: null }),
+    { a: [EMAIL_LEFT_OUT, 'keep me'], b: { c: EMAIL_LEFT_OUT }, n: 3, nil: null });
+});
+
+test('the file name and the summary line', () => {
+  assert.equal(exportFileName('Finance Operations', new Date('2026-12-11T05:00:00Z')), 'avala-os-finance-operations-content-2026-12-11.json');
+  assert.equal(exportFileName('  Ops / Ünïcode & Co  ', new Date('2026-12-11T05:00:00Z')), 'avala-os-ops-unicode-co-content-2026-12-11.json');
+  assert.equal(exportFileName('***', new Date('2026-12-11T05:00:00Z')), 'avala-os-workspace-content-2026-12-11.json');
+  const file = buildExportFile(input());
+  assert.equal(exportSummary(file), 'The file holds 1 process, 1 passage of sources, 0 approved versions, 1 board, 1 work item and 2 people.');
+  const withProblems = buildExportFile(input({ problems: [{ where: 'The process Supplier invoices', what: 'the history' }, { where: 'The board Invoice automation', what: 'the sprints' }] }));
+  assert.match(exportSummary(withProblems), /2 parts could not be read; they are listed below and in the file\.$/);
+  assert.equal(problemLine(withProblems.problems[0]!), 'The process Supplier invoices: the history could not be read.');
+});
