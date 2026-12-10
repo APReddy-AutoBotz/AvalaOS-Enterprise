@@ -1,6 +1,6 @@
 // The third chat's screens when something goes wrong that is not the AI (overnight plan, round 2, item 4): the server
 // cannot be reached, the session has ended, someone else saved first, or the person has no access. The browser store
-// fails the named calls as the live server would, in its own words (`storeFault` in journey/store/standIns.ts); each
+// fails the named calls as the live server would, in its own words (the first chat's `window.__avalaTrouble`, journey/store/troubleForTests.ts); each
 // screen must say so in plain words (domain/site/trouble.ts, the one rule for every screen), keep what the person did, and work again once the
 // server answers. Screens: the call's Save, Documents (a section edit), the evidence pack, Flows (the map's shape),
 // Work items (confirming to the board) and History.
@@ -11,17 +11,19 @@ import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
-type Kind = 'offline' | 'signedOut' | 'conflict' | 'forbidden';
-/** The stand-in's failures and the words the one rule (domain/site/trouble.ts) gives for each. */
-const WORDS: Record<Kind, string> = { offline: TROUBLE_WORDS.unreachable, signedOut: TROUBLE_WORDS.session, conflict: TROUBLE_WORDS.changed, forbidden: TROUBLE_WORDS.access };
+type Kind = 'unreachable' | 'session' | 'access';
+const KINDS: readonly Kind[] = ['unreachable', 'session', 'access'];
 const RAW = ['Failed to fetch', 'JWT expired', 'row-level security', 'EDIT_CONFLICT'];
 
 async function withStandIns(context: BrowserContext, r: unknown) {
   await context.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, r);
 }
-/** The next `times` calls of `methods` on this page fail as the server would; null: the server answers again. */
-const fault = (page: Page, f: { kind: Kind; methods: string[]; times?: number } | null) =>
-  page.evaluate(f => { (window as unknown as { __avalaStoreFault?: unknown }).__avalaStoreFault = f ?? undefined; }, f);
+/**
+ * The calls of `methods` on this page fail as the server would (the one way, the first chat's `window.__avalaTrouble`,
+ * journey/store/troubleForTests.ts); null: the server answers again.
+ */
+const fault = (page: Page, t: { kind: Kind; methods: string[] } | null) =>
+  page.evaluate(t => { (window as unknown as { __avalaTrouble?: unknown }).__avalaTrouble = t ?? undefined; }, t);
 const stage = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name }).click();
 
 async function processWithRecord(page: Page) {
@@ -41,7 +43,7 @@ async function processWithRecord(page: Page) {
 
 /** The alert says the failure in plain words, never the browser's or the database's own. */
 async function says(where: ReturnType<Page['locator']> | Page, kind: Kind) {
-  const alert = where.getByRole('alert').filter({ hasText: WORDS[kind] });
+  const alert = where.getByRole('alert').filter({ hasText: TROUBLE_WORDS[kind] });
   await expect(alert).toBeVisible();
   for (const raw of RAW) await expect(alert).not.toContainText(raw);
 }
@@ -64,15 +66,23 @@ test('the call\'s Save: not reached, session ended, no access each say so and ke
   const review = call.getByTestId('call-review');
   await expect(review.getByTestId('review-answers')).toContainText('Three-way match', { timeout: 20_000 });
 
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
-    await fault(call, { kind, methods: ['addSource'], times: 1 });
+  for (const kind of KINDS) {
+    await fault(call, { kind, methods: ['addSource'] });
     await review.getByTestId('save-call').click();
     await says(review, kind);
+    await fault(call, null);
     await expect(review).toContainText('your notes are still on this device');
     expect(await call.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('avala:call:')).length)).toBe(1);
   }
-  // Someone else saved the draft first: the edit is read again on the newer draft and saved.
-  await fault(call, { kind: 'conflict', methods: ['savePatch'], times: 1 });
+  // Someone else saved the draft first (written from the main window, as another person's Save would be): the edit is
+  // read again on the newer draft and saved.
+  await page.evaluate(KEY => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    const w = s.revisions.find((r: { state: string }) => r.state === 'working');
+    w.model.meta.name = `${w.model.meta.name} (renamed meanwhile)`;
+    w.seq += 1;
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, KEY);
   await review.getByTestId('save-call').click();
   await expect(call.getByTestId('call-saved')).toContainText('Saved: 1 answer recorded');
 });
@@ -90,10 +100,11 @@ test('Documents, a section edit: not reached, session ended, no access each say 
   await doc.getByRole('textbox').first().click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(words);
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
-    await fault(page, { kind, methods: ['saveDocumentEdit'], times: 1 });
+  for (const kind of KINDS) {
+    await fault(page, { kind, methods: ['saveDocumentEdit'] });
     await doc.getByRole('button', { name: 'Save section' }).click();
     await says(page, kind);
+    await fault(page, null);
     await expect(doc.getByRole('textbox').first()).toContainText(words);
   }
   await doc.getByRole('button', { name: 'Save section' }).click();
@@ -105,11 +116,12 @@ test('the evidence pack: not reached, session ended, no access each say so when 
   await withStandIns(context, {});
   await processWithRecord(page);
   await stage(page, 'Documents');
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
+  for (const kind of KINDS) {
     await page.getByRole('tab', { name: /^PDD/ }).click();
-    await fault(page, { kind, methods: ['listProposals'], times: 1 });
+    await fault(page, { kind, methods: ['listProposals'] });
     await page.getByRole('tab', { name: /^Evidence pack/ }).click();
     await says(page, kind);
+    await fault(page, null);
   }
   await page.getByRole('tab', { name: /^PDD/ }).click();
   await page.getByRole('tab', { name: /^Evidence pack/ }).click();
@@ -123,10 +135,11 @@ test('Flows, the map\'s shape: not reached, session ended, no access each say so
   await stage(page, 'Flows');
   const map = page.getByTestId('flow-map');
   await expect(map).toHaveAttribute('data-shape', 'swimlanes');
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
-    await fault(page, { kind, methods: ['saveAssessment'], times: 1 });
+  for (const kind of KINDS) {
+    await fault(page, { kind, methods: ['saveAssessment'] });
     await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
     await says(page, kind);
+    await fault(page, null);
     await expect(map).toHaveAttribute('data-shape', 'swimlanes');
   }
   await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
@@ -144,10 +157,11 @@ test('Work items, confirming to the board: not reached, session ended, no access
   const panel = page.getByTestId('confirm-panel');
   await panel.getByLabel('New project name').fill('AP automation');
   const confirm = panel.getByRole('button', { name: /^Confirm \d+ to the board$/ });
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
-    await fault(page, { kind, methods: ['confirmProposals'], times: 1 });
+  for (const kind of KINDS) {
+    await fault(page, { kind, methods: ['confirmProposals'] });
     await confirm.click();
     await says(page, kind);
+    await fault(page, null);
     await expect(items.getByText('On the board')).toHaveCount(0);
   }
   await confirm.click();
@@ -158,11 +172,12 @@ test('History: not reached, session ended, no access each say so in the drawer; 
   test.setTimeout(150_000);
   await withStandIns(context, {});
   await processWithRecord(page);
-  for (const kind of ['offline', 'signedOut', 'forbidden'] as const) {
-    await fault(page, { kind, methods: ['history'], times: 1 });
+  for (const kind of KINDS) {
+    await fault(page, { kind, methods: ['history'] });
     await page.getByRole('button', { name: 'History', exact: true }).click();
     const drawer = page.getByRole('dialog');
     await says(drawer, kind);
+    await fault(page, null);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }

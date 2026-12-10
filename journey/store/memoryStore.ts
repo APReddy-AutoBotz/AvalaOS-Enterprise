@@ -215,7 +215,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return ok;
   };
 
-  const store: MemoryStore = {
+  return {
     kind: demo ? 'demo' : 'memory',
     async currentUser() { return state.me; },
     onAuthChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -1132,19 +1132,4 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       };
     },
   };
-  // The browser tests only (overnight plan, round 2): a test may make named calls fail as the server would, when it
-  // cannot be reached, the session has ended, someone else saved first or the person has no access (`storeFault`).
-  const fault = options.standIn?.fault;
-  if (!fault) return store;
-  return new Proxy(store, {
-    get(target, name, receiver) {
-      const v = Reflect.get(target, name, receiver);
-      if (typeof v !== 'function' || typeof name !== 'string') return v;
-      return function (this: unknown, ...args: unknown[]) {
-        const e = fault(name);
-        if (e) return Promise.reject(e);
-        return (v as (...a: unknown[]) => unknown).apply(receiver, args);
-      };
-    },
-  });
 }
