@@ -2,7 +2,14 @@
 // and its words. Made-up people and text only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { WorkItem } from '../workitems/board.ts';
 import { APPROVED_BEFORE_COPIES, buildExportFile, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
+
+const workItem: WorkItem = {
+  id: 'i1', projectId: 'b1', parentId: null, type: 'story', title: 'Read invoices', description: '', acceptance: [], status: 'todo',
+  priority: null, ownerId: 'u2', estimateHours: null, startDate: null, dueDate: null, processId: null, stepIds: [], requirements: [],
+  snapshot: {}, updatedAt: '2026-12-04T00:00:00.000Z',
+};
 
 const input = (over: Partial<ExportInput> = {}): ExportInput => ({
   exportedAt: '2026-12-11T00:00:00.000Z', exportedByName: 'Asha Rao',
@@ -27,7 +34,7 @@ const input = (over: Partial<ExportInput> = {}): ExportInput => ({
   }],
   boards: [{
     id: 'b1', name: 'Invoice automation', description: '', sprints: [],
-    items: [{ id: 'i1', ownerId: 'u2', title: 'Read invoices', status: 'todo' }],
+    items: [workItem],
     comments: { i1: [{ authorId: 'u1', body: 'Start here.', createdAt: '2026-12-04T00:00:00.000Z', editedAt: null }] },
     history: { i1: [{ actorId: 'u1', kind: 'changed', field: 'owner', oldValue: null, newValue: 'u2', createdAt: '2026-12-04T00:00:00.000Z' }] },
   }],

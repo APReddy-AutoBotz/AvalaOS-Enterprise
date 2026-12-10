@@ -158,5 +158,5 @@ async function readBoard(store: JourneyStore, project: { id: string; name: strin
     ]);
     comments[item.id] = c; history[item.id] = h;
   }
-  return { id: project.id, name: project.name, description: project.description, sprints, items: items as BoardInput['items'], comments, history };
+  return { id: project.id, name: project.name, description: project.description, sprints, items, comments, history };
 }

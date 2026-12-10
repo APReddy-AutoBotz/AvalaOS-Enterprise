@@ -67,7 +67,7 @@ test('the sample, item by item: what the store holds is in the file', async () =
       assert.deepEqual(kept.find(x => x.number === v.number)!.record, await store.getModel(v.revisionId), `version ${v.number}'s record`);
     }
     assert.ok(got.documents && got.documents.length > 0, 'the documents as the Documents page builds them');
-    assert.ok(got.documents.every(d => d.markdown.startsWith('# ')));
+    assert.ok(got.documents!.every(d => d.markdown.startsWith('# ')));
     assert.deepEqual((got.requirements as { code: string }[]).map(r => r.code), (await store.listRequirements(p.id)).map(r => r.code));
     assert.deepEqual((got.proposals as { key: string }[]).map(r => r.key), (await store.listProposals(p.id)).map(r => r.key));
     assert.equal(got.reviewComments!.length, (await store.listSectionComments(p.id)).length);

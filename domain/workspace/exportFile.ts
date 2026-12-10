@@ -8,6 +8,7 @@
 import type { DocTree } from '../docs/tree.ts';
 import { docShort } from '../docs/tree.ts';
 import { toMarkdown } from '../docs/markdown.ts';
+import type { WorkItem } from '../workitems/board.ts';
 
 /** What the file says it is, so a reader can tell it apart and know which shape to expect. */
 export const EXPORT_FORMAT = 'avala-os.workspace-content';
@@ -72,7 +73,7 @@ export interface ProcessInput {
 export interface BoardInput {
   id: string; name: string; description: string;
   sprints: unknown[] | null;
-  items: (Record<string, unknown> & { id: string; ownerId: string | null })[] | null;
+  items: WorkItem[] | null;
   comments: Record<string, { authorId: string | null; body: string; createdAt: string; editedAt: string | null }[] | null>;
   history: Record<string, { actorId: string | null; kind: string; field: string | null; oldValue: string | null; newValue: string | null; createdAt: string }[] | null>;
 }
