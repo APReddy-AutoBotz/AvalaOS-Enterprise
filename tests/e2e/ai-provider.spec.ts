@@ -174,3 +174,40 @@ test('with no refusal of the platform key there is no line about it', async ({ p
   await expect(page.getByTestId('ai-usage-key-trouble')).toHaveCount(0);
   await expect(page.getByTestId('ai-usage-key-trouble-mended')).toHaveCount(0);
 });
+
+// Tranche 5 (plan claude/provider-measures-plan-9-dec.md; awaits the owner's decision): the platform owner sees what each
+// provider has passed of the one list of measures; nothing a customer sees changes, so the providers offered stay the same.
+test('the platform owner sees what each provider has passed; a viewer and the demo do not', async ({ page }) => {
+  await signInAndCreateProcess(page); // the in-browser store treats the first account as the platform owner
+  await page.goto('/settings/ai');
+  const measures = page.getByTestId('provider-measures');
+  await expect(measures.getByRole('heading', { name: 'What each AI provider has passed' })).toBeVisible();
+  await expect(measures).toContainText('Shown only to you as the platform owner. A provider is offered to workspaces once it has passed all 6 measures below.');
+  const openai = measures.getByTestId('provider-measures-openai');
+  await expect(openai.getByTestId('provider-standing')).toContainText('OpenAI has passed 4 of 6 measures. It stays offered until the owner decides');
+  await expect(openai).toContainText('Extraction check: passed 7 December 2026, run 47765450679');
+  await expect(openai).toContainText('Call replay: passed 1 December 2026, run 46563220416');
+  await expect(openai).toContainText('Several answers: to run');
+  await expect(measures.getByTestId('provider-measures-azure_openai').getByTestId('provider-standing')).toContainText('Azure OpenAI has passed 0 of 6 measures. It stays offered until the owner decides');
+  await expect(measures.getByTestId('provider-measures-anthropic').getByTestId('provider-standing')).toHaveText('Anthropic has passed 0 of 6 measures, so it is not offered to workspaces.');
+  // Nothing changes for a customer: the same two providers are offered to every admin.
+  await expect(page.getByTestId('ai-provider-state')).toContainText('own OpenAI or Azure OpenAI key');
+  const result = await new AxeBuilder({ page }).include('[data-testid="provider-measures"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
+
+  // A viewer of the same workspace does not see it.
+  await page.evaluate(() => {
+    const KEY = 'avala.journey.memory.v1';
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    s.workspaces[0].role = 'viewer';
+    localStorage.setItem(KEY, JSON.stringify(s));
+  });
+  await page.reload();
+  await expect(page.getByTestId('ai-provider')).toBeVisible();
+  await expect(page.getByTestId('provider-measures')).toHaveCount(0);
+
+  // Nor does the demo.
+  await page.goto('/demo/settings/ai');
+  await expect(page.getByTestId('ai-provider')).toBeVisible();
+  await expect(page.getByTestId('provider-measures')).toHaveCount(0);
+});

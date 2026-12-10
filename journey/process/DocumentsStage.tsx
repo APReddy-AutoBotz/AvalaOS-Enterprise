@@ -16,7 +16,7 @@ import type { JourneyStore, RevisionRow, SourceRow } from '../store/types.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import { buildEvidence } from '../../domain/docs/evidence.ts';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { StatusBadge } from './widgets.tsx';
 import { GapsAssistant } from './GapsAssistant.tsx';
 import { useOpenGaps, type GapsMode } from './openGaps.ts';
@@ -260,7 +260,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       const doc = buildEvidence({
         ...input, revNo: current?.revNo ?? 0,
         revisions: evidenceRecord.revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
-        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
+        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived, fileName: s.fileName })),
         proposals: evidenceRecord.proposals, boardStatus: evidenceRecord.boardStatus, testEdits, comments, history: evidenceRecord.history,
         names: Object.fromEntries(members.map(m => [m.userId, m.name])),
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.
@@ -405,7 +405,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   return (
     <div className="space-y-5">
       <style>{PRINT_CSS}</style>
-      <ErrorNote message={error ?? editor.error} />
+      <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
       {toAnswer && (toAnswer.now.length + toAnswer.found.length + toAnswer.wait.length > 0 || toAnswer.counts.alreadyKnown > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4" data-testid="gaps-banner">
           <p className="text-sm text-amber-950"><span className="font-semibold">{nowHeading(toAnswer)}</span>. {planSummary(toAnswer)}</p>

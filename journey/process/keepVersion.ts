@@ -131,7 +131,7 @@ export async function prepareApproval(store: JourneyStore, processId: string, wo
   const evidence = (reason: string | null): NonNullable<KeepInput['evidence']> => ({
     revisions: revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
     revNo: revision!.revNo,
-    allSources: ev.sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
+    allSources: ev.sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived, fileName: s.fileName })),
     proposals: ev.proposals, boardStatus: ev.boardStatus, comments: ev.comments, history: ev.history.map(e => ({ summary: e.summary })),
     versions: ev.versions.map(v => ({ number: v.number, revNo: revNoOf.get(v.revisionId) ?? null, approvedAt: v.approvedAt, approvedByName: v.approvedByName, reason: v.reason, keptAt: v.keptAt, keptByName: v.keptByName })),
     keptAs: approved
