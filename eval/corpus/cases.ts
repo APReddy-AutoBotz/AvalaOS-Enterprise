@@ -53,6 +53,16 @@ export const CASES: Record<string, EvalCase> = {
       { sourceId: 'call-1', file: 'sources/03-refunds-review-call-2026-11-24.txt', title: 'Refunds review call, 24 November 2026', kind: 'meeting transcript' },
     ],
   },
+  // Made up (eval/corpus/badge-tool/README.md): work that is not done today, a small tool to be built, from a
+  // requirements note and a kickoff call. Built by badge-tool/build/make_case.py.
+  'badge-tool': {
+    dir: 'badge-tool',
+    processName: 'Visitor badge requests',
+    sources: [
+      { sourceId: 'req', file: 'sources/01-visitor-badge-tool-requirements-note.docx', title: 'Visitor badge request tool: requirements note', kind: 'requirements note' },
+      { sourceId: 'call-1', file: 'sources/02-visitor-badge-tool-kickoff-2026-12-02.vtt', title: 'Visitor badge tool kickoff, 2 December 2026', kind: 'meeting transcript' },
+    ],
+  },
 };
 
 /** The gold the result is scored against, in the case's folder. */
@@ -80,6 +90,11 @@ export const CORPUS_SHA256: Record<string, Record<string, string>> = {
     'sources/02-Refunds-AsIs.drawio': '4caa081ceb7c7cfac75fbf5fe6ee8b666f51467b713f4df7756143f903dfedb7',
     'sources/03-refunds-review-call-2026-11-24.txt': '5ea6fc523e75fae9e1704f89be44340114253b6f2733d1d16a203a162acc7b86',
     'expected.model.json': '5f39d9ed1d7e4806a61ed53fd6bf61046b43b21d7365785a6c4dfa1fa1e5df50',
+  },
+  'badge-tool': {
+    'sources/01-visitor-badge-tool-requirements-note.docx': 'c0bca0a6ac66606136eaed26d2b499acdecfa62e3679f21db6c77bf4544ba123',
+    'sources/02-visitor-badge-tool-kickoff-2026-12-02.vtt': '595153823302f504d818379b089095912f08b8697900ea4e828980f3f4f948c2',
+    'expected.model.json': '33bd5a2171fb1d8e71ed81bee0d0f7d47fc2ed677d5b83640af6407c47f769a0',
   },
 };
 
