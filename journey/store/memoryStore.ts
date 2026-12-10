@@ -1,3 +1,4 @@
+import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry } from '../../domain/people/roles.ts';
@@ -208,7 +209,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return ok;
   };
 
-  return {
+  const store: MemoryStore = {
     kind: demo ? 'demo' : 'memory',
     async currentUser() { return state.me; },
     onAuthChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -282,7 +283,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async createWorkspace(organizationId, name) {
       requireMe();
       const first = state.workspaces.find(w => (w.organizationId ?? w.id) === organizationId);
-      if (!first) throw new StoreError(404, 'Organisation not found');
+      if (!first) throw new StoreError(404, 'Organization not found');
       if (!name.trim() || name.trim().length > 120) throw new StoreError(400, 'Workspace name must be 1 to 120 characters');
       const w: Workspace = { id: uuid(), name: name.trim(), organizationName: first.organizationName, role: 'admin', canApprove: true, organizationId, modules: first.modules, canAddWorkspace: true };
       state.workspaces.push(w);
@@ -292,7 +293,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async setOrganizationModules(organizationId, modules) {
       requireMe();
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
-      if (!list.length) throw new StoreError(404, 'Organisation not found');
+      if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
       for (const w of list) w.modules = [...chosen];
       save();
@@ -596,11 +597,13 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (last.status === 'running' && Date.now() - Date.parse(last.createdAt) > 1500) {
         // A recorded reading may end as failed, with the sentence the server would store (browser tests only).
         const failedWith = (last.done as { failedWith?: unknown } | null)?.failedWith;
-        Object.assign(last, typeof failedWith === 'string' ? { status: 'failed', error: failedWith, model: null, updatedAt: now(), tokens: 30_000 } : { status: 'done', model: last.done, updatedAt: now(), tokens: 30_000 });
+        // With what it had read before it stopped, when the test gave it (`readSoFar`, the ids of the sources it read).
+        const sofar = (last.done as { readSoFar?: unknown } | null)?.readSoFar;
+        Object.assign(last, typeof failedWith === 'string' ? { status: 'failed', error: failedWith, model: null, updatedAt: now(), tokens: 30_000, readSoFar: standInReadSoFar(sofar, last.sourceIds) } : { status: 'done', model: last.done, updatedAt: now(), tokens: 30_000 });
         save();
       }
       const c = structuredClone(last);
-      return { id: c.id, status: c.status, error: c.error, createdAt: c.createdAt, updatedAt: c.updatedAt, model: c.model, tokens: c.tokens };
+      return { id: c.id, status: c.status, error: c.error, createdAt: c.createdAt, updatedAt: c.updatedAt, model: c.model, tokens: c.tokens, readSoFar: (c as { readSoFar?: ReadSoFar | null }).readSoFar ?? null };
     },
     async lookAtExtraction() { /* no extraction runs in the browser */ },
     async runAiTask(_workspaceId, task, segments) {
@@ -1120,4 +1123,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       };
     },
   };
+  // The browser tests only (overnight plan, round 2): a test may make named calls fail as the server would, when it
+  // cannot be reached, the session has ended, someone else saved first or the person has no access (`storeFault`).
+  const fault = options.standIn?.fault;
+  if (!fault) return store;
+  return new Proxy(store, {
+    get(target, name, receiver) {
+      const v = Reflect.get(target, name, receiver);
+      if (typeof v !== 'function' || typeof name !== 'string') return v;
+      return function (this: unknown, ...args: unknown[]) {
+        const e = fault(name);
+        if (e) return Promise.reject(e);
+        return (v as (...a: unknown[]) => unknown).apply(receiver, args);
+      };
+    },
+  });
 }

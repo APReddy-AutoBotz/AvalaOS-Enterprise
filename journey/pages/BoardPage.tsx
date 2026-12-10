@@ -11,7 +11,7 @@ import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
-import { Button, cx, EmptyState, ErrorNote, messageOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE } from '../ui.tsx';
+import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
@@ -70,7 +70,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       setWorkspace(cur);
       setProjects(mine);
       store.listMembers(cur.id).then(setMembers).catch(() => {});
-    })().catch(e => setError(messageOf(e)));
+    })().catch(e => setError(troubleOf(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the workspace is fixed for this page; the project only matters on arrival
   }, [store]);
   const project = projects?.find(p => p.id === projectId) ?? null;
@@ -85,7 +85,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       const procs = [...new Set(list.map(i => i.processId).filter((x): x is string => Boolean(x)))];
       const all = await Promise.all(procs.map(p => store.listRequirements(p).then(r => [p, r] as const)));
       setReqs(Object.fromEntries(all));
-    }).catch(e => setError(messageOf(e)));
+    }).catch(e => setError(troubleOf(e)));
   }, [store, project]);
 
   const update = async (item: WorkItem, e: WorkItemEdit) => {
@@ -93,7 +93,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     try {
       const next = await store.updateWorkItem(item.id, validateEdit(item, e, items ?? []));
       setItems(cur => (cur ?? []).map(x => (x.id === item.id ? next : x)));
-    } catch (x) { setError(x instanceof BoardError ? x.message : messageOf(x)); }
+    } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
   const addItem = async (n: Parameters<typeof validateNewItem>[0]) => {
     if (!project) return;
@@ -113,7 +113,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       const p = await store.createProject(workspace.id, validateProjectName(newName));
       setProjects(cur => [...(cur ?? []), p]); setNewName(''); setAdding(false);
       nav.go({ page: 'board', projectId: p.id });
-    } catch (x) { setError(x instanceof BoardError ? x.message : messageOf(x)); }
+    } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
 
   if (off) return <EmptyState title="Not switched on">{off}</EmptyState>;
@@ -215,7 +215,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
             : <Button variant="secondary" onClick={() => setAdding(true)}>New project</Button>)}
         </div>
       </div>
-      <ErrorNote message={error} />
+      {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
+      <ErrorNote message={open ? null : error} />
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
       {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} /></React.Fragment>}
       {!projects.length && <EmptyState title="No projects yet">Start a project with New project, then add epics, stories, tasks and bugs to it. Work items confirmed from a process also arrive on a project's board.</EmptyState>}
@@ -314,7 +315,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {importing && project && <JiraImportDialog store={store} projectId={project.id} projectName={project.name} members={members} onClose={() => setImporting(false)}
         onDone={async n => { setImporting(false); setView('all'); await reloadItems(); setNotice(`${n} ${n === 1 ? 'item' : 'items'} imported from Jira into ${project.name}.`); }} />}
       {creating && project && items && <NewItemDialog items={items} members={members} onAdd={addItem} onClose={() => setCreating(false)} />}
-      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
     </section>
   );
 }
@@ -340,7 +341,9 @@ function useAutosize(value: string) {
   return ref;
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete }: { sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+  const modal = React.useRef<HTMLElement>(null);
+  useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);
   const [writing, setWriting] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
@@ -368,7 +371,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
   const heading = 'text-[13px] font-semibold text-slate-900';
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/25" onClick={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label={item.title} className="flex h-full w-full max-w-[44rem] flex-col bg-white shadow-[-28px_0_56px_-28px_rgba(15,23,42,0.35)]" onClick={e => e.stopPropagation()} data-testid="item-panel">
+      <aside ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={item.title} className="flex h-full w-full max-w-[44rem] flex-col bg-white shadow-[-28px_0_56px_-28px_rgba(15,23,42,0.35)]" onClick={e => e.stopPropagation()} data-testid="item-panel">
         <header className="flex items-center gap-2 border-b border-slate-100 px-6 py-3">
           <TypeGlyph type={item.type} />
           <span className="text-sm font-medium text-slate-700">{TYPE[item.type].label}</span>
@@ -381,6 +384,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
           </button>
         </header>
         <div className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
+          {error && <div className="mb-5" data-testid="item-error"><ErrorNote message={error} /></div>}
           {changes.length > 0 && (
             <div className="mb-5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="upstream-changed">
               <p className="font-semibold">Upstream changed: a linked requirement changed after this item was confirmed.</p>
@@ -481,7 +485,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
                 <div role="alertdialog" aria-label="Delete this item" className="rounded-lg bg-red-50 p-3.5 text-sm text-red-950 ring-1 ring-inset ring-red-200">
                   <p>{deleteEffect(item, items)}{item.processId ? ' It came from a process\'s work items; the process itself does not change.' : ''}</p>
                   <div className="mt-3 flex gap-2">
-                    <button type="button" onClick={async () => { try { await onDelete(); } catch (x) { setDeleteError(messageOf(x)); } }} className="rounded-lg bg-red-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">Delete</button>
+                    <button type="button" onClick={async () => { try { await onDelete(); } catch (x) { setDeleteError(troubleOf(x)); } }} className="rounded-lg bg-red-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">Delete</button>
                     <Button variant="ghost" onClick={() => setConfirming(false)}>Keep it</Button>
                   </div>
                   <ErrorNote message={deleteError} />
@@ -508,6 +512,8 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
 
 /** New item: what kind, its title and, where it fits, its parent, owner, priority and description. */
 function NewItemDialog({ items, members, onAdd, onClose }: { items: WorkItem[]; members: Member[]; onAdd: (n: Parameters<typeof validateNewItem>[0]) => Promise<void>; onClose: () => void }) {
+  const modal = React.useRef<HTMLFormElement>(null);
+  useModalFocus(modal);
   const [type, setType] = React.useState<ManualType>('task');
   const [title, setTitle] = React.useState('');
   const [parentId, setParentId] = React.useState('');
@@ -529,11 +535,11 @@ function NewItemDialog({ items, members, onAdd, onClose }: { items: WorkItem[]; 
     setBusy(true); setError(null);
     try {
       await onAdd({ type, title, description, parentId: parentId || null, ownerId: ownerId || null, priority: (priority || null) as WorkItem['priority'] });
-    } catch (x) { setError(x instanceof BoardError ? x.message : messageOf(x)); } finally { setBusy(false); }
+    } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); } finally { setBusy(false); }
   };
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/25 px-4 py-16" onClick={() => { if (empty) onClose(); }}>
-      <form role="dialog" aria-modal="true" aria-label="New item" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); submit(); }}
+      <form ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New item" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); submit(); }}
         className="w-full max-w-lg rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="new-item">
         <h2 className="font-display text-lg font-semibold text-slate-900">New item</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">

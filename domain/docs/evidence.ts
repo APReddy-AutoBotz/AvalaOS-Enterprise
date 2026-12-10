@@ -11,6 +11,7 @@ import { APPROACH_LABEL } from '../assess/scoring.ts';
 import type { Proposal } from '../workitems/register.ts';
 import type { Requirement } from '../requirements/register.ts';
 import type { SectionComment } from './review.ts';
+import { openGapsOf } from '../questions/closedGaps.ts';
 import { DocBuilder, docShort, type Cell, type DocTree, type DocType } from './tree.ts';
 import { controlOf, typicalLeft, type DocInput } from './common.ts';
 import { testPack } from './tests.ts';
@@ -316,8 +317,12 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   const noWork = frs.filter(r => !work(r.code).length);
   const noTest = frs.filter(r => !tests(r.code).length);
   const noExpected = frs.filter(r => tests(r.code).length && tests(r.code).some(c => c.expected === null));
+  // What the record itself lacks and no open question asks (an unknown objective or owner, a step with no role, a
+  // figure with no number), as the documents' open items list it (overnight plan, round 2, item 8).
+  const gapsLeft = openGapsOf(m);
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
+    ['Gaps in the record', String(gapsLeft.length)],
     ['Typical items not confirmed', String(typical)],
     ['Requirements with no source passage', String(noSource.length)],
     ['Functional requirements with no work item', String(noWork.length)],
@@ -327,11 +332,12 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   b.paragraph(openCountNote(m, input.assessment, openQs));
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
+  list('Gaps in the record', gapsLeft.map(g => g.label));
   list('Requirements with no source passage', noSource.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no work item', noWork.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no test case', noTest.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements whose test has no expected result', noExpected.map(r => `${r.code}: ${r.title}`));
-  if (!openQs.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }
@@ -390,16 +396,20 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   const openQs = m.openQuestions.filter(q => q.status === 'open' && asksQuestion(m, q));
   const typical = typicalLeft(m);
   const noSource = parts.filter(p => !p.refs.length && p.status !== 'user-confirmed');
+  // The record's gaps a process documented as it is still asks (as its PDD lists them; overnight plan, round 2, item 8).
+  const gapsLeft = openGapsOf(m).filter(g => asksQuestion(m, { target: g.target, question: g.label }));
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
+    ['Gaps in the record', String(gapsLeft.length)],
     ['Typical items not confirmed', String(typical)],
     ['Parts of the process with no source passage and not confirmed by a person', String(noSource.length)],
   ]);
   b.paragraph(openCountNote(m, input.assessment, openQs));
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
+  list('Gaps in the record', gapsLeft.map(g => g.label));
   list('Parts with no source passage', noSource.map(p => `${p.kind}: ${p.name}`));
-  if (!openQs.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }

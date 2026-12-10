@@ -35,7 +35,7 @@ test('Settings shows People, the parts and Your name always, and the rest with t
 
 test('a part that is off says so, and that nothing was deleted', () => {
   assert.equal(offMessage('board', 'Acme'), 'The Delivery board is not switched on for Acme. Nothing has been deleted: ask the Avala OS team to switch it on.');
-  assert.equal(offMessage('documents', ''), 'Documents and flows are not switched on for this organisation. Nothing has been deleted: ask the Avala OS team to switch it on.');
+  assert.equal(offMessage('documents', ''), 'Documents and flows are not switched on for this organization. Nothing has been deleted: ask the Avala OS team to switch it on.');
   assert.match(offMessage('work-items', 'Acme'), /^Work items are not switched on for Acme\./);
   assert.match(offMessage('processes', 'Acme'), /^Processes and their assessment are not switched on/);
 });

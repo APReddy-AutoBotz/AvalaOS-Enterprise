@@ -9,7 +9,7 @@ import { DecidedFields, type DecidedChoice } from '../process/BriefPanel.tsx';
 import React from 'react';
 import type { JourneyStore, Member, ProcessRow, Workspace } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
-import { ago, Button, CARD, cx, EmptyState, ErrorNote, Field, messageOf, PageHead, Spinner, Tag, when } from '../ui.tsx';
+import { ago, Button, CARD, cx, EmptyState, ErrorNote, Field, troubleOf, PageHead, Spinner, Tag, when } from '../ui.tsx';
 import { namedOn, openOn } from '../../domain/work/home.ts';
 import { cardTotals } from '../../domain/assess/portfolio.ts';
 import { DEFAULT_SETTINGS, type AssessmentSettings } from '../../domain/assess/settings.ts';
@@ -71,7 +71,7 @@ function ProcessList({ store, nav, workspace, eyebrow }: { store: JourneyStore; 
       setProcesses(list);
       // Where each process stands, who is named, what is open and what its assessment says, read after the page shows.
       list.forEach(p => loadProcessFacts(store, p, lines, versions.get(p.id)).then(f => { if (live) setFacts(cur => ({ ...cur, [p.id]: f })); }).catch(() => {}));
-    })().catch(e => { if (live) setError(messageOf(e)); });
+    })().catch(e => { if (live) setError(troubleOf(e)); });
     store.listMembers(workspace.id).then(m => { if (live) setMembers(m); }).catch(() => {});
     return () => { live = false; };
   }, [store, workspace.id]);
@@ -100,7 +100,7 @@ function ProcessList({ store, nav, workspace, eyebrow }: { store: JourneyStore; 
       nav.go({ page: 'process', processId: p.id, stage: 'sources' });
       if (discover) openDiscovery(p.id);
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
       setBusy(false);
     }
   };
@@ -302,7 +302,7 @@ export function FirstRun({ store, onCreated }: { store: JourneyStore; onCreated:
       remember(workspaceId);
       onCreated();
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
       setBusy(false);
     }
   };

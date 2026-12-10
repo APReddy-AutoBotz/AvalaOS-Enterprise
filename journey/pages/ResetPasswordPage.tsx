@@ -3,7 +3,7 @@
 import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
-import { Button, ErrorNote, Field, messageOf } from '../ui.tsx';
+import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
 
 export function ResetPasswordPage({ store, nav }: { store: JourneyStore; nav: Nav }) {
   const [password, setPassword] = React.useState('');
@@ -21,7 +21,7 @@ export function ResetPasswordPage({ store, nav }: { store: JourneyStore; nav: Na
       await store.setNewPassword(password);
       setDone(true);
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
     } finally {
       setBusy(false);
     }
