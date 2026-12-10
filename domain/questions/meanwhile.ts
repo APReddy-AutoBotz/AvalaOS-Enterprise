@@ -39,9 +39,14 @@ export function meanwhileLine(questions: readonly OpenQuestion[], answering = 1)
   const given = q.status === 'deferred'
     ? `"${q.question}" was left with ${q.owner ? q.owner : 'someone'} a moment ago, in another window or by someone else.`
     : `"${q.question}" was answered a moment ago, in another window or by someone else${q.answer ? `: "${clip(q.answer)}"` : ''}.`;
-  const more = questions.length > 1 ? ` ${questions.length - 1} more of the questions you answered were too.` : '';
-  if (answering > 1) return `${given}${more} None of the ${answering} answers you saved together was saved, so the first one stands. The others are still here to save again.`;
-  return `${given}${more} Your answer was not saved, so the first one stands.`;
+  const others = questions.length - 1;
+  const more = others === 0 ? '' : others === 1 ? ' One more of the questions you answered was too.' : ` ${others} more of the questions you answered were too.`;
+  if (answering <= 1) return `${given}${more} Your answer was not saved, so the first one stands.`;
+  // Several answers saved together (review of 10 December 2026): when every one was taken, none is left to save again.
+  const stand = questions.length > 1 ? 'the answers given first stand' : 'the first one stands';
+  const left = Math.max(0, answering - questions.length);
+  const still = left === 0 ? '' : left === 1 ? ' The other one is still here to save again.' : ` The other ${left} are still here to save again.`;
+  return `${given}${more} None of the ${answering} answers you saved together was saved, so ${stand}.${still}`;
 }
 
 const clip = (s: string, n = 300) => { const t = s.trim().replace(/[.!?]+$/, ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
