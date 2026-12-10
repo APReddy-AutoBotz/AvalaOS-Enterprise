@@ -378,8 +378,8 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
   const tile = (label: string, body: React.ReactNode, note?: React.ReactNode, testid?: string) => (
     <div className="bg-white p-4" data-testid={testid}>
       <dt className="text-xs font-semibold text-slate-500">{label}</dt>
-      <dd className="mt-1.5 text-sm leading-6 text-slate-900">{body}</dd>
-      {note && <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>}
+      {/* The note is part of the value: a list's group holds only its term and its value (axe, night 2, item 2). */}
+      <dd className="mt-1.5 text-sm leading-6 text-slate-900">{body}{note && <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>}</dd>
     </div>
   );
   const big = (t: string) => <span className="font-display text-2xl font-semibold">{t}</span>;
