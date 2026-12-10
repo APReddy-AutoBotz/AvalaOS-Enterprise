@@ -19,11 +19,20 @@ function personalError(): Error {
   return e;
 }
 
-test('the kind is the class name only, cut to a word', () => {
+test('the kind is the class name only; a name that does not read as one is "Unknown"', () => {
   assert.equal(errorKind(personalError()), 'TypeError');
   class ModelOpError extends Error { constructor(m: string) { super(m); this.name = 'ModelOpError'; } }
   assert.equal(errorKind(new ModelOpError('step "Pay Acme Ltd" missing')), 'ModelOpError');
-  assert.equal(errorKind({ name: 'Bad<script>Name' }), 'BadscriptName');
+  assert.equal(errorKind({ name: 'Bad<script>Name' }), 'Unknown');
+  // Review of 10 December 2026, finding 2: a name holding a person's name, a card number and a key.
+  const carried = new Error('x');
+  carried.name = 'Bad Asha Rao 4111111111111111 sk_live_abc123';
+  assert.equal(errorKind(carried), 'Error', 'the name is refused; the constructor\'s class name is sent');
+  assert.equal(errorKind({ name: 'BadAshaRao4111111111111111skliveabc123' }), 'Unknown');
+  assert.equal(errorKind({ name: 'AshaRaoError' }), 'AshaRaoError', 'a class-shaped name is still a name: kept short, it carries no more than a class name could');
+  assert.equal(errorKind({ name: 'NotFound' }), 'NotFound');
+  assert.equal(errorKind({ name: 'RangeException' }), 'RangeException');
+  assert.equal(errorKind({}), 'Unknown');
   assert.equal(errorKind('a thrown string with a name in it'), 'ThrownString');
   assert.equal(errorKind(null), 'Unknown');
 });
@@ -142,6 +151,18 @@ test('the wrapper: a 500 whose body is not ours is reported as NO_CODE', async (
   const w = io();
   await watchServer('journey-notify', w.io)(async () => new Response('plain', { status: 500 }))(new Request('https://x/'));
   assert.match(w.sent[0], /journey-notify: answered 500 NO_CODE/);
+});
+
+test('a monitor that never answers holds the person\'s answer up for about 3 seconds at most', { timeout: 6_000 }, async () => {
+  const w = io({ send: () => new Promise<number>(() => {}) });
+  const handler = watchServer('journey-ai', w.io)(async () => { throw personalError(); });
+  const started = Date.now();
+  const res = await handler(new Request('https://x/'));
+  const took = Date.now() - started;
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { ok: false, error: UNEXPECTED });
+  assert.ok(took >= 2_900 && took < 4_000, `took ${took} ms`);
+  assert.ok(w.logs.includes('server watch: could not report (no answer within 3 s)'), w.logs.join(' / '));
 });
 
 test('monitorSend posts the envelope and reads nothing back', async () => {
