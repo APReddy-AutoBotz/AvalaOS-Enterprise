@@ -285,9 +285,11 @@ test('two calls on one process, one after the other: each is its own block in "C
   expect(second.source.key).not.toBe(first.source.key);
 
   await expect(page.locator('section#s-8').getByRole('table')).toHaveCount(2);
-  // In the order they were saved (their titles can be the same when both fall within one minute).
-  const one = page.locator('section#s-8').getByRole('table').nth(0);
-  const two = page.locator('section#s-8').getByRole('table').nth(1);
+  // Each block found by what it holds: two calls saved within one minute carry the same title.
+  const one = page.locator('section#s-8').getByRole('table').filter({ hasText: '30 minutes planned' });
+  const two = page.locator('section#s-8').getByRole('table').filter({ hasText: '45 minutes planned' });
+  await expect(one).toHaveCount(1);
+  await expect(two).toHaveCount(1);
   await expect(one).toHaveAccessibleName(first.source.title);
   await expect(two).toHaveAccessibleName(second.source.title);
   await expect(row(one, /Planned, and who took part/)).toContainText('30 minutes planned, with Process owner or SME');
