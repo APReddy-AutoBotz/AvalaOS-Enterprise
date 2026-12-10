@@ -9,11 +9,13 @@ import type { JourneyStore, Workspace, WorkspaceAi } from '../store/types.ts';
 import { AI_PROVIDERS, AiSettingsError, selectableProviders, validateAiChoice, validateApiKey, type AiNeed, type AiProvider } from '../../domain/ai/providers.ts';
 import { Button, ErrorNote, Field, troubleOf, Spinner, when } from '../ui.tsx';
 import { forgetVoice } from '../process/voice.ts';
+import { mayTestKey } from '../../domain/ai/keyTest.ts';
 
 const NEEDS: [AiNeed, string][] = [['transcription', 'Turning speech into text']];
 
 export function AiProviderSettings({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const isAdmin = workspace.role === 'admin';
+  const mayTest = mayTestKey(workspace.role);
   const demo = store.kind === 'demo';
   const [current, setCurrent] = React.useState<WorkspaceAi | null | undefined>(undefined);
   const [editing, setEditing] = React.useState(false);
@@ -130,7 +132,8 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
 
       {!showForm && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {current && <Button variant="secondary" disabled={busy} onClick={test}>{busy ? 'Testing…' : 'Test this key'}</Button>}
+          {current && mayTest && <Button variant="secondary" disabled={busy} onClick={test}>{busy ? 'Testing…' : 'Test this key'}</Button>}
+          {current && !mayTest && <p className="text-xs text-slate-500" data-testid="ai-provider-test-admins">An admin of this workspace can test the key.</p>}
           {isAdmin && current && <Button variant="ghost" disabled={busy} onClick={() => { setEditing(true); setNotice(null); setError(null); }}>Change</Button>}
           {isAdmin && current && <Button variant="ghost" disabled={busy} onClick={remove}>Stop using this key</Button>}
         </div>
