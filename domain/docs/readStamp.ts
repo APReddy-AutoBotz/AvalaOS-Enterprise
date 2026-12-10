@@ -28,7 +28,6 @@ export function movedKeys(read: Readonly<Record<string, string | null>> | undefi
 export const THEIRS_WORDS = {
   section: 'Their version of this section:',
   removedSection: 'They took the generated text back.',
-  shape: (label: string) => `They chose: ${label}.`,
   item: 'Their version of this work item:',
   saveMine: 'Save mine over it',
   takeTheirs: 'Take theirs',

@@ -86,8 +86,9 @@ test('Flows: the map\'s shape chosen by someone else first is shown; mine can be
   await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
   const conflict = page.getByTestId('save-conflict');
   await expect(conflict).toContainText(TROUBLE_WORDS.changed);
-  await expect(conflict).toContainText('They chose: Simple flow.');
-  await expect(conflict.getByTestId('mine')).toContainText('Simple flow');
+  await expect(conflict).toContainText('What they changed:');
+  await expect(conflict.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
+  await expect(conflict.getByTestId('mine')).toContainText('Maps drawn as: Simple flow.');
   await conflict.getByRole('button', { name: 'Save mine over it' }).click();
   await expect(conflict).toHaveCount(0);
   await expect(map).toHaveAttribute('data-shape', 'simple');
@@ -95,7 +96,8 @@ test('Flows: the map\'s shape chosen by someone else first is shown; mine can be
   // The other window's reading is now behind: its next choice is refused, and it takes what is stored.
   await other.getByTestId('map-shape').getByRole('button', { name: 'Swimlanes' }).click();
   const second = other.getByTestId('save-conflict');
-  await expect(second).toContainText('They chose: Simple flow.');
+  await expect(second.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
+  await expect(second.getByTestId('mine')).toContainText('Maps drawn as: the shape Avala OS suggests.');
   await second.getByRole('button', { name: 'Take theirs' }).click();
   await expect(second).toHaveCount(0);
   await expect(other.getByTestId('flow-map')).toHaveAttribute('data-shape', 'simple');
@@ -136,3 +138,48 @@ test('Work items: an item changed by someone else first is not written over; min
   const stored = await page.evaluate(KEY => Object.values(JSON.parse(localStorage.getItem(KEY)!).proposals as Record<string, { state: string }[]>)[0]!.filter(p => p.state === 'selected').length, KEY);
   expect(stored).toBe(0);
 });
+
+// Round 2 of 10 to 11 December 2026, block 1: the Assessment stage saves the same row as Flows (the costs, people's
+// choices of approach and the maps' shape), so it names what it read too, and neither screen writes over the other.
+test('Flows and the Assessment stage: neither writes over the other; each sees what the other changed, and only its own change is put over theirs', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const other = await twoWindows(page, context, 'flows');
+  await expect(page.getByTestId('flow-map')).toHaveAttribute('data-shape', 'swimlanes');
+  const stored = () => page.evaluate(KEY => {
+    const rows = JSON.parse(localStorage.getItem(KEY)!).assessments as { decisions: { rate: { amount: number } | null; costs: { running: number | null } | null; map: { shape: string } | null } }[];
+    const d = rows[rows.length - 1]!.decisions;
+    return { rate: d.rate?.amount ?? null, running: d.costs?.running ?? null, shape: d.map?.shape ?? null };
+  }, KEY);
+  // The second person moves to the Assessment stage and enters the cost of an hour.
+  await stage(other, 'Assessment');
+  await other.getByLabel('Currency').fill('eur');
+  await other.getByLabel('Cost per hour').fill('40');
+  await other.getByRole('button', { name: 'Save figures' }).click();
+  await expect.poll(stored).toEqual({ rate: 40, running: null, shape: null });
+  await expect(other.getByTestId('save-conflict')).toHaveCount(0);
+
+  // Flows read the row before that: its shape is refused, and it says what the other person changed.
+  await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
+  const conflict = page.getByTestId('save-conflict');
+  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  await expect(conflict.getByTestId('theirs')).toContainText('Cost of an hour: EUR 40.');
+  await expect(conflict.getByTestId('mine')).toContainText('Maps drawn as: Simple flow.');
+  await conflict.getByRole('button', { name: 'Save mine over it' }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(page.getByTestId('flow-map')).toHaveAttribute('data-shape', 'simple');
+  // Mine went on top of theirs: the cost of an hour they entered is still stored.
+  await expect.poll(stored).toEqual({ rate: 40, running: null, shape: 'simple' });
+
+  // Now the Assessment stage is behind: its next figures are refused, it shows the shape chosen on Flows, and saving
+  // its own over it keeps that shape.
+  await other.getByLabel('Running cost a year').fill('12000');
+  await other.getByRole('button', { name: 'Save figures' }).click();
+  const second = other.getByTestId('save-conflict');
+  await expect(second).toContainText(TROUBLE_WORDS.changed);
+  await expect(second.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
+  await expect(second.getByTestId('mine')).toContainText('running cost a year: 12,000.');
+  await second.getByRole('button', { name: 'Save mine over it' }).click();
+  await expect(second).toHaveCount(0);
+  await expect.poll(stored).toEqual({ rate: 40, running: 12000, shape: 'simple' });
+});
+
