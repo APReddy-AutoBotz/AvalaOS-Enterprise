@@ -32,10 +32,11 @@ Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a prod
 - **Item 0:** #345 merged into #342's branch; `journey-extract` keeps both imports.
 - **#354, server errors to the error monitor:**
   - all five functions report an unexpected error (its kind and place only) to Sentry, once per kind and place an hour (`domain/site/serverErrors.ts`, `watchServer`);
+  - after the review of 10 December: a send gives up after about 3 seconds and answers the person (`withinTime`, `domain/site/withinTime.ts`, also on #342's look-up and send); an error's name is sent only when it reads as a class name, else "Unknown";
   - nothing is sent until `SENTRY_DSN` is set;
   - changes all five functions at a release.
 - **#357, the security read's fixes** (`claude/security-read-10-dec.md`, no High finding):
-  - a limit on invitation emails, 3 a day per address and 20 an hour per workspace (`domain/people/inviteLimit.ts`). Its migration `20261210010000_invite_send_limit.sql` is **a file only, not trialled**. `journey-invite` sends as before until it is applied;
+  - a limit on invitation emails, 3 a day per address and 20 an hour per workspace (`domain/people/inviteLimit.ts`). Its migration was trialled rolled back on the live database (5 of 5 groups) and **applied on the owner's yes on 10 December 2026**, recorded as `20261210020152` (`supabase/migrations/20261210020152_invite_send_limit.sql`). `journey-invite` asks it from #357's release;
   - plain words when an invitation email cannot be built;
   - changes `journey-invite` at a release.
 - **#362, the roles, action by action:** the table is `claude/roles-by-action-10-dec.md`. No screen disagrees with the server. A browser test per role.
@@ -49,13 +50,14 @@ Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a prod
   - the Board's five dialogs take focus, keep Tab inside and give it back (`useModalFocus`).
 - **#368, one word for each thing:**
   - the glossary is `claude/glossary-10-dec.md`;
-  - "organisation" on the set-up screen and Settings → AI;
+  - the spelling the owner chose on 10 December 2026: "organization" and -ize, the international form, on every first-chat screen and the privacy, terms and security pages (their dates set by the release that carries it); stored fields such as `look.organisation` keep their names;
   - "version" on the homepage, People and the approver's summary;
   - a list whose versions cannot be read says "Approved", with no number.
 - **#377, Jira Cloud behind a switch that is off, awaiting the owner's decision** (`domain/workitems/tracker.ts`, `TRACKER_PUSH.on = false`):
   - tested against a stand-in Jira only;
   - its migration `20261210020000_tracker_links.sql` is a file only;
   - no screen and no server function yet.
+- **The privacy page's Sentry line:** the owner's yes to the round 2 report's words; prepared on the branch `claude/release-commit-sentry-privacy` (on #368) for the own commit of the release that carries #354, which also sets the three pages' dates.
 - **Project docs, no pull request:**
   - runbooks: the platform key, taking back a release, a migration gone wrong, restoring from backup, a person locked out;
   - `claude/production-checklist-10-dec.md`, which replaces that of 18 November;
