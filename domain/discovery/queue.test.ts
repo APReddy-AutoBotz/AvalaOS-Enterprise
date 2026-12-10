@@ -261,7 +261,7 @@ test('a conflict left with someone, or marked not applicable, is not asked again
   const { leaveWith, NOT_APPLICABLE } = await import('./flow.ts');
   const { closeQuestions, addQuestion: add } = await import('../processModel/patch.ts');
   const m: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
-  const q = (x: ProcessModel) => discoveryQueue({ model: x, assessment: assessProcess(x) });
+  const q = (x: ProcessModel) => queue(x);
   const conflicts = q(m).filter(c => c.group === 'conflict');
   assert.ok(conflicts.length >= 2, 'the sample has two open conflicts');
   const [first, second] = conflicts;
