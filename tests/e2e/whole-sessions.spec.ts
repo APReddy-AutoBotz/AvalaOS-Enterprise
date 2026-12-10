@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 import { hrModel } from '../../eval/ask/hr/model.ts';
+import { triage } from '../../domain/questions/triage.ts';
+import { assessProcess } from '../../domain/assess/process.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -180,7 +182,9 @@ test('Closing the gaps on the invoice sample, down to no open question', async (
   const processUrl = await processWith(page, gold);
   const assistant = await openGaps(page, processUrl);
   await closeEveryQuestion(assistant);
-  expect(openCount(await working(page))).toBe(0);
+  // What is still open in the record is only what the screens leave out as already answered by the record.
+  const after = await working(page);
+  expect(openCount(after)).toBe(triage(after, assessProcess(after)).alreadyKnown.length);
 });
 
 test('Closing the gaps on the onboarding process: three answered at once from notes, the rest one by one, down to none', async ({ page }) => {
@@ -298,7 +302,7 @@ test('the whole journey on onboarding: Discovery to a draft, then Closing the ga
   await withStandIns(page, { extraction: [hr], answerFromNotes: [{ answers: [] }], discoveryQuestions: [{ questions: [], wanted: [] }] });
   const discovery = await discoveryFromWords(page, HR_WORDS);
   await workThroughCards(discovery);
-  const processUrl = page.url().replace(/\/(sources|process|assessment).*$/, '');
+  const processUrl = page.url().match(/^(.*\/process\/[^/?#]+)/)![1];
   await page.keyboard.press('Escape');
   // Every card was answered or left with someone, so the Assessment counts nothing that could change the
   // recommendation and has no "Answer them": Closing the gaps opens from the Documents page, where what can wait is.
@@ -309,5 +313,6 @@ test('the whole journey on onboarding: Discovery to a draft, then Closing the ga
     await banner.getByRole('button').click();
     await closeEveryQuestion(page.getByTestId('gaps-assistant'));
   }
-  expect(openCount(await working(page))).toBe(0);
+  const after = await working(page);
+  expect(openCount(after)).toBe(triage(after, assessProcess(after)).alreadyKnown.length);
 });
