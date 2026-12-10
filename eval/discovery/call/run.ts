@@ -7,7 +7,7 @@
 //   node eval/discovery/call/run.ts --live --set b     the two transcripts of the process "Project time writing", read at run time
 //   node eval/discovery/call/run.ts --live --set all   every set: the counting run
 //   node eval/discovery/call/run.ts --live --set held  the hold-back rule's replay: M1 and H1 (M1 with five planted numbers), held.ts
-//   node eval/discovery/call/run.ts --live --set owner the process owner cases O1 to O3 on the HR onboarding draft, read as compare does (owner.ts)
+//   node eval/discovery/call/run.ts --live --set owner the process owner cases O1 to O4 on the HR onboarding draft, read as compare does (owner.ts)
 //
 // A live run calls journey-ai as a trusted server, as the discovery replay does (REPLAY_URL, REPLAY_KEY from the
 // environment only, never printed, and REPLAY_WORKSPACE_NAME, the workspace the AI use is counted against). It prints
@@ -43,7 +43,7 @@ const gold = (): ProcessModel => JSON.parse(fs.readFileSync(path.join(root, 'eva
 
 /**
  * Set M: the made-up notes, each with its made-up draft. H1 (M1 with planted numbers) is the hold-back replay's alone;
- * O1 to O3 are the process owner cases (set "owner"), which set "all" replays too.
+ * O1 to O4 are the process owner cases (set "owner"), which set "all" replays too.
  */
 const caseOf = (a: (typeof answers)[number]): CallCase => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(fs.readFileSync(path.join(here, a.file), 'utf8')) });
 const isOwnerCase = (id: string) => (OWNER_SET.cases as readonly string[]).includes(id);

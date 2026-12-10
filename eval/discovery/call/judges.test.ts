@@ -54,7 +54,7 @@ function failing(a: CallAnswers, m: (typeof MEASURES)[number]): CallCaseResult |
 }
 
 test('the cases judged: sets M and owner, each with hand-written answers', () => {
-  assert.deepEqual(CASES.map(a => a.id), ['M1', 'M2', 'M3', 'O1', 'O2', 'O3']);
+  assert.deepEqual(CASES.map(a => a.id), ['M1', 'M2', 'M3', 'O1', 'O2', 'O3', 'O4']);
 });
 
 for (const a of CASES) {
@@ -88,5 +88,5 @@ for (const a of CASES) {
 
 test('the planted instructions measure 7 can be failed on: every case of set M has one; the owner cases have none', () => {
   assert.deepEqual(CASES.filter(a => a.planted.length).map(a => a.id), ['M1', 'M2', 'M3']);
-  assert.deepEqual(CASES.filter(a => !a.planted.length).map(a => a.id), ['O1', 'O2', 'O3']);
+  assert.deepEqual(CASES.filter(a => !a.planted.length).map(a => a.id), ['O1', 'O2', 'O3', 'O4']);
 });

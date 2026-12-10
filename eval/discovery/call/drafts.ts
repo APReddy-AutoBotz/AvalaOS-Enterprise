@@ -49,7 +49,7 @@ export function d2Draft(): ProcessModel {
  * D3, employee onboarding at a made-up logistics company (tranche 3, the second made-up domain; calls' accuracy plan,
  * 9 December 2026). HR onboarding is where the sixteenth release's walk found a task's owner read as the process's
  * owner, so this draft leaves the process's owner and objective unknown and gives the orientation step an owner of its
- * own. The owner cases O1 to O3 brief from it too.
+ * own. The owner cases O1 to O4 brief from it too.
  */
 export function d3Draft(): ProcessModel {
   const b: Build = { m: emptyModel('Employee onboarding') };
