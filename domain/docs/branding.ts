@@ -48,7 +48,7 @@ const LOGO = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 export function validateBranding(b: Branding): Branding {
   const organisation = b.organisation.trim();
   const font = b.font.trim();
-  if (organisation.length > LIMITS.organisation) throw new BrandingError(`Keep the organisation name under ${LIMITS.organisation} characters.`);
+  if (organisation.length > LIMITS.organisation) throw new BrandingError(`Keep the organization name under ${LIMITS.organisation} characters.`);
   if (!font || font.length > LIMITS.font || /[<>"]/.test(font)) throw new BrandingError('Choose a font.');
   const accent = b.accent.replace(/^#/, '');
   if (!HEX.test(accent)) throw new BrandingError('The colour must be six hex digits, like 002C4B.');

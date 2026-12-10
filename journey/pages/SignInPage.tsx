@@ -1,6 +1,6 @@
 import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
-import { Button, ErrorNote, Field, messageOf } from '../ui.tsx';
+import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
 import { providerLabel, type ProviderId } from '../../domain/auth/providers.ts';
 
 export function SignInPage({ store, initialError = null }: { store: JourneyStore; initialError?: string | null }) {
@@ -26,7 +26,7 @@ export function SignInPage({ store, initialError = null }: { store: JourneyStore
     try {
       await store.signInWithProvider(p);
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
       setLeaving(null);
     }
   };
@@ -47,7 +47,7 @@ export function SignInPage({ store, initialError = null }: { store: JourneyStore
         if (r.needsConfirmation) setNotice('Check your email to confirm the address, then sign in.');
       }
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
     } finally {
       setBusy(false);
     }

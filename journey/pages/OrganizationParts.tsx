@@ -3,7 +3,7 @@
 import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import { ALL_MODULES, ModulesError, planOf, PLANS, validateModules, type Plan } from '../../domain/workspace/modules.ts';
-import { Button, cx, ErrorNote, messageOf } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf } from '../ui.tsx';
 
 /** Other screens (the main navigation) read the parts again when this event fires. */
 export const PARTS_CHANGED = 'avala:parts-changed';
@@ -17,7 +17,7 @@ export function OrganizationParts({ store, workspace }: { store: JourneyStore; w
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
   React.useEffect(() => { store.canCreateOrganization().then(setOwner).catch(() => setOwner(false)); }, [store]);
-  const org = workspace.organizationName || 'This organisation';
+  const org = workspace.organizationName || 'This organization';
   const save = async () => {
     setBusy(true); setError(null); setSaved(false);
     try {
@@ -26,7 +26,7 @@ export function OrganizationParts({ store, workspace }: { store: JourneyStore; w
       setModules(next);
       window.dispatchEvent(new Event(PARTS_CHANGED));
       setSaved(true);
-    } catch (x) { setError(x instanceof ModulesError ? x.message : messageOf(x)); } finally { setBusy(false); }
+    } catch (x) { setError(x instanceof ModulesError ? x.message : troubleOf(x)); } finally { setBusy(false); }
   };
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card" data-testid="organization-parts">
