@@ -15,6 +15,7 @@
 // verify_jwt = false: anyone may send a request, and the limits are the database's.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { checkInquiry, inquiryNotice, INQUIRY_CAPS } from '../../../domain/site/inquiry.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 
@@ -41,7 +42,8 @@ const fail = (status: number, code: string, message: string) => reply(status, { 
 const MAX_BODY = 8_000;
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async req => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-inquiry', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async req => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -84,4 +86,4 @@ Deno.serve(withCors(async req => {
     if (!sent?.ok) console.error('walkthrough notice not sent', sent?.status ?? 'unreachable');
   }
   return reply(200, { ok: true });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));

@@ -1,3 +1,4 @@
+import type { ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
@@ -44,8 +45,11 @@ export interface AiUsage {
   allowance: (Allowance & { source: 'workspace' | 'platform' }) | null;
   /** True when there were more rows than were read. */
   partial: boolean;
-  /** For the platform owner only: the platform key's last refusal, while no call on it has worked since (domain/ai/refused.ts). */
-  keyTrouble?: { at: string; kind: 'refused' | 'no_credit' } | null;
+  /**
+   * For the platform owner only: the platform key's last refusal, while no call on it has worked since
+   * (domain/ai/refused.ts), or for seven days after one has, with when it worked again (domain/ai/watch.ts).
+   */
+  keyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
 }
 export interface Workspace {
   id: string; name: string; organizationName: string; role: 'admin' | 'editor' | 'viewer'; canApprove: boolean; job?: Job | null;
@@ -193,6 +197,8 @@ export interface ExtractionRow {
    * back: a signed-in person may not select `source_ids` (column grants); Discovery keeps its own in the session.
    */
   tokens?: number;
+  /** A failed run: which sources it had read through and how far it had combined them (`domain/extract/readSoFar.ts`). */
+  readSoFar?: ReadSoFar | null;
 }
 
 /** A failed request, with the HTTP-like status the server returned. */

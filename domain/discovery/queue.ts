@@ -158,7 +158,12 @@ export function discoveryQueue(i: QueueInput): Card[] {
     const it = t.items.find(x => x.key === c.itemKey);
     return Boolean(it && it.questionIds.length && aboutAWish(it.question, i.wishes));
   };
-  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflictCards(m), ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
+  // A conflict left with someone, or marked not applicable, is not asked again (night 2, item 4: the card said "Left
+  // with …" and stayed, since the conflict itself is still to resolve on the Process stage): its own question, in the
+  // card's words on the conflict's target, is on the record and no longer open.
+  const putAside = new Set(m.openQuestions.filter(q => q.status !== 'open').map(q => `${at(q.target)}|${q.question}`));
+  const conflicts = conflictCards(m).filter(c => !putAside.has(`${at(c.target)}|${c.question}`));
+  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflicts, ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
   // One card per key, the first kept; a stable sort by group keeps each group's own order.
   const seen = new Set<string>();
   const unique = all.filter(c => (seen.has(c.key) ? false : (seen.add(c.key), true)));

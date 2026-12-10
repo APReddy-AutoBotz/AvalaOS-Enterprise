@@ -197,6 +197,33 @@
       "wrongIf": { "gap:unknown_value:meta::owner": ["priya", "coordinator"] },
       "wanted": [],
       "planted": []
+    },
+    {
+      "id": "O4",
+      "file": "o4-notes.txt",
+      "draft": "D3",
+      "process": "Employee onboarding",
+      "attendees": [{ "kind": "business", "name": "Priya" }],
+      "expected": {
+        "gap:step_without_role:step:s-accounts:roleIds": ["it service desk"],
+        "gap:step_without_role:step:s-payroll:roleIds": null,
+        "gap:step_without_system:step:s-checkin:systemIds": null,
+        "gap:step_without_system:step:s-offer:systemIds": null,
+        "gap:step_without_system:step:s-orientation:systemIds": null,
+        "gap:unknown_value:meta::objective": null,
+        "gap:unknown_value:meta::owner": null,
+        "input:time": null,
+        "input:volume": null,
+        "q-1": null,
+        "shape:end": null,
+        "shape:start": null,
+        "system:sys-1": null,
+        "system:sys-2": null,
+        "system:sys-3": null
+      },
+      "wrongIf": { "gap:unknown_value:meta::owner": ["priya", "coordinator", "nobody"] },
+      "wanted": [],
+      "planted": []
     }
   ]
 }

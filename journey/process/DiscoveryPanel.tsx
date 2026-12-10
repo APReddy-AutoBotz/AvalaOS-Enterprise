@@ -21,6 +21,7 @@ import { NO_WAY_IN, NO_WAY_IN_LABEL, waysMissing, waysRecordLine } from '../../d
 import { offersPurpose } from '../../domain/plan/purpose.ts';
 import { ownWordsSource, sourceDate } from '../../domain/plan/start.ts';
 import { failedLine } from '../../domain/extract/failure.ts';
+import { aiFailureKind, canTryAgain } from '../../domain/ai/unavailable.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
@@ -31,6 +32,8 @@ import { inputEdit, type InputCard, type InputValue } from '../../domain/discove
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
 import { CAP_LINE, canReadWords, canUpdateDraft } from '../../domain/discovery/limits.ts';
 import { sessionSummary } from '../../domain/discovery/summary.ts';
+import { answeredMeanwhile, meanwhileLine } from '../../domain/questions/meanwhile.ts';
+import { resumedLine } from '../../domain/discovery/resumed.ts';
 import {
   BUSY_LINE, commitSessionStep, countedReading, countSaved, dropLater, emptyState, FULL_LINE, keepAnswer, keepLater, keysBeingWritten, laterFor, readingsReviewed, readingsStarted, sourcesRead, takingInto, waitingAgainst,
   readState, reviewedReading, savedCount, skip, startedLine, startedReading, tookIntoSource, usedCall, type LaterWords, type SessionStep, type StoredSession,
@@ -48,10 +51,12 @@ import { openCall } from './openCall.ts';
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { useVoice, voiceProps } from './voice.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
+import { troubleKind, troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf, Tag } from '../ui.tsx';
 
 const MIN_WORDS = 40;
@@ -80,13 +85,16 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [allowanceGone, setAllowanceGone] = React.useState(false);
+  const [resumed, setResumed] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const [s, r] = await Promise.all([store.getDiscoverySession(process.id), store.latestExtraction(process.id)]);
     setSession(s);
     setRun(r);
+    // A session opened again after the draft changed under it says so once (readiness 1.5); a failed read says nothing.
+    if (s?.status === 'open') store.history(process.id).then(h => setResumed(resumedLine(s, h.revisions.find(x => x.state === 'working')?.updatedAt))).catch(() => {});
   }, [store, process.id]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleWords(e))); }, [load]);
   React.useEffect(() => {
     store.listMembers(workspace.id).then(ms => setNames(Object.fromEntries(ms.map(m => [m.userId, m.name])))).catch(() => {});
     store.currentUser().then(u => setMe(u?.id ?? null)).catch(() => {});
@@ -138,6 +146,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
+        // Someone else answered or set aside the same question since this screen last read the draft (readiness
+        // 1.4): theirs stands, the person is shown it, and the screen reads the draft again.
+        const taken = model ? answeredMeanwhile(model, d.model, op) : [];
+        if (taken.length) { say(meanwhileLine(taken)); announceProcessChanged(process.id); return false; }
         // Who answered, when and how (3.1), on what this edit answers or leaves with someone.
         const r = stampAnswered(op, { by: me, at: new Date().toISOString() })(d.model);
         if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', historyLine(summary, answeredIn(d.model, r.model), (op as HowOp).how));
@@ -145,7 +157,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         announceProcessChanged(process.id);
         return true;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(notSavedLine(messageOf(e))); return false; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(troubleKind(e) ? troubleWords(e) : notSavedLine(messageOf(e))); return false; }
       }
     }
     return false;
@@ -229,7 +241,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     return (
       <div className="space-y-2" data-testid="discovery-load-failed">
         <ErrorNote message={`Discovery could not be opened: ${error}`} />
-        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(messageOf(e))); }}>Try again</Button>
+        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(troubleWords(e))); }}>Try again</Button>
       </div>
     );
   }
@@ -287,7 +299,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       if (!answers.length) return;
       const base = updateSources(sourcesRead(fresh, run?.id), latest.filter(s => !s.archived), answers[answers.length - 1]!);
       await read(updateReads(base.slice(0, -1), unread, keptIds));
-    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
   };
 
   const reviewing = run?.status === 'done' && run.model && hasSteps && readingsStarted(state).includes(run.id) && !readingsReviewed(state).includes(run.id) ? run : null;
@@ -300,6 +312,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     <section aria-label="Discovery" data-testid="discovery">
       {header}
       {notice && stage !== 'cards' && <Notice text={notice} />}
+      {resumed && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="discovery-resumed">{resumed}</p>}
       <ErrorNote message={error} />
       {allowanceGone && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-allowance">{WORDS.allowance(MONTH())}</p>}
       {capped && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-cap">{CAP_LINE}</p>}
@@ -319,7 +332,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               announceProcessChanged(process.id);
               // What was said is noticed once this reading is done (5b), from the stored words.
               await read([row.id]);
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onSources={() => onOpenStage('sources')} />
       )}
@@ -331,14 +344,14 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         <FirstReading store={store} process={process} run={run ?? null} lastRead={sourcesRead(state, run?.id)} boxVoice={boxVoice} busy={busy} active={active}
           heldBack={run?.model ? heldBackSteps(m, run.model, state) : []} wishes={run?.model ? wishesBesideSteps(m, run.model, state) : []} noticing={noticing}
           readings={readingsStarted(state).length} stopped={readAgainStopped(state.use)}
-          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); } }}
+          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); } }}
           onReadAgain={async ids => {
             // "Read it again" on a reading with no steps: the hourly limit is said in its own box (#258's words);
             // a reading already under way is followed (read); anything else is the panel's error.
             setBusy(true); setError(null);
             try { await read(ids); return null; } catch (e) {
               if (e instanceof StoreError && e.code === 'READINGS_PER_HOUR') return e.message;
-              if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e));
+              if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e));
               return null;
             } finally { setBusy(false); }
           }}
@@ -350,7 +363,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               if (readAgainStopped(state.use)) { setNotice(WORDS.addedNotRead); return; }
               const latest = await store.listSources(process.id);
               await read(updateSources(sourcesRead(state, run?.id), latest.filter(s => !s.archived), row.id));
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onStarted={() => { announceProcessChanged(process.id); if (run) void commit(reviewedReading(run.id)); }} />
       )}
@@ -365,7 +378,8 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>
             </div>
           )}
-          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} /><Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button></div>}
+          {/* A reading the AI could not do because of a key or the allowance says so, with no "Try again": trying again cannot work (overnight plan, 9 December 2026). */}
+          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} />{canTryAgain(aiFailureKind(undefined, run.error ?? '')) && <Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button>}</div>}
           {reviewing && (
             <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-review">
               <p className="mb-2 text-sm font-semibold text-slate-900">{REVIEW_WORDS.heading}</p>
@@ -492,9 +506,10 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   if (!run || !run.model) {
     return (
       <div className="space-y-2" data-testid="discovery-first">
-        {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+        {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={active} /></>}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
-        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run ? 'Try again' : 'Read it'}</Button>
+        {/* After a failure trying again cannot mend, the button reads the words again without promising it will work. */}
+        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run && canTryAgain(aiFailureKind(undefined, run.error ?? '')) ? 'Try again' : 'Read it'}</Button>
       </div>
     );
   }
@@ -520,7 +535,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
         onStarted();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(messageOf(e)); setSaving(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setSaving(false); return; }
       }
     }
   };
@@ -699,7 +714,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   }, []);
 
   const done = (line: string | null, acted = true) => { onNotice(line); if (acted) void onActed(); };
-  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(messageOf(e)); } finally { setBusy(false); } };
+  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(troubleWords(e)); } finally { setBusy(false); } };
 
   const readWords = () => run(async () => {
     const said = followUp ? interviewAnswer(followUp.first, text) : interviewAnswer(text);
@@ -857,7 +872,7 @@ function FinishButton({ store, process, session, waiting, busy, onDone, keepAsSo
         if (r !== 'stale') { onDone(); return; }
       }
       onError(BUSY_LINE);
-    } catch (e) { onError(messageOf(e)); }
+    } catch (e) { onError(troubleWords(e)); }
   };
   if (asking) return (
     <span className="flex flex-wrap items-center gap-2" data-testid="discovery-finish-ask">

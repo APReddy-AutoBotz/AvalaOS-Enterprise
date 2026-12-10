@@ -24,6 +24,7 @@ import { earlierAnswers } from '../../domain/questions/ways.ts';
 import { useModelEditor } from './useModelEditor.ts';
 import { previewImpact, useImpactContext } from './ImpactNote.tsx';
 import { announceProcessChanged } from '../processChanged.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, ErrorNote, messageOf } from '../ui.tsx';
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { buildAnswer, namedChoice } from '../../domain/questions/answer.ts';
@@ -48,7 +49,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
 }) {
   const voice = useVoice(store, workspace.id);
   const canEdit = workspace.role !== 'viewer';
-  const editor = useModelEditor(store, process.id, { model, working }, () => announceProcessChanged(process.id));
+  const editor = useModelEditor(store, process.id, { model, working }, () => announceProcessChanged(process.id), { plainFailures: true });
   const ctx = useImpactContext(store, process.id, process.workspaceId, editor.lastChange?.at);
   // The first list (part D): only what people must answer is asked first; what the sources answer is
   // offered to confirm; what can wait comes after, when the person goes on.
@@ -163,7 +164,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
       if (reading.kind === 'followUp') { setText(''); setPhase({ kind: 'answer', attempt: 2, first: said, followUp: reading.question }); }
       else setPhase({ kind: 'read', reading, attempt, first: said });
     } catch (x) {
-      setError(x instanceof StoreError && x.status === 501 ? SERVER : messageOf(x));
+      setError(x instanceof StoreError && x.status === 501 ? SERVER : troubleWords(x));
       setPhase({ kind: 'answer', attempt, first });
     }
   };

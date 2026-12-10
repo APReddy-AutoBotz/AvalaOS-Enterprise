@@ -8,6 +8,7 @@ import type { Op } from '../questions/answer.ts';
 import type { CallState } from './kept.ts';
 import { callEdit, callNotesSource, type CallCounts, type NotesSource, type Review, type ReviewContext, type SaveChoice } from './review.ts';
 import { CALL_WORDS, callFacts, callSourceFacts } from './words.ts';
+import { troubleWords } from '../site/trouble.ts';
 
 /** A name for the notes' title: the person's name, else none (the title then names no one); never an email address. */
 export const savedBy = (name: string | null | undefined): string | undefined => {
@@ -26,7 +27,9 @@ export type SaveResult =
   | { ok: true; key: string; before: ProcessModel; after: ProcessModel; counts: CallCounts }
   | { ok: false; key: string | null; error: string };
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// The server not reached, the session ended, someone else changed it first, no access: the one rule's plain words
+// (domain/site/trouble.ts), the same on every screen.
+const messageOf = (e: unknown) => (e instanceof Error ? troubleWords(e) : String(e));
 
 export async function saveCall(a: {
   s: CallState; review: Review; choice: SaveChoice; ctx: ReviewContext;

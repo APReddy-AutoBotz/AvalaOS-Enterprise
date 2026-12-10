@@ -22,8 +22,10 @@ test('ten cases, half that should suggest and half that should not, each on the 
 
 test('the judge: the expected answer passes; a missing one, a wrong one or an extra one does not', () => {
   const c = cases.find(x => x.id === 'SG02')!;
+  // The quote is words of the case's own passage (the judge checks it, night 2, item 5).
+  const quote = c.passages[0]!.slice(0, 24);
   const s = (itemKey: string, display: string) => ({ key: itemKey, kind: 'answer' as const, title: 't', why: 'w', willDo: `Record: ${display}`, needs: 'edit_process' as const,
-    target: { kind: 'answer' as const, itemKey, source: 'Case notes, 1', proposal: { itemKey, question: 'q', display, quote: 'q', certainty: 'stated' as const, answer: {} } } });
+    target: { kind: 'answer' as const, itemKey, source: 'Case notes, 1', proposal: { itemKey, question: 'q', display, quote, certainty: 'stated' as const, answer: {} } } });
   assert.ok(judgeSuggestions(c, [s(c.expect[0].key, 'AP Clerk')]).pass);
   assert.ok(!judgeSuggestions(c, []).pass);
   const wrong = judgeSuggestions(c, [s(c.expect[0].key, 'AP Manager')]);

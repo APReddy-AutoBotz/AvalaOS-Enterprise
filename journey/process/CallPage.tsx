@@ -15,7 +15,7 @@ import { stagesForProcess } from '../../domain/plan/purpose.ts';
 import { GAPS_MARK, questionsLanding } from '../../domain/work/home.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
 import { buildBriefing } from '../../domain/meeting/briefing.ts';
-import { addNote, continueCall, editNote, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
+import { addNote, continueCall, editNote, mergeCalls, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
 import { askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
 import { buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
@@ -23,7 +23,7 @@ import { othersRunning, runningLine, type RunningCall } from '../../domain/meeti
 import { callAsked } from '../../domain/meeting/asked.ts';
 import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
-import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
+import { Button, CARD, cx, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
 import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { notMeasuredFor } from '../../domain/meeting/measured.ts';
@@ -32,7 +32,7 @@ import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
 import { useProcessChanged } from '../processChanged.ts';
-import { aiDownAfter, aiDownWordsAfter, forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading, runRest } from './callNotes.ts';
+import { aiDownAfter, aiDownWordsAfter, followOtherTab, forgetCall, keepCall, loadCall, withOtherTab, minuteLimitLine, readingsAfter, runEnd, runReading, runRest } from './callNotes.ts';
 import { restEstimate, roomForRest } from '../../domain/meeting/panel.ts';
 import { endReadOf, type EndRead } from '../../domain/meeting/readFailures.ts';
 
@@ -147,6 +147,15 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     keepCall(next);
   }, []);
 
+  // A call open in two tabs: the other tab's notes join this one as it keeps them (overnight plan, round 2).
+  React.useEffect(() => followOtherTab(processId, theirs => {
+    const cur = latest.current;
+    if (!cur || cur.startedAt !== theirs.startedAt || Date.parse(theirs.changedAt) <= Date.parse(cur.changedAt)) return;
+    const next = mergeCalls(cur, theirs);
+    latest.current = next;
+    setCallState(next);
+  }), [processId]);
+
   // The briefing, from the call's own choices once one is running, else from the briefing's.
   const using = call ? { attendees: call.attendees, minutes: call.minutes, arranged: call.arranged, own: call.own } : choices;
   const waiting = data.session?.waiting.length ?? 0;
@@ -237,7 +246,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     noteRunning(s.minutes);
   };
   const end = async () => {
-    const s = latest.current;
+    const s = latest.current ? withOtherTab(latest.current) : null;
     if (!s) return;
     setBusy(true); setError(null);
     try {
@@ -283,7 +292,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     } finally { setBusy(false); }
   };
   const save = async (choice: SaveChoice) => {
-    const s = latest.current;
+    const s = latest.current ? withOtherTab(latest.current) : null;
     if (!s) return;
     setBusy(true); setError(null);
     const rctx = { model, list, triage, timeZone: ZONE, recordNow };
@@ -368,7 +377,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   if (view === 'review' && call) {
     const review = buildReview(call, { model, list, triage, timeZone: ZONE, recordNow });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
-    const shown = error && editor.error ? `${error} ${editor.error}` : error;
+    const shown = error && editor.error ? `${error} ${troubleOf(new Error(editor.error))}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
     return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
