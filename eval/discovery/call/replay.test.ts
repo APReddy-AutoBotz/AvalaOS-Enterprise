@@ -331,9 +331,56 @@ test('the hand-written words that make an answer wrong name only questions the c
   }
 });
 
-test('set A reads only the transcripts with a draft written for the same call: D1 and D2, not the discovery replay\'s own D3', async () => {
-  const { DRAFTS, SET_A_TRANSCRIPTS } = await import('./drafts.ts');
-  assert.deepEqual([...SET_A_TRANSCRIPTS], ['D1', 'D2']);
-  for (const id of SET_A_TRANSCRIPTS) assert.equal(typeof DRAFTS[id], 'function', id);
-  assert.ok(!SET_A_TRANSCRIPTS.includes('D3'));
+test('set A reads each transcript against a draft of the same made-up company: D3 against Corvel Analytics, never the M3 draft', async () => {
+  const { DRAFTS, SET_A_DRAFTS, SET_A_TRANSCRIPTS, corvelDraft, d3Draft } = await import('./drafts.ts');
+  assert.deepEqual([...SET_A_TRANSCRIPTS], ['D1', 'D2', 'D3']);
+  assert.equal(SET_A_DRAFTS.D1, DRAFTS.D1);
+  assert.equal(SET_A_DRAFTS.D2, DRAFTS.D2);
+  assert.equal(SET_A_DRAFTS.D3, corvelDraft, 'the discovery replay\'s D3 is Corvel Analytics');
+  assert.notEqual(SET_A_DRAFTS.D3, d3Draft, 'never the call replay\'s own D3 draft, a different company');
+});
+
+test('the Corvel Analytics draft is the same made-up company as the transcript D3 and the onboarding process, and holds no answer the call gives', async () => {
+  const { corvelDraft, d3Draft } = await import('./drafts.ts');
+  const { hrModel } = await import('../../ask/hr/model.ts');
+  const m = corvelDraft();
+  assert.deepEqual(errorsOf(validateModel(m)), []);
+  const transcript = readFileSync(new URL('../d3-onboarding.txt', import.meta.url), 'utf8');
+  assert.ok(transcript.startsWith(MADE_UP));
+  assert.ok(transcript.includes('Corvel Analytics'));
+  // Every person and application the draft names is the onboarding process's own; those the transcript names are in the draft.
+  const hr = hrModel();
+  for (const r of m.roles) assert.ok(hr.roles.some(x => x.name === r.name), `role ${r.name} is the onboarding process's`);
+  for (const sys of m.systems) assert.ok(hr.systems.some(x => x.name === sys.name), `application ${sys.name} is the onboarding process's`);
+  for (const named of ['Workday', 'ServiceNow', 'Learning portal']) {
+    assert.ok(transcript.includes(named), named);
+    assert.ok(m.systems.some(x => x.name.startsWith(named)), `the draft names ${named}`);
+  }
+  // Not the other company: none of the M3 draft's applications, and no "ten working days".
+  for (const other of d3Draft().systems.map(x => x.name)) assert.ok(!m.systems.some(x => x.name === other), other);
+  assert.ok(!JSON.stringify(m).includes('ten working days'));
+  // A draft before the call: the process's owner and objective unknown, the stored question unanswered, and the
+  // orientation step with no role (the transcript gives its owner, the owner trap).
+  assert.equal(m.meta.owner.value, null);
+  assert.equal(m.meta.objective.value, null);
+  assert.deepEqual(m.openQuestions.map(q => q.status), ['open']);
+  assert.deepEqual(m.steps.find(s => s.id === 's-orientation')!.roleIds, []);
+});
+
+test('A-D3 replays offline on recorded replies against the Corvel draft: its list holds the draft\'s question, and the transcript\'s answer is found', async () => {
+  const { corvelDraft } = await import('./drafts.ts');
+  const passages = readTranscript(readFileSync(new URL('../d3-onboarding.txt', import.meta.url), 'utf8'));
+  const c: CallCase = { id: 'A-D3', process: 'Employee onboarding', model: corvelDraft(), attendees: [{ kind: 'business' }], passages };
+  const { list } = callList(c);
+  assert.ok(list.some(x => x.card.question.includes('working days before the start date')), 'the stored question is on the list');
+  const gw = recorded({
+    answerFromNotes: segments => {
+      const q = qOf(segments, 'working days before the start date');
+      const n = notes(segments).find(x => x.text.includes('five working days'));
+      return { answers: q && n ? [{ questionId: q, value: 'Five working days', interface: '', certainty: 'stated', segmentId: n.id, excerpt: 'at least five working days before the start date' }] : [] };
+    },
+  });
+  const r = await replayCall(c, gw);
+  assert.ok(r.found.some(f => f.display === 'Five working days'), 'found from the transcript');
+  assert.equal(r.failures, 0);
 });

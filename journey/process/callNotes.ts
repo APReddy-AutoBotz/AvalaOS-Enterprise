@@ -30,6 +30,30 @@ export function keepCall(s: CallState): boolean {
   } catch { return false; }
 }
 
+/**
+ * This tab's call joined with another tab's newer copy kept on this device (a call open in two tabs): the same call
+ * when there is none. Read before End and before Save, so the notes typed in the other tab are read and saved too
+ * (overnight plan, round 2: until then they were kept on the device but this tab's End and Save used its own copy).
+ */
+export function withOtherTab(s: CallState): CallState {
+  try {
+    const raw = localStorage.getItem(callKey(s.processId));
+    const theirs = raw ? readCall(JSON.parse(raw), s.processId) : null;
+    return theirs && theirs.startedAt === s.startedAt && Date.parse(theirs.changedAt) > Date.parse(s.changedAt) ? mergeCalls(s, theirs) : s;
+  } catch { return s; }
+}
+
+/** Calls `on` with another tab's copy of the call whenever that tab keeps it; returns the stop. */
+export function followOtherTab(processId: string, on: (theirs: CallState) => void): () => void {
+  const key = callKey(processId);
+  const f = (e: StorageEvent) => {
+    if (e.key !== key || !e.newValue) return;
+    try { const t = readCall(JSON.parse(e.newValue), processId); if (t) on(t); } catch { /* not a call this page can read */ }
+  };
+  window.addEventListener('storage', f);
+  return () => window.removeEventListener('storage', f);
+}
+
 /** Removes the call from this device: after Save, on Discard, and at sign-out. */
 export function forgetCall(processId: string): void {
   try { localStorage.removeItem(callKey(processId)); } catch { /* nothing to remove */ }

@@ -60,7 +60,7 @@ export function settingsFor(modules: readonly string[] | undefined, opts: { plat
 
 /** What to say on a page whose part is off for this organisation. */
 export function offMessage(part: 'processes' | 'board' | StageId, organizationName: string): string {
-  const org = organizationName.trim() || 'this organisation';
+  const org = organizationName.trim() || 'this organization';
   const [what, verb] = part === 'board' ? ['The Delivery board', 'is'] : part === 'processes' ? ['Processes and their assessment', 'are']
     : part === 'work-items' ? ['Work items', 'are'] : part === 'documents' || part === 'flows' ? ['Documents and flows', 'are'] : ['This part', 'is'];
   return `${what} ${verb} not switched on for ${org}. Nothing has been deleted: ask the Avala OS team to switch it on.`;

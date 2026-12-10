@@ -35,10 +35,19 @@ export const TRANSCRIBE = 'transcribe';
  * The words a recording is heard as, or why the stand-in does not answer (a string starting "The stand-in").
  * Only when the test gave words under `transcribe`; the recording itself is never read.
  */
-export function standInTranscript(replies: StandInReplies, used: Record<string, number>): { text: string } | { refused: string } {
+export function standInTranscript(replies: StandInReplies, used: Record<string, number>): { text: string } | { refused: string } | { error: StandInFailure } {
   if (!Object.hasOwn(replies, TRANSCRIBE) || !replies[TRANSCRIBE]!.length) return { refused: 'The stand-in has no words for a recording.' };
   const reply = standInReply(replies, used, TRANSCRIBE);
+  const error = standInFailure(reply);
+  if (error) return { error };
   return typeof reply === 'string' ? { text: reply } : { refused: 'The stand-in has no words for a recording.' };
+}
+
+/** The server refusing with its own code, as a test gives it: `{ standInError: { status, code, message } }`. */
+export interface StandInFailure { status: number; code: string; message: string }
+export function standInFailure(reply: unknown): StandInFailure | null {
+  const f = (reply as { standInError?: StandInFailure } | null)?.standInError;
+  return f && typeof f.status === 'number' && typeof f.code === 'string' && typeof f.message === 'string' ? f : null;
 }
 
 /** The reply list that stands in for a reading of the sources (journey-extract): the model it gives, in order. */

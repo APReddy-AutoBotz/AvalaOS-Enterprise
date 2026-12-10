@@ -1,3 +1,4 @@
+import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry } from '../../domain/people/roles.ts';
@@ -170,6 +171,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const rows = (state.draftChanges ??= []);
     rows.push({ id: (rows[rows.length - 1]?.id ?? 0) + 1, workspaceId, processId, kind, person, change, items, actor: state.me?.id ?? null, at: now() });
   };
+  /** Another tab's saved drafts, edits and change record, read again before a draft is opened or saved (not in the demo). */
+  const readDraftsAgain = () => {
+    if (demo) return;
+    const fresh = load();
+    state = { ...state, revisions: fresh.revisions ?? state.revisions, edits: fresh.edits ?? state.edits, draftChanges: fresh.draftChanges ?? state.draftChanges };
+  };
   const changesSeen = (workspaceId: string, processId: string) => (state.draftChanges ?? []).filter(d => (d.processId === processId && d.person) || (d.workspaceId === workspaceId && d.processId === null)).length;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   /** The workspace of a board item, for the member rules. */
@@ -282,7 +289,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async createWorkspace(organizationId, name) {
       requireMe();
       const first = state.workspaces.find(w => (w.organizationId ?? w.id) === organizationId);
-      if (!first) throw new StoreError(404, 'Organisation not found');
+      if (!first) throw new StoreError(404, 'Organization not found');
       if (!name.trim() || name.trim().length > 120) throw new StoreError(400, 'Workspace name must be 1 to 120 characters');
       const w: Workspace = { id: uuid(), name: name.trim(), organizationName: first.organizationName, role: 'admin', canApprove: true, organizationId, modules: first.modules, canAddWorkspace: true };
       state.workspaces.push(w);
@@ -292,7 +299,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async setOrganizationModules(organizationId, modules) {
       requireMe();
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
-      if (!list.length) throw new StoreError(404, 'Organisation not found');
+      if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
       for (const w of list) w.modules = [...chosen];
       save();
@@ -355,6 +362,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async getModel(revisionId) { requireMe(); return state.revisions.find(r => r.id === revisionId)?.model ?? null; },
     async startDraft(processId) {
       requireMe();
+      // What another tab saved counts, as on the server: the drafts are read again first (two people, readiness 1.4).
+      readDraftsAgain();
       const { p, w } = workspaceOf(processId);
       const existing = state.revisions.find(r => r.processId === processId && r.state === 'working');
       if (existing) return { revisionId: existing.id, revNo: existing.revNo, seq: existing.seq, model: existing.model, modelHash: existing.modelHash };
@@ -370,6 +379,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async savePatch(revisionId, expectedSeq, patch, origin, summary) {
       requireMe();
+      readDraftsAgain();
       const rev = state.revisions.find(r => r.id === revisionId);
       if (!rev) throw new StoreError(404, 'Revision not found.');
       const { w } = workspaceOf(rev.processId);
@@ -596,11 +606,13 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (last.status === 'running' && Date.now() - Date.parse(last.createdAt) > 1500) {
         // A recorded reading may end as failed, with the sentence the server would store (browser tests only).
         const failedWith = (last.done as { failedWith?: unknown } | null)?.failedWith;
-        Object.assign(last, typeof failedWith === 'string' ? { status: 'failed', error: failedWith, model: null, updatedAt: now(), tokens: 30_000 } : { status: 'done', model: last.done, updatedAt: now(), tokens: 30_000 });
+        // With what it had read before it stopped, when the test gave it (`readSoFar`, the ids of the sources it read).
+        const sofar = (last.done as { readSoFar?: unknown } | null)?.readSoFar;
+        Object.assign(last, typeof failedWith === 'string' ? { status: 'failed', error: failedWith, model: null, updatedAt: now(), tokens: 30_000, readSoFar: standInReadSoFar(sofar, last.sourceIds) } : { status: 'done', model: last.done, updatedAt: now(), tokens: 30_000 });
         save();
       }
       const c = structuredClone(last);
-      return { id: c.id, status: c.status, error: c.error, createdAt: c.createdAt, updatedAt: c.updatedAt, model: c.model, tokens: c.tokens };
+      return { id: c.id, status: c.status, error: c.error, createdAt: c.createdAt, updatedAt: c.updatedAt, model: c.model, tokens: c.tokens, readSoFar: (c as { readSoFar?: ReadSoFar | null }).readSoFar ?? null };
     },
     async lookAtExtraction() { /* no extraction runs in the browser */ },
     async runAiTask(_workspaceId, task, segments) {

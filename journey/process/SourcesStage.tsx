@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
@@ -14,6 +15,7 @@ import { planQuestions } from '../../domain/questions/firstList.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { InlineText } from './widgets.tsx';
@@ -57,7 +59,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       const [list, latest] = await Promise.all([store.listSources(processId), store.latestExtraction(processId)]);
       setSources(list);
       setRun(latest);
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(troubleWords(e)); }
   }, [store, processId]);
   React.useEffect(() => { load(); }, [load]);
 
@@ -98,7 +100,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
         out.push({ file: file.name, message: `Added: ${what}.`, ok: true });
       } catch (e) {
-        out.push({ file: file.name, message: messageOf(e), ok: false });
+        out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
     setUploading(null);
@@ -120,7 +122,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(messageOf(e));
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
     }
   };
 
@@ -199,7 +201,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(messageOf(e)); } }}>Archive</button>
+                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
@@ -208,15 +210,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       )}
 
       {canEdit && active.length > 0 && (
-        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} onExtract={extract} processId={processId} following={following}
+        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} onExtract={extract} processId={processId} following={following} sources={sources}
           onApplied={() => { onModelChanged(); goToProcess(); }} />
       )}
     </div>
   );
 }
 
-function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onApplied, following = false }: {
+function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onApplied, following = false, sources = [] }: {
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
+  sources?: readonly { id: string; title: string }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -238,7 +242,7 @@ function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onAppl
         : <p className="text-sm text-slate-500">Extraction runs on the server and is not available in local mode.</p>)}
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
-      {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+      {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
       {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
     </section>
   );
@@ -271,7 +275,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
     setSet(cs);
     setPicked(new Set(cs.changes.filter(c => c.defaultSelected).map(c => c.id)));
   }, [store, processId, extracted]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleWords(e))); }, [load]);
 
   if (error && !set) return <ErrorNote message={error} />;
   if (!set || !current) return <p className="text-sm text-slate-500">{REVIEW_WORDS.comparing}</p>;
@@ -292,7 +296,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(messageOf(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
       }
     }
   };
