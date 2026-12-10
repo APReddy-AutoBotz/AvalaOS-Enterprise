@@ -119,3 +119,10 @@ test('the privacy notice says what the hold-back rule holds back, that names and
   assert.ok(UPDATED.privacy === null || Date.parse(UPDATED.privacy) >= Date.parse('10 December 2026'), String(UPDATED.privacy));
 });
 
+
+test('the privacy page says Sentry gets error reports from the website and the server functions, and what they hold', () => {
+  const text = pageText(pages.find(p => p.id === 'privacy')!);
+  assert.ok(text.includes('Sentry: reports of errors in the website and in our server functions, so we can fix them.'));
+  assert.ok(text.includes('our server functions send only the kind of error and where it happened'));
+  assert.ok(text.includes('It does not include what you typed, your workspace or your account.'));
+});
