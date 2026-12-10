@@ -2,7 +2,7 @@
 //
 //   node eval/discovery/run.ts                    the transcripts and their windows, counts only; no AI is called
 //   node eval/discovery/run.ts --check            signs in to the server and reads the workspace's allowance; no AI is called
-//   node eval/discovery/run.ts --live --set dry   the two made-up transcripts of this folder (the dry run)
+//   node eval/discovery/run.ts --live --set dry   the made-up transcripts of this folder, D1 to D3 (the dry run)
 //   node eval/discovery/run.ts --live --set a     those and the sample's three calls (eval/corpus/ap-invoice/sources)
 //   node eval/discovery/run.ts --live --set b     the two transcripts of the process "Project time writing", read at run time
 //   node eval/discovery/run.ts --live --set all   both sets: the counting run

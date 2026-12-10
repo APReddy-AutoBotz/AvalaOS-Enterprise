@@ -19,7 +19,7 @@ import { useVoice, voiceProps } from './voice.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
-import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
+import { partlyReadLine, readInBatches, readingFailedLine, readingLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
 
@@ -157,16 +157,23 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   const checkWhole = (p: Proposal) => checksWhole(items.find(i => i.key === p.itemKey)?.target, p.quote, model.meta.name);
 
   const find = async () => {
-    setBusy(`Reading your answer against ${items.length} ${items.length === 1 ? 'question' : 'questions'}…`); setError(null); setDone(null);
+    setError(null); setDone(null);
     try {
-      const { segments, ids } = notesSegments(model, items, notes);
-      const r = await ctx.store.runAiTask(ctx.workspaceId, answerFromNotes.id, segments);
-      const found = proposalsFrom(model, items, ids, ((r.data as { answers?: NoteFinding[] })?.answers) ?? []);
-      setProposals(found);
+      // At most 30 questions a reading (readiness 5.2): a long list is read in parts, one after another.
+      const r = await readInBatches(items, async (part, i, parts) => {
+        setBusy(readingLine(items.length, i, parts));
+        const { segments, ids } = notesSegments(model, part, notes);
+        const res = await ctx.store.runAiTask(ctx.workspaceId, answerFromNotes.id, segments);
+        return proposalsFrom(model, part, ids, ((res.data as { answers?: NoteFinding[] })?.answers) ?? []);
+      });
+      // A later part failed: the line says how many were read and how many were not. What the parts before found is
+      // shown; with nothing found, the words stay in the box (never "does not answer any" for questions not read).
+      if (r.failure !== null) setError(r.read ? partlyReadLine(r.read, items.length, failedLine(r.failure)) : failedLine(r.failure));
+      if (r.failure !== null && r.found.length === 0) return;
+      setProposals(r.found);
       // An answer to the owner or the objective from a note about one task is not ticked (plan whole-process-check, 1 December 2026).
-      setChosen(new Set(found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
-    } catch (e) { setError(failedLine(e)); }
-    finally { setBusy(null); }
+      setChosen(new Set(r.found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
+    } finally { setBusy(null); }
   };
 
   const apply = async () => {

@@ -21,6 +21,7 @@ import { triage } from '../questions/triage.ts';
 import { NOT_RECORDED_WHO, whoChose } from '../assess/decisions.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { GONE_MEMBER, questionsAnsweredSection } from './answeredQuestions.ts';
+import { callsSection } from './evidenceCalls.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
@@ -63,6 +64,11 @@ export interface EvidenceInput extends DocInput {
   versions?: EvidenceVersion[];
   /** Set when the pack is kept with the version being approved: whose approval it records (part I). */
   keptAs?: EvidenceKeptAs;
+  /**
+   * History's lines for the process's edits ("Calls" reads a call's Save from its line: what was planned, the kinds
+   * of people, the counts at Save). Absent or not loaded: those say "Not recorded"; the rest of the section stands.
+   */
+  history?: { summary: string }[];
 }
 
 /** One approved version as the pack lists it. Names are as the version row kept them. */
@@ -91,6 +97,13 @@ const date = (iso: string | null | undefined): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? NOT_RECORDED : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
+/** The day and the time, in UTC: "8 December 2026, 14:03 UTC" (the review chat's walk of 8 December 2026: the day alone left two answers of one day unordered). */
+export const dateTime = (iso: string | null | undefined): string => {
+  const day = date(iso);
+  if (day === NOT_RECORDED) return day;
+  const d = new Date(iso!);
+  return `${day}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+};
 const notRecorded = (): Cell => ({ text: NOT_RECORDED, missing: true });
 /** A person by name; never an email address, which some older records hold in place of a name. */
 const personCell = (name: string | null | undefined): Cell => (name && name.trim() && !name.includes('@') && name !== 'you' ? { text: name.trim() } : notRecorded());
@@ -102,7 +115,7 @@ const answeredCtx = (input: EvidenceInput) => {
   // Only once the list of members is there: an empty list means it has not loaded (or failed), never that all left.
   const known = Object.keys(input.names).length > 0;
   const person = (id: string | null): Cell => (id && known && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
-  return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
+  return { person, date: (iso: string | null) => dateTime(iso), source: (key: string) => titles.get(key) ?? null };
 };
 
 /** Where a requirement came from, in words, and the source passages behind that. */
@@ -271,8 +284,11 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   // ---- 7 Questions answered (tranche 2, item 3.2)
   questionsAnsweredSection(b, '7', m, answeredCtx(input));
 
-  // ---- 8 Review comments
-  b.section('8', 'Review comments', 1);
+  // ---- 8 Calls (tranche 2, the calls' item 3.3): after "Questions answered", so its number and link stay as they are
+  callsSection(b, '8', '7', m, input.allSources, input.history);
+
+  // ---- 9 Review comments
+  b.section('9', 'Review comments', 1);
   const docName = (t: string) => docShort(t as DocType);
   b.table('Comments on document sections', ['Document', 'Section', 'Comment', 'Written by', 'Written on', 'State'],
     [...input.comments].sort((a, z) => a.docType.localeCompare(z.docType) || a.sectionTitle.localeCompare(z.sectionTitle) || a.createdAt.localeCompare(z.createdAt)).map(c => [
@@ -280,8 +296,8 @@ export function buildEvidence(input: EvidenceInput): DocTree {
       c.resolvedAt ? (() => { const who = personCell(name(c.resolvedBy)); return `Resolved by ${who.text} on ${date(c.resolvedAt)}`; })() : 'Open',
     ]), 'No review comments were made.');
 
-  // ---- 9 What is not evidenced
-  b.section('9', 'What is not evidenced', 1);
+  // ---- 10 What is not evidenced
+  b.section('10', 'What is not evidenced', 1);
   const openQs = m.openQuestions.filter(q => q.status === 'open');
   const typical = typicalLeft(m);
   const noSource = reqs.filter(r => r.origin !== 'user' && !origins.get(r.code)!.refs.length);
@@ -348,8 +364,9 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
     'No steps are recorded yet.');
 
   questionsAnsweredSection(b, '4', m, answeredCtx(input));
+  callsSection(b, '5', '4', m, input.allSources, input.history);
 
-  b.section('5', 'Review comments', 1);
+  b.section('6', 'Review comments', 1);
   const docName = (t: string) => docShort(t as DocType);
   b.table('Comments on document sections', ['Document', 'Section', 'Comment', 'Written by', 'Written on', 'State'],
     [...input.comments].sort((a, z) => a.docType.localeCompare(z.docType) || a.sectionTitle.localeCompare(z.sectionTitle) || a.createdAt.localeCompare(z.createdAt)).map(c => [
@@ -357,7 +374,7 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
       c.resolvedAt ? (() => { const who = personCell(name(c.resolvedBy)); return `Resolved by ${who.text} on ${date(c.resolvedAt)}`; })() : 'Open',
     ]), 'No review comments were made.');
 
-  b.section('6', 'What is not evidenced', 1);
+  b.section('7', 'What is not evidenced', 1);
   const openQs = m.openQuestions.filter(q => q.status === 'open' && asksQuestion(m, q));
   const typical = typicalLeft(m);
   const noSource = parts.filter(p => !p.refs.length && p.status !== 'user-confirmed');

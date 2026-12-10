@@ -26,6 +26,7 @@ import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
 import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { notMeasuredFor } from '../../domain/meeting/measured.ts';
+import { callMeasure, MEASURE_WORDS, measureFileName, measureJson, noteShown, type CallMeasure } from '../../domain/meeting/measure.ts';
 import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
@@ -107,6 +108,9 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
+  // The "Call measure" as saved, for its download after Save (numbers only, domain/meeting/measure.ts).
+  const [savedMeasure, setSavedMeasure] = React.useState<CallMeasure | null>(null);
+  const savedStart = React.useRef<string | null>(null);
   const latest = React.useRef<CallState | null>(call);
   const reading = React.useRef(false);
 
@@ -175,6 +179,13 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     return () => window.removeEventListener('beforeunload', warn);
   }, [view]);
 
+  const downloadMeasure = (m: CallMeasure, startedAt: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([measureJson(m)], { type: 'application/json;charset=utf-8' }));
+    a.download = measureFileName({ startedAt });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const download = () => {
     const s = latest.current;
     if (!s) return;
@@ -233,6 +244,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       });
       if (r.key) setSavedKey(r.key);
       if (r.ok === false) { setError(r.error); return; }
+      savedStart.current = s.startedAt;
+      setSavedMeasure(callMeasure(s, { review: buildReview(s, rctx), ticked: choice.ticked, saved: true, provider, at: nowIso() }));
       forgetCall(processId); latest.current = null; setCallState(null);
       setResult(meetingResult(r.before, r.after));
       setRecorded(r.counts);
@@ -277,6 +290,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         readNow: () => void read(true),
         end: () => setEnding(true),
         download,
+        shown: sug => setCall(s => noteShown(s, sug, nowIso())),
       }} />
     {ending && (
       <div role="dialog" aria-modal="true" aria-label={W.endCall} className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4">
@@ -295,7 +309,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const review = buildReview(call, { model, list, triage, timeZone: ZONE });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${editor.error}` : error;
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} />);
+    const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
 
   return shell(
@@ -308,8 +323,10 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       <div className="flex flex-wrap gap-2 pt-2">
         <Button variant="secondary" onClick={onOpenFiles}>{W.sendFiles}</Button>
         <Button variant="secondary" onClick={onReadIntoDraft}>{W.readIntoDraft}</Button>
+        {savedMeasure && <Button variant="secondary" onClick={() => downloadMeasure(savedMeasure, savedStart.current ?? nowIso())} aria-describedby="call-measure-help" data-testid="download-measure">{MEASURE_WORDS.button}</Button>}
         <Button variant="ghost" onClick={() => window.close()}>{W.closeWindow}</Button>
       </div>
+      {savedMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
     </section>);
 }
 

@@ -44,3 +44,10 @@ test('the link goes to the pack\'s section', () => {
   assert.equal(answeredSectionId(false), 's-7');
   assert.equal(answeredSectionId(true), 's-4');
 });
+
+test('the link says "it" for one question and "them" for more', async () => {
+  const { answeredLinkWords } = await import('./answeredSince.ts');
+  assert.equal(answeredLinkWords({ version: 1, answered: 1, readByAi: 0, howUnknown: 0 }), 'See it in the evidence pack');
+  assert.equal(answeredLinkWords({ version: 1, answered: 3, readByAi: 1, howUnknown: 0 }), 'See them in the evidence pack');
+  assert.equal(answeredLinkWords(null), 'See them in the evidence pack');
+});

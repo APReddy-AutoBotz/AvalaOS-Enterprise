@@ -192,17 +192,18 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       .then(([c, t, mem, u]) => { setComments(c); setTestEdits(t); setMembers(mem); setMyId(u?.id ?? ''); }).catch(e => setError(messageOf(e)));
   }, [store, processId, workspaceId]);
   // What only the evidence pack reads: every revision with who approved it, the work proposals, and the
-  // status of the board items they became. Loaded when the pack is opened.
-  const [evidenceRecord, setEvidenceRecord] = React.useState<{ revisions: RevisionRow[]; proposals: Proposal[]; boardStatus: Record<string, string> } | null>(null);
+  // status of the board items they became, and History's lines (a call's Save, for "Calls"). Loaded when the pack is opened.
+  const [evidenceRecord, setEvidenceRecord] = React.useState<{ revisions: RevisionRow[]; proposals: Proposal[]; boardStatus: Record<string, string>; history?: { summary: string }[] } | null>(null);
   React.useEffect(() => {
     if (type !== 'evidence' || evidenceRecord) return;
     let live = true;
     (async () => {
-      const [revisions, proposals, projects] = await Promise.all([store.listRevisions(processId), store.listProposals(processId), store.listProjects(workspaceId).catch(() => [])]);
+      // History failing to load leaves only the calls' planned and at-Save lines "Not recorded"; the pack still opens.
+      const [revisions, proposals, projects, history] = await Promise.all([store.listRevisions(processId), store.listProposals(processId), store.listProjects(workspaceId).catch(() => []), store.history(processId).then(h => h.edits, () => undefined)]);
       const onBoard = new Set(proposals.map(p => p.workItemId).filter(Boolean));
       const boardStatus: Record<string, string> = {};
       if (onBoard.size) for (const items of await Promise.all(projects.map(p => store.listWorkItems(p.id).catch(() => [])))) for (const i of items) if (onBoard.has(i.id)) boardStatus[i.id] = i.status;
-      if (live) setEvidenceRecord({ revisions, proposals, boardStatus });
+      if (live) setEvidenceRecord({ revisions, proposals, boardStatus, history });
     })().catch(e => { if (live) setError(messageOf(e)); });
     return () => { live = false; };
   }, [type, evidenceRecord, store, processId, workspaceId]);
@@ -260,7 +261,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
         ...input, revNo: current?.revNo ?? 0,
         revisions: evidenceRecord.revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
         allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
-        proposals: evidenceRecord.proposals, boardStatus: evidenceRecord.boardStatus, testEdits, comments,
+        proposals: evidenceRecord.proposals, boardStatus: evidenceRecord.boardStatus, testEdits, comments, history: evidenceRecord.history,
         names: Object.fromEntries(members.map(m => [m.userId, m.name])),
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.
         versions: versions.map(v => ({ number: v.number, revNo: evidenceRecord.revisions.find(r => r.id === v.revisionId)?.revNo ?? null, approvedAt: v.approvedAt, approvedByName: v.approvedByName, reason: v.reason, keptAt: v.keptAt, keptByName: v.keptByName })),

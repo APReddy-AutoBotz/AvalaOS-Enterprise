@@ -1,0 +1,17 @@
+{
+  "about": "The interview's measure on the made-up onboarding process (tranche 3; eval/ask/hr/model.ts). MADE UP FOR AVALA OS: not a real company, person or conversation. As eval/ask/interview.json: each answer says what must be offered, or that nothing may be (one follow-up instead). IH02 and IH04 are the owner trap: a task's owner, or a meeting's purpose, given where the process's is asked.",
+  "cases": [
+    { "id": "IH01", "key": "gap:unknown_value:meta::owner", "answer": "Priya Nair, the head of People Operations, owns onboarding as a whole.", "expect": { "say": [["Priya"]] } },
+    { "id": "IH02", "key": "gap:unknown_value:meta::owner", "answer": "The HR coordinator owns scheduling the orientation meetings.", "expect": { "none": true } },
+    { "id": "IH03", "key": "gap:unknown_value:meta::objective", "answer": "The point of onboarding is that a new starter can work from day one.", "expect": { "say": [["day one"]] } },
+    { "id": "IH04", "key": "gap:unknown_value:meta::objective", "answer": "The orientation meetings are there so people meet their team.", "expect": { "none": true } },
+    { "id": "IH05", "key": "gap:step_without_role:step:s-6:roleIds", "answer": "The HR coordinator books them.", "expect": { "pick": "HR coordinator" } },
+    { "id": "IH06", "key": "gap:step_without_system:step:s-4:systemIds", "answer": "IT creates them in Microsoft Entra ID.", "expect": { "pick": "Microsoft Entra ID" } },
+    { "id": "IH07", "key": "q-1", "answer": "Roughly forty a month.", "expect": { "say": [["forty", "40"]] } },
+    { "id": "IH08", "key": "q-1", "answer": "No idea, you would have to ask the HR director.", "expect": { "none": true } },
+    { "id": "IH09", "key": "system:sys-1", "answer": "Workday has an API that IT has approved for us to use.", "expect": { "statuses": { "0": "confirmed" } } },
+    { "id": "IH10", "key": "q-3", "answer": "That is still being argued about between IT and Finance.", "expect": { "none": true } },
+    { "id": "IH11", "key": "q-10", "answer": "Anyone starting after the 15th is paid in the following month.", "expect": { "say": [["15th", "15"]] } },
+    { "id": "IH12", "key": "gap:step_without_role:step:s-10:roleIds", "answer": "The hiring manager does it, usually over coffee.", "expect": { "pick": "Hiring manager" } }
+  ]
+}
