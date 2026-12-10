@@ -73,7 +73,12 @@ async function workThroughCards(discovery: Locator, max = 150) {
       await card.getByRole('button', { name: 'Leave it with them' }).click();
       done.left++;
     }
-    await expect.poll(async () => !(await card.isVisible()) || (await card.getByTestId('discovery-question').textContent()) !== question, { timeout: 20_000 }).toBe(true);
+    try {
+      await expect.poll(async () => !(await card.isVisible()) || (await card.getByTestId('discovery-question').textContent()) !== question, { timeout: 20_000 }).toBe(true);
+    } catch {
+      // What the screen showed, so a card that does not move on can be told apart from a slow one.
+      throw new Error(`Discovery's card did not move on after ${chose ? 'a choice was saved' : 'it was left with someone'}: ${(await discovery.innerText()).slice(0, 1500)}`);
+    }
   }
   throw new Error(`Discovery still had cards after ${max}`);
 }
@@ -98,8 +103,10 @@ async function closeEveryQuestion(assistant: Locator, max = 200) {
       continue;
     }
     const question = await card.getByRole('heading').first().textContent();
-    if (i % 2 === 0) {
-      await card.getByRole('button', { name: 'Not applicable' }).click();
+    // An application's access has no "Not applicable": only the way-in answer settles it.
+    const notApplicable = card.getByRole('button', { name: 'Not applicable' });
+    if (i % 2 === 0 && await notApplicable.isVisible()) {
+      await notApplicable.click();
       counts.notApplicable++;
     } else {
       await card.getByRole('button', { name: 'Ask someone later' }).click();
@@ -107,7 +114,11 @@ async function closeEveryQuestion(assistant: Locator, max = 200) {
       await card.getByRole('button', { name: 'Set aside' }).click();
       counts.setAside++;
     }
-    await expect.poll(async () => (await done.isVisible()) || (await card.getByRole('heading').first().textContent()) !== question, { timeout: 20_000 }).toBe(true);
+    try {
+      await expect.poll(async () => (await done.isVisible()) || (await card.getByRole('heading').first().textContent()) !== question, { timeout: 20_000 }).toBe(true);
+    } catch {
+      throw new Error(`Closing the gaps' question did not move on: ${(await assistant.innerText()).slice(0, 1500)}`);
+    }
   }
   throw new Error(`Closing the gaps still had questions after ${max}`);
 }
@@ -254,16 +265,20 @@ async function questionsSession(page: Page, processUrl: string) {
     await interview.getByRole('button', { name: 'Read my answer' }).click();
     await interview.getByTestId('interview-unanswered').getByRole('button', { name: 'Next question' }).click();
   }
-  await expect(interview.getByTestId('interview-done')).toBeVisible({ timeout: 20_000 });
-  return { count, interview };
+  // The end is said in the panel, where the question's section was.
+  const done = panel.getByTestId('interview-done');
+  try { await expect(done).toBeVisible({ timeout: 20_000 }); } catch {
+    throw new Error(`The Questions tab did not end after ${count} questions: ${(await panel.innerText()).slice(0, 1500)}`);
+  }
+  return { count, done };
 }
 
 test('Ask Avala\'s Questions tab on the invoice sample: every question of the first list, each read twice, to the end', async ({ page }) => {
   test.setTimeout(300_000);
   await withStandIns(page, { answerFromNotes: [{ answers: [] }] });
   const processUrl = await processWith(page, gold);
-  const { count, interview } = await questionsSession(page, processUrl);
-  await expect(interview.getByTestId('interview-done')).toContainText(`No more questions for now: ${count} ${count === 1 ? 'was' : 'were'} skipped.`);
+  const { count, done } = await questionsSession(page, processUrl);
+  await expect(done).toContainText(`No more questions for now: ${count} ${count === 1 ? 'was' : 'were'} skipped.`);
   expect((await log(page)).filter(c => c.task === 'answerFromNotes').length).toBe(count * 2);
   // Nothing was recorded: no answer was given.
   expect(openCount(await working(page))).toBe(openCount(gold));
@@ -285,7 +300,14 @@ test('the whole journey on onboarding: Discovery to a draft, then Closing the ga
   await workThroughCards(discovery);
   const processUrl = page.url().replace(/\/(sources|process|assessment).*$/, '');
   await page.keyboard.press('Escape');
-  const assistant = await openGaps(page, processUrl);
-  await closeEveryQuestion(assistant);
+  // Every card was answered or left with someone, so the Assessment counts nothing that could change the
+  // recommendation and has no "Answer them": Closing the gaps opens from the Documents page, where what can wait is.
+  await page.goto(`${processUrl}/documents`);
+  const banner = page.getByTestId('gaps-banner');
+  await expect(page.getByTestId('document')).toBeVisible({ timeout: 20_000 });
+  if (await banner.isVisible()) {
+    await banner.getByRole('button').click();
+    await closeEveryQuestion(page.getByTestId('gaps-assistant'));
+  }
   expect(openCount(await working(page))).toBe(0);
 });

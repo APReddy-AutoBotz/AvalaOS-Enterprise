@@ -378,7 +378,9 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
             <Button variant="ghost" onClick={onSkip}>Skip</Button>
             {onBack && <Button variant="ghost" onClick={onBack}>Back</Button>}
             <span className="flex-1" />
-            <Button variant="ghost" onClick={() => onApply(answeredHow(record(item, 'Not applicable to this process.'), 'typed'), `Not applicable: ${item.question}`)}>Not applicable</Button>
+            {/* Not for an application's access: only the way-in answer settles it (closedGaps.ts, NEVER_CLOSED), so the question
+                stayed on screen after "Not applicable" (night 2, item 4). "No way in: a person does this" is that answer. */}
+            {!(item.target.kind === 'system' && item.target.field === 'access') && <Button variant="ghost" onClick={() => onApply(answeredHow(record(item, 'Not applicable to this process.'), 'typed'), `Not applicable: ${item.question}`)}>Not applicable</Button>}
             {item.deferred
               ? <Button variant="ghost" onClick={() => onApply(m => reopenQuestions(m, { questionIds: item.questionIds }), `Reopened: ${item.question}`)}>Reopen</Button>
               : <Button variant="ghost" onClick={() => setMode('later')}>Ask someone later</Button>}

@@ -176,7 +176,16 @@ test('by keyboard alone: a question asked on Ask Avala\'s Ask tab, its answer in
   const processUrl = await sampleProcess(page);
   await page.goto(`${processUrl}/process`);
   await expect(page.getByTestId('save-state')).toBeVisible();
-  await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }), 40, true);
+  // The top bar comes first in the keyboard's order: the first control on the page is its first link. From there,
+  // Tab reaches "Ask Avala". (Chrome carries on from where the focus last was, not from the top, so the walk starts
+  // at the bar's first link rather than relying on where the page put it.)
+  const first = await page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => el.offsetParent !== null);
+    return all[0]?.closest('header') ? 'header' : all[0]?.outerHTML.slice(0, 80);
+  });
+  expect(first).toBe('header');
+  await page.getByRole('banner').getByRole('link').first().focus();
+  await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }), 10);
   await page.keyboard.press('Enter');
   const panel = page.getByTestId('ask-panel');
   await expect(panel).toBeVisible();
