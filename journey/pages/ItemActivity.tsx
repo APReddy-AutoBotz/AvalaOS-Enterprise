@@ -5,7 +5,7 @@ import React from 'react';
 import type { JourneyStore, Member } from '../store/types.ts';
 import { BoardError, type WorkItem } from '../../domain/workitems/board.ts';
 import { commentRights, COMMENT_LIMIT, describeEvent, historyOrder, validateComment, type HistoryNames, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
-import { ago, Button, cx, ErrorNote, messageOf, Spinner, when } from '../ui.tsx';
+import { ago, Button, cx, ErrorNote, troubleOf, Spinner, when } from '../ui.tsx';
 
 const box = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-6 text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 
@@ -24,9 +24,9 @@ export function ItemActivity({ store, item, items, members, me, isAdmin, sprintN
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  React.useEffect(() => { store.listComments(item.id).then(setComments).catch(e => setError(messageOf(e))); }, [store, item.id]);
+  React.useEffect(() => { store.listComments(item.id).then(setComments).catch(e => setError(troubleOf(e))); }, [store, item.id]);
   // The history follows every saved change to the item.
-  React.useEffect(() => { if (tab === 'history') store.listItemHistory(item.id).then(setEvents).catch(e => setError(messageOf(e))); }, [store, item.id, item.updatedAt, tab]);
+  React.useEffect(() => { if (tab === 'history') store.listItemHistory(item.id).then(setEvents).catch(e => setError(troubleOf(e))); }, [store, item.id, item.updatedAt, tab]);
   React.useEffect(() => { onDirty(Boolean(draft.trim() || editing)); }, [draft, editing, onDirty]);
 
   const name = (id: string | null) => (id ? members.find(m => m.userId === id)?.name ?? 'A former member' : 'A former member');
@@ -37,7 +37,7 @@ export function ItemActivity({ store, item, items, members, me, isAdmin, sprintN
   };
   const run = async (f: () => Promise<void>) => {
     setBusy(true); setError(null);
-    try { await f(); } catch (x) { setError(x instanceof BoardError ? x.message : messageOf(x)); } finally { setBusy(false); }
+    try { await f(); } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); } finally { setBusy(false); }
   };
   const add = () => run(async () => {
     const c = await store.addComment(item.id, validateComment(draft));

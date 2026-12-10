@@ -10,7 +10,7 @@ import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '../../domain/d
 import type { ProposalType } from '../../domain/workitems/derive.ts';
 import { planWork } from '../../domain/workitems/plan.ts';
 import { editProposal, keepMine, mergeProblem, mergeProposals, ProposalError, reconcileProposals, rejectProposal, restoreProposal, setSelected, splitProposal, takeUpdate, type Proposal, type ProposalRow, type SplitInput } from '../../domain/workitems/register.ts';
-import { Button, cx, ErrorNote, plainMessageOf as messageOf, ReqCode, Spinner, Tag, TypeGlyph, WORK_TYPE } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf as messageOf, ReqCode, Spinner, Tag, TypeGlyph, WORK_TYPE } from '../ui.tsx';
 import { splitStory } from '../../domain/workitems/board.ts';
 import { BoardError, validateProjectName, type Project } from '../../domain/workitems/board.ts';
 

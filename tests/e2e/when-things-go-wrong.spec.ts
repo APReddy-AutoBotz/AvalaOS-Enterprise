@@ -1,17 +1,19 @@
 // The third chat's screens when something goes wrong that is not the AI (overnight plan, round 2, item 4): the server
 // cannot be reached, the session has ended, someone else saved first, or the person has no access. The browser store
 // fails the named calls as the live server would, in its own words (`storeFault` in journey/store/standIns.ts); each
-// screen must say so in plain words (domain/site/failures.ts), keep what the person did, and work again once the
+// screen must say so in plain words (domain/site/trouble.ts, the one rule for every screen), keep what the person did, and work again once the
 // server answers. Screens: the call's Save, Documents (a section edit), the evidence pack, Flows (the map's shape),
 // Work items (confirming to the board) and History.
 import fs from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { FAILURE_WORDS } from '../../domain/site/failures.ts';
+import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
-type Kind = keyof typeof FAILURE_WORDS;
+type Kind = 'offline' | 'signedOut' | 'conflict' | 'forbidden';
+/** The stand-in's failures and the words the one rule (domain/site/trouble.ts) gives for each. */
+const WORDS: Record<Kind, string> = { offline: TROUBLE_WORDS.unreachable, signedOut: TROUBLE_WORDS.session, conflict: TROUBLE_WORDS.changed, forbidden: TROUBLE_WORDS.access };
 const RAW = ['Failed to fetch', 'JWT expired', 'row-level security', 'EDIT_CONFLICT'];
 
 async function withStandIns(context: BrowserContext, r: unknown) {
@@ -39,7 +41,7 @@ async function processWithRecord(page: Page) {
 
 /** The alert says the failure in plain words, never the browser's or the database's own. */
 async function says(where: ReturnType<Page['locator']> | Page, kind: Kind) {
-  const alert = where.getByRole('alert').filter({ hasText: FAILURE_WORDS[kind] });
+  const alert = where.getByRole('alert').filter({ hasText: WORDS[kind] });
   await expect(alert).toBeVisible();
   for (const raw of RAW) await expect(alert).not.toContainText(raw);
 }

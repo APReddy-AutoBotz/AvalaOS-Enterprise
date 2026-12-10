@@ -5,7 +5,7 @@ import { PROCESS_MODEL_SCHEMA_VERSION } from '../../domain/processModel/types.ts
 import type { DraftChangeRow, EditRow, JourneyStore, RevisionRow, VersionRow } from '../store/types.ts';
 import { CHANGE_RECORD_HEADING, CHANGE_RECORD_SINCE, changeEntry, keptAsRevisionLine } from '../../domain/docs/changeRecord.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
-import { Button, ErrorNote, plainMessageOf as messageOf, Spinner, when } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf as messageOf, Spinner, when } from '../ui.tsx';
 
 const STATE_LABEL = { working: 'Working draft', approved: 'Approved', superseded: 'Superseded' } as const;
 const ORIGIN_LABEL: Record<string, string> = { user: 'Edited by a person', extraction: 'Extracted from sources', diagram: 'Edited in a flow diagram', import: 'Imported', system: 'System' };

@@ -14,6 +14,7 @@ import { saveCall, savedBy, type SaveWrites } from './save.ts';
 import { callFacts, callSourceFacts, readCallSourceFacts, readCallSummary } from './words.ts';
 import { callBlocks, callsSection, CALLS_WORDS } from '../docs/evidenceCalls.ts';
 import { DocBuilder } from '../docs/tree.ts';
+import { TROUBLE_WORDS } from '../site/trouble.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
 const at = (min: number) => new Date(Date.UTC(2026, 10, 28, 9, min)).toISOString();
@@ -145,9 +146,9 @@ test('a source\'s file name that is not a call\'s facts is not read as one', () 
 // browser's or the database's own.
 test('a Save the server refuses or cannot take says so in plain words', async () => {
   const cases: [Error, string][] = [
-    [new TypeError('Failed to fetch'), 'Avala OS could not reach the server.'],
-    [Object.assign(new Error('JWT expired'), { status: 401 }), 'Your session has ended.'],
-    [Object.assign(new Error('new row violates row-level security policy for table "process_sources"'), { status: 403 }), 'Your role in this workspace does not allow this.'],
+    [new TypeError('Failed to fetch'), TROUBLE_WORDS.unreachable],
+    [Object.assign(new Error('JWT expired'), { status: 401 }), TROUBLE_WORDS.session],
+    [Object.assign(new Error('new row violates row-level security policy for table "process_sources"'), { status: 403 }), TROUBLE_WORDS.access],
   ];
   for (const [e, words] of cases) {
     const w: SaveWrites = { addSource: async () => { throw e; }, apply: async () => ({ error: null }) };

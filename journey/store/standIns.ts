@@ -16,7 +16,7 @@ export interface StandInCall { task: string; answered: boolean; why?: string; so
 export interface StandIn {
   run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
   /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
-  keyTrouble(): { at: string; kind: 'refused' | 'no_credit' } | null;
+  keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
   /** The error a named store call meets, when a test set window.__avalaStoreFault for it (overnight plan, round 2); else null. */
   fault(method: string): Error | null;
 }
@@ -60,7 +60,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit' }; __avalaStoreFault?: StoreFault }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaStoreFault?: StoreFault }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -73,7 +73,9 @@ export function standInFromPage(): StandIn | undefined {
     fault: method => storeFault(page.__avalaStoreFault, method),
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
-      return t && typeof t.at === 'string' ? { at: t.at, kind: t.kind === 'no_credit' ? 'no_credit' : 'refused' } : null;
+      return t && typeof t.at === 'string'
+        ? { at: t.at, kind: t.kind === 'no_credit' ? 'no_credit' : 'refused', workedAgainAt: typeof t.workedAgainAt === 'string' ? t.workedAgainAt : null }
+        : null;
     },
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);

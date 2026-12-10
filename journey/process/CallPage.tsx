@@ -22,7 +22,7 @@ import { saveCall, savedBy } from '../../domain/meeting/save.ts';
 import { callAsked } from '../../domain/meeting/asked.ts';
 import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
-import { Button, CARD, cx, plainMessageOf as messageOf, plainWords, Spinner } from '../ui.tsx';
+import { Button, CARD, cx, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
 import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { notMeasuredFor } from '../../domain/meeting/measured.ts';
@@ -364,7 +364,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   if (view === 'review' && call) {
     const review = buildReview(call, { model, list, triage, timeZone: ZONE, recordNow });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
-    const shown = error && editor.error ? `${error} ${plainWords(editor.error)}` : error;
+    const shown = error && editor.error ? `${error} ${troubleOf(new Error(editor.error))}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
     return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }

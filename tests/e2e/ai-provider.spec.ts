@@ -151,11 +151,28 @@ test('the platform owner sees when the platform AI key was last refused, and no 
   await expect(line).toContainText('People see "AI is unavailable for now" until a call on it works again.');
 });
 
+// The platform's own watch (claude/platform-watch-plan-10-dec.md): once a call on the key has worked again, the
+// platform owner still sees for seven days when it last failed and why, so a night's outage is seen in the morning.
+test('once the platform key works again, the platform owner still sees when it last failed and why', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__avalaStandIns = {};
+    (window as any).__avalaKeyTrouble = { at: '2026-12-09T12:00:00Z', kind: 'no_credit', workedAgainAt: '2026-12-10T12:00:00Z' };
+  });
+  await signInAndCreateProcess(page);
+  await page.goto('/settings/ai');
+  const usage = page.getByTestId('ai-usage');
+  const line = usage.getByTestId('ai-usage-key-trouble-mended');
+  await expect(line).toContainText('The platform AI key last failed at 9 Dec 2026');
+  await expect(line).toContainText(': refused for credit or quota. Calls on it have worked again since 10 Dec 2026');
+  await expect(usage.getByTestId('ai-usage-key-trouble')).toHaveCount(0);
+});
+
 test('with no refusal of the platform key there is no line about it', async ({ page }) => {
   await signInAndCreateProcess(page);
   await page.goto('/settings/ai');
   await expect(page.getByTestId('ai-usage').getByRole('heading', { name: 'AI use this month' })).toBeVisible();
   await expect(page.getByTestId('ai-usage-key-trouble')).toHaveCount(0);
+  await expect(page.getByTestId('ai-usage-key-trouble-mended')).toHaveCount(0);
 });
 
 // Tranche 5 (plan claude/provider-measures-plan-9-dec.md; awaits the owner's decision): the platform owner sees what each
