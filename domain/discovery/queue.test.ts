@@ -256,3 +256,26 @@ test('a stored question about a wish still waiting is asked once the wish is kep
   // A question raised in the session or made by a rule is not held: only stored questions.
   assert.ok(discoveryQueue({ model: gold, assessment: assessProcess(gold), asksPurpose: true, wishes: [WISH] }).length === discoveryQueue({ model: gold, assessment: assessProcess(gold), asksPurpose: true }).length);
 });
+
+test('a conflict left with someone, or marked not applicable, is not asked again; another conflict still is (night 2, item 4)', async () => {
+  const { leaveWith, NOT_APPLICABLE } = await import('./flow.ts');
+  const { closeQuestions, addQuestion: add } = await import('../processModel/patch.ts');
+  const m: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  const q = (x: ProcessModel) => discoveryQueue({ model: x, assessment: assessProcess(x) });
+  const conflicts = q(m).filter(c => c.group === 'conflict');
+  assert.ok(conflicts.length >= 2, 'the sample has two open conflicts');
+  const [first, second] = conflicts;
+  const left = leaveWith(first!, undefined, 'Rahul in AP')!.op(m).model;
+  const after = q(left).filter(c => c.group === 'conflict').map(c => c.key);
+  assert.ok(!after.includes(first!.key), 'the conflict left with someone is not asked again');
+  assert.ok(after.includes(second!.key), 'the other conflict still is');
+  assert.ok(left.conflicts.find(c => `conflict:${c.id}` === first!.key)!.resolution === undefined || left.conflicts.find(c => `conflict:${c.id}` === first!.key)!.resolution === null, 'the conflict itself stays to resolve on the Process stage');
+  // Marked not applicable: the same.
+  const added = add(m, { target: second!.target, question: second!.question });
+  const na = closeQuestions(added.model, { questionIds: [added.questionId], answer: NOT_APPLICABLE }).model;
+  assert.ok(!q(na).some(c => c.key === second!.key));
+  // A question on the same target in other words does not hide it.
+  const other = add(m, { target: second!.target, question: 'Who set the tolerance?' });
+  const answered = closeQuestions(other.model, { questionIds: [other.questionId], answer: 'Finance.' }).model;
+  assert.ok(q(answered).some(c => c.key === second!.key));
+});
