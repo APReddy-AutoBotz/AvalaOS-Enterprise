@@ -104,7 +104,7 @@ test('"Answer several" with one ticked answer taken meanwhile: none is saved, it
   // The first Save: nothing is saved, and the line says so for all of them.
   await proposals.getByRole('button', { name: 'Save 2 answers' }).click();
   const line = page.getByRole('alert').filter({ hasText: 'a moment ago' });
-  await expect(line).toHaveText(`"${QUESTION}" was answered a moment ago, in another window or by someone else: "Credit notes go to the AP lead". None of the 2 answers you saved together was saved, so the first one stands. The others are still here to save again.`);
+  await expect(line).toHaveText(`"${QUESTION}" was answered a moment ago, in another window or by someone else: "Credit notes go to the AP lead". None of the 2 answers you saved together was saved, so the first one stands. The other one is still here to save again.`);
   await expect(line).not.toContainText('Your answer was not saved');
   expect((await stored(page)).answer).toContain('Credit notes go to the AP lead.');
   // The taken answer leaves the list; the other stays ticked.
