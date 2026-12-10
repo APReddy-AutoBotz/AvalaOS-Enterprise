@@ -48,6 +48,7 @@ import { openCall } from './openCall.ts';
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { useVoice, voiceProps } from './voice.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
@@ -492,7 +493,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   if (!run || !run.model) {
     return (
       <div className="space-y-2" data-testid="discovery-first">
-        {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+        {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={active} /></>}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
         <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run ? 'Try again' : 'Read it'}</Button>
       </div>
