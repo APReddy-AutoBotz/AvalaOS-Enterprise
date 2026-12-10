@@ -20,9 +20,11 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * again with readiness 1.2 (#308: the answers typed into "Answer several from notes" are kept in the browser until
  * saved or discarded); its date is set by the eighteenth release's own commit (owner, 6 December 2026). It changes
  * again with the hold-back rule (#315: what the server holds back before text goes to an AI provider, and what it
- * cannot); its date is set by the nineteenth release's own commit (owner, 8 December 2026).
+ * cannot); its date is set by the nineteenth release's own commit (owner, 8 December 2026). All three change again
+ * with the spelling the owner chose on 10 December 2026 ("organization" and -ize, claude/glossary-10-dec.md); their
+ * dates are set by the own commit of the release that carries it.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '8 December 2026', terms: '17 November 2026', security: '24 November 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: null, security: null };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -53,7 +55,7 @@ const privacy: TrustPage = {
     {
       id: 'role', title: 'Our role',
       body: [
-        'Avala OS is a service for businesses. The organisation that holds a workspace (the "customer") decides what goes into it, who is invited and what it is used for.',
+        'Avala OS is a service for businesses. The organization that holds a workspace (the "customer") decides what goes into it, who is invited and what it is used for.',
         'For the content of a workspace, the customer is responsible for the personal data in it (under India\'s Digital Personal Data Protection Act, 2023, the customer is the Data Fiduciary) and we process it on the customer\'s behalf. For the accounts of the people who use Avala OS, and for running and securing the service, we decide how data is used.',
       ],
     },
@@ -102,8 +104,8 @@ const privacy: TrustPage = {
       id: 'ai', title: 'AI processing',
       body: [
         'When you ask Avala OS to read sources, read a flowchart image, turn a voice answer into text, draft the wording of a document section, answer a question in Ask Avala, read answers from notes or a transcript, read what you say in a discovery session and ask about it, or read the notes you take in a call to suggest the next question, the text or image needed for that request is sent from our server to the workspace\'s AI provider: OpenAI\'s API on our key, unless the workspace has its own key (below). Requests never go from your browser to the AI provider directly.',
-        'Before any text is sent to an AI provider, our server holds back the numbers it recognises as identifying a payment card, a bank account or a person (card numbers, IBANs and bank account numbers, bank routing numbers, identity numbers such as Aadhaar, PAN and Social Security numbers, and phone numbers), and keys or passwords pasted by mistake, and sends a marker such as “[card number 1]” in their place; the answer is matched back to your words inside Avala OS, so the provider does not receive them. It recognises them by their form, so leave out personal data the process does not need. Names and email addresses are not held back: they are sent as typed. Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.',
-        'A workspace\'s administrator may connect the workspace\'s own key with Azure OpenAI, Anthropic, Amazon Bedrock (Claude), Mistral AI or an OpenAI-compatible endpoint the organisation runs. That workspace\'s requests then go only to that provider, under the organisation\'s own agreement with it, and never to OpenAI on our key. Settings → AI provider shows which provider a workspace uses.',
+        'Before any text is sent to an AI provider, our server holds back the numbers it recognizes as identifying a payment card, a bank account or a person (card numbers, IBANs and bank account numbers, bank routing numbers, identity numbers such as Aadhaar, PAN and Social Security numbers, and phone numbers), and keys or passwords pasted by mistake, and sends a marker such as “[card number 1]” in their place; the answer is matched back to your words inside Avala OS, so the provider does not receive them. It recognizes them by their form, so leave out personal data the process does not need. Names and email addresses are not held back: they are sent as typed. Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.',
+        'A workspace\'s administrator may connect the workspace\'s own key with Azure OpenAI, Anthropic, Amazon Bedrock (Claude), Mistral AI or an OpenAI-compatible endpoint the organization runs. That workspace\'s requests then go only to that provider, under the organization\'s own agreement with it, and never to OpenAI on our key. Settings → AI provider shows which provider a workspace uses.',
         `On our key, we ask OpenAI not to store the responses. OpenAI states that it does not train its models on API data by default, and that it may keep API inputs and outputs for up to ${OPENAI_RETENTION_DAYS} days to provide the service and detect abuse, or longer where the law requires.`,
         'Scores and recommendations are worked out by fixed rules, not by the AI. Anything the AI reads or drafts is shown to a person to confirm or edit.',
       ],
@@ -138,7 +140,7 @@ const privacy: TrustPage = {
     {
       id: 'rights', title: 'Your rights',
       body: [
-        'You can ask to see the personal data we hold about you, correct it, have it deleted, or nominate someone to act for you. If your data is in a customer\'s workspace, please contact that organisation first: it decides what is in its workspace, and we will help it answer you.',
+        'You can ask to see the personal data we hold about you, correct it, have it deleted, or nominate someone to act for you. If your data is in a customer\'s workspace, please contact that organization first: it decides what is in its workspace, and we will help it answer you.',
         `To make a request or a complaint, write to ${mail}. We aim to reply within 7 days. If you are not satisfied with our answer, you can complain to the Data Protection Board of India.`,
       ],
     },
@@ -160,12 +162,12 @@ const privacy: TrustPage = {
 const terms: TrustPage = {
   id: 'terms',
   title: 'Terms of service',
-  summary: 'The agreement between Avala OS and the organisations that use it.',
+  summary: 'The agreement between Avala OS and the organizations that use it.',
   sections: [
     {
       id: 'agreement', title: 'The agreement',
       body: [
-        `These terms are an agreement between ${OPERATOR}, an individual based in India ("we", "us"), and the organisation that uses Avala OS (the "customer", "you"). The person who accepts them confirms they may do so for the customer.`,
+        `These terms are an agreement between ${OPERATOR}, an individual based in India ("we", "us"), and the organization that uses Avala OS (the "customer", "you"). The person who accepts them confirms they may do so for the customer.`,
         'Avala OS is for business use only. If the customer has signed a separate agreement with us, that agreement takes precedence where it differs from these terms.',
       ],
     },
@@ -320,7 +322,7 @@ const security: TrustPage = {
     {
       id: 'claims', title: 'What we do not claim',
       body: [
-        'Avala OS is run by one person and does not hold SOC 2 or ISO 27001 certification. Supabase, which stores the data, states that it is SOC 2 Type 2 compliant. If your organisation needs a security questionnaire answered, write to us.',
+        'Avala OS is run by one person and does not hold SOC 2 or ISO 27001 certification. Supabase, which stores the data, states that it is SOC 2 Type 2 compliant. If your organization needs a security questionnaire answered, write to us.',
       ],
     },
     {

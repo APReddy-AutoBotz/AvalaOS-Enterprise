@@ -20,7 +20,7 @@ export const ROLES: readonly RoleDef[] = [
   { key: 'business_analyst', label: 'Business analyst', summary: 'Adds sources, assesses processes and writes the documents.', access: 'editor', canApprove: false, job: 'business_analyst' },
   { key: 'solution_architect', label: 'Solution architect', summary: 'Reviews approaches and designs, and confirms work to the board.', access: 'editor', canApprove: false, job: 'solution_architect' },
   { key: 'developer', label: 'Developer', summary: 'Works the items assigned on the delivery board.', access: 'editor', canApprove: false, job: 'developer' },
-  { key: 'approver', label: 'Approver', summary: 'Reviews and approves process revisions. Cannot change them.', access: 'viewer', canApprove: true, job: 'approver' },
+  { key: 'approver', label: 'Approver', summary: 'Reviews and approves process versions. Cannot change them.', access: 'viewer', canApprove: true, job: 'approver' },
   { key: 'viewer', label: 'Viewer', summary: 'Reads everything. Changes nothing.', access: 'viewer', canApprove: false, job: null },
 ];
 

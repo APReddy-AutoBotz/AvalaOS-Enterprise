@@ -29,6 +29,7 @@ Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a prod
 - **Push to Jira and Azure DevOps:** a plan only, `claude/tracker-push-plan-10-dec.md`. Advice: still wait for a pilot that asks; then Jira Cloud first, a service account's token, and status read back by looking every few minutes.
 
 **Update, 10 December 2026 (night, round 2): the first chat's second list, nothing merged or released** (`claude/overnight-plan-round-2-9-dec.md`; report "Round 2" in `claude/overnight-first-chat-10-dec.md`). Each pull request stands on the one before.
+- **Merged into `next` on 10 December 2026 at 02:37 UTC as #368** (one squashed commit, `8fb5fb5`), which holds #342 and #354 to #366 below. Not released: they go out with the release that carries them.
 - **Item 0:** #345 merged into #342's branch; `journey-extract` keeps both imports.
 - **#354, server errors to the error monitor:**
   - all five functions report an unexpected error (its kind and place only) to Sentry, once per kind and place an hour (`domain/site/serverErrors.ts`, `watchServer`);

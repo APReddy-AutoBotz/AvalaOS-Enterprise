@@ -348,7 +348,7 @@ test('an admin sets how documents look: organisation, colour and logo show on th
   const processUrl = page.url();
   await openSettings(page, 'Documents');
   const brand = page.getByTestId('document-branding');
-  await brand.getByLabel('Organisation name').fill('Northwind Shared Services');
+  await brand.getByLabel('Organization name').fill('Northwind Shared Services');
   await brand.getByLabel('Accent colour hex').fill('#7A1F5C');
   // A 1x1 PNG.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
