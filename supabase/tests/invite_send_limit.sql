@@ -1,4 +1,4 @@
--- The limit on invitation emails (migration invite_send_limit; NOT YET TRIALLED). Rolls back; success ends with
+-- The limit on invitation emails (migration invite_send_limit; trialled rolled back and applied on 10 December 2026, recorded as 20261210020152). Rolls back; success ends with
 -- the error "ALL_TESTS_PASSED (5 groups)"; any other error names the failed check.
 do $test$
 declare
