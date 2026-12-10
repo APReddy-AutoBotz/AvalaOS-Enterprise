@@ -12,6 +12,43 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 10 December 2026: the twentieth release.** #328, #332, #334, #336, #337, #338 and #339 are live, with #329 (the nineteenth release's notes). Pull request #340, merge commit `df8b2cf` on `main`, was merged on the owner's yes at 01:27:04 UTC, from `next` at `2668a01`. That was after the review chat's walk of preview 340 (`claude/twentieth-release-walk-9-dec.md`, `claude/twentieth-release-walk-finished-10-dec.md`). It carries:
+- **"Calls" in the evidence pack (#328):** a block for each call whose notes were saved: when, who saved it, what was planned, the kinds of people on it (counted, never named), and the counts at Save;
+- **"When" in "Questions answered" (#332):** it gives the time in UTC, and the approval window says "See it in the evidence pack" for one answered question;
+- **"Download the call's measure" (#338):** numbers only;
+- **"Answer several from notes" (#339):** it reads at most 30 questions a request, in parts;
+- **the measures' sets, with no AI run:** the call replay's HR onboarding draft and owner cases (#334), the "several answers" set and the onboarding cases (#336, which holds #335);
+- **notes:** #337 and #329.
+
+Where a section below says "in review", "built", "in `next`" or "waits for the release" about these, read "released".
+- **No release commit and no migration:** no page's date changed, and nothing under `supabase/` changed.
+- **The functions:** no function's code changed, but "Deploy edge functions" redeployed all five from `df8b2cf` (run `48448483083`): `journey-ai` 89, `journey-extract` 92, `journey-inquiry` 17, `journey-invite` 25, `journey-notify` 25, each one up.
+- **The way back:** `claude/functions-before-twentieth-release` (at `084a48e`), for all five.
+- **CI on `df8b2cf` passed** (run `48448483097`). `main` and `next` hold the same code.
+- **Reload every open Avala OS tab after it.**
+
+**The walk of preview 340, finished on 10 December 2026** after credit was added to the platform key. In "Avala check", on made-up text:
+- the call panel reading the notes;
+- the review with a ticked answer and a choice to pick;
+- Save;
+- "Calls" and "Questions answered" in the evidence pack.
+
+"Answer several" in parts is covered by its browser test, as it needs more than 30 open questions.
+
+**Found on the walk, neither from this release:**
+1. A note saying nobody named the process's owner was offered as the owner's answer. A case for the call replay's set `owner` and for the interview and "several answers" sets.
+2. "Recorded at Save: 2 answers" beside "Answered on this call: 1", because a choice ("Done today") is not a question. For the evidence pack's counts.
+
+**Also on 10 December 2026, after the release:** the migration `invite_send_limit` (#357's, security read S1) was applied on the owner's yes, after a rolled-back trial on the live database passed all 5 groups of `supabase/tests/invite_send_limit.sql`.
+- It is recorded as `20261210020152`.
+- It adds `app_private.invite_sends` and `public.invite_send_admit`: three invitation emails a day per address, twenty an hour per workspace. Only an admin may call it; `anon` may not.
+- No live function calls it yet: `journey-invite` starts asking it once #357 is released.
+
+**Next, in order** (`claude/twentieth-release-plan-9-dec.md`):
+1. #333's runs and its early deploy, each on the owner's yes;
+2. #333's release;
+3. the content security policy (#330), alone.
+
 **Update, 8 December 2026: the nineteenth release.** #313 to #316 and #320 to #324 are live (pull request #327, merge commit `084a48e` on `main`, merged by the review chat on the owner's yes at 15:53:40 UTC after its walk of preview 327, from `next` at `1a7e3d2`). It carries:
 - the hold-back rule (#313, `domain/ai/holdBack.ts`) and its doors in `journey-ai` and `journey-extract` (#314): card, bank account, identity and phone numbers, keys and passwords are held back before text goes to the AI provider, where recognised, and put back in the answer; names and email addresses are sent as typed;
 - the words (#315): the line under each box ending "…held back where recognised.", "Held back before sending: …" as a person types (counts only), and the privacy paragraph; and the same line under the call's notes box and Ask Avala's Ask and interview boxes (#320);
