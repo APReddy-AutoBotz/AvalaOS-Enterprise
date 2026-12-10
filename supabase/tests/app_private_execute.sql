@@ -1,5 +1,5 @@
 -- Who may call the app_private check functions (migration app_private_execute; security read S4). Rolls back;
--- success ends with the error "ALL_TESTS_PASSED (4 groups)"; any other error names the failed check.
+-- success ends with the error "ALL_TESTS_PASSED (5 groups)"; any other error names the failed check.
 -- Made-up people only.
 do $test$
 declare
@@ -43,6 +43,19 @@ begin
   begin label := app_private.role_label('editor', null, false); exception when insufficient_privilege then failed := true; end;
   if not failed then raise exception 'FAIL 4: anon could call role_label'; end if;
   execute 'reset role';
+  passed := passed + 1;
+
+  -- 5. A function made later starts closed (the whole-database default): in app_private nobody may call it, and in
+  -- public anon may not (Supabase's own default for public still gives it to authenticated and service_role).
+  create function app_private.made_later_probe() returns int language sql as 'select 1';
+  create function public.made_later_probe() returns int language sql as 'select 1';
+  if has_function_privilege('anon', 'app_private.made_later_probe()', 'execute')
+     or has_function_privilege('authenticated', 'app_private.made_later_probe()', 'execute') then
+    raise exception 'FAIL 5: a new function in app_private can be called by a visitor or a signed-in person';
+  end if;
+  if has_function_privilege('anon', 'public.made_later_probe()', 'execute') then
+    raise exception 'FAIL 5: a new function in public can be called by a visitor';
+  end if;
   passed := passed + 1;
 
   raise exception 'ALL_TESTS_PASSED (% groups)', passed;
