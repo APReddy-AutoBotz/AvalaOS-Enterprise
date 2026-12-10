@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  logReason,
   NOT_OURS, UNEXPECTED, answerCode, answerToReport, errorKind, errorPlace, monitorSend, serverErrorEvent, serverReporter,
   watchServer, type ServerWatchIo,
 } from './serverErrors.ts';
@@ -172,4 +173,27 @@ test('monitorSend posts the envelope and reads nothing back', async () => {
   assert.equal(status, 200);
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.redirect, 'error');
+});
+
+// Security read S3 (overnight plan of 10 December 2026, block 3): a function's log line names the failure by our
+// code, or its kind and place, and never carries the message's text.
+test('a log line keeps the code and the place, never the text', () => {
+  const provider = new Error('Invalid request: the input "Asha Rao, card 4111 1111 1111 1111" is too long');
+  assert.equal(logReason(provider).split(' at ')[0], 'Error');
+  assert.ok(!logReason(provider).includes('Asha'));
+  // A code of ours at the start is kept; what follows it is not.
+  assert.equal(logReason(new Error('TIMEOUT: the provider took 120 s on "the supplier Kaveri"')).split(' at ')[0], 'TIMEOUT');
+  assert.equal(logReason(new Error('WORKSPACE_KEY_MISSING: Add the key in Settings')).split(' at ')[0], 'WORKSPACE_KEY_MISSING');
+  assert.equal(logReason(new Error('NO_STEPS')).split(' at ')[0], 'NO_STEPS');
+  // A capitalised word that is not one of our codes is not taken for one.
+  assert.equal(logReason(new Error('Asha Rao sent this')).split(' at ')[0], 'Error');
+  assert.equal(logReason(new Error('OK then')).split(' at ')[0], 'Error');
+  // The database's words, thrown as a string or an object without a class, are not kept.
+  assert.equal(logReason('duplicate key value violates unique constraint "x"'), 'ThrownString');
+  assert.equal(logReason({ message: 'permission denied for table processes' }), 'Unknown');
+  // A typed error keeps its class name, and the place is ours only.
+  const typed = new TypeError('Cannot read properties of undefined (reading "name")');
+  typed.stack = 'TypeError: Cannot read properties\n    at f (file:///repo/node_modules/x/index.js:1:1)\n    at g (file:///repo/supabase/functions/journey-ai/index.ts:312:9)';
+  assert.equal(logReason(typed), 'TypeError at supabase/functions/journey-ai/index.ts:312');
+  assert.ok(!logReason(typed).includes('Cannot read'));
 });

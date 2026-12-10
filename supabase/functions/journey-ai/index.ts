@@ -18,7 +18,7 @@
 // Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
-import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import {
   validateRequest, buildOpenAIRequest, buildImageRequest, verifyExcerpts, missingListsMessage,
   isRetryableStatus, monthlyBudgetExceeded, type ParsedResponse,
@@ -122,7 +122,7 @@ async function logUsage(row: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage`, {
     method: 'POST', headers: { ...serviceHeaders(), Prefer: 'return=minimal' }, body: JSON.stringify(row),
   });
-  if (!res.ok) console.error('ai_usage insert failed', res.status, await res.text());
+  if (!res.ok) { console.error('ai_usage insert failed', res.status); await res.body?.cancel(); }
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -203,7 +203,7 @@ async function alertOwner(trouble: KeyTrouble, status: number, provider: string)
     });
     if (!sent.ok) console.error('the owner\'s email failed', sent.status);
   } catch (e) {
-    console.error('the owner could not be emailed', (e as Error).message);
+    console.error('the owner could not be emailed', logReason(e));
   }
 }
 
@@ -309,7 +309,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
     conn = decided;
   } catch (e) {
     // The detail goes to the log only; the caller gets a plain message (item 7).
-    console.error('AI settings lookup failed', (e as Error).message);
+    console.error('AI settings lookup failed', logReason(e));
     return fail(500, 'AI_SETTINGS_UNAVAILABLE', 'The workspace\'s AI settings could not be read just now. Try again in a minute.');
   }
   const model = conn.model;
@@ -350,7 +350,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
       if (monthlyBudgetExceeded(await tokensUsedThisMonth(request.workspaceId), budget)) return fail(429, 'BUDGET_EXCEEDED', 'This workspace has used its AI allowance for the month.');
     } catch (e) {
       // The detail goes to the log only; the caller gets a plain message (item 7).
-      console.error('allowance lookup failed', (e as Error).message);
+      console.error('allowance lookup failed', logReason(e));
       return fail(500, 'BUDGET_UNAVAILABLE', 'The AI allowance could not be checked just now. Try again in a minute.');
     }
     return null;
@@ -368,7 +368,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
       return res;
     } catch (e) {
       // The detail goes to the log only; the caller gets a plain message (item 7).
-      console.error('AI limit check failed', (e as Error).message);
+      console.error('AI limit check failed', logReason(e));
       return fail(500, 'RATE_LIMIT_UNAVAILABLE', RATE_LIMIT_UNAVAILABLE);
     }
   };
@@ -381,7 +381,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
     if (conn.source === 'workspace') {
       let tests: number;
       try { tests = await keyTestsInLastHour(request.workspaceId); } catch (e) {
-        console.error('key test count failed', (e as Error).message);
+        console.error('key test count failed', logReason(e));
         return fail(500, 'BUDGET_UNAVAILABLE', 'The key could not be tested just now. Try again in a minute.');
       }
       if (keyTestLimited(tests)) return fail(429, 'TEST_LIMIT', KEY_TEST_LIMITED);
@@ -541,7 +541,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
 
   if (!parsed.ok) {
     // The provider's own text goes to the log only, never to a screen (owner, 6 December 2026).
-    if (trouble || parsed.code === 'PROVIDER_ERROR') console.error('provider answer', task.id, status, trouble ? KEY_CODE[trouble] : parsed.code, String(parsed.message).slice(0, 300));
+    if (trouble || parsed.code === 'PROVIDER_ERROR') console.error('provider answer', task.id, status, trouble ? KEY_CODE[trouble] : parsed.code);
     if (trouble) return keyTroubleReply(trouble);
     if (parsed.code === 'PROVIDER_ERROR') return fail(502, 'PROVIDER_ERROR', PROVIDER_ERROR_PLAIN);
     return fail(502, parsed.code, parsed.message);

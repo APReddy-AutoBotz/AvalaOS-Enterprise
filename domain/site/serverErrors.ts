@@ -55,6 +55,23 @@ export function errorKind(e: unknown): string {
   return typeof e === 'string' ? 'ThrownString' : 'Unknown';
 }
 
+/** A code of ours at the start of a message: "TIMEOUT: …", "NO_STEPS …", "WORKSPACE_KEY_MISSING: …". */
+const LEADING_CODE = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,})(?=[:\s(]|$)/;
+
+/**
+ * What a function's log line says about a failure (security read S3, overnight plan of 10 December 2026, block 3):
+ * the code our own code put at the start of the message when there is one, else the error's kind and, when the
+ * stack has one of our frames, its place. Never the message's text, which can quote a provider's answer, the
+ * database's words or what a person sent. Logs never show data (AGENTS.md).
+ */
+export function logReason(e: unknown): string {
+  const message = e && typeof e === 'object' ? (e as { message?: unknown }).message : e;
+  const code = typeof message === 'string' ? LEADING_CODE.exec(message.trim())?.[1] : undefined;
+  const kind = errorKind(e);
+  const place = errorPlace(e);
+  return [code ?? kind, place].filter(Boolean).join(' at ');
+}
+
 /**
  * The error's place: the first frame of its stack that is in our own code, as a path from the repository's
  * root and a line ("domain/ai/gateway.ts:120"). Frames of the runtime or a library are skipped; nothing else of
