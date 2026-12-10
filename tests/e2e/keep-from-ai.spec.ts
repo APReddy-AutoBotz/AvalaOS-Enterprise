@@ -62,6 +62,8 @@ test('kept from the AI: one question in Closing the gaps says why, and the answe
   test.setTimeout(120_000);
   await withStandIns(page, { answerFromNotes: [kept] });
   const assistant = await openGaps(page, await sampleProcess(page));
+  // The question can wait until sign-off: it is listed under that view.
+  await assistant.getByTestId('gaps-view-wait').click();
   await assistant.getByRole('list', { name: 'Questions' }).getByRole('button', { name: /vendor credit notes/ }).click();
   const card = assistant.getByTestId('gap-question');
   await card.getByLabel('Or say it').fill('Credit notes go to the AP lead.');
