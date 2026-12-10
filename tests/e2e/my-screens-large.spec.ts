@@ -1,3 +1,4 @@
+// Named apart from the third chat's large-process.spec.ts (review of 10 December 2026).
 // A large process on the second chat's screens (night 2 of 9 to 10 December 2026, item 3): 150 steps, 400 open
 // questions and 40 sources, made up (eval/large/model.ts). Each screen opens and answers within a time a person can
 // work with, and "Answer several" works through the questions that can wait in parts of 30. The times are printed for
