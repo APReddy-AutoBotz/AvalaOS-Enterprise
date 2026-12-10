@@ -26,20 +26,32 @@ import { callsSection } from './evidenceCalls.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
- * the screens said 43). The pack lists every open question as recorded; the screens show the questions as
- * triage groups them: two wordings of the same question once, and none the record already answers.
+ * the screens said 43). The pack lists every open question as recorded; the screens (Closing the gaps, My work, the
+ * weekday email) show the questions as triage groups them, those left with someone apart: two wordings of the same
+ * question once, none the record already answers, and also the questions the process raises itself about what the
+ * record lacks (an application's ways in, a figure, an owner), which no one has written down as a question. The
+ * number given for the screens is theirs (night 2: the pack said "The screens show 7" where they showed 12, and gave
+ * no number where they showed 27 and 29, found by the second chat's agreement test).
  */
 export function openCountNote(m: ProcessModel, assessment: ProcessAssessment, recorded: readonly { id: string }[]): string {
   const ids = new Set(recorded.map(q => q.id));
   const t = triage(m, assessment);
-  const onScreens = t.items.filter(i => i.questionIds.some(id => ids.has(id))).length;
+  const shown = t.items.filter(i => !i.deferred);
+  const onScreens = shown.length;
+  const fromRecord = shown.filter(i => i.questionIds.some(id => ids.has(id))).length;
+  const raised = onScreens - fromRecord;
   const known = t.alreadyKnown.filter(k => ids.has(k.questionId)).length;
   const n = recorded.length;
   const every = `This is every open question as recorded${n ? `, ${n} in all` : ''}.`;
-  if (onScreens === n) return every;
-  const merged = n - known - onScreens;
-  const why = [merged > 0 ? 'show repeated wordings of a question once' : '', known > 0 ? `leave out ${known} the record already answers` : ''].filter(Boolean);
-  return `${every} The screens show ${onScreens}${why.length ? `: they ${why.join(' and ')}` : ''}.`;
+  const merged = n - known - fromRecord;
+  if (merged <= 0 && known === 0 && raised === 0) return every;
+  const why = [
+    merged > 0 ? 'show repeated wordings of a question once' : '',
+    known > 0 ? `leave out ${known} the record already answers` : '',
+    raised > 0 ? `also ask ${raised} the process raises itself about what the record lacks` : '',
+  ].filter(Boolean);
+  const said = why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0];
+  return `${every} The screens show ${onScreens}: they ${said}.`;
 }
 
 export const NOT_RECORDED = 'Not recorded';
