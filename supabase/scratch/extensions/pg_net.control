@@ -1,0 +1,6 @@
+# A stand-in for pg_net on the scratch database only (supabase/scratch/README.md): it records a request and sends nothing.
+comment = 'Stand-in for pg_net: records requests, sends nothing'
+default_version = '0.0'
+relocatable = false
+superuser = false
+trusted = true
