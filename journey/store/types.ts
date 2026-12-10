@@ -30,6 +30,7 @@ import type { Application, ApplicationInput } from '../../domain/workspace/appli
 import type { InquiryStatus, WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import type { Fingerprints, KeptDocuments, KeptInputs, KeptLook } from '../../domain/docs/keep.ts';
 import type { VersionChanges, WorkspaceChange } from '../../domain/docs/versions.ts';
+import type { ReadAt } from '../../domain/docs/readStamp.ts';
 
 export interface Me { id: string; email: string }
 /** A workspace's own AI provider. The key is never here: only its last four characters. */
@@ -212,6 +213,9 @@ export class StoreError extends Error {
   }
 }
 
+/** Which stored assessment row a person's choices were read from, and when it was last written (domain/docs/readStamp.ts). */
+export interface AssessmentStamp { revisionId: string; at: string }
+
 export interface JourneyStore {
   readonly kind: 'supabase' | 'memory' | 'demo';
   currentUser(): Promise<Me | null>;
@@ -368,7 +372,9 @@ export interface JourneyStore {
   finishDiscoverySession(sessionId: string, version: number): Promise<SaveAnswer>;
   getAssessmentDecisions(processId: string): Promise<Decisions>;
   /** Saves the decisions with a snapshot of the result for the model revision it was computed on. */
-  saveAssessment(processId: string, input: { revisionId: string; modelHash: string; rulesVersion: string; result: unknown; decisions: Decisions }): Promise<void>;
+  saveAssessment(processId: string, input: { revisionId: string; modelHash: string; rulesVersion: string; result: unknown; decisions: Decisions; /** A person's save: the row it read (`getAssessmentRead`), null when none; refused with `CHANGED_MEANWHILE` when another save came first. */ read?: AssessmentStamp | null }): Promise<AssessmentStamp | void>;
+  /** The decisions as stored, with the stamp of the row they came from (a person's save names it); null stamp when none is stored. */
+  getAssessmentRead?(processId: string): Promise<{ decisions: Decisions; stamp: AssessmentStamp | null }>;
 
   /** The process's requirements register (every requirement ever given an ID). */
   listRequirements(processId: string): Promise<StoredRequirement[]>;
@@ -378,9 +384,10 @@ export interface JourneyStore {
   /** People's edits to section narratives, for every document of the process. */
   listDocumentEdits(processId: string): Promise<SectionEdit[]>;
   /** Saves an edit (one per section); editors and admins only. */
-  saveDocumentEdit(processId: string, edit: SectionEdit): Promise<void>;
-  /** Removes an edit, so the section shows the generated text again ("take update"). */
-  removeDocumentEdit(processId: string, docType: SectionEdit['docType'], sectionKey: string): Promise<void>;
+  /** `readAt`: when the section's edit was last written as the person read it (null: none); refused with `CHANGED_MEANWHILE` when it moved on. Returns the new stamp. */
+  saveDocumentEdit(processId: string, edit: SectionEdit, readAt?: ReadAt): Promise<string | void>;
+  /** Removes an edit, so the section shows the generated text again ("take update"). `readAt` as for a save. */
+  removeDocumentEdit(processId: string, docType: SectionEdit['docType'], sectionKey: string, readAt?: ReadAt): Promise<void>;
 
   /** Review comments on the process's document sections, oldest first. Every member reads and adds them. */
   listSectionComments(processId: string): Promise<SectionComment[]>;
@@ -402,7 +409,8 @@ export interface JourneyStore {
   /** The process's work proposals, every one ever derived (by derivation key). */
   listProposals(processId: string): Promise<Proposal[]>;
   /** Inserts or updates proposals by derivation key; editors and admins only. Nothing is deleted. */
-  saveProposals(processId: string, rows: Proposal[]): Promise<void>;
+  /** `readAt`, for a person's save: each named row's stamp as read (null: not stored); nothing is saved when one moved on (`CHANGED_MEANWHILE`). Returns the new stamps. */
+  saveProposals(processId: string, rows: Proposal[], readAt?: Record<string, string | null>): Promise<Record<string, string> | void>;
 
   /** Delivery board projects of the workspace. */
   listProjects(workspaceId: string): Promise<Project[]>;

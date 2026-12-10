@@ -4,7 +4,9 @@
 import { whatFollows } from '../../domain/plan/purpose.ts';
 import React from 'react';
 import { processWords } from '../../domain/plan/intended.ts';
-import type { JourneyStore } from '../store/types.ts';
+import { StoreError, type AssessmentStamp, type JourneyStore } from '../store/types.ts';
+import { SaveConflict } from './SaveConflict.tsx';
+import { CHANGED_MEANWHILE, THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
@@ -74,24 +76,41 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
   // The decisions as stored (a person's choices of approach, and of the maps' shape), updated here when the shape is switched.
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
   React.useEffect(() => { if (impactCtx) setDecisions(impactCtx.decisions); }, [impactCtx]);
+  // Two people at once (block 1 of 10 December): the shape's save names the stored row it read, and is refused when
+  // another save came first. undefined: a store that cannot tell, so nothing is checked.
+  const [stamp, setStamp] = React.useState<AssessmentStamp | null | undefined>(undefined);
+  const [shapeConflict, setShapeConflict] = React.useState<{ mine: MapShape; theirs: Decisions; stamp: AssessmentStamp | null } | null>(null);
+  React.useEffect(() => { store.getAssessmentRead?.(processId).then(r => setStamp(r.stamp)).catch(() => undefined); }, [store, processId]);
   // The maps' shape: an editor's choice is kept for everyone; a viewer's lasts for the visit.
   const [visit, setVisit] = React.useState<MapShape | null>(() => (canEdit ? null : visitShape(processId)));
   const [across, setAcross] = React.useState(readAcross);
   const [shapeBusy, setShapeBusy] = React.useState(false);
   const shape = React.useMemo(() => shapeInEffect(model, visit ? { map: { shape: visit, by: '', at: '' } } : decisions), [model, decisions, visit]);
   const runsAcross = shape.shape === 'simple' && across;
-  const chooseShape = async (next: MapShape) => {
+  const chooseShape = async (next: MapShape, over?: { decisions: Decisions; stamp: AssessmentStamp | null }) => {
     setError(null);
     if (!canEdit) { const v = next === shape.suggested && !decisions?.map ? null : next; setVisit(v); setVisitShape(processId, v); return; }
-    if (!decisions) return;
+    const base = over?.decisions ?? decisions;
+    if (!base) return;
     const prev = decisions;
-    const nextDecisions = withMapShape(decisions, { shape: next, suggested: shape.suggested, ...chosenBy(chooser) });
+    const nextDecisions = withMapShape(base, { shape: next, suggested: shape.suggested, ...chosenBy(chooser) });
     setDecisions(nextDecisions);
     setShapeBusy(true);
     try {
       const result = assessProcess(model, { rate: nextDecisions.rate, ...(impactCtx?.settings ? { settings: impactCtx.settings } : {}) });
-      await store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: nextDecisions, result: assessmentResult(result, nextDecisions) });
-    } catch (e) { setDecisions(prev); setError(messageOf(e)); } finally { setShapeBusy(false); }
+      const read = over ? over.stamp : stamp;
+      const saved = await store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: nextDecisions, result: assessmentResult(result, nextDecisions), ...(read !== undefined ? { read } : {}) });
+      if (saved && read !== undefined) setStamp(saved);
+      setShapeConflict(null);
+    } catch (e) {
+      if (e instanceof StoreError && e.code === CHANGED_MEANWHILE && store.getAssessmentRead) {
+        // Someone else's choices came first: theirs are shown; mine waits for the person's word.
+        const now = await store.getAssessmentRead(processId).catch(() => null);
+        setDecisions(now?.decisions ?? prev);
+        if (now) { setStamp(now.stamp); setShapeConflict({ mine: next, theirs: now.decisions, stamp: now.stamp }); }
+        else setError(messageOf(e));
+      } else { setDecisions(prev); setError(messageOf(e)); }
+    } finally { setShapeBusy(false); }
   };
   // The To-Be map follows the approach in effect for each step: a person's choice where one was made.
   const pictures = React.useMemo(() => {
@@ -153,6 +172,12 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         </div>
       </div>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
+      {shapeConflict && (
+        <SaveConflict theirsLabel={THEIRS_WORDS.shape(SHAPE_LABEL[shapeInEffect(model, shapeConflict.theirs).shape])} busy={shapeBusy}
+          mine={<p>{SHAPE_LABEL[shapeConflict.mine]}</p>}
+          onSaveMine={() => void chooseShape(shapeConflict.mine, { decisions: shapeConflict.theirs, stamp: shapeConflict.stamp })}
+          onTakeTheirs={() => setShapeConflict(null)} />
+      )}
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">{note}</p>}
 
       {view !== 'edit' ? (
