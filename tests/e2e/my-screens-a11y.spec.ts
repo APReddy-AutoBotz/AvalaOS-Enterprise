@@ -195,5 +195,5 @@ test('by keyboard alone: a question asked on Ask Avala\'s Ask tab, its answer in
   await page.keyboard.press('Enter');
   await expect(panel.getByTestId('ask-turn')).toContainText('Who approves the invoices?');
   // The turns are in a polite live region, so the answer or its failure is read out.
-  await expect(panel.locator('[aria-live="polite"]').filter({ has: panel.getByTestId('ask-turn') })).toHaveCount(1);
+  await expect(panel.locator('[aria-live="polite"]').filter({ has: page.getByTestId('ask-turn') })).toHaveCount(1);
 });
