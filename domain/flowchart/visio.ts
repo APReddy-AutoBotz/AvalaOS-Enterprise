@@ -11,7 +11,10 @@ import { attr, openZip, xmlUnescape } from '../ingest/zip.ts';
 import { classifyEvents, tidy, type FlowGraph, type FlowNode, type FlowNodeKind } from './graph.ts';
 
 /** What a reading gives: the graph, or why the file is not read as a flowchart. */
-export type VisioReading = { ok: true; graph: FlowGraph } | { ok: false; reason: 'not_visio' | 'not_flowchart' | 'damaged'; message: string };
+// Both variants name every field, so narrowing on `ok` works without strictNullChecks (as `IngestResult` does).
+export type VisioReading =
+  | { ok: true; graph: FlowGraph; reason?: undefined; message?: undefined }
+  | { ok: false; reason: 'not_visio' | 'not_flowchart' | 'damaged'; message: string; graph?: undefined };
 
 export const VISIO_WORDS = {
   notVisio: 'This file is not a Visio drawing (.vsdx). Open it in Visio and save it as a Visio drawing, or export the diagram as draw.io, BPMN or PNG.',
