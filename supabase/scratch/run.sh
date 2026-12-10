@@ -7,6 +7,7 @@
 #
 #   supabase/scratch/run.sh            build, then run every test
 #   supabase/scratch/run.sh name ...   build, then run only these tests (file names without .sql)
+#   SHAPE_OUT=shape.txt supabase/scratch/run.sh   also write the built database's shape (shape.sql) there
 #
 # Exit 0 when the build passes and every test that can run passes; 1 when a test fails; 2 when the build fails.
 set -uo pipefail
@@ -116,6 +117,11 @@ for file in "${tests[@]}"; do
 done
 
 psql_q -d postgres -c "alter database $base with is_template false" >/dev/null
+# The built database's shape, to compare with another database's (compare-shape.mjs), before it goes.
+if [ -n "${SHAPE_OUT:-}" ]; then
+  psql -X -At -v ON_ERROR_STOP=1 -d "$base" -f "$here/shape.sql" > "$SHAPE_OUT" || { echo "Could not read the shape." >&2; exit 2; }
+  echo "== The shape: $(wc -l < "$SHAPE_OUT") lines in $SHAPE_OUT"
+fi
 dropdb --if-exists "$base" >/dev/null 2>&1
 
 {

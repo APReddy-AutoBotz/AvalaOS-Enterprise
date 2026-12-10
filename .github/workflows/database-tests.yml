@@ -1,7 +1,8 @@
 # Database tests on a scratch database (first chat, 11 December 2026; supabase/scratch/README.md).
 # Builds a database from nothing on a Postgres started inside this job: the stand-ins for what Supabase
 # provides, then every migration in supabase/migrations/ in file order, then runs each file in
-# supabase/tests/ on its own fresh copy. It never reaches the live project and needs no secret.
+# supabase/tests/ on its own fresh copy, and prints the built database's shape (supabase/scratch/shape.sql).
+# It never reaches the live project and needs no secret.
 #
 # Runs on a pull request that changes supabase/** (a draft runs nothing until it is marked ready, as CI does),
 # and by hand from "Run workflow".
@@ -50,7 +51,16 @@ jobs:
           echo "PATH=$bin:$PATH" >> "$GITHUB_ENV"
 
       - name: Build from the migrations and run every database test
-        run: supabase/scratch/run.sh
+        run: SHAPE_OUT="$RUNNER_TEMP/shape.txt" supabase/scratch/run.sh
+
+      - name: The built database's shape
+        # One line per table, column, constraint, index, row rule, right, function, trigger and scheduled job
+        # (supabase/scratch/shape.sql), counted here; compare-shape.mjs compares it with another database's.
+        run: |
+          set -euo pipefail
+          { echo "### The built database's shape"; echo; echo "| Kind | Lines |"; echo "| --- | --- |"
+            cut -d' ' -f1 "$RUNNER_TEMP/shape.txt" | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
+          node --test supabase/scratch/compare-shape.test.mjs
 
       - name: A broken test turns it red
         # The same run on a copy of one test with one check turned round must fail; if it passes, the check
