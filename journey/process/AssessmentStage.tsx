@@ -25,7 +25,7 @@ import { PAYBACK_YEARS, paybackOf } from '../../domain/assess/payback.ts';
 import { applyTraitFindings, batches, stepTraits, traitSegments, type TraitFinding } from '../../domain/assess/traits.ts';
 import { applyProfileFindings, profileFacts, profileSegments, type ProfileFinding } from '../../domain/assess/profileFacts.ts';
 import type { JourneyStore, SourceRow } from '../store/types.ts';
-import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf } from '../ui.tsx';
 import { useModelEditor, type ModelEditor } from './useModelEditor.ts';
 import { coarsePatch } from './SourcesStage.tsx';
@@ -71,8 +71,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const [view, setView] = React.useState<'assessment' | 'inputs' | 'report'>('assessment');
 
   const [settings, setSettings] = React.useState<AssessmentSettings | undefined>(undefined);
-  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(storeFailureOf(e, 'load'))); }, [store, processId]);
-  React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(storeFailureOf(e, 'load'))); }, [store, workspaceId]);
+  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(troubleWords(e))); }, [store, processId]);
+  React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(troubleWords(e))); }, [store, workspaceId]);
 
   const result = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, scoringAlone: true }), [editor.model, decisions?.rate, settings]);
   const d = decisions ?? emptyDecisions();
@@ -104,7 +104,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       });
       // A person's choice for a step withdrawn or changed: the requirements follow at once (requirementsFollow.ts).
       if (prev) await followChoices(store, processId, editor.model, prev, next);
-    } catch (e) { setDecisions(prev); setError(storeFailureOf(e)); }
+    } catch (e) { setDecisions(prev); setError(troubleWords(e)); }
   };
 
   const readTraits = async () => {
@@ -143,7 +143,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       setReading(count.n ? `Done: ${count.n} facts read from the sources, each with its quote.` : 'Done: the sources settle no further facts.');
     } catch (e) {
       setReading(null);
-      setError(storeFailureOf(e));
+      setError(troubleWords(e));
     }
   };
 

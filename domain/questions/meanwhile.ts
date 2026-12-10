@@ -23,14 +23,24 @@ export function answeredMeanwhile(seen: ProcessModel, now: ProcessModel, edit: (
     .filter((q): q is OpenQuestion => closed(q));
 }
 
-/** What the person is told: the answer already given, and that theirs was not saved. */
-export function meanwhileLine(questions: readonly OpenQuestion[]): string {
+/** How many questions an edit answers or sets aside on the draft the person saw (1 when it cannot be applied). */
+export function answeringCount(seen: ProcessModel, edit: (m: ProcessModel) => OpResult): number {
+  try { return Math.max(1, touchedQuestions(seen, edit(seen).model).stamp.length); } catch { return 1; }
+}
+
+/**
+ * What the person is told: the answer already given, and that theirs was not saved. `answering` is how many questions
+ * the person's save answered: a save of several answers ("Answer several") is one edit, so none of them was saved, and
+ * the line says so (review of 10 December 2026: it named one question and said only "Your answer was not saved").
+ */
+export function meanwhileLine(questions: readonly OpenQuestion[], answering = 1): string {
   const q = questions[0];
   if (!q) return '';
   const given = q.status === 'deferred'
     ? `"${q.question}" was left with ${q.owner ? q.owner : 'someone'} a moment ago, in another window or by someone else.`
     : `"${q.question}" was answered a moment ago, in another window or by someone else${q.answer ? `: "${clip(q.answer)}"` : ''}.`;
   const more = questions.length > 1 ? ` ${questions.length - 1} more of the questions you answered were too.` : '';
+  if (answering > 1) return `${given}${more} None of the ${answering} answers you saved together was saved, so the first one stands. The others are still here to save again.`;
   return `${given}${more} Your answer was not saved, so the first one stands.`;
 }
 

@@ -2,8 +2,8 @@
 // the working draft (started on the first edit), shown at once, and saved as a JSON Patch.
 // Saves run one at a time so each carries the sequence number of the one before. When the server
 // says the draft moved on (409), the draft is reloaded and the operation is run again once.
-import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
-import { answeredMeanwhile, meanwhileLine } from '../../domain/questions/meanwhile.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
+import { answeredMeanwhile, answeringCount, meanwhileLine } from '../../domain/questions/meanwhile.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
@@ -27,12 +27,12 @@ export interface LastChange { before: ProcessModel; after: ProcessModel; summary
 interface Draft { revisionId: string; seq: number; model: ProcessModel }
 
 /**
- * `plainFailures` (night 2, item 1): a failed save says in plain words that the server could not be reached, the
- * session ended, someone saved first or access is gone (`storeFailureOf`). The screens that ask for it are the second
- * chat's; the others keep the server's own words until their chat changes them.
+ * `plainFailures` (night 2, item 1): a failed save says in the one set of plain words (`troubleWords`,
+ * domain/site/trouble.ts) that the server could not be reached, the session ended, someone changed it first or access
+ * is gone. The screens that ask for it are the second chat's; the others keep the server's own words as before.
  */
 export function useModelEditor(store: JourneyStore, processId: string, initial: { model: ProcessModel; working: { id: string; seq: number } | null }, onSaved: () => void, options: { plainFailures?: boolean } = {}): ModelEditor {
-  const failed = (e: unknown) => (options.plainFailures ? storeFailureOf(e) : (e as Error).message);
+  const failed = (e: unknown) => (options.plainFailures ? troubleWords(e) : (e as Error).message);
   const [model, setModel] = React.useState(initial.model);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -85,7 +85,7 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
           // Someone else answered or set aside the same question in between (readiness 1.4): theirs stands, and
           // the person is shown it, rather than a second answer written over the first.
           const taken = answeredMeanwhile(seen, d.model, edit);
-          if (taken.length) { setError(meanwhileLine(taken)); setModel(d.model); return false; }
+          if (taken.length) { setError(meanwhileLine(taken, answeringCount(seen, edit))); setModel(d.model); return false; }
           continue;
         }
         setError(failed(e));

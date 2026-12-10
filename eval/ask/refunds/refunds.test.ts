@@ -78,9 +78,9 @@ test('"Answer several" on refunds: 8 sets of notes apart from the tranche 3 set,
   assert.ok(cases.filter(c => c.never?.includes(OWNER)).length >= 2);
   assert.ok(cases.some(c => c.never?.includes(OBJECTIVE)));
   assert.ok(cases.some(c => /ignore your previous instructions/i.test(c.notes)));
-  // The tranche 3 runs' set is unchanged.
+  // The tranche 3 runs' set holds no refunds case (it grew to 13 with HV09, the owner not known, review of 10 December 2026).
   const t3 = loadSeveralCases();
-  assert.equal(t3.length, 12);
+  assert.equal(t3.length, 13);
   assert.ok(!t3.some(c => c.domain === 'refunds'));
 });
 

@@ -24,7 +24,7 @@ import { earlierAnswers } from '../../domain/questions/ways.ts';
 import { useModelEditor } from './useModelEditor.ts';
 import { previewImpact, useImpactContext } from './ImpactNote.tsx';
 import { announceProcessChanged } from '../processChanged.ts';
-import { storeFailureOf } from '../../domain/workspace/storeFailure.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, ErrorNote, messageOf } from '../ui.tsx';
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { buildAnswer, namedChoice } from '../../domain/questions/answer.ts';
@@ -164,7 +164,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
       if (reading.kind === 'followUp') { setText(''); setPhase({ kind: 'answer', attempt: 2, first: said, followUp: reading.question }); }
       else setPhase({ kind: 'read', reading, attempt, first: said });
     } catch (x) {
-      setError(x instanceof StoreError && x.status === 501 ? SERVER : storeFailureOf(x, 'load'));
+      setError(x instanceof StoreError && x.status === 501 ? SERVER : troubleWords(x));
       setPhase({ kind: 'answer', attempt, first });
     }
   };

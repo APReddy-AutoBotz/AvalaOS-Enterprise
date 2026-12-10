@@ -56,7 +56,7 @@ import { useVoice, voiceProps } from './voice.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
-import { storeFailureKind, storeFailureOf } from '../../domain/workspace/storeFailure.ts';
+import { troubleKind, troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf, Tag } from '../ui.tsx';
 
 const MIN_WORDS = 40;
@@ -94,7 +94,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     // A session opened again after the draft changed under it says so once (readiness 1.5); a failed read says nothing.
     if (s?.status === 'open') store.history(process.id).then(h => setResumed(resumedLine(s, h.revisions.find(x => x.state === 'working')?.updatedAt))).catch(() => {});
   }, [store, process.id]);
-  React.useEffect(() => { load().catch(e => setError(storeFailureOf(e, 'load'))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleWords(e))); }, [load]);
   React.useEffect(() => {
     store.listMembers(workspace.id).then(ms => setNames(Object.fromEntries(ms.map(m => [m.userId, m.name])))).catch(() => {});
     store.currentUser().then(u => setMe(u?.id ?? null)).catch(() => {});
@@ -157,7 +157,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         announceProcessChanged(process.id);
         return true;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(storeFailureKind((e as StoreError).status, messageOf(e)) === 'other' ? notSavedLine(messageOf(e)) : storeFailureOf(e)); return false; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(troubleKind(e) ? troubleWords(e) : notSavedLine(messageOf(e))); return false; }
       }
     }
     return false;
@@ -241,7 +241,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     return (
       <div className="space-y-2" data-testid="discovery-load-failed">
         <ErrorNote message={`Discovery could not be opened: ${error}`} />
-        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(storeFailureOf(e, 'load'))); }}>Try again</Button>
+        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(troubleWords(e))); }}>Try again</Button>
       </div>
     );
   }
@@ -299,7 +299,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       if (!answers.length) return;
       const base = updateSources(sourcesRead(fresh, run?.id), latest.filter(s => !s.archived), answers[answers.length - 1]!);
       await read(updateReads(base.slice(0, -1), unread, keptIds));
-    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(storeFailureOf(e, 'load')); } finally { setBusy(false); }
+    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
   };
 
   const reviewing = run?.status === 'done' && run.model && hasSteps && readingsStarted(state).includes(run.id) && !readingsReviewed(state).includes(run.id) ? run : null;
@@ -332,7 +332,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               announceProcessChanged(process.id);
               // What was said is noticed once this reading is done (5b), from the stored words.
               await read([row.id]);
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(storeFailureOf(e, 'load')); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onSources={() => onOpenStage('sources')} />
       )}
@@ -344,14 +344,14 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         <FirstReading store={store} process={process} run={run ?? null} lastRead={sourcesRead(state, run?.id)} boxVoice={boxVoice} busy={busy} active={active}
           heldBack={run?.model ? heldBackSteps(m, run.model, state) : []} wishes={run?.model ? wishesBesideSteps(m, run.model, state) : []} noticing={noticing}
           readings={readingsStarted(state).length} stopped={readAgainStopped(state.use)}
-          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(storeFailureOf(e, 'load')); } finally { setBusy(false); } }}
+          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); } }}
           onReadAgain={async ids => {
             // "Read it again" on a reading with no steps: the hourly limit is said in its own box (#258's words);
             // a reading already under way is followed (read); anything else is the panel's error.
             setBusy(true); setError(null);
             try { await read(ids); return null; } catch (e) {
               if (e instanceof StoreError && e.code === 'READINGS_PER_HOUR') return e.message;
-              if (budgetGone(e)) setAllowanceGone(true); else setError(storeFailureOf(e, 'load'));
+              if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e));
               return null;
             } finally { setBusy(false); }
           }}
@@ -363,7 +363,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               if (readAgainStopped(state.use)) { setNotice(WORDS.addedNotRead); return; }
               const latest = await store.listSources(process.id);
               await read(updateSources(sourcesRead(state, run?.id), latest.filter(s => !s.archived), row.id));
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(storeFailureOf(e, 'load')); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onStarted={() => { announceProcessChanged(process.id); if (run) void commit(reviewedReading(run.id)); }} />
       )}
@@ -535,7 +535,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
         onStarted();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(storeFailureOf(e)); setSaving(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setSaving(false); return; }
       }
     }
   };
@@ -714,7 +714,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   }, []);
 
   const done = (line: string | null, acted = true) => { onNotice(line); if (acted) void onActed(); };
-  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(storeFailureOf(e)); } finally { setBusy(false); } };
+  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(troubleWords(e)); } finally { setBusy(false); } };
 
   const readWords = () => run(async () => {
     const said = followUp ? interviewAnswer(followUp.first, text) : interviewAnswer(text);
@@ -872,7 +872,7 @@ function FinishButton({ store, process, session, waiting, busy, onDone, keepAsSo
         if (r !== 'stale') { onDone(); return; }
       }
       onError(BUSY_LINE);
-    } catch (e) { onError(storeFailureOf(e)); }
+    } catch (e) { onError(troubleWords(e)); }
   };
   if (asking) return (
     <span className="flex flex-wrap items-center gap-2" data-testid="discovery-finish-ask">
