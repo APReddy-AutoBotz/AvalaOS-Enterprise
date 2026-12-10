@@ -9,6 +9,7 @@ import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
 import { modelToBpmn, parseBpmn } from '../../domain/flowchart/bpmn.ts';
+import { modelToDrawio } from '../../domain/flowchart/drawioOut.ts';
 import { modelToBpmnVertical } from '../../domain/flowchart/svg.ts';
 import { applyFlowPlan, lintFlow, planFlowEdits, type FlowPlan } from '../../domain/flowchart/edit.ts';
 import { useModelEditor } from './useModelEditor.ts';
@@ -111,6 +112,18 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
   // On a teardown the file carries the source and licence lines as a comment (marketing package, change b).
   const teardown = useTeardown();
   const downloadXml = React.useMemo(() => (teardown ? withTeardownComment(modelToBpmn(model), teardown.words) : modelToBpmn(model)), [model, teardown]);
+  // The maps as a draw.io file (block 3 of 10 December 2026): the As-Is and the To-Be map as two pages, or the one
+  // intended map, laid out as the BPMN download is; each step of a To-Be page coloured by how it will be done.
+  const drawioFile = React.useMemo(() => {
+    const a = assessProcess(model, { decisions });
+    const modes = new Map(a.steps.map(s => [s.stepId, modeFromScore(s.winner, s.alreadyAutomated, s.human)]));
+    // As the tabs: documented as it is, the one map and never a To-Be map; work not done today, the intended map.
+    const intended = processWords(model).intended;
+    const pages = !future ? [{ name: intended ? 'Intended process map' : 'As-Is map' }]
+      : intended ? [{ name: 'Intended process map', modes }] : [{ name: 'As-Is map' }, { name: 'To-Be map', modes }];
+    const file = modelToDrawio(model, pages);
+    return teardown ? withTeardownComment(file, teardown.words) : file;
+  }, [model, decisions, teardown, future]);
 
   const review = async () => {
     if (!api.current) return;
@@ -150,6 +163,7 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {view !== 'edit' && !runsAcross && <button type="button" className="font-semibold text-[#002C4B] hover:underline" onClick={() => setFull(!full)} aria-pressed={full}>{full ? 'Fit to width' : 'Full size'}</button>}
           <Button variant="secondary" onClick={() => save(new Blob([downloadXml], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : 'As-Is'}.bpmn`)}>Download BPMN</Button>
+          <Button variant="secondary" onClick={() => save(new Blob([drawioFile], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : future ? 'As-Is and To-Be' : 'As-Is'}.drawio`)}>Download draw.io</Button>
         </div>
       </div>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
