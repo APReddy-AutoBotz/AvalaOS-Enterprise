@@ -17,6 +17,8 @@ export interface StandIn {
   run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
   /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
   keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
+  /** This month's allowance as the server would give it, when a test set window.__avalaAllowance (round 2, 11 December 2026). */
+  allowance?(): { source: 'workspace' | 'platform'; budget: number | null; used: number | null } | null;
 }
 
 
@@ -41,7 +43,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -51,6 +53,12 @@ export function standInFromPage(): StandIn | undefined {
   const log: StandInCall[] = (page.__avalaStandInLog = []);
   const used: Record<string, number> = {};
   return {
+    allowance() {
+      const a = page.__avalaAllowance;
+      if (!a || typeof a !== 'object') return null;
+      const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+      return { source: a.source === 'workspace' ? 'workspace' : 'platform', budget: n(a.budget), used: n(a.used) };
+    },
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
       return t && typeof t.at === 'string'

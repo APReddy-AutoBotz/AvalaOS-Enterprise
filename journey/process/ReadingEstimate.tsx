@@ -5,7 +5,8 @@ import { cx } from '../ui.tsx';
 
 // Before a reading starts: about how many tokens it will use, and what is left of this month's allowance
 // (domain/extract/estimate.ts). It never stops a reading. The passages of a source do not change once it is stored,
-// so their size is kept for the page; the allowance is read again when the line first shows.
+// so their size is kept for the page; the allowance is read again when the line first shows, alone (round 2,
+// 11 December 2026: `getAiAllowance`, one call, in place of the month's usage rows page by page).
 const sizes = new Map<string, Promise<SourceSize | null>>();
 function sizeOfSource(store: JourneyStore, id: string): Promise<SourceSize | null> {
   let p = sizes.get(id);
@@ -37,7 +38,7 @@ export function ReadingEstimate({ store, workspaceId, sourceIds, extra = [] }: {
   }, [key, store]);
   React.useEffect(() => {
     let live = true;
-    store.getAiUsage(workspaceId).then(u => { if (live) setLeft(allowanceLeft(u.allowance)); }, () => {});
+    store.getAiAllowance(workspaceId).then(a => { if (live) setLeft(allowanceLeft(a)); }, () => {});
     return () => { live = false; };
   }, [store, workspaceId]);
   const e = read ? readingEstimate([...read, ...extra]) : null;

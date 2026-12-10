@@ -1,7 +1,7 @@
 // Before a reading starts, about how many tokens it will use (night of 10 December 2026, second chat, block 2;
 // domain/extract/estimate.ts). On the Sources stage it follows the ticked sources; in Discovery it shows before the
-// first reading is read again. It never stops a reading. The in-browser store has no monthly allowance, so these
-// tests see the line without "left"; the words against what is left are the rule's unit tests.
+// first reading is read again. It never stops a reading. The in-browser store has no monthly allowance, so the first
+// tests see the line without "left"; the last four stand one in (window.__avalaAllowance) for the lines against it.
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
@@ -57,3 +57,34 @@ test('Discovery: before the description is read again, about how many tokens it 
   expect(high).toBeLessThanOrEqual(50_000);
   await expect(first.getByRole('button', { name: 'Try again' })).toBeEnabled();
 });
+
+// Round 2 (11 December 2026): the line against what is left, with a stand-in allowance (window.__avalaAllowance,
+// read by the in-browser store's getAiAllowance). Each fails if the line leaves out what is left, or its warning.
+const allowanceAt = (page: Page, budget: number, used: number) => page.addInitScript(a => { (window as unknown as { __avalaAllowance: unknown }).__avalaAllowance = a; }, { source: 'platform', budget, used });
+for (const [name, leftOf, tone] of [
+  ['plenty left', () => 4_490_740, 'plain'],
+  ['it may use more than is left', (e: { low: number; high: number }) => Math.round((e.low + e.high) / 2), 'may'],
+  ['it will use more than is left', (e: { low: number; high: number }) => Math.round(e.low / 2), 'will'],
+  ['none is left', () => 0, 'none'],
+] as const) {
+  test(`the Sources stage's line against this month's allowance: ${name}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const call = sizeOf(parseVtt(fs.readFileSync(corpus(CALL), 'utf8'), 'call'));
+    const flow = sizeOf(graphToSegments(await parseDrawio(fs.readFileSync(corpus(FLOW), 'utf8')), 'flow'));
+    const e = readingEstimate([call, flow])!;
+    const left = leftOf(e);
+    const want = estimateLine(e, left);
+    expect(want.tone).toBe(tone);
+    await withStandIns(page, { extraction: [] });
+    await allowanceAt(page, 6_000_000, 6_000_000 - left);
+    await signInAndCreateProcess(page);
+    await page.getByLabel('Upload source files').setInputFiles([corpus(CALL), corpus(FLOW)]);
+    await expect(page.getByTestId('upload-note')).toHaveCount(2, { timeout: 20_000 });
+    const line = page.getByRole('region', { name: 'Extraction' }).getByTestId('reading-estimate');
+    await expect(line).toHaveText(want.text);
+    if (tone === 'plain') await expect(line).toContainText('are left of this month\'s allowance');
+    else await expect(line).toHaveClass(/bg-amber-50/);
+    // It never stops a reading: the button stays as it was.
+    await expect(page.getByRole('region', { name: 'Extraction' }).getByRole('button', { name: 'Read 2 sources' })).toBeEnabled();
+  });
+}

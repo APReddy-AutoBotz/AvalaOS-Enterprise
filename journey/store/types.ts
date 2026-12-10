@@ -260,6 +260,11 @@ export interface JourneyStore {
   setNeedsEmail(on: boolean): Promise<void>;
   /** This calendar month's AI use (UTC) and, from the server, the platform allowance. Members. */
   getAiUsage(workspaceId: string): Promise<AiUsage>;
+  /**
+   * The allowance alone, without the month's usage rows (night of 10 to 11 December 2026, round 2): one call to the
+   * server's existing `allowance` action, for the line before a reading. Null when the server could not say. Members.
+   */
+  getAiAllowance(workspaceId: string): Promise<AiUsage['allowance']>;
   /** Admins only. Emails the invitation for an open invite (server function journey-invite); throws when email is not set up. */
   sendInviteEmail(workspaceId: string, email: string): Promise<void>;
   /** Admins only. Membership changes and approvals, newest first. */
