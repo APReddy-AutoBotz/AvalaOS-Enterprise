@@ -89,7 +89,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
         </div>
       ) : (
         <p className="mt-2 text-sm leading-6 text-slate-700" data-testid="ai-provider-state">
-          {workspace.name} uses Avala OS's AI, within a monthly allowance. {isAdmin ? `You can connect your organisation's own ${offeredWords} key instead: then all AI work here runs on that key, and the allowance no longer applies.` : 'An admin can connect your organisation\'s own key instead.'}
+          {workspace.name} uses Avala OS's AI, within a monthly allowance. {isAdmin ? `You can connect your organization's own ${offeredWords} key instead: then all AI work here runs on that key, and the allowance no longer applies.` : 'An admin can connect your organization\'s own key instead.'}
         </p>
       )}
 

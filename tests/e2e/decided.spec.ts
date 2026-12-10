@@ -17,9 +17,9 @@ test('decided as RPA: no Assessment page, the line at the top of Documents, only
   await page.getByLabel('Email').fill('analyst@example.test');
   await page.getByLabel('Password').fill('secret-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Organisation').fill('Kaveri Industrial Components');
+  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organisation' }).click();
+  await page.getByRole('button', { name: 'Create organization' }).click();
   await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
 
   // The third answer asks which approach and why; the reason is required.

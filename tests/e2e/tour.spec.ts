@@ -26,9 +26,9 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await page.getByLabel('Email').fill('rahul.deshpande@kaveri-ic.example');
   await page.getByLabel('Password').fill('secret-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Organisation').fill('Kaveri Industrial Components');
+  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organisation' }).click();
+  await page.getByRole('button', { name: 'Create organization' }).click();
   await page.getByLabel('Process name').fill('Vendor invoice processing');
   await page.getByRole('button', { name: 'Add process' }).click();
   await expect(page).toHaveURL(/\/process\/[0-9a-f-]{36}\/sources$/);

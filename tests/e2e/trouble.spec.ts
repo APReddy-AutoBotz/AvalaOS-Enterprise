@@ -138,8 +138,8 @@ const SAVES: { screen: string; kinds: TroubleKind[]; methods: string[]; act: (pa
   },
   {
     screen: 'Settings → Documents, Save how documents look', kinds: WRITES, methods: ['saveDocumentSettings'],
-    act: async page => { await page.goto('/settings/documents'); await page.getByLabel('Organisation name').fill('Kaveri Components'); },
-    kept: page => expect(page.getByLabel('Organisation name')).toHaveValue('Kaveri Components'),
+    act: async page => { await page.goto('/settings/documents'); await page.getByLabel('Organization name').fill('Kaveri Components'); },
+    kept: page => expect(page.getByLabel('Organization name')).toHaveValue('Kaveri Components'),
   },
   {
     screen: 'Settings → Your name, Save', kinds: READS, methods: ['setMyName'],

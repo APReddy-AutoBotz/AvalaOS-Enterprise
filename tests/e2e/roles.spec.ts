@@ -58,6 +58,6 @@ for (const role of ['admin', 'editor', 'viewer'] as const) {
     await page.goto('/settings/documents');
     await expect(page.getByTestId('document-branding')).toBeVisible();
     await shown(page, page.getByRole('button', { name: 'Save how documents look' }), o.saveDocuments);
-    if (!o.saveDocuments) await expect(page.getByLabel('Organisation name')).toBeDisabled();
+    if (!o.saveDocuments) await expect(page.getByLabel('Organization name')).toBeDisabled();
   });
 }

@@ -99,7 +99,7 @@ function AllowanceMeter({ a, resets, isAdmin }: { a: NonNullable<UsageSummary['a
       {a.state !== 'ok' && (
         <p className={`mt-2 ${a.state === 'reached' ? 'text-red-700' : 'text-amber-800'}`} role="status">
           {a.state === 'reached' ? `This month's allowance is used up, so AI work here waits until ${resets}.` : `Most of this month's allowance is used. AI work stops when it runs out and starts again on ${resets}.`}
-          {' '}{isAdmin ? 'You can connect your organisation\'s own key under AI provider; then the allowance no longer applies.' : 'An admin can connect your organisation\'s own key instead.'}
+          {' '}{isAdmin ? 'You can connect your organization\'s own key under AI provider; then the allowance no longer applies.' : 'An admin can connect your organization\'s own key instead.'}
         </p>
       )}
     </div>

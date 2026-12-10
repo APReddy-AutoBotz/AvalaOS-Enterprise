@@ -311,19 +311,19 @@ export function FirstRun({ store, onCreated }: { store: JourneyStore; onCreated:
     return (
       <div className="mx-auto mt-6 max-w-md">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">You are not in a workspace yet</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Avala OS is by invitation. Ask an admin of your organisation's workspace to add you from People, then sign in again.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Avala OS is by invitation. Ask an admin of your organization's workspace to add you from People, then sign in again.</p>
       </div>
     );
   }
   return (
     <div className="mx-auto mt-6 max-w-md">
-      <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">Set up your organisation</h1>
+      <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">Set up your organization</h1>
       <p className="mt-1 text-sm text-slate-600">You are not a member of any workspace yet. Create one, or ask a colleague to add you to theirs.</p>
       <form onSubmit={submit} className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
-        <Field label="Organisation" required value={org} onChange={e => setOrg(e.target.value)} />
+        <Field label="Organization" required value={org} onChange={e => setOrg(e.target.value)} />
         <Field label="First workspace" placeholder="General" hint="A team or department, for example Finance Operations." value={ws} onChange={e => setWs(e.target.value)} />
         <ErrorNote message={error} />
-        <Button type="submit" className="w-full" disabled={busy || !org.trim()}>Create organisation</Button>
+        <Button type="submit" className="w-full" disabled={busy || !org.trim()}>Create organization</Button>
       </form>
     </div>
   );

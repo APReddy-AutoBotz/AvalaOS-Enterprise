@@ -20,10 +20,10 @@ export async function signInAndCreateProcess(page: Page) {
   await page.getByLabel('Password').fill('secret-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Set up your organisation' })).toBeVisible();
-  await page.getByLabel('Organisation').fill('Kaveri Industrial Components');
+  await expect(page.getByRole('heading', { name: 'Set up your organization' })).toBeVisible();
+  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organisation' }).click();
+  await page.getByRole('button', { name: 'Create organization' }).click();
 
   await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
   await shot(page, `01-processes-empty`);

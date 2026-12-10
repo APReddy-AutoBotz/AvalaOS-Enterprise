@@ -17,7 +17,7 @@ export function OrganizationParts({ store, workspace }: { store: JourneyStore; w
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
   React.useEffect(() => { store.canCreateOrganization().then(setOwner).catch(() => setOwner(false)); }, [store]);
-  const org = workspace.organizationName || 'This organisation';
+  const org = workspace.organizationName || 'This organization';
   const save = async () => {
     setBusy(true); setError(null); setSaved(false);
     try {

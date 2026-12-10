@@ -271,7 +271,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       const id = uuid();
       const w: Workspace = { id, name: workspaceName.trim() || 'General', organizationName: organizationName.trim(), role: 'admin', canApprove: true, organizationId: id, modules: ['assess', 'documents', 'board'], canAddWorkspace: true };
-      if (!w.organizationName) throw new StoreError(400, 'Name the organisation.');
+      if (!w.organizationName) throw new StoreError(400, 'Name the organization.');
       state.workspaces.push(w);
       save();
       return { workspaceId: w.id };
@@ -280,7 +280,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async createWorkspace(organizationId, name) {
       requireMe();
       const first = state.workspaces.find(w => (w.organizationId ?? w.id) === organizationId);
-      if (!first) throw new StoreError(404, 'Organisation not found');
+      if (!first) throw new StoreError(404, 'Organization not found');
       if (!name.trim() || name.trim().length > 120) throw new StoreError(400, 'Workspace name must be 1 to 120 characters');
       const w: Workspace = { id: uuid(), name: name.trim(), organizationName: first.organizationName, role: 'admin', canApprove: true, organizationId, modules: first.modules, canAddWorkspace: true };
       state.workspaces.push(w);
@@ -290,7 +290,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async setOrganizationModules(organizationId, modules) {
       requireMe();
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
-      if (!list.length) throw new StoreError(404, 'Organisation not found');
+      if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
       for (const w of list) w.modules = [...chosen];
       save();

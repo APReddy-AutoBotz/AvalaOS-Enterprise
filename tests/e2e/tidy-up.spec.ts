@@ -52,9 +52,9 @@ test('decided as API integration, Documents opened, the decision removed: what i
   await page.getByLabel('Email').fill('analyst@example.test');
   await page.getByLabel('Password').fill('secret-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Organisation').fill('Kaveri Industrial Components');
+  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organisation' }).click();
+  await page.getByRole('button', { name: 'Create organization' }).click();
   await page.getByLabel('Process name').fill('Vendor invoice processing');
   const asked = page.getByTestId('new-purpose');
   await asked.getByLabel(/already decided/).check();

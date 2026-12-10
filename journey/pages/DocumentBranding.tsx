@@ -48,11 +48,11 @@ export function DocumentBranding({ store, workspace }: { store: JourneyStore; wo
     <>
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card" data-testid="document-branding">
       <h2 className="font-display text-lg font-semibold text-slate-900">How documents look</h2>
-      <p className="mt-1 text-sm leading-6 text-slate-600">Your organisation's look for the BRD, PDD, FRD and SDD, on screen and in Word. Upload your company's Word template to use its fonts and heading styles.{isAdmin ? '' : ' Only an admin can change it.'}</p>
+      <p className="mt-1 text-sm leading-6 text-slate-600">Your organization's look for the BRD, PDD, FRD and SDD, on screen and in Word. Upload your company's Word template to use its fonts and heading styles.{isAdmin ? '' : ' Only an admin can change it.'}</p>
       <div className="mt-5 grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-4">
-          <label className="grid gap-1 text-sm font-semibold text-slate-800">Organisation name
-            <input aria-label="Organisation name" value={draft.organisation} disabled={!isAdmin} onChange={e => set({ organisation: e.target.value })} placeholder="Shown on the cover and in the header" className={input} />
+          <label className="grid gap-1 text-sm font-semibold text-slate-800">Organization name
+            <input aria-label="Organization name" value={draft.organisation} disabled={!isAdmin} onChange={e => set({ organisation: e.target.value })} placeholder="Shown on the cover and in the header" className={input} />
           </label>
           <div className="flex flex-wrap gap-4">
             <label className="grid gap-1 text-sm font-semibold text-slate-800">Font
@@ -92,7 +92,7 @@ export function DocumentBranding({ store, workspace }: { store: JourneyStore; wo
           <figcaption className="text-xs font-semibold text-slate-500">Preview</figcaption>
           <div className="mt-2 aspect-[1/1.3] rounded-md bg-white p-4 shadow-sm" style={{ fontFamily: `${draft.font}, Calibri, sans-serif` }}>
             {draft.logo && <img src={draft.logo} alt="" className="mb-3 h-6 object-contain" />}
-            <p className="text-[9px] font-bold text-slate-500">{draft.organisation || 'Organisation'}</p>
+            <p className="text-[9px] font-bold text-slate-500">{draft.organisation || 'Organization'}</p>
             <p className="mt-1 text-base font-bold leading-tight" style={{ color: `#${draft.accent}` }}>Process Definition Document</p>
             <p className="mt-1 border-b-2 pb-2 text-[11px] text-slate-800" style={{ borderColor: `#${draft.accent}` }}>Vendor invoice processing</p>
             <p className="mt-3 text-[10px] font-bold" style={{ color: `#${draft.accent}` }}>2.4  Detailed As-Is steps</p>
