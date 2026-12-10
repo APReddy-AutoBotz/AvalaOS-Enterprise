@@ -3,7 +3,7 @@
 import React from 'react';
 import type { Invite, JourneyStore, Person, Workspace } from '../store/types.ts';
 import { ROLES, describeAudit, roleOf, validateEmail, type AuditEntry, type RoleDef } from '../../domain/people/roles.ts';
-import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, messageOf, when } from '../ui.tsx';
+import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, troubleOf, when } from '../ui.tsx';
 
 const choice = (r: RoleDef) => ({ access: r.access, job: r.job, canApprove: r.canApprove });
 
@@ -31,20 +31,20 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
     try {
       setPeople(await store.listPeople(workspace.id));
       if (isAdmin) setAudit(await store.auditLog(workspace.id));
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(troubleOf(e)); }
   }, [store, workspace.id, isAdmin]);
   React.useEffect(() => { load(); }, [load]);
 
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true); setError(null); setNotice(null);
-    try { await fn(); if (done) setNotice(done); await load(); } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    try { await fn(); if (done) setNotice(done); await load(); } catch (e) { setError(troubleOf(e)); } finally { setBusy(false); }
   };
 
   if (!people) return error ? <ErrorNote message={error} /> : <Spinner />;
   const invite = (e: React.FormEvent) => {
     e.preventDefault();
     let addr: string;
-    try { addr = validateEmail(email); } catch (err) { setError(messageOf(err)); return; }
+    try { addr = validateEmail(email); } catch (err) { setError(troubleOf(err)); return; }
     const role = ROLES.find(r => r.key === roleKey)!;
     run(async () => {
       const r = await store.invitePerson(workspace.id, addr, choice(role));
@@ -55,7 +55,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
         await store.sendInviteEmail(workspace.id, addr);
         setNotice(`${saved} We emailed them the invitation.`);
       } catch (err) {
-        setNotice(`${saved} The invitation email was not sent (${messageOf(err)}), so let them know yourself.`);
+        setNotice(`${saved} The invitation email was not sent (${troubleOf(err)}), so let them know yourself.`);
       }
     });
   };
@@ -132,7 +132,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             <Button variant="ghost" onClick={() => setShowAudit(v => !v)} aria-expanded={showAudit}>{showAudit ? 'Hide' : 'Show'}</Button>
           </div>
           {showAudit && (audit === null ? <Spinner /> : audit.length === 0 ? (
-            <EmptyState title="Nothing yet">Changes to people and approvals of process revisions appear here.</EmptyState>
+            <EmptyState title="Nothing yet">Changes to people and approvals of process versions appear here.</EmptyState>
           ) : (
             <ol className={cx('mt-3 divide-y divide-slate-100')} data-testid="audit">
               {audit.map(a => (
