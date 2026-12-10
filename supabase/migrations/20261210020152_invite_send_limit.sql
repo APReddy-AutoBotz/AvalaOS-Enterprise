@@ -1,7 +1,8 @@
--- A limit on sending invitation emails (security read of 10 December 2026, finding S1; NOT APPLIED: a file only,
--- written overnight, for a rolled-back trial and the owner's yes). Before it, an admin could have Avala OS email the
--- same invited address again and again. journey-invite asks this function before each send, as the caller, and
--- goes on as before while the function does not exist (domain/people/inviteLimit.ts).
+-- A limit on sending invitation emails (security read of 10 December 2026, finding S1). Trialled rolled back on the
+-- live database and applied on the owner's yes on 10 December 2026, recorded as 20261210020152 (this file's name).
+-- Before it, an admin could have Avala OS email the same invited address again and again. journey-invite asks this
+-- function before each send, as the caller, and goes on as before while the function does not exist
+-- (domain/people/inviteLimit.ts).
 --
 -- One row per email sent: the workspace, the address (lower-cased and trimmed) and when. Rows older than two days
 -- are deleted by the same call, so the table never holds more than the last two days. The address is already in
