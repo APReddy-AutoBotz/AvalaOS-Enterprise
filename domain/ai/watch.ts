@@ -8,6 +8,7 @@
 // It does nothing until the server's secret SENTRY_DSN is set.
 
 import type { KeyTrouble } from './refused.ts';
+import { withinTime } from '../site/withinTime.ts';
 
 /** How often one kind may be reported: once per clock hour (UTC). */
 export const WATCH_HOUR_MS = 60 * 60 * 1000;
@@ -119,6 +120,8 @@ export interface WatchIo {
   earlier: (kind: KeyTrouble, since: Date) => Promise<string[]>;
   send: (req: { url: string; headers: Record<string, string>; body: string }) => Promise<number>;
   log: (line: string) => void;
+  /** How long the look-up and the send may take each (default `MONITOR_TIMEOUT_MS`, about 3 seconds). */
+  timeoutMs?: number;
 }
 
 /** What happened, for the tests and the log. */
@@ -132,7 +135,8 @@ const randomId = () => {
 
 /**
  * Reports one platform-key trouble to the error monitor, if none of its kind was logged since the clock hour began.
- * Never throws: a failed lookup or send is one log line and the call goes on as before. Without SENTRY_DSN it logs
+ * Never throws, and never waits more than about 3 seconds for each of the look-up and the send: a failed or slow
+ * one is one log line and the call goes on as before. Without SENTRY_DSN it logs
  * that the monitor is not set up, at the same pace, and sends nothing.
  */
 export async function watchPlatformKey(t: PlatformTrouble, io: WatchIo): Promise<WatchOutcome> {
@@ -140,7 +144,7 @@ export async function watchPlatformKey(t: PlatformTrouble, io: WatchIo): Promise
     const now = (io.now ?? (() => new Date()))();
     let earlier: string[];
     try {
-      earlier = await io.earlier(t.kind, watchHourStart(now));
+      earlier = await withinTime(io.earlier(t.kind, watchHourStart(now)), io.timeoutMs);
     } catch (e) {
       io.log(`platform watch: the lookup failed (${(e as Error)?.message ?? e})`);
       return 'lookup_failed';
@@ -152,7 +156,7 @@ export async function watchPlatformKey(t: PlatformTrouble, io: WatchIo): Promise
       return 'no_dsn';
     }
     const event = platformTroubleEvent(t, now, (io.newId ?? randomId)(), io.environment || 'production');
-    const status = await io.send(sentryRequest(dsn, sentryEnvelope(dsn, event, now)));
+    const status = await withinTime(io.send(sentryRequest(dsn, sentryEnvelope(dsn, event, now))), io.timeoutMs);
     if (status < 200 || status >= 300) { io.log(`platform watch: the error monitor answered ${status}`); return 'send_failed'; }
     return 'sent';
   } catch (e) {
