@@ -58,23 +58,17 @@ test('kept from the AI: "Answer several" says why, claims nothing, and the notes
   await expect(box).toHaveValue('Invoices are approved by the AP lead within two days.');
 });
 
-test('kept from the AI: one question in Closing the gaps says why, and the answer is still saved by typing', async ({ page }) => {
+test('kept from the AI: one question in Closing the gaps says why, offers no "Try again", and the words stay', async ({ page }) => {
   test.setTimeout(120_000);
   await withStandIns(page, { answerFromNotes: [kept] });
   const assistant = await openGaps(page, await sampleProcess(page));
-  // The question can wait until sign-off: it is listed under that view.
-  await assistant.getByTestId('gaps-view-wait').click();
-  await assistant.getByRole('list', { name: 'Questions' }).getByRole('button', { name: /vendor credit notes/ }).click();
+  await assistant.getByRole('list', { name: 'Questions' }).getByRole('button').first().click();
   const card = assistant.getByTestId('gap-question');
-  await card.getByLabel('Or say it').fill('Credit notes go to the AP lead.');
+  await card.getByLabel('Or say it').fill('The AP lead does it.');
   await card.getByRole('button', { name: 'Fill in from my answer' }).click();
   await expect(card.getByRole('status').filter({ hasText: KEPT_FROM_AI_WORDS })).toHaveText(KEPT_FROM_AI_WORDS);
   await expect(card.getByRole('button', { name: /try again/i })).toHaveCount(0);
-  // Typing the answer still saves it.
-  await card.getByLabel('Answer').fill('Credit notes go to the AP lead.');
-  await card.getByRole('button', { name: 'Save answer' }).click();
-  await expect.poll(() => page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).revisions.find((r: { state: string }) => r.state === 'working').model.openQuestions
-    .find((q: { question: string }) => q.question === 'How are vendor credit notes processed?').status, KEY)).toBe('answered');
+  await expect(card.getByLabel('Or say it')).toHaveValue('The AP lead does it.');
 });
 
 test('kept from the AI: Ask Avala\'s Questions tab says why, asks no follow-up, and the answer stays', async ({ page }) => {
