@@ -85,9 +85,18 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
 
   // A call with no time to tie by cannot be given what only a time could tie to it: its count is not told.
   const noTime = (key: string) => !times.get(key)?.size;
+  // History's line names the notes by their title. A Save that recorded nothing writes no line, so it never takes
+  // one; and where two calls that wrote a line share a title (both saved within the same minute, night 2), a line
+  // could be either's, so neither takes one unless their lines say the same.
+  const needsLine = found.filter(x => !readCallSourceFacts(x.s.fileName)?.nothingRecorded);
+  const lineFor = (title: string): CallLine | null => {
+    const same = lines.filter(l => l.notes === title);
+    if (needsLine.filter(x => x.s.title === title).length <= 1) return same[0] ?? null;
+    return same.length && same.every(l => JSON.stringify(l) === JSON.stringify(same[0])) ? same[0]! : null;
+  };
   const calls = found.map(({ s, t }) => {
-    const line = lines.find(l => l.notes === s.title) ?? null;
     const kept = readCallSourceFacts(s.fileName);
+    const line = kept?.nothingRecorded ? null : lineFor(s.title);
     return {
     key: s.key, title: s.title, archived: s.archived, by: t.by, day: t.day, start: t.start, end: t.end, minutes: callMinutes(t.start, t.end),
     line,
