@@ -22,9 +22,12 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * again with the hold-back rule (#315: what the server holds back before text goes to an AI provider, and what it
  * cannot); its date is set by the nineteenth release's own commit (owner, 8 December 2026). All three change again
  * with the spelling the owner chose on 10 December 2026 ("organization" and -ize, claude/glossary-10-dec.md); their
- * dates are set by the own commit of the release that carries it.
+ * dates are set by the own commit of the release that carries it. The privacy page's Sentry line changes too,
+ * once the server functions report errors (#354; the owner's yes to the words, 10 December 2026): that release's
+ * own commit sets UPDATED.privacy, and UPDATED.terms and UPDATED.security for the spelling, to the release date:
+ * the twenty-first release, 11 December 2026.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: null, security: null };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '11 December 2026', terms: '11 December 2026', security: '11 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -120,7 +123,7 @@ const privacy: TrustPage = {
             'Resend: sending emails from avalaos.com (sign-up confirmations, password resets, invitations and the "Needs you" emails). It receives the address each email goes to and the email itself, and sends from its Tokyo, Japan region.',
             'OpenAI: the AI requests described above, on our key.',
             'Netlify: hosting of the website.',
-            'Sentry: reports of errors in the website, so we can fix them. A report says what failed and on which page. It does not include what you typed or your account, and before it leaves your browser we remove email addresses and the tokens in links. It is used only to fix the product. Reports are stored in the European Union, and IP addresses are not stored.',
+            'Sentry: reports of errors in the website and in our server functions, so we can fix them. A report says what failed and where: a page, or a server function and the place in our code. It does not include what you typed, your workspace or your account. Before a report leaves your browser we remove email addresses and the tokens in links, and our server functions send only the kind of error and where it happened. It is used only to fix the product. Reports are stored in the European Union, and IP addresses are not stored.',
             'Google and Microsoft: only when you choose to sign in with them, to confirm who you are.',
             'Umami: counting visits to our public pages, as described above. The counts are kept in Umami\'s EU region. Umami uses the network address of each visit to work out an approximate location and an anonymous count of visitors, and says it does not store the address in its analytics records.',
           ],
