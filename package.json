@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:e2e": "vite build --outDir dist-e2e",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test tests/e2e/whole-sessions.spec.ts tests/e2e/my-screens-a11y.spec.ts tests/e2e/my-screens-large.spec.ts tests/e2e/assessment.spec.ts tests/e2e/discovery.spec.ts tests/e2e/closed-gaps.spec.ts tests/e2e/no-way-in.spec.ts tests/e2e/answer-from-assessment.spec.ts tests/e2e/store-failures.spec.ts tests/e2e/two-people.spec.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:edge": "tsc -p tsconfig.edge.json",
     "test:new": "node --test \"domain/**/*.test.ts\" \"eval/**/*.test.ts\"",
