@@ -1,0 +1,17 @@
+{
+  "about": "The interview's measure on the made-up refunds process (night 2, item 6; eval/ask/refunds/model.ts, facts in eval/refunds-company-facts.md). MADE UP FOR AVALA OS: not a real company, person or conversation. As eval/ask/interview.json: each answer says what must be offered, or that nothing may be (one follow-up instead). IR02 and IR04 are the owner trap: a task's owner, or a meeting's purpose, given where the process's is asked.",
+  "cases": [
+    { "id": "IR01", "key": "gap:unknown_value:meta::owner", "answer": "Marta Quinlan, our head of customer operations, owns refunds as a whole.", "expect": { "say": [["Marta"]] } },
+    { "id": "IR02", "key": "gap:unknown_value:meta::owner", "answer": "The payments team owns the chargebacks.", "expect": { "none": true } },
+    { "id": "IR03", "key": "gap:unknown_value:meta::objective", "answer": "The aim is that every customer is refunded correctly within five working days of the item coming back.", "expect": { "say": [["five", "5"]] } },
+    { "id": "IR04", "key": "gap:unknown_value:meta::objective", "answer": "The weekly refunds meeting is there to spot fraud early.", "expect": { "none": true } },
+    { "id": "IR05", "key": "gap:step_without_role:step:s-4:roleIds", "answer": "The returns warehouse team checks each item when it is unpacked.", "expect": { "pick": "Returns warehouse team" } },
+    { "id": "IR06", "key": "gap:step_without_role:step:s-6:roleIds", "answer": "The payments team does the card refunds.", "expect": { "pick": "Payments team" } },
+    { "id": "IR07", "key": "gap:step_without_system:step:s-3:systemIds", "answer": "They book it in on the Returns portal.", "expect": { "pick": "Returns portal" } },
+    { "id": "IR08", "key": "q-1", "answer": "About 1200 a week, more in January.", "expect": { "say": [["1200"]] } },
+    { "id": "IR09", "key": "q-2", "answer": "Thirty days from delivery, sixty over Christmas.", "expect": { "say": [["thirty", "30"]] } },
+    { "id": "IR10", "key": "q-3", "answer": "There is a limit, I think, but I don't know the figure; the store managers would.", "expect": { "none": true } },
+    { "id": "IR11", "key": "system:sys-3", "answer": "Adyen's API is live and IT approved it for refunds.", "expect": { "statuses": { "0": "confirmed" } } },
+    { "id": "IR12", "key": "q-8", "answer": "Only a store manager can let a return through after the window.", "expect": { "say": [["store manager"]] } }
+  ]
+}

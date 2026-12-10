@@ -9,7 +9,7 @@
 // leaves it out, which `node scripts/check-no-stand-ins.mjs dist` checks after `npm run build`.
 // The rules (which calls are answered, which refused) are domain/ai/standIn.ts.
 import type { Segment } from '../../domain/ai/gateway.ts';
-import { EXTRACTION, standInReading, standInRefusal, standInReply, standInTranscript, TRANSCRIBE, type ReadSources, type StandInReplies } from '../../domain/ai/standIn.ts';
+import { EXTRACTION, standInFailure, standInReading, standInRefusal, standInReply, standInTranscript, TRANSCRIBE, type ReadSources, type StandInReplies } from '../../domain/ai/standIn.ts';
 import { StoreError } from './types.ts';
 
 export interface StandInCall { task: string; answered: boolean; why?: string; sources?: ReadSources[]; /** Noticing (5b): the person's words it was given, segment by segment. */ said?: string[] }
@@ -91,12 +91,16 @@ export function standInFromPage(): StandIn | undefined {
     },
     read(sources) {
       const r = standInReading(replies, used);
+      // A reading whose start the server refuses with its own code (the allowance, say): nothing is started.
+      const refusedStart = 'model' in r ? standInFailure(r.model) : null;
+      if (refusedStart) { log.push({ task: EXTRACTION, answered: false, why: refusedStart.code, sources }); throw new StoreError(refusedStart.status, refusedStart.message, refusedStart.code); }
       log.push('model' in r ? { task: EXTRACTION, answered: true, sources } : { task: EXTRACTION, answered: false, why: r.refused, sources });
       if (!('model' in r)) throw new StoreError(501, r.refused);
       return r.model;
     },
     transcribe() {
       const heard = standInTranscript(replies, used);
+      if ('error' in heard) { log.push({ task: TRANSCRIBE, answered: false, why: heard.error.code }); throw new StoreError(heard.error.status, heard.error.message, heard.error.code); }
       log.push('text' in heard ? { task: TRANSCRIBE, answered: true } : { task: TRANSCRIBE, answered: false, why: heard.refused });
       if (!('text' in heard)) throw new StoreError(501, heard.refused);
       return heard.text;

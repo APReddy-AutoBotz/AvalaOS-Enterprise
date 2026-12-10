@@ -326,7 +326,7 @@ function ProcessStage({ store, processId, workspaceId, model, working, canEdit, 
   /** Whether to ask what is wanted from the process: only an organisation that uses the documents is asked. */
   askPurpose: boolean;
 }) {
-  const editor = useModelEditor(store, processId, { model, working }, onSaved);
+  const editor = useModelEditor(store, processId, { model, working }, onSaved, { plainFailures: true });
   const { title } = React.useContext(SourceContext);
   const impact = useImpactContext(store, processId, workspaceId);
   // Who answered what is wanted from the process is shown by name, never by email address.

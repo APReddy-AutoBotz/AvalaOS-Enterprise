@@ -32,7 +32,7 @@ on:
         description: What to measure (live, check, record, interview, suggest or several); empty for the marker in the commit, else live
         default: ''
       domain:
-        description: For interview and suggest, the process (ap, the invoice sample; hr, the made-up onboarding process)
+        description: For interview and suggest, the process (ap, the invoice sample; hr, the made-up onboarding process; refunds, the made-up refunds process, also for several)
         default: ap
 
 concurrency:
@@ -91,7 +91,7 @@ jobs:
           if [ -n "$only" ]; then args+=(--only "$only"); fi
           domain="${DOMAIN:-}"
           if [ -z "$domain" ] && [[ "$COMMIT_MESSAGE" == *"[ask-eval hr]"* ]]; then domain="hr"; fi
-          case "${domain:-ap}" in ap|hr) args+=(--domain "${domain:-ap}") ;; *) echo "::error::Domain is ap or hr."; exit 1 ;; esac
+          case "${domain:-ap}" in ap|hr|refunds) args+=(--domain "${domain:-ap}") ;; *) echo "::error::Domain is ap, hr or refunds."; exit 1 ;; esac
 
           # The server key the functions themselves hold: the project's secret key named "default",
           # else the older service key. Nothing of the reply is printed.

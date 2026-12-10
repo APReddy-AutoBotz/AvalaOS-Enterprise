@@ -25,6 +25,7 @@ import { PAYBACK_YEARS, paybackOf } from '../../domain/assess/payback.ts';
 import { applyTraitFindings, batches, stepTraits, traitSegments, type TraitFinding } from '../../domain/assess/traits.ts';
 import { applyProfileFindings, profileFacts, profileSegments, type ProfileFinding } from '../../domain/assess/profileFacts.ts';
 import type { JourneyStore, SourceRow } from '../store/types.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf } from '../ui.tsx';
 import { useModelEditor, type ModelEditor } from './useModelEditor.ts';
 import { coarsePatch } from './SourcesStage.tsx';
@@ -62,7 +63,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   /** Whether the organisation uses the documents (Closing the gaps says nothing of them otherwise). */
   documents?: boolean;
 }) {
-  const editor = useModelEditor(store, processId, { model, working }, onSaved);
+  const editor = useModelEditor(store, processId, { model, working }, onSaved, { plainFailures: true });
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [open, setOpen] = React.useState<string | null>(null);
@@ -70,8 +71,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const [view, setView] = React.useState<'assessment' | 'inputs' | 'report'>('assessment');
 
   const [settings, setSettings] = React.useState<AssessmentSettings | undefined>(undefined);
-  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(messageOf(e))); }, [store, processId]);
-  React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(messageOf(e))); }, [store, workspaceId]);
+  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(troubleWords(e))); }, [store, processId]);
+  React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(troubleWords(e))); }, [store, workspaceId]);
 
   const result = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, scoringAlone: true }), [editor.model, decisions?.rate, settings]);
   const d = decisions ?? emptyDecisions();
@@ -103,7 +104,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       });
       // A person's choice for a step withdrawn or changed: the requirements follow at once (requirementsFollow.ts).
       if (prev) await followChoices(store, processId, editor.model, prev, next);
-    } catch (e) { setDecisions(prev); setError(messageOf(e)); }
+    } catch (e) { setDecisions(prev); setError(troubleWords(e)); }
   };
 
   const readTraits = async () => {
@@ -142,7 +143,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       setReading(count.n ? `Done: ${count.n} facts read from the sources, each with its quote.` : 'Done: the sources settle no further facts.');
     } catch (e) {
       setReading(null);
-      setError(messageOf(e));
+      setError(troubleWords(e));
     }
   };
 
@@ -377,8 +378,8 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
   const tile = (label: string, body: React.ReactNode, note?: React.ReactNode, testid?: string) => (
     <div className="bg-white p-4" data-testid={testid}>
       <dt className="text-xs font-semibold text-slate-500">{label}</dt>
-      <dd className="mt-1.5 text-sm leading-6 text-slate-900">{body}</dd>
-      {note && <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>}
+      {/* The note is part of the value: a list's group holds only its term and its value (axe, night 2, item 2). */}
+      <dd className="mt-1.5 text-sm leading-6 text-slate-900">{body}{note && <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>}</dd>
     </div>
   );
   const big = (t: string) => <span className="font-display text-2xl font-semibold">{t}</span>;
