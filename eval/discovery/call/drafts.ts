@@ -49,7 +49,7 @@ export function d2Draft(): ProcessModel {
  * D3, employee onboarding at a made-up logistics company (tranche 3, the second made-up domain; calls' accuracy plan,
  * 9 December 2026). HR onboarding is where the sixteenth release's walk found a task's owner read as the process's
  * owner, so this draft leaves the process's owner and objective unknown and gives the orientation step an owner of its
- * own. The owner cases O1 to O3 brief from it too.
+ * own. The owner cases O1 to O4 brief from it too.
  */
 export function d3Draft(): ProcessModel {
   const b: Build = { m: emptyModel('Employee onboarding') };
@@ -69,12 +69,42 @@ export function d3Draft(): ProcessModel {
   return b.m;
 }
 
+/**
+ * Employee onboarding at Corvel Analytics, the second chat's made-up onboarding company: the company of the discovery
+ * replay's transcript D3 (`eval/discovery/d3-onboarding.txt`) and of the onboarding process the other measures use
+ * (`eval/ask/hr/model.ts`), with the same people and applications (Workday HCM, ServiceNow, the Learning portal). What a
+ * first reading of a short description might have given before the call: a few steps, some with no role or no
+ * application, the process's owner and objective unknown, and one stored question the call answers (five working
+ * days). Written for set A's A-D3, so the transcript is read against a draft of the same company (overnight plan,
+ * round 2, 9 December 2026). Nothing here is from a real company.
+ */
+export function corvelDraft(): ProcessModel {
+  const b: Build = { m: emptyModel('Employee onboarding') };
+  const coordinator = role(b, 'HR coordinator'), manager = role(b, 'Hiring manager');
+  const it = role(b, 'IT service desk'), facilities = role(b, 'Facilities');
+  role(b, 'Payroll administrator');
+  const workday = system(b, 'Workday HCM', 'erp'), servicenow = system(b, 'ServiceNow', 'workflow');
+  const learning = system(b, 'Learning portal', 'portal');
+  step(b, 's-record', 'Create the employee record', [coordinator], [workday]);
+  step(b, 's-request', 'Request a laptop and accounts', [], [servicenow]);
+  step(b, 's-accounts', 'Create the accounts', [it], []);
+  step(b, 's-badge', 'Order the access badge', [facilities], []);
+  step(b, 's-orientation', 'Schedule the orientation meetings', [], []);
+  step(b, 's-payroll', 'Set up payroll', [], []);
+  step(b, 's-training', 'Assign mandatory training', [], [learning]);
+  step(b, 's-checkin', 'Hold the 30-day check-in', [manager], []);
+  flow(b, ['s-record', 's-request', 's-accounts', 's-badge', 's-orientation', 's-payroll', 's-training', 's-checkin']);
+  b.m = addQuestion(b.m, { target: { kind: 'meta', field: 'flow' }, question: 'How many working days before the start date must the laptop and accounts be requested?', whyItMatters: 'It decides when the request has to go out.' }).model;
+  return b.m;
+}
+
 export const DRAFTS: Record<string, () => ProcessModel> = { D1: d1Draft, D2: d2Draft, D3: d3Draft };
 
 /**
- * The discovery replay's made-up transcripts set A reads, each with the draft written for the same made-up call. Named,
- * not taken from what has a draft (review chat, 9 December 2026): the discovery replay's own D3 transcript is a
- * different made-up company (Workday, ServiceNow, five working days) from this D3 draft (an HR system, a service desk
- * portal, ten working days in M3), so reading one against the other is not a fair case and it stays out.
+ * The discovery replay's made-up transcripts set A reads, each with the draft written for the same made-up company.
+ * The discovery replay's D3 transcript is Corvel Analytics (Workday, ServiceNow, five working days), a different
+ * company from the call replay's own D3 draft (an HR system, a service desk portal, ten working days in M3), so set A
+ * reads it against `corvelDraft`, never against `d3Draft` (review chat, 9 December 2026; overnight plan, round 2).
  */
-export const SET_A_TRANSCRIPTS: readonly string[] = ['D1', 'D2'];
+export const SET_A_DRAFTS: Readonly<Record<string, () => ProcessModel>> = { D1: d1Draft, D2: d2Draft, D3: corvelDraft };
+export const SET_A_TRANSCRIPTS: readonly string[] = Object.keys(SET_A_DRAFTS);
