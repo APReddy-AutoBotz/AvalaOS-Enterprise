@@ -17,27 +17,8 @@ export interface StandIn {
   run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
   /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
   keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
-  /** The error a named store call meets, when a test set window.__avalaStoreFault for it (overnight plan, round 2); else null. */
-  fault(method: string): Error | null;
 }
 
-/**
- * What a test may make the server do to named store calls: not be reached (the browser's own error), end the session
- * (401), refuse because someone else saved first (409) or because the person has no access (403), each in the words
- * the live database or the network give, not plain ones, so the screens' own words are what is tested. `times`: how
- * many calls fail before the server answers again (absent: every call).
- */
-export interface StoreFault { kind: 'offline' | 'signedOut' | 'conflict' | 'forbidden'; methods: string[]; times?: number }
-export function storeFault(f: StoreFault | undefined, method: string): Error | null {
-  if (!f || !Array.isArray(f.methods) || !f.methods.includes(method) || f.times === 0) return null;
-  if (typeof f.times === 'number') f.times -= 1;
-  switch (f.kind) {
-    case 'offline': return new TypeError('Failed to fetch');
-    case 'signedOut': return new StoreError(401, 'JWT expired');
-    case 'conflict': return new StoreError(409, 'the draft is at edit 7, not 6', 'EDIT_CONFLICT');
-    case 'forbidden': return new StoreError(403, 'new row violates row-level security policy for table "process_model_revisions"');
-  }
-}
 
 /**
  * A recorded answer may name its question by words, `questionId: '@Who owns this process as a whole?'`, where its
@@ -60,7 +41,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaStoreFault?: StoreFault }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -70,7 +51,6 @@ export function standInFromPage(): StandIn | undefined {
   const log: StandInCall[] = (page.__avalaStandInLog = []);
   const used: Record<string, number> = {};
   return {
-    fault: method => storeFault(page.__avalaStoreFault, method),
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
       return t && typeof t.at === 'string'
