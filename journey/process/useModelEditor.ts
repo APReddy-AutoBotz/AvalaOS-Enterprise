@@ -2,6 +2,8 @@
 // the working draft (started on the first edit), shown at once, and saved as a JSON Patch.
 // Saves run one at a time so each carries the sequence number of the one before. When the server
 // says the draft moved on (409), the draft is reloaded and the operation is run again once.
+import { troubleWords } from '../../domain/site/trouble.ts';
+import { answeredMeanwhile, answeringCount, meanwhileLine } from '../../domain/questions/meanwhile.ts';
 import React from 'react';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
@@ -24,7 +26,13 @@ export interface LastChange { before: ProcessModel; after: ProcessModel; summary
 
 interface Draft { revisionId: string; seq: number; model: ProcessModel }
 
-export function useModelEditor(store: JourneyStore, processId: string, initial: { model: ProcessModel; working: { id: string; seq: number } | null }, onSaved: () => void): ModelEditor {
+/**
+ * `plainFailures` (night 2, item 1): a failed save says in the one set of plain words (`troubleWords`,
+ * domain/site/trouble.ts) that the server could not be reached, the session ended, someone changed it first or access
+ * is gone. The screens that ask for it are the second chat's; the others keep the server's own words as before.
+ */
+export function useModelEditor(store: JourneyStore, processId: string, initial: { model: ProcessModel; working: { id: string; seq: number } | null }, onSaved: () => void, options: { plainFailures?: boolean } = {}): ModelEditor {
+  const failed = (e: unknown) => (options.plainFailures ? troubleWords(e) : (e as Error).message);
   const [model, setModel] = React.useState(initial.model);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -54,7 +62,7 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
     if (!me.current) me.current = await store.currentUser().then(u => u?.id ?? null).catch(() => null);
     const op = stampAnswered(edit, { by: me.current, at: new Date().toISOString() });
     let d: Draft;
-    try { d = await ensureDraft(); } catch (e) { setError((e as Error).message); return false; }
+    try { d = await ensureDraft(); } catch (e) { setError(failed(e)); return false; }
     for (let attempt = 0; attempt < 2; attempt++) {
       let r: OpResult;
       try { r = op(d.model); } catch (e) {
@@ -72,9 +80,15 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
         return true;
       } catch (e) {
         if (e instanceof StoreError && e.status === 409 && attempt === 0) {
-          try { d = await ensureDraft(true); continue; } catch { /* report below */ }
+          const seen = d.model;
+          try { d = await ensureDraft(true); } catch (again) { setError(failed(again)); setModel(seen); return false; }
+          // Someone else answered or set aside the same question in between (readiness 1.4): theirs stands, and
+          // the person is shown it, rather than a second answer written over the first.
+          const taken = answeredMeanwhile(seen, d.model, edit);
+          if (taken.length) { setError(meanwhileLine(taken, answeringCount(seen, edit))); setModel(d.model); return false; }
+          continue;
         }
-        setError((e as Error).message);
+        setError(failed(e));
         try { const again = await ensureDraft(true); setModel(again.model); } catch { setModel(d.model); }
         return false;
       }

@@ -3,7 +3,7 @@
 //
 //   await page.addInitScript(r => { (window as any).__avalaStandIns = r; }, { answerFromNotes: [reply] });
 //
-// and reads what was asked from window.__avalaStandInLog. An answer may name its question by words (`byWords`). A reply `{ standInError: { status, code, message } }` is
+// and reads what was asked from window.__avalaStandInLog. An answer may name its question, and its note, by words (`byWords`). A reply `{ standInError: { status, code, message } }` is
 // thrown as the server's refusal with that code. Only a test build reaches this file
 // (__AVALA_STAND_INS__, set by vite.config.ts when VITE_JOURNEY_STORE is "memory"); the released build
 // leaves it out, which `node scripts/check-no-stand-ins.mjs dist` checks after `npm run build`.
@@ -16,24 +16,32 @@ export interface StandInCall { task: string; answered: boolean; why?: string; so
 export interface StandIn {
   run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
   /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
-  keyTrouble(): { at: string; kind: 'refused' | 'no_credit' } | null;
+  keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
 }
+
 
 /**
  * A recorded answer may name its question by words, `questionId: '@Who owns this process as a whole?'`, where its
  * number depends on the list's order: it is given the number of the question sent whose text holds those words.
  */
 function byWords(data: unknown, segments: Segment[]): unknown {
-  const answers = (data as { answers?: { questionId?: string }[] } | null)?.answers;
-  if (!Array.isArray(answers) || !answers.some(a => a.questionId?.startsWith('@'))) return data;
-  return { ...(data as object), answers: answers.map(a => {
-    if (!a.questionId?.startsWith('@')) return a;
-    const hit = segments.find(x => x.id.startsWith('q:') && x.text.includes(a.questionId!.slice(1)));
-    return { ...a, questionId: hit?.id ?? a.questionId };
-  }) };
+  // A question named by its words, and (overnight plan, round 2) a note named by its words: the note's number in a
+  // reading depends on which notes that reading sends, so a scripted call names the note instead.
+  const q = (words: string) => segments.find(x => x.id.startsWith('q:') && x.text.includes(words))?.id;
+  const n = (words: string) => segments.find(x => x.id.startsWith('n:') && x.text.includes(words))?.id;
+  const fix = (a: { questionId?: string; segmentId?: string }) => ({
+    ...a,
+    ...(a.questionId?.startsWith('@') ? { questionId: q(a.questionId.slice(1)) ?? a.questionId } : {}),
+    ...(a.segmentId?.startsWith('@') ? { segmentId: n(a.segmentId.slice(1)) ?? a.segmentId } : {}),
+  });
+  const d = data as Record<string, unknown> | null;
+  if (!d || typeof d !== 'object') return data;
+  const out: Record<string, unknown> = { ...d };
+  for (const k of ['answers', 'questions', 'wanted']) if (Array.isArray(d[k])) out[k] = (d[k] as { questionId?: string; segmentId?: string }[]).map(fix);
+  return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit' } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -45,7 +53,9 @@ export function standInFromPage(): StandIn | undefined {
   return {
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
-      return t && typeof t.at === 'string' ? { at: t.at, kind: t.kind === 'no_credit' ? 'no_credit' : 'refused' } : null;
+      return t && typeof t.at === 'string'
+        ? { at: t.at, kind: t.kind === 'no_credit' ? 'no_credit' : 'refused', workedAgainAt: typeof t.workedAgainAt === 'string' ? t.workedAgainAt : null }
+        : null;
     },
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);

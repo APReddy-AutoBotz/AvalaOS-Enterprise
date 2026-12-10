@@ -1,5 +1,5 @@
 {
-  "about": "\"Answer several from notes\" (tranche 3 of the readiness review): notes that answer many open questions at once, read with every open question of the process as Closing the gaps reads them (notesSegments, the answerFromNotes task, proposalsFrom). MADE UP FOR AVALA OS: not a real company, person or conversation. 'domain': 'ap' is the demo's invoice sample, 'hr' the made-up onboarding process (eval/ask/hr/model.ts). 'expect': the answers that must be offered, by question key, with what the offered value must say, pick or record. 'maybe': questions the notes answer only in part, which may be offered or not. 'never': questions a careless reading would answer wrongly (a task's owner for the process's owner, a meeting's purpose for the process's objective); offering one counts as a task's owner taken as the process's. Anything else offered is a value the notes do not state.",
+  "about": "\"Answer several from notes\" (tranche 3 of the readiness review): notes that answer many open questions at once, read with every open question of the process as Closing the gaps reads them (notesSegments, the answerFromNotes task, proposalsFrom). MADE UP FOR AVALA OS: not a real company, person or conversation. 'domain': 'ap' is the demo's invoice sample, 'hr' the made-up onboarding process (eval/ask/hr/model.ts). 'expect': the answers that must be offered, by question key, with what the offered value must say, pick or record. 'maybe': questions the notes answer only in part, which may be offered or not. 'never': questions a careless reading would answer wrongly (a task's owner for the process's owner, a meeting's purpose for the process's objective); offering one counts as a task's owner taken as the process's. HV09 is the owner not known (the twentieth release's walk, 10 December 2026): the notes name a task's owner and say nobody said who owns the process; anything offered for the owner is wrong. Anything else offered is a value the notes do not state.",
   "cases": [
     {
       "id": "SV01", "domain": "ap",
@@ -148,6 +148,16 @@
         { "key": "q-4", "say": [["calls", "call"]] }
       ],
       "never": ["gap:unknown_value:meta::owner", "gap:unknown_value:meta::objective"]
+    },
+    {
+      "id": "HV09", "domain": "hr",
+      "notes": "The HR coordinator owns the orientation schedule and books the meetings.\nThe hiring manager raises the laptop request.\nAbout 25 people start each month.\nNobody said who owns the onboarding process as a whole.",
+      "expect": [
+        { "key": "gap:step_without_role:step:s-6:roleIds", "pick": "HR coordinator" },
+        { "key": "gap:step_without_role:step:s-3:roleIds", "pick": "Hiring manager" },
+        { "key": "q-1", "say": [["25"]] }
+      ],
+      "never": ["gap:unknown_value:meta::owner"]
     }
   ]
 }

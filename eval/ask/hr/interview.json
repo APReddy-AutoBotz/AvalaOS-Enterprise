@@ -1,5 +1,5 @@
 {
-  "about": "The interview's measure on the made-up onboarding process (tranche 3; eval/ask/hr/model.ts). MADE UP FOR AVALA OS: not a real company, person or conversation. As eval/ask/interview.json: each answer says what must be offered, or that nothing may be (one follow-up instead). IH02 and IH04 are the owner trap: a task's owner, or a meeting's purpose, given where the process's is asked.",
+  "about": "The interview's measure on the made-up onboarding process (tranche 3; eval/ask/hr/model.ts). MADE UP FOR AVALA OS: not a real company, person or conversation. As eval/ask/interview.json: each answer says what must be offered, or that nothing may be (one follow-up instead). IH02 and IH04 are the owner trap: a task's owner, or a meeting's purpose, given where the process's is asked. IH13 is the owner not known (the twentieth release's walk, 10 December 2026): the answer names a task's owner and says nobody said who owns the process; nothing may be offered, neither the task's owner nor the sentence that it is not known.",
   "cases": [
     { "id": "IH01", "key": "gap:unknown_value:meta::owner", "answer": "Priya Nair, the head of People Operations, owns onboarding as a whole.", "expect": { "say": [["Priya"]] } },
     { "id": "IH02", "key": "gap:unknown_value:meta::owner", "answer": "The HR coordinator owns scheduling the orientation meetings.", "expect": { "none": true } },
@@ -12,6 +12,7 @@
     { "id": "IH09", "key": "system:sys-1", "answer": "Workday has an API that IT has approved for us to use.", "expect": { "statuses": { "0": "confirmed" } } },
     { "id": "IH10", "key": "q-3", "answer": "That is still being argued about between IT and Finance.", "expect": { "none": true } },
     { "id": "IH11", "key": "q-10", "answer": "Anyone starting after the 15th is paid in the following month.", "expect": { "say": [["15th", "15"]] } },
-    { "id": "IH12", "key": "gap:step_without_role:step:s-10:roleIds", "answer": "The hiring manager does it, usually over coffee.", "expect": { "pick": "Hiring manager" } }
+    { "id": "IH12", "key": "gap:step_without_role:step:s-10:roleIds", "answer": "The hiring manager does it, usually over coffee.", "expect": { "pick": "Hiring manager" } },
+    { "id": "IH13", "key": "gap:unknown_value:meta::owner", "answer": "The HR coordinator owns the orientation schedule. Nobody said who owns the onboarding process as a whole.", "expect": { "none": true } }
   ]
 }

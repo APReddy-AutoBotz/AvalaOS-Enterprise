@@ -2,7 +2,7 @@
 import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import { DEFAULT_SETTINGS, SETTING_LIMITS, SettingsError, validateSettings, type AssessmentSettings, type SettingsRecord } from '../../domain/assess/settings.ts';
-import { Button, ErrorNote, messageOf, Spinner, when } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf, Spinner, when } from '../ui.tsx';
 
 const KEYS = Object.keys(SETTING_LIMITS) as (keyof AssessmentSettings)[];
 
@@ -16,7 +16,7 @@ export function AssessmentSettingsPanel({ store, workspace }: { store: JourneySt
   const toDraft = (s: AssessmentSettings) => Object.fromEntries(KEYS.map(k => [k, String(s[k])])) as Record<keyof AssessmentSettings, string>;
 
   React.useEffect(() => {
-    store.getSettings(workspace.id).then(r => { setRecord(r); setDraft(toDraft(r.settings)); }).catch(e => setError(messageOf(e)));
+    store.getSettings(workspace.id).then(r => { setRecord(r); setDraft(toDraft(r.settings)); }).catch(e => setError(troubleOf(e)));
   }, [store, workspace.id]);
 
   if (!record || !draft) return error ? <ErrorNote message={error} /> : <Spinner />;
@@ -24,13 +24,13 @@ export function AssessmentSettingsPanel({ store, workspace }: { store: JourneySt
     setError(null); setSaved(false);
     let next: AssessmentSettings;
     try { next = validateSettings(Object.fromEntries(KEYS.map(k => [k, Number(values[k].replace(/,/g, ''))])) as unknown as AssessmentSettings); }
-    catch (e) { setError(e instanceof SettingsError ? e.message : messageOf(e)); return; }
+    catch (e) { setError(e instanceof SettingsError ? e.message : troubleOf(e)); return; }
     setBusy(true);
     try {
       await store.saveSettings(workspace.id, next);
       const r = await store.getSettings(workspace.id);
       setRecord(r); setDraft(toDraft(r.settings)); setSaved(true);
-    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { setError(troubleOf(e)); } finally { setBusy(false); }
   };
 
   return (

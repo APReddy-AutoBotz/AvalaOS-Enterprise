@@ -9,6 +9,7 @@ import type { IngestSegment } from '../../domain/ingest/segment.ts';
 import type { TriageItem } from '../../domain/questions/triage.ts';
 import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding, type Proposal } from '../../domain/questions/notes.ts';
 import type { JourneyStore } from '../store/types.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, messageOf } from '../ui.tsx';
 import type { ModelEditor } from './useModelEditor.ts';
 import { buildAnswer } from '../../domain/questions/answer.ts';
@@ -97,7 +98,7 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
       if (next) { onChange(maxLength ? next.slice(0, maxLength) : next); setCut(Boolean(maxLength && next.length > maxLength)); if (text) onSpoken?.(); }
     }
     // Speaking cannot work again soon after a key or allowance failure: the line says typing still does.
-    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, messageOf(e))); }
+    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, troubleWords(e))); }
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
@@ -157,6 +158,12 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   // Any words from the microphone make these answers spoken in the record (3.1); otherwise read by AI from notes.
   const [spoken, setSpoken] = React.useState(false);
   const checkWhole = (p: Proposal) => checksWhole(items.find(i => i.key === p.itemKey)?.target, p.quote, model.meta.name);
+  // An answer found for a question that is no longer open (someone else answered it meanwhile) leaves the list: it is
+  // neither shown nor saved, and the rest can be saved again (review of 10 December 2026).
+  const open = (p: Proposal) => items.some(i => i.key === p.itemKey);
+  const shown = proposals?.filter(open) ?? null;
+  const gone = proposals ? proposals.length - (shown?.length ?? 0) : 0;
+  const ticked = shown ? shown.filter(p => chosen.has(p.itemKey)) : [];
 
   const find = async () => {
     setError(null); setDone(null);
@@ -185,8 +192,8 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       const before = model;
       const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes);
       savedSource.current = { key, notes };
-      const picked = proposals.filter(p => chosen.has(p.itemKey));
-      const ops = picked.map(p => buildAnswer(items.find(i => i.key === p.itemKey)!, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+      const ops = ticked.map(p => { const item = items.find(i => i.key === p.itemKey); return item ? buildAnswer(item, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`) : null; }).filter((x): x is NonNullable<typeof x> => Boolean(x));
+      if (!ops.length) return;
       const ok = await editor.apply(answeredHow(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), wordsHow(spoken, true)), `Answered ${ops.length} questions (${key})`);
       if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); setSpoken(false); savedSource.current = null; onSaved?.(before); }
     } catch (e) { setError(failedLine(e)); }
@@ -208,11 +215,12 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       </>}
       {error && <p className="text-sm text-red-700" role="alert" data-testid="several-error">{error}</p>}
       {done && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" role="status">{done}</p>}
-      {proposals && (
+      {shown && (
         <div className="space-y-3" data-testid="proposals">
-          {proposals.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700">What you said does not answer any of the listed questions. Go back and add to it, or answer them one by one.</p> : (
+          {gone > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status" data-testid="several-gone">{gone === 1 ? 'One answer found is for a question answered meanwhile; it is no longer listed.' : `${gone} answers found are for questions answered meanwhile; they are no longer listed.`}</p>}
+          {shown.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700">What you said does not answer any of the listed questions. Go back and add to it, or answer them one by one.</p> : (
             <ul className="space-y-2">
-              {proposals.map(p => (
+              {shown.map(p => (
                 <li key={p.itemKey} className={cx('rounded-xl border p-4', chosen.has(p.itemKey) ? 'border-[#002C4B] bg-slate-50' : 'border-slate-200')}>
                   <label className="flex gap-3">
                     <input type="checkbox" className="mt-1" checked={chosen.has(p.itemKey)} onChange={e => { const n = new Set(chosen); e.target.checked ? n.add(p.itemKey) : n.delete(p.itemKey); setChosen(n); }} />
@@ -229,7 +237,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {proposals.length > 0 && <Button disabled={chosen.size === 0 || Boolean(busy)} onClick={apply}>Save {chosen.size} {chosen.size === 1 ? 'answer' : 'answers'}</Button>}
+            {shown.length > 0 && <Button disabled={ticked.length === 0 || Boolean(busy)} onClick={apply}>Save {ticked.length} {ticked.length === 1 ? 'answer' : 'answers'}</Button>}
             <Button variant="ghost" disabled={Boolean(busy)} onClick={() => setProposals(null)}>Back to what I said</Button>
             <span className="text-xs text-slate-500" role="status">{busy ?? ''}</span>
           </div>
@@ -240,7 +248,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
 }
 
 /** A failed reading in plain words: the server's code decides (`readingFailedLine`). */
-export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, messageOf(e));
+export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, troubleWords(e));
 
 /** The words kept on this device; never throws (storage may be off or full). */
 function readKept(key: string): string {

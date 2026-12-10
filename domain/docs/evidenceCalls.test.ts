@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { ProcessModel } from '../processModel/types.ts';
 import { closeQuestions, deferQuestion } from '../processModel/patch.ts';
 import { answeredHow, stampAnswered } from '../questions/answered.ts';
-import { callFacts, callSummary, callNotesTitle } from '../meeting/words.ts';
+import { callFacts, callSourceFacts, callSummary, callNotesTitle } from '../meeting/words.ts';
 import { historyLine } from '../questions/answered.ts';
 import { DocBuilder } from './tree.ts';
 import { callBlocks, callsSection, CALLS_WORDS, type CallSourceRow } from './evidenceCalls.ts';
@@ -143,4 +143,20 @@ test('History not loaded: the call is listed and only what History holds says "N
   assert.equal(calls.length, 2);
   assert.equal(calls[0]!.line, null);
   assert.equal(calls[0]!.answered, 4);
+});
+
+// Night 2: two calls saved within the same minute carry the same title, and History's line names the notes by it.
+test('two calls with one title: a Save that recorded nothing never takes the other\'s line; two lines that differ go to neither', () => {
+  const T = callNotesTitle('Priya Nair', { day: '9 December 2026', start: '17:48', end: '17:48' });
+  const first: CallSourceRow = { key: 'ans-1', title: T, createdAt: '2026-12-09T17:48:10Z', archived: false, fileName: callSourceFacts(callFacts(30, ['business']), false) };
+  const nothing: CallSourceRow = { key: 'ans-2', title: T, createdAt: '2026-12-09T17:48:40Z', archived: false, fileName: callSourceFacts(callFacts(45, ['it']), true) };
+  const one = callBlocks(gold, [first, nothing], [lineOf(T, 1, 0)]).calls;
+  assert.equal(one[0]!.line?.answers, 1);
+  assert.equal(one[1]!.line, null);
+  assert.equal(one[1]!.nothingRecorded, true);
+  const second: CallSourceRow = { ...nothing, fileName: callSourceFacts(callFacts(45, ['it']), false) };
+  const both = callBlocks(gold, [first, second], [lineOf(T, 1, 0), lineOf(T, 2, 0)]).calls;
+  assert.deepEqual(both.map(c => c.line), [null, null], 'either line could be either call\'s');
+  // Lines that say the same are that one record, whichever call wrote it.
+  assert.deepEqual(callBlocks(gold, [first, second], [lineOf(T, 1, 0), lineOf(T, 1, 0)]).calls.map(c => c.line?.answers), [1, 1]);
 });
