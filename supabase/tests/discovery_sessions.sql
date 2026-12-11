@@ -11,6 +11,10 @@ begin
 end $$;
 create function pg_temp.as_owner() returns void language plpgsql as $$ begin execute 'reset role'; end $$;
 
+-- The helpers a signed-in person's role calls. Functions start closed since migration app_private_execute
+-- (alter default privileges … revoke execute on functions from public), so they are granted here.
+grant execute on function pg_temp.as_user(uuid), pg_temp.as_owner() to authenticated;
+
 do $test$
 declare
   admin_u uuid := gen_random_uuid();

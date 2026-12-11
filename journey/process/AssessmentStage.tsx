@@ -21,6 +21,7 @@ import { useQuestionPlan } from './sourceLook.ts';
 import { assessmentResult } from '../../domain/assess/record.ts';
 import { followChoices } from './requirementsFollow.ts';
 import { DecisionError, whoChose, effectiveApproach, emptyDecisions, withCosts, withOverride, withoutOverride, withRate, type Decisions } from '../../domain/assess/decisions.ts';
+import { enteredByName, enteredByShown } from '../../domain/assess/enteredBy.ts';
 import { PAYBACK_YEARS, paybackOf } from '../../domain/assess/payback.ts';
 import { applyTraitFindings, batches, stepTraits, traitSegments, type TraitFinding } from '../../domain/assess/traits.ts';
 import { applyProfileFindings, profileFacts, profileSegments, type ProfileFinding } from '../../domain/assess/profileFacts.ts';
@@ -31,6 +32,7 @@ import { useModelEditor, type ModelEditor } from './useModelEditor.ts';
 import { coarsePatch } from './SourcesStage.tsx';
 import { ChooserContext, chosenBy, Select, SidePanel, SourceList, StatusBadge } from './widgets.tsx';
 import { AssessmentReport } from './AssessmentReport.tsx';
+import { DecisionsConflictNote, useDecisionsStamp, type DecisionsRefusal, type WriteDecisions } from './DecisionsConflict.tsx';
 import { AssessmentWhy } from './AssessmentWhy.tsx';
 import { AbsentOperations, ApiCoverageAnswer } from './ApiCoverageAnswer.tsx';
 import { AssessmentInputs } from './AssessmentInputs.tsx';
@@ -71,7 +73,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const [view, setView] = React.useState<'assessment' | 'inputs' | 'report'>('assessment');
 
   const [settings, setSettings] = React.useState<AssessmentSettings | undefined>(undefined);
-  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(troubleWords(e))); }, [store, processId]);
+  // The decisions with the stamp of the row they came from (round 2 of 10 to 11 December, block 1): a save names it.
+  const stamped = useDecisionsStamp(store, processId, setDecisions, e => setError(troubleWords(e)));
   React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(troubleWords(e))); }, [store, workspaceId]);
 
   const result = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, scoringAlone: true }), [editor.model, decisions?.rate, settings]);
@@ -93,17 +96,20 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const loadedImpact = useImpactContext(store, processId, workspaceId);
   const impact = React.useMemo(() => (loadedImpact && decisions ? { ...loadedImpact, decisions, ...(settings ? { settings } : {}) } : null), [loadedImpact, decisions, settings]);
 
-  const save = async (next: Decisions) => {
+  const write: WriteDecisions = (next, read) => store.saveAssessment(processId, {
+    revisionId: working?.id ?? revisionId, modelHash: hashModel(editor.model), rulesVersion: MODEL_VERSION, decisions: next,
+    result: assessmentResult(result, next), ...read,
+  });
+  const save = async (next: Decisions, over?: DecisionsRefusal) => {
     setError(null);
     const prev = decisions;
-    setDecisions(next);
+    if (!over) setDecisions(next);
     try {
-      await store.saveAssessment(processId, {
-        revisionId: working?.id ?? revisionId, modelHash: hashModel(editor.model), rulesVersion: MODEL_VERSION, decisions: next,
-        result: assessmentResult(result, next),
-      });
+      const done = await stamped.save(prev ?? emptyDecisions(), next, write, over);
+      if (!done) return; // refused: theirs are on the screen, mine waits in the note
+      setDecisions(done.saved);
       // A person's choice for a step withdrawn or changed: the requirements follow at once (requirementsFollow.ts).
-      if (prev) await followChoices(store, processId, editor.model, prev, next);
+      if (prev) await followChoices(store, processId, editor.model, done.before, done.saved);
     } catch (e) { setDecisions(prev); setError(troubleWords(e)); }
   };
 
@@ -202,6 +208,10 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
     <div className="space-y-6">
       {tabs}
       <ErrorNote message={error ?? editor.error} />
+      {stamped.refusal && (
+        <DecisionsConflictNote refusal={stamped.refusal} model={editor.model} busy={stamped.busy}
+          onSaveMine={() => void save(stamped.refusal!.mine, stamped.refusal!)} onTakeTheirs={stamped.dismiss} />
+      )}
       {/* A process started from a typical one is assessed provisionally until its steps are confirmed (part I). */}
       {provisionalNote(editor.model) && <p className="rounded-xl bg-orange-50 px-4 py-3 text-sm leading-6 text-orange-950 ring-1 ring-inset ring-orange-200" data-testid="provisional">{provisionalNote(editor.model)}</p>}
       {/* The stricter API rule of 18 November 2026 changed figures here: said, not done silently (package 13 B). */}
@@ -224,7 +234,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
         <AssessmentWhy model={editor.model} result={result} onOpenStep={setOpen} canEdit={canEdit} aiAvailable={store.aiAvailable} reading={reading} onRead={readTraits}
           newApiQuestions={newApiQuestions.length} onAddQuestions={addApiQuestions} onAnswerApi={answerApi} />
       )}
-      <Benefit result={result} decisions={d} canEdit={canEdit && decisions !== null} me={me} onSave={save} />
+      <Benefit result={result} decisions={d} canEdit={canEdit && decisions !== null} onSave={save} />
 
       <section aria-label="Steps">
         <div className="mb-3 flex items-end justify-between gap-3">
@@ -361,7 +371,9 @@ function Ranking({ result }: { result: ProcessAssessment }) {
   );
 }
 
-function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAssessment; decisions: Decisions; canEdit: boolean; me: string; onSave: (d: Decisions) => void }) {
+function Benefit({ result, decisions, canEdit, onSave }: { result: ProcessAssessment; decisions: Decisions; canEdit: boolean; onSave: (d: Decisions) => void }) {
+  // Who enters the figures is recorded by name, never by address (`enteredByName`, domain/assess/enteredBy.ts).
+  const chooser = React.useContext(ChooserContext);
   const text = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
   const [currency, setCurrency] = React.useState(decisions.rate?.currency ?? '');
   const [rate, setRate] = React.useState(text(decisions.rate?.amount));
@@ -389,8 +401,8 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
     e.preventDefault(); setProblem(null);
     try {
       const amount = num(rate);
-      let next = withRate(decisions, amount === null ? null : { amount, currency: currency.trim().toUpperCase(), enteredBy: me || 'you' });
-      next = withCosts(next, { build: num(build), running: num(running), enteredBy: me || 'you' });
+      let next = withRate(decisions, amount === null ? null : { amount, currency: currency.trim().toUpperCase(), enteredBy: enteredByName(chooser.name) });
+      next = withCosts(next, { build: num(build), running: num(running), enteredBy: enteredByName(chooser.name) });
       onSave(next);
     } catch (err) { setProblem((err as Error).message); }
   };
@@ -402,7 +414,7 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
       <p className="mt-1 text-sm text-slate-500">From the hours above and the figures you enter here. Nothing is assumed; where the hours are an upper bound, so is everything that follows.</p>
       <dl className="mt-4 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 md:grid-cols-2 xl:grid-cols-4">
         {tile('Hours a year', v.computable ? big(v.value!.exact ? range(v.value!.hours) : `Up to ${Math.round(v.value!.hours[1]).toLocaleString('en')}`) : missing(v.reason ?? ''), v.computable && !v.value!.exact ? 'An upper bound. Step times and shares would make it a calculated range.' : undefined)}
-        {tile('Value a year', p ? big(span(p.value, p.exact)) : missing(pb.reason ?? ''), p ? `At ${cur} ${decisions.rate!.amount.toLocaleString('en')} an hour, entered by ${decisions.rate!.enteredBy}.` : undefined, 'benefit-value')}
+        {tile('Value a year', p ? big(span(p.value, p.exact)) : missing(pb.reason ?? ''), p ? `At ${cur} ${decisions.rate!.amount.toLocaleString('en')} an hour${enteredByShown(decisions.rate!.enteredBy) ? `, entered by ${enteredByShown(decisions.rate!.enteredBy)}` : ''}.` : undefined, 'benefit-value')}
         {tile('Payback', p ? (p.months.best === null ? missing(p.missing.includes('the build cost') ? 'Enter the build cost.' : 'The savings do not cover the running cost.') : big(p.months.worst === null ? `From ${months(p.months.best)}` : p.months.worst === 'never' ? `${months(p.months.best)} at best` : p.months.best === p.months.worst ? months(p.months.best) : `${months(p.months.best)} – ${months(p.months.worst)}`)) : missing('Needs the value a year and the build cost.'),
           p && p.months.worst === 'never' ? 'At the low end of the hours the savings do not cover the running cost.' : p && p.months.best !== null && p.months.worst === null ? 'The soonest it could be. The latest needs a calculated range of hours.' : undefined, 'benefit-payback')}
         {tile(`Net over ${PAYBACK_YEARS} years`, p ? big(p.exact ? span(p.net3y, true) : `Up to ${money(p.net3y[1])}`) : missing('Needs the value a year.'), p && p.missing.length ? `Without ${p.missing.join(' and ')}.` : undefined)}
