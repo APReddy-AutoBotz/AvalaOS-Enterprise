@@ -4,7 +4,7 @@
 // a damaged one is refused in plain words. No AI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { parseVsdx, VISIO_WORDS } from './visio.ts';
 import { graphSignature, graphToSegments } from './graph.ts';
 import { parseFile } from '../ingest/parsers/index.ts';
@@ -87,8 +87,15 @@ test('a file that is not a flowchart says so; a damaged one, an old .vsd and a Z
 });
 
 test('the database accepts the format the browser stores: the migration lists it beside every format before', () => {
-  const before = readFileSync(new URL('../../supabase/migrations/20261111190000_process_sources.sql', import.meta.url), 'utf8');
-  const now = readFileSync(new URL('../../supabase/migrations/20261211030000_process_sources_vsdx.sql', import.meta.url), 'utf8');
+  // Found by the end of their names, so a file renamed to the version the live database recorded is still found.
+  const dir = new URL('../../supabase/migrations/', import.meta.url);
+  const migration = (end: string) => {
+    const found = readdirSync(dir).filter(f => f.endsWith(end));
+    assert.equal(found.length, 1, `one migration ending ${end}: ${found.join(', ')}`);
+    return readFileSync(new URL(found[0]!, dir), 'utf8');
+  };
+  const before = migration('_process_sources.sql');
+  const now = migration('_process_sources_vsdx.sql');
   const list = (sql: string) => [...(/format in \(([^)]*)\)/.exec(sql)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(m => m[1]!);
   const formats: string[] = Object.keys(FORMAT_LABEL);
   assert.deepEqual(list(now).sort(), formats.sort());
