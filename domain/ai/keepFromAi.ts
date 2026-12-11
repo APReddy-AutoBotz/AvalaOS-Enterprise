@@ -60,17 +60,17 @@ export const SETTINGS_UNAVAILABLE = 'The workspace\'s AI settings could not be r
 
 /**
  * The one call each server function makes (round 1, rule 9: one import and one call in a function's index.ts): reads
- * the setting only for a request that may hold a person's words, and gives the refusal to send, or null to go on. A
- * 400 from the database is the column not there yet (the migration not applied): off, as today. Any other failed read
- * refuses, as the other settings lookups do.
+ * the setting only for a request that may hold a person's words, and gives the refusal to send, or null to go on. Any
+ * failed read refuses, as the other settings lookups do, a 400 included: the column is on the live database since
+ * 11 December 2026 (migration `keep_from_ai`), so a 400 is no longer "not there yet", and reading it as off could
+ * send what a workspace asked to keep (fault 4 of the review of 11 December 2026).
  */
 export async function keptRefusal(lookup: () => Promise<SettingLookup>, r: KeptRequest | { action: string }): Promise<{ status: number; code: string; message: string } | null> {
   if (r.action !== 'run' && r.action !== 'transcribe' && r.action !== 'read') return null;
   let keep = false;
   try {
     const res = await lookup();
-    if (res.status === 400) { await res.body?.cancel(); return null; }
-    if (!res.ok) throw new Error(`settings lookup failed (${res.status})`);
+    if (!res.ok) { await res.body?.cancel(); throw new Error(`settings lookup failed (${res.status})`); }
     keep = keepSettingFrom(await res.json());
   } catch {
     // Nothing is logged here (domain code does no I/O); the caller's reply says the settings could not be read.
@@ -78,6 +78,16 @@ export async function keptRefusal(lookup: () => Promise<SettingLookup>, r: KeptR
   }
   const kept = keptFromAi(keep, r as KeptRequest);
   return kept ? { status: 422, ...kept } : null;
+}
+
+/**
+ * The browser store's read of the setting (`getKeepFromAi`): on only when the row says so, off when the workspace has
+ * no settings row, and any error thrown, so the screens leave a person's own sources out as they do for any failed
+ * read (`sourcesToRead`). Since the column is applied, no error means "off".
+ */
+export function keepFromStoreRead(data: unknown, error: unknown): boolean {
+  if (error) throw error instanceof Error ? error : Object.assign(new Error('The workspace\'s AI settings could not be read.'), { cause: error });
+  return (data as { keep_from_ai?: unknown } | null)?.keep_from_ai === true;
 }
 
 /** The REST path of the lookup, for the server functions. */
