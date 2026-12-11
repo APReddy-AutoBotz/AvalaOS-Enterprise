@@ -12,6 +12,10 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 12 December 2026 (round 3 of the same night): the first chat, nothing merged or released** (`claude/review-round-2-and-round-3-12-dec.md`; report under "Round 3" in `claude/overnight-first-chat-12-dec.md`).
+- **#437:** its test now holds every owner-rights function to the two-step rule by name. It found and fixed one that leaked a draft without the code. The owner's questions now include whose two-step sign-in an admin may remove.
+- **#440, the weekday email one workspace at a time:** the load check's finding 2, built. Migration not applied, function not deployed. A second schedule call the same morning stays advice.
+
 **Update, 12 December 2026 (round 2 of the same night): the first chat, nothing merged or released** (`claude/review-and-overnight-round-2-12-dec.md`; report under "Round 2" in `claude/overnight-first-chat-12-dec.md`).
 - **#429:** a preview of #421 for the owner's own try with his phone. Close it after the try.
 - **#431, the database under load:** fine at a real size; the screens' number of requests and the weekday email's single answer for every organization are what to fix, the email first, before many organizations sign up. Each is advice, with its numbers, in the report.
