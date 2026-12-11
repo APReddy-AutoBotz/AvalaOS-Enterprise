@@ -27,7 +27,7 @@ import { holdBackSegments, restoreHeld } from '../../../domain/ai/holdBack.ts';
 import {
   KEY_TEST_LIMITED, keyTestLimited, RATE_LIMIT_UNAVAILABLE, admitArgs, rateLimitApplies, rateLimitedMessage, readAdmit, refusalOf, type AdmitAnswer,
 } from '../../../domain/ai/usage.ts';
-import { KEY_TEST_ADMINS_ONLY, mayTestKey } from '../../../domain/ai/keyTest.ts';
+import { KEY_TEST_ADMINS_ONLY, KEY_TEST_REFUSED, mayTestKey } from '../../../domain/ai/keyTest.ts';
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
@@ -419,7 +419,7 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
     const ok = status >= 200 && status < 300;
     await usage({ workspace_id: request.workspaceId, user_id: userId, task: 'health', model, status: ok ? 'ok' : 'provider_error', input_tokens: tokens.input, output_tokens: tokens.output, attempts: 1, error_code: ok ? null : `HTTP_${status}`, duration_ms: Date.now() - started });
     if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_tested_at: new Date().toISOString(), last_test_ok: ok });
-    if (status === 401 || status === 403) return fail(502, 'PROVIDER_AUTH', 'The AI provider rejected the key.');
+    if (status === 401 || status === 403) return fail(502, 'PROVIDER_AUTH', KEY_TEST_REFUSED);
     if (status === 404) return fail(502, 'MODEL_UNAVAILABLE', `The provider has no model or deployment named ${model} for this key.`);
     if (status === 429) return fail(502, 'PROVIDER_LIMIT', 'The key works, but the provider says its rate limit or quota is used up.');
     if (!ok) return fail(502, 'PROVIDER_ERROR', status ? `The provider returned ${status}.` : 'The provider could not be reached.');

@@ -19,6 +19,8 @@ export interface StandIn {
   keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
   /** This month's allowance as the server would give it, when a test set window.__avalaAllowance (round 2, 11 December 2026). */
   allowance?(): { source: 'workspace' | 'platform'; budget: number | null; used: number | null } | null;
+  /** "Test this key" as the server would answer it, when a test set window.__avalaKeyTest: whether the key works. */
+  keyTest?(): { ok: boolean } | null;
 }
 
 
@@ -43,7 +45,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -58,6 +60,10 @@ export function standInFromPage(): StandIn | undefined {
       if (!a || typeof a !== 'object') return null;
       const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
       return { source: a.source === 'workspace' ? 'workspace' : 'platform', budget: n(a.budget), used: n(a.used) };
+    },
+    keyTest() {
+      const t = page.__avalaKeyTest;
+      return t && typeof t === 'object' ? { ok: t.ok === true } : null;
     },
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
