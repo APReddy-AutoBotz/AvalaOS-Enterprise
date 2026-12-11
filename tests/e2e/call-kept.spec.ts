@@ -157,5 +157,7 @@ test('with the setting off, every call screen is as today: the line to tell peop
   await expect(review).toBeVisible({ timeout: 20_000 });
   await expect(review.getByTestId('review-asked')).toHaveCount(0);
   await expect(review.getByTestId('review-line')).not.toHaveText(W.reviewKeptNothing);
-  await expect(review.getByTestId('review-partly-read')).not.toHaveText(W.reviewKept);
+  // The kept line is nowhere: with the setting off, the review's second line is today's or absent (not.toHaveText
+  // fails on an absent element, so the words are looked for instead).
+  await expect(review.getByText(W.reviewKept)).toHaveCount(0);
 });
