@@ -42,18 +42,37 @@ test('the screens: a refusal under the setting is not tried again, and its words
   assert.match(KEPT_FROM_AI_WORDS, /typing/i);
 });
 
-test('the servers\' one call: no lookup for other actions; the column not there yet is off; a failed read refuses; on refuses a person\'s words', async () => {
+test('the servers\' one call: no lookup for other actions; a failed read refuses, a 400 included; on refuses a person\'s words', async () => {
   const { keptRefusal, keepSettingPath, SETTINGS_UNAVAILABLE } = await import('./keepFromAi.ts');
   let asked = 0;
   const answer = (status: number, body: unknown) => async () => { asked++; return { status, ok: status >= 200 && status < 300, json: async () => body, body: null }; };
   assert.equal(await keptRefusal(answer(200, [{ keep_from_ai: true }]), { action: 'health' }), null);
   assert.equal(asked, 0, 'the setting is not read for a key test');
   const words = { action: 'run' as const, segments: [{ sourceId: 'answers' }] };
-  assert.equal(await keptRefusal(answer(400, { code: '42703' }), words), null, 'the migration not applied: as today');
+  // Fault 4 (review of 11 December 2026): the column is applied, so a 400 is a failed read like any other.
+  assert.deepEqual(await keptRefusal(answer(400, { code: '42703' }), words), { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE });
   assert.equal(await keptRefusal(answer(200, []), words), null, 'no settings row');
   assert.deepEqual(await keptRefusal(answer(500, null), words), { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE });
   assert.deepEqual(await keptRefusal(async () => { throw new Error('network'); }, words), { status: 500, code: 'AI_SETTINGS_UNAVAILABLE', message: SETTINGS_UNAVAILABLE });
   assert.deepEqual(await keptRefusal(answer(200, [{ keep_from_ai: true }]), words), { status: 422, code: KEPT_FROM_AI, message: KEPT_FROM_AI_WORDS });
   assert.equal(await keptRefusal(answer(200, [{ keep_from_ai: true }]), { action: 'run', segments: [{ sourceId: 'S1' }] }), null);
   assert.equal(keepSettingPath('w-1'), 'workspace_settings?workspace_id=eq.w-1&select=keep_from_ai');
+});
+
+test('the browser store\'s read: on only when the row says so, no row is off, and any error is a failed read (a 400 included)', async () => {
+  const { keepFromStoreRead } = await import('./keepFromAi.ts');
+  assert.equal(keepFromStoreRead({ keep_from_ai: true }, null), true);
+  assert.equal(keepFromStoreRead({ keep_from_ai: false }, null), false);
+  assert.equal(keepFromStoreRead(null, null), false, 'no settings row');
+  assert.throws(() => keepFromStoreRead(null, { code: '42703', message: 'column workspace_settings.keep_from_ai does not exist' }));
+  assert.throws(() => keepFromStoreRead(null, new Error('network')));
+});
+
+test('the Supabase store reads the setting by that rule, with no way left to take a failed read as "off"', async () => {
+  const fs = await import('node:fs');
+  const store = fs.readFileSync(new URL('../../journey/store/supabaseStore.ts', import.meta.url), 'utf8');
+  const read = store.slice(store.indexOf('async getKeepFromAi('), store.indexOf('async getSettings('));
+  assert.match(read, /if \(error\) fail\(error\);/);
+  assert.match(read, /keepFromStoreRead\(/);
+  assert.doesNotMatch(read, /42703|status === 400|return false/);
 });

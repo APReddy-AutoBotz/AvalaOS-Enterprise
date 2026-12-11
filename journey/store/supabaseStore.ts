@@ -47,6 +47,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -126,9 +127,9 @@ function heldFrom(v: unknown): HeldCounts | undefined {
   return out;
 }
 
-/** The switch as the database holds it; a workspace with no settings row reads as off, switched by nobody. */
+/** The switch as the database holds it: on by #383's rule (`keepFromStoreRead`); no settings row reads as off, switched by nobody. */
 const keepFrom = (row: { keep_from_ai?: boolean | null; keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): KeepSetting =>
-  ({ on: row?.keep_from_ai === true, byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
+  ({ on: keepFromStoreRead(row ?? null, null), byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
 
 export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
   const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
@@ -255,9 +256,8 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
 
     async getKeepFromAi(workspaceId) {
-      // The whole row, so that a column not added yet (keep_from_ai before its migration, or who and when before
-      // keep_from_ai_who) reads as absent, which is off and nobody, and never as a failed read. Any other failure
-      // refuses as usual. Every reader asks for `on`.
+      // Any failed read is a failure, as every other read (fault 4, #383): keep_from_ai is applied. The whole row, so
+      // that who and when read as nobody until keep_from_ai_who adds them. Every reader asks for `on`.
       const { data, error } = await db.from('workspace_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
       return keepFrom(data);
