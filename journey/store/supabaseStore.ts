@@ -1,4 +1,5 @@
 import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
@@ -118,6 +119,10 @@ function heldFrom(v: unknown): HeldCounts | undefined {
   for (const [k, n] of Object.entries(v)) if (k in HELD_LABEL && Number.isInteger(n) && (n as number) > 0) out[k as keyof HeldCounts] = n as number;
   return out;
 }
+
+/** The switch as the database holds it; a workspace with no settings row reads as off, switched by nobody. */
+const keepFrom = (row: { keep_from_ai?: boolean | null; keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): KeepSetting =>
+  ({ on: row?.keep_from_ai === true, byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
 
 export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
   const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
@@ -254,6 +259,25 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (!auth.user) throw new StoreError(401, 'Sign in again.');
       const { error } = await db.from('workspace_settings').upsert({ workspace_id: workspaceId, assessment: valid, updated_by: auth.user.id, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' });
       if (error) fail(error);
+    },
+    async getKeepFromAi(workspaceId) {
+      const { data, error } = await db.from('workspace_settings').select('keep_from_ai, keep_from_ai_by, keep_from_ai_at').eq('workspace_id', workspaceId).maybeSingle();
+      // 42703: the column is not there yet (the migrations keep_from_ai and keep_from_ai_who not applied), so
+      // Settings shows no switch. Any other failure is said as usual.
+      if (error && (error as { code?: string }).code === '42703') return null;
+      if (error) fail(error);
+      return keepFrom(data);
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const { data: auth } = await db.auth.getUser();
+      if (!auth.user) throw new StoreError(401, 'Sign in again.');
+      // Only the switch and the writer the row's rule asks for; who switched it and when are set by the database.
+      // updated_at is left alone, so the assessment settings' own "changed" time does not move.
+      const { data, error } = await db.from('workspace_settings')
+        .upsert({ workspace_id: workspaceId, keep_from_ai: on, updated_by: auth.user.id }, { onConflict: 'workspace_id' })
+        .select('keep_from_ai, keep_from_ai_by, keep_from_ai_at').single();
+      if (error) fail(error);
+      return keepFrom(data);
     },
     async getDocumentSettings(workspaceId) {
       const { data, error } = await db.from('document_settings').select('settings').eq('workspace_id', workspaceId).maybeSingle();

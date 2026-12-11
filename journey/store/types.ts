@@ -2,6 +2,7 @@ import type { ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -286,6 +287,13 @@ export interface JourneyStore {
   getSettings(workspaceId: string): Promise<SettingsRecord>;
   /** Admins only. */
   saveSettings(workspaceId: string, settings: AssessmentSettings): Promise<void>;
+  /**
+   * Whether the workspace keeps what people type, say or note away from the AI, and who last switched it and when
+   * (the database records both). Null where the database does not hold the setting yet (its migration not applied).
+   */
+  getKeepFromAi(workspaceId: string): Promise<KeepSetting | null>;
+  /** Admins only. Returns the setting as the database recorded it. */
+  setKeepFromAi(workspaceId: string, on: boolean): Promise<KeepSetting>;
   /** How the workspace's documents look and are laid out; the defaults when none are set. */
   getDocumentSettings(workspaceId: string): Promise<DocumentSettings>;
   /** Admins only. */

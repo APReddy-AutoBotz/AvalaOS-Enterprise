@@ -60,6 +60,8 @@ interface State {
   workItems?: WorkItem[];
   settings?: { workspaceId: string; assessment: AssessmentSettings; updatedBy: string; updatedAt: string }[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
+  /** Keep what people type, say or note away from the AI: who switched it and when, as the database records them. */
+  keep?: { workspaceId: string; on: boolean; byId: string | null; at: string | null }[];
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
@@ -320,6 +322,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.settings = [...(state.settings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, assessment: valid, updatedBy: me.email, updatedAt: now() }];
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
       save();
+    },
+    async getKeepFromAi(workspaceId) {
+      requireMe();
+      if (!state.workspaces.some(x => x.id === workspaceId)) throw new StoreError(404, 'Workspace not found.');
+      const row = (state.keep ?? []).find(x => x.workspaceId === workspaceId);
+      return row ? { on: row.on, byId: row.byId, at: row.at } : { on: false, byId: null, at: null };
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const me = requireMe();
+      const w = state.workspaces.find(x => x.id === workspaceId);
+      if (!w) throw new StoreError(404, 'Workspace not found.');
+      if (w.role !== 'admin') throw new StoreError(403, 'Only an admin can change the settings.');
+      // As the database does: who and when move only when the setting itself changes.
+      const before = (state.keep ?? []).find(x => x.workspaceId === workspaceId);
+      const row = before && before.on === on ? before : { workspaceId, on, byId: me.id, at: now() };
+      state.keep = [...(state.keep ?? []).filter(x => x.workspaceId !== workspaceId), row];
+      save();
+      return { on: row.on, byId: row.byId, at: row.at };
     },
     async getDocumentSettings(workspaceId) {
       requireMe();
