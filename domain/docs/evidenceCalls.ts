@@ -63,7 +63,7 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
   const answered = new Map<string, number>(), left = new Map<string, number>(), times = new Map<string, Set<string>>();
   const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
   const onCall = (how: string | undefined) => how === undefined || how === 'call';
-  const rest: { at: string | undefined; kind: 'answered' | 'left' }[] = [];
+  const rest: { at: string | undefined; kind: 'answered' | 'left'; onCall: boolean }[] = [];
 
   for (const q of m.openQuestions) {
     if (q.status === 'answered' && onCall(q.answeredHow)) {
@@ -71,13 +71,15 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
       if (from && keys.has(from)) {
         add(answered, from);
         if (q.answeredAt) { const t = times.get(from) ?? new Set<string>(); t.add(q.answeredAt); times.set(from, t); }
-      } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered' });
-    } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left' });
+      } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered', onCall: true });
+    } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left', onCall: q.answeredHow === 'call' });
   }
   let untied = 0, untiedLeft = 0;
   for (const r of rest) {
     const byTime = r.at ? [...times].filter(([, t]) => t.has(r.at!)).map(([k]) => k) : [];
-    const key = byTime.length === 1 ? byTime[0] : r.kind === 'answered' && found.length === 1 ? found[0]!.s.key : null;
+    // With only one call, what a call recorded is that call's: an answer, and since block 2 of 10 December 2026 a
+    // question left with someone whose record says a call left it.
+    const key = byTime.length === 1 ? byTime[0] : r.onCall && found.length === 1 ? found[0]!.s.key : null;
     if (key) add(r.kind === 'answered' ? answered : left, key);
     else if (r.kind === 'answered') untied++;
     else untiedLeft++;
@@ -118,6 +120,8 @@ export const CALLS_WORDS = {
   nothingRecorded: 'Nothing in the process; the notes were kept as a source',
   saveCounts: (l: CallLine) => `${plural(l.answers, 'answer')}, ${plural(l.kept, 'question')} kept open, ${l.left} left with someone, ${plural(l.wanted, 'change')} wanted kept`,
   notTold: 'Cannot be told from the record: no answer quotes this call\'s notes, so nothing ties to it by time',
+  /** Save's count of answers and the record's differ (the review chat's walk of 10 December 2026). */
+  differ: (saved: number, held: number) => `Save counted ${plural(saved, 'answer')}; the record now shows ${plural(held, 'question')} answered on this call. They can differ: Save also counts a choice or a figure picked on the call, which the process keeps without a question; an answer may since have been changed or its question reopened; and an answer read later from this call's notes counts here too.`,
   untied: (n: number) => `${plural(n, 'answer')} recorded from a call could not be tied to one call: they quote no note, and share no time with a call's other answers. They are listed under "Questions answered".`,
 };
 
@@ -142,6 +146,7 @@ export function callsSection(b: DocBuilder, number: string, answeredSection: str
       ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : c.nothingRecorded ? CALLS_WORDS.nothingRecorded : missing()],
       ['Answered on this call, as the record stands', told(c.answered)],
       ['Left with someone on this call, as the record stands', told(c.left)],
+      ...(c.line && c.answered !== null && c.line.answers !== c.answered ? [['Why the two answer counts differ', CALLS_WORDS.differ(c.line.answers, c.answered)] as [string, string]] : []),
     ]);
   }
   if (untied) b.paragraph(CALLS_WORDS.untied(untied));
