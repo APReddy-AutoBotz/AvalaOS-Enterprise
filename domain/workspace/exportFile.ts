@@ -85,14 +85,30 @@ const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[A-Za-z]{2,}$/;
 /** True when a value is only an email address (a sentence that mentions one is not). */
 export const isEmailAddress = (s: string) => EMAIL.test(s.trim());
 
+/** An email address anywhere inside a text. */
+const ADDRESS_INSIDE = /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[A-Za-z]{2,}/;
+
 /**
- * The addresses the reader knows, in lower case, each with what stands for it in the file: a member's name (or
- * EMAIL_LEFT_OUT when the name is empty), and EMAIL_LEFT_OUT for a pending invitation.
+ * What stands for a member in the file: their name, unless the name is empty, is itself an email address or holds
+ * one (a profile can carry the address as its name), when it is EMAIL_LEFT_OUT. So an address never comes back
+ * into the file by way of a name, whether a member's address is being replaced or the name is written as it is.
+ */
+export function standInFor(name: string | null | undefined): string {
+  const n = (name ?? '').trim();
+  return !n || isEmailAddress(n) || ADDRESS_INSIDE.test(n) ? EMAIL_LEFT_OUT : n;
+}
+
+/** A member's name as the file writes it: "Not recorded" when empty, else standInFor. */
+const nameInFile = (name: string | null | undefined) => ((name ?? '').trim() ? standInFor(name) : NAME_NOT_RECORDED);
+
+/**
+ * The addresses the reader knows, in lower case, each with what stands for it in the file: a member's name
+ * (standInFor), and EMAIL_LEFT_OUT for a pending invitation.
  */
 export function addressBook(people: ExportInput['people'], invited: readonly string[] = []): Map<string, string> {
   const book = new Map<string, string>();
   for (const address of invited) if (address.trim()) book.set(address.trim().toLowerCase(), EMAIL_LEFT_OUT);
-  for (const p of people) if (p.email?.trim()) book.set(p.email.trim().toLowerCase(), p.name.trim() || EMAIL_LEFT_OUT);
+  for (const p of people) if (p.email?.trim()) book.set(p.email.trim().toLowerCase(), standInFor(p.name));
   return book;
 }
 
@@ -132,7 +148,7 @@ export const exportDocument = (doc: DocTree): ExportDocument => ({ type: doc.typ
 
 /** The file, from what was read. Names replace people's ids; nothing here reads or adds anything. */
 export function buildExportFile(input: ExportInput) {
-  const names = new Map(input.people.map(p => [p.userId, p.name.trim() || NAME_NOT_RECORDED]));
+  const names = new Map(input.people.map(p => [p.userId, nameInFile(p.name)]));
   const nameOf = (id: string | null | undefined) => (id ? names.get(id) ?? NAME_NOT_RECORDED : null);
   // A history row's old and new values may be a person's id (the owner of a work item): shown as the name.
   const valueOf = (v: string | null) => (v && names.has(v) ? names.get(v)! : v);
@@ -142,10 +158,10 @@ export function buildExportFile(input: ExportInput) {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAt: input.exportedAt,
-    exportedBy: input.exportedByName?.trim() || NAME_NOT_RECORDED,
+    exportedBy: nameInFile(input.exportedByName),
     about: [...EXPORT_ABOUT],
     workspace: { ...input.workspace },
-    people: input.people.map(p => ({ name: p.name.trim() || NAME_NOT_RECORDED, role: p.role, job: p.job ?? null, canApprove: p.canApprove ?? false, since: p.since ?? null })),
+    people: input.people.map(p => ({ name: nameInFile(p.name), role: p.role, job: p.job ?? null, canApprove: p.canApprove ?? false, since: p.since ?? null })),
     applications: input.applications,
     settings: input.settings,
     processes: input.processes.map(p => ({
@@ -159,8 +175,8 @@ export function buildExportFile(input: ExportInput) {
         revisions: p.revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, savedAt: r.updatedAt ?? null, approvedAt: r.approvedAt, approvedBy: nameOf(r.approvedBy) })),
         workingDraft: p.workingDraft,
         approvedVersions: p.versions.map(v => ({
-          number: v.number, revNo: v.revNo, approvedAt: v.approvedAt, approvedBy: v.approvedByName?.trim() || nameOf(v.approvedById) || NAME_NOT_RECORDED, reason: v.reason,
-          keptAt: v.keptAt, keptBy: v.keptAt ? v.keptByName?.trim() || NAME_NOT_RECORDED : null,
+          number: v.number, revNo: v.revNo, approvedAt: v.approvedAt, approvedBy: v.approvedByName?.trim() ? nameInFile(v.approvedByName) : nameOf(v.approvedById) || NAME_NOT_RECORDED, reason: v.reason,
+          keptAt: v.keptAt, keptBy: v.keptAt ? nameInFile(v.keptByName) : null,
           ...(v.number === null ? { note: APPROVED_BEFORE_COPIES } : {}),
           record: v.model, documents: docs(v.documents),
         })),
