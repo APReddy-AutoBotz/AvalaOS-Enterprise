@@ -44,6 +44,7 @@ import { watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
 import { passesLeft, readingVersionText, REUSE, reusablePasses, reusedReport, type FailedRun, type ReusedPass } from '../../../domain/extract/reuse.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
 } from '../../../domain/ai/providers.ts';
@@ -566,6 +567,9 @@ async function createRun(req: Request, body: any): Promise<Response> {
   const rows: any[] = await rest(`process_sources?process_id=eq.${processId}&id=in.(${sourceIds.join(',')})&archived_at=is.null&select=source_key,title,kind,format,inferred,segments`);
   if (!Array.isArray(rows) || rows.length !== new Set(sourceIds).size) return fail(404, 'SOURCE_NOT_FOUND', 'A source was not found for this process.');
   const sources = rows.map(r => ({ sourceId: r.source_key, title: r.title, kind: r.kind || r.format, segments: r.segments, ...(r.inferred ? { inferred: true } : {}) }));
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts).
+  const kept = await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(workspaceId)}`, { headers: service() }), { action: 'read', sourceKeys: sources.map(s => String(s.sourceId)) });
+  if (kept) return fail(kept.status, kept.code, kept.message);
   const total = sources.reduce((n, s) => n + s.segments.reduce((k: number, x: any) => k + String(x?.text ?? '').length, 0), 0);
   if (total > LIMITS.maxTotalChars * 2) return fail(413, 'TOO_LARGE', 'The sources are too large for one extraction.');
   const processName = String(procRows[0].name ?? '');

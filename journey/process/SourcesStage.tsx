@@ -23,6 +23,7 @@ import { StartInOwnWords } from './StartInOwnWords.tsx';
 import { StartFromTypical } from './StartFromTypical.tsx';
 import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
+import { KEPT_SOURCES_LINE, sourcesForAi } from '../../domain/ai/keepFromAi.ts';
 
 const STATUS_TEXT: Record<ExtractionRow['status'], string> = {
   queued: 'Starting…', running: 'Reading each source…', merging: 'Combining what the sources say…', reviewing: 'Checking the flow…',
@@ -53,6 +54,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const [uploading, setUploading] = React.useState<string | null>(null);
   const [run, setRun] = React.useState<ExtractionRow | null>(null);
   const [selected, setSelected] = React.useState<Set<string> | null>(null);
+  // With the workspace keeping a person's own words away from the AI (#383), their sources are not ticked for a
+  // reading and cannot be: the server would refuse the whole reading. Unread setting: left unticked, the safer side.
+  const [keep, setKeep] = React.useState(false);
+  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
@@ -83,7 +88,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   }, [run?.id, run?.status, store, processId]);
 
   const active = (sources ?? []).filter(s => !s.archived);
-  const chosen = selected ?? new Set(active.map(s => s.id));
+  const readable = new Set(sourcesForAi(active, keep).map(s => s.id));
+  const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
+  const keptOut = active.length - readable.size;
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -183,11 +190,12 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <span className="hidden w-28 text-right sm:block" aria-hidden>Added</span>
             {canEdit && <span className="hidden w-16 sm:block" aria-hidden />}
           </div>
+          {canEdit && keptOut > 0 && <p data-testid="kept-sources" className="border-b border-slate-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{KEPT_SOURCES_LINE}</p>}
           <ul className="divide-y divide-slate-100">
             {sources.map(s => (
               <li key={s.id} data-testid="source-row" className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
                 {canEdit && (s.archived ? <span className="w-4" aria-hidden /> : (
-                  <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)}
+                  <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)} disabled={!readable.has(s.id)}
                     onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSelected(n); }} />
                 ))}
                 <KindMark format={s.format} />
