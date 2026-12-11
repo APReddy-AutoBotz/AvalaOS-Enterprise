@@ -1,0 +1,133 @@
+# The backup's restore, rehearsed on a scratch database (overnight plan of 11 December 2026, first chat, block 2;
+# claude/production-checklist-10-dec.md, item 7). Run by hand only, from "Run workflow".
+#
+# It opens a backup as the nightly backup writes it (.github/workflows/backup.yml), restores it into a Postgres 17
+# started inside this job, with the scratch stand-ins for Supabase's own parts (supabase/scratch/), and checks:
+#   1. the restore finished with no error;
+#   2. every table holds the number of rows the backup recorded;
+#   3. the same tables, columns, constraints, indexes, views, row rules, functions and triggers as a database built
+#      from the repository's migrations (supabase/scratch/compare-shape.mjs --restore), with what a backup cannot
+#      carry named (rights, scheduled jobs);
+#   4. the sign-up triggers on the accounts are back; the scheduled jobs are named as not brought back.
+# Its log shows names and counts only, never a row: the repository and its logs are public.
+#
+# backup = made-up (the default): no secret and no real data. It fills a scratch database with made-up rows, writes
+#   a backup with the nightly job's own steps under a throwaway passphrase, restores it (must pass), then two
+#   damaged backups, one missing a table and one missing a trigger (each must fail).
+# backup = nightly: the encrypted backup a run of "Nightly database backup" kept (give its run id), opened with the
+#   secret BACKUP_PASSPHRASE. Its first run waits for the owner's yes.
+#
+# What it does not prove: a restore into Supabase itself (its real accounts service, Vault, grants put back). The
+# runbook claude/runbook-restore-from-backup-10-dec.md says how, and what to check there.
+name: Restore rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: 'made-up (no secret, no real data) or nightly (a nightly run''s own backup)'
+        type: choice
+        options: [made-up, nightly]
+        default: made-up
+      run_id:
+        description: 'For nightly: the id of the "Nightly database backup" run whose backup to restore'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: restore-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    name: Restore rehearsal (${{ inputs.backup }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a local Postgres 17
+        # The nightly backup is written by Postgres 17's tools, which an older pg_restore cannot read.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-17
+          bin=/usr/lib/postgresql/17/bin
+          "$bin/postgres" --version
+          sudo cp supabase/scratch/extensions/* "$("$bin/pg_config" --sharedir)/extension/"
+          data="$RUNNER_TEMP/pgdata"; sock="$RUNNER_TEMP/pgsock"
+          mkdir -p "$sock"
+          "$bin/initdb" -D "$data" -U supabase_admin --auth=trust -E UTF8 >/dev/null
+          "$bin/pg_ctl" -D "$data" -o "-k $sock -c listen_addresses=" -l "$RUNNER_TEMP/pg.log" -w start
+          echo "PGHOST=$sock" >> "$GITHUB_ENV"
+          echo "PGUSER=supabase_admin" >> "$GITHUB_ENV"
+          echo "PATH=$bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Build the reference from the migrations
+        run: BUILD_ONLY=1 SHAPE_OUT="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/run.sh
+
+      - name: Made-up backups, written the nightly way
+        if: inputs.backup == 'made-up'
+        run: |
+          set -euo pipefail
+          psql -X -q -v ON_ERROR_STOP=1 -U postgres -d avala_scratch -f supabase/scratch/made-up-rows.sql
+          PASSPHRASE="$(openssl rand -base64 48)"; echo "::add-mask::$PASSPHRASE"
+          echo "PASSPHRASE=$PASSPHRASE" >> "$GITHUB_ENV"
+          supabase/scratch/made-up-backup.sh "$RUNNER_TEMP/backups"
+
+      - name: The made-up backup comes back whole
+        if: inputs.backup == 'made-up'
+        run: REF_SHAPE="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/restore.sh "$RUNNER_TEMP/backups/good.tar.gpg"
+
+      - name: Each damaged backup turns it red
+        # A backup missing a table, and one missing a trigger, must each fail the rehearsal; if either passed, the
+        # checks above could pass a damaged backup too.
+        if: inputs.backup == 'made-up'
+        run: |
+          set -uo pipefail
+          for damaged in missing-table missing-trigger; do
+            GITHUB_STEP_SUMMARY=/dev/null REF_SHAPE="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/restore.sh "$RUNNER_TEMP/backups/$damaged.tar.gpg" > "$RUNNER_TEMP/$damaged.log" 2>&1 && status=0 || status=$?
+            if [ "$status" -ne 1 ]; then echo "::error::The $damaged backup was not caught (exit $status)."; cat "$RUNNER_TEMP/$damaged.log"; exit 1; fi
+            echo "The $damaged backup failed, as it must:"; grep -E '^::error::' "$RUNNER_TEMP/$damaged.log" | sed 's/^::error::/  /' | head -3
+          done
+          echo "### Damaged backups" >> "$GITHUB_STEP_SUMMARY"
+          echo "A backup missing a table and one missing a trigger each failed the rehearsal, as they must." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The nightly backup to restore
+        if: inputs.backup == 'nightly'
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then echo "::error::Give the run id (a number) of the Nightly database backup run to restore."; exit 1; fi
+          if [ -z "$PASSPHRASE" ]; then echo "::error::The secret BACKUP_PASSPHRASE is not set."; exit 1; fi
+
+      - uses: actions/download-artifact@v4
+        if: inputs.backup == 'nightly'
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: avala-database-*
+          path: ${{ runner.temp }}/nightly
+          merge-multiple: true
+
+      - name: The nightly backup comes back whole
+        if: inputs.backup == 'nightly'
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          file=$(ls "$RUNNER_TEMP"/nightly/avala-*.tar.gpg | head -1)
+          REF_SHAPE="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/restore.sh "$file"
+
+      - name: The server's log, when the made-up rehearsal failed
+        # Made-up rows only: after a nightly backup the server's own messages could quote a value, so they stay out
+        # of this public log.
+        if: failure() && inputs.backup == 'made-up'
+        run: grep -E 'ERROR|FATAL' "$RUNNER_TEMP/pg.log" | sed -E 's/DETAIL.*//' | tail -n 30 || true
