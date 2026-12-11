@@ -33,7 +33,8 @@ export async function readWorkspaceContent(store: JourneyStore, workspace: Works
 
   tick(stepLine('who works here'));
   const me = await attempt(wsWhere, 'who is downloading', () => store.currentUser());
-  const people = (await attempt(wsWhere, 'the people', () => store.listPeople(workspace.id)))?.members ?? [];
+  const listed = await attempt(wsWhere, 'the people', () => store.listPeople(workspace.id));
+  const people = listed?.members ?? [];
   done++;
   tick(stepLine('the applications and settings'));
   const applications = (await attempt(wsWhere, 'the applications', () => store.listApplications(workspace.id))) ?? [];
@@ -64,7 +65,9 @@ export async function readWorkspaceContent(store: JourneyStore, workspace: Works
     exportedAt: now().toISOString(), exportedByName: myName,
     workspace: { id: workspace.id, name: workspace.name, organizationName: workspace.organizationName },
     // Email addresses are dropped here: buildExportFile never receives them.
-    people: people.map(p => ({ userId: p.userId, name: p.name, role: p.role, job: p.job, canApprove: p.canApprove, since: p.since })),
+    // Their addresses go in only to be replaced by their names wherever they appear (exportFile.ts, withoutAddresses).
+    people: people.map(p => ({ userId: p.userId, name: p.name, role: p.role, job: p.job, canApprove: p.canApprove, since: p.since, email: p.email })),
+    invited: (listed?.invites ?? []).map(i => i.email),
     applications,
     settings: assessment || documents ? { assessment: assessment?.settings ?? null, documents: documents ?? null } : null,
     processes, boards, problems,

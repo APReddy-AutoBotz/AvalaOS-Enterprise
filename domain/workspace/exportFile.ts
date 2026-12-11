@@ -4,7 +4,8 @@
 //
 // Never in the file: an AI key or any other secret (none is read); anything of another workspace (only this
 // workspace's rows are read, and the file is checked for it in the test); walkthrough requests (not read); a
-// person's email address (people go by name; a value that is only an email address is replaced, below).
+// member's or an invited person's email address, wherever it appears (the review of 11 December 2026: the product
+// itself writes a person's address into some sources' titles). People go by name; see withoutAddresses, below.
 import type { DocTree } from '../docs/tree.ts';
 import { docShort } from '../docs/tree.ts';
 import { toMarkdown } from '../docs/markdown.ts';
@@ -26,7 +27,7 @@ export const EXPORT_ABOUT: readonly string[] = [
   'Each process has its sources with their text, its record (the working draft and every approved version), its documents as Markdown, its requirements, its work proposals, its review comments and its history.',
   'Each board has its sprints and its work items, with their comments and their history.',
   'People are given by name and role.',
-  "Email addresses are left out: people's addresses are not in the file, and a value that was only an email address reads \"" + EMAIL_LEFT_OUT + '". Text a person wrote is kept as it was written.',
+  "Email addresses: wherever a member's address appears, in any text, it is replaced by that member's name, and an invited person's address by \"" + EMAIL_LEFT_OUT + '". A value that is only an email address reads "' + EMAIL_LEFT_OUT + '". Any other address inside a text (a supplier\'s in a source, say) is kept as it was written, since it is the workspace\'s own content.',
   'Not in the file: AI keys or any other secret, the AI use records, walkthrough requests, and anything of another workspace.',
   'An approved version\'s documents are as they were kept at approval. "documents" are built as the Documents page shows them now, from the working draft (or the approved record when there is none), without the evidence pack.',
   'Anything that could not be read is listed under "problems", with where it was.',
@@ -41,8 +42,10 @@ export interface ExportInput {
   exportedAt: string;
   exportedByName: string | null;
   workspace: { id: string; name: string; organizationName: string };
-  /** Members, from the people the admin sees; an email address passed in is never written. */
+  /** Members, from the people the admin sees. Their email addresses are never written: each is replaced by the name. */
   people: { userId: string; name: string; role: string; job?: string | null; canApprove?: boolean; since?: string | null; email?: string | null }[];
+  /** Pending invitations' email addresses, never written: each is replaced by EMAIL_LEFT_OUT. */
+  invited?: string[];
   applications: unknown[];
   settings: { assessment: unknown; documents: unknown } | null;
   processes: ProcessInput[];
@@ -83,18 +86,45 @@ const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[A-Za-z]{2,}$/;
 export const isEmailAddress = (s: string) => EMAIL.test(s.trim());
 
 /**
- * Every string that is only an email address, anywhere in a value, replaced. Text with an address inside it is
- * left as written: it is the workspace's own content. Keys are kept.
+ * The addresses the reader knows, in lower case, each with what stands for it in the file: a member's name (or
+ * EMAIL_LEFT_OUT when the name is empty), and EMAIL_LEFT_OUT for a pending invitation.
  */
+export function addressBook(people: ExportInput['people'], invited: readonly string[] = []): Map<string, string> {
+  const book = new Map<string, string>();
+  for (const address of invited) if (address.trim()) book.set(address.trim().toLowerCase(), EMAIL_LEFT_OUT);
+  for (const p of people) if (p.email?.trim()) book.set(p.email.trim().toLowerCase(), p.name.trim() || EMAIL_LEFT_OUT);
+  return book;
+}
+
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Every string in a value with the known addresses replaced wherever they appear, in any letter case, but never
+ * inside a longer address; then a string that is still only an email address replaced by EMAIL_LEFT_OUT. Any other
+ * address inside a text is kept as written: it is the workspace's own content. Keys are kept.
+ */
+export function withoutAddresses<T>(value: T, book: ReadonlyMap<string, string>): T {
+  const keys = [...book.keys()].sort((a, b) => b.length - a.length);
+  const known = keys.length ? new RegExp(`(?<![A-Za-z0-9._%+-])(?:${keys.map(escaped).join('|')})(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, 'gi') : null;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      const named = known ? v.replace(known, m => book.get(m.toLowerCase()) ?? EMAIL_LEFT_OUT) : v;
+      return isEmailAddress(named) ? EMAIL_LEFT_OUT : named;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(value) as T;
+}
+
+/** withoutAddresses with no address known: only a value that is wholly an email address is replaced. */
 export function withoutEmailAddresses<T>(value: T): T {
-  if (typeof value === 'string') return (isEmailAddress(value) ? EMAIL_LEFT_OUT : value) as T;
-  if (Array.isArray(value)) return value.map(withoutEmailAddresses) as T;
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = withoutEmailAddresses(v);
-    return out as T;
-  }
-  return value;
+  return withoutAddresses(value, new Map());
 }
 
 /** A document as Markdown, with its plain name. */
@@ -156,7 +186,7 @@ export function buildExportFile(input: ExportInput) {
     })),
     problems: input.problems,
   };
-  return withoutEmailAddresses(file);
+  return withoutAddresses(file, addressBook(input.people, input.invited));
 }
 export type WorkspaceExport = ReturnType<typeof buildExportFile>;
 
@@ -186,7 +216,7 @@ export function problemLine(p: ExportProblem): string {
 export const CONTENT_WORDS = {
   title: "Download this workspace's content",
   why: "One file with everything this workspace holds: each process with its sources' text, its record and every approved version, its documents, requirements, work proposals and review comments; each board with its items, comments and history; and the people by name and role.",
-  leftOut: 'Left out: email addresses, AI keys and any other secret, walkthrough requests, and anything of another workspace.',
+  leftOut: "Left out: members' and invited people's email addresses (members are named instead), AI keys and any other secret, walkthrough requests, and anything of another workspace.",
   format: 'The file is JSON, which other tools can read. Each document is in it as Markdown.',
   button: 'Download the content',
   again: 'Download it again',

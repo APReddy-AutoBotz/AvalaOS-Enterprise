@@ -10,7 +10,7 @@ test('an admin downloads the whole workspace as one file; it holds the process a
   await openSettings(page, 'Content');
   const panel = page.getByTestId('workspace-content');
   await expect(panel.getByRole('heading', { name: "Download this workspace's content" })).toBeVisible();
-  await expect(panel).toContainText('Left out: email addresses, AI keys and any other secret');
+  await expect(panel).toContainText("Left out: members' and invited people's email addresses (members are named instead), AI keys and any other secret");
 
   const [download] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download the content' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^avala-os-finance-operations-content-\d{4}-\d{2}-\d{2}\.json$/);

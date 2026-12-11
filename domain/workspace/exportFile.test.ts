@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WorkItem } from '../workitems/board.ts';
-import { APPROVED_BEFORE_COPIES, buildExportFile, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
+import { addressBook, APPROVED_BEFORE_COPIES, buildExportFile, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutAddresses, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
 
 const workItem: WorkItem = {
   id: 'i1', projectId: 'b1', parentId: null, type: 'story', title: 'Read invoices', description: '', acceptance: [], status: 'todo',
@@ -54,7 +54,7 @@ test('the file says what it is, and holds no person\'s email address', () => {
   assert.ok(!text.includes('old.style@made-up.example'));
   assert.ok(text.includes(EMAIL_LEFT_OUT));
   assert.ok(text.includes('Write to ap-team@made-up.example when an invoice is late.'));
-  assert.ok(file.about.some(l => l.includes('Email addresses are left out')));
+  assert.ok(file.about.some(l => l.startsWith("Email addresses: wherever a member's address appears") && l.includes("an invited person's address") && l.includes('is kept as it was written')));
   assert.ok(file.about.some(l => l.includes('AI keys')));
 });
 
@@ -95,4 +95,33 @@ test('the file name and the summary line', () => {
   const withProblems = buildExportFile(input({ problems: [{ where: 'The process Supplier invoices', what: 'the history' }, { where: 'The board Invoice automation', what: 'the sprints' }] }));
   assert.match(exportSummary(withProblems), /2 parts could not be read; they are listed below and in the file\.$/);
   assert.equal(problemLine(withProblems.problems[0]!), 'The process Supplier invoices: the history could not be read.');
+});
+
+// The review of 11 December 2026: a member's address inside a longer text reached the file (the product itself writes
+// one into a source's title, "Answers from <address>, 11 Dec 2026"). Each is replaced by the member's name wherever it
+// appears; an invited person's by EMAIL_LEFT_OUT; any other address inside a text is the workspace's own content.
+test("a member's address is replaced by the name wherever it appears; an invited person's is left out", () => {
+  const file = buildExportFile(input({
+    invited: ['Neha.Iyer@Made-Up.example'],
+    processes: [{ ...input().processes[0]!, sources: [{
+      ...input().processes[0]!.sources[0]!,
+      title: 'Answers from asha.rao@made-up.example, 11 Dec 2026',
+      passages: [{ locator: { paragraph: 1 }, kind: 'paragraph', text: 'ASHA.RAO@MADE-UP.EXAMPLE asked neha.iyer@made-up.example and vikram@made-up.example; write to ap-team@made-up.example.' }],
+    }] }],
+  }));
+  const text = JSON.stringify(file);
+  for (const gone of ['asha.rao@', 'ASHA.RAO@', 'vikram@', 'neha.iyer@', 'Neha.Iyer@']) assert.ok(!text.includes(gone), gone);
+  const source = file.processes[0]!.sources[0]!;
+  assert.equal(source.title, 'Answers from Asha Rao, 11 Dec 2026');
+  assert.equal(source.passages![0]!.text, `Asha Rao asked ${EMAIL_LEFT_OUT} and Vikram Shah; write to ap-team@made-up.example.`);
+});
+
+test('a known address is matched whole, never inside a longer one, and a member with no name is left out', () => {
+  const book = addressBook([{ userId: 'u1', name: 'Asha Rao', role: 'admin', email: 'asha@made-up.example' }, { userId: 'u2', name: ' ', role: 'viewer', email: 'nobody@made-up.example' }]);
+  assert.deepEqual(withoutAddresses({ a: ['masha@made-up.example wrote', 'see asha@made-up.example.org', 'see asha@made-up.examples', 'to asha@made-up.example.'] }, book),
+    { a: ['masha@made-up.example wrote', 'see asha@made-up.example.org', 'see asha@made-up.examples', 'to Asha Rao.'] });
+  assert.equal(withoutAddresses('nobody@made-up.example', book), EMAIL_LEFT_OUT);
+  assert.equal(withoutAddresses('Ask nobody@made-up.example (a viewer)', book), `Ask ${EMAIL_LEFT_OUT} (a viewer)`);
+  assert.equal(withoutAddresses('asha@made-up.example', book), 'Asha Rao', 'a value that is only a member\'s address gives the name');
+  assert.deepEqual(withoutAddresses({ 'asha@made-up.example': 1 }, book), { 'asha@made-up.example': 1 }, 'keys are kept');
 });

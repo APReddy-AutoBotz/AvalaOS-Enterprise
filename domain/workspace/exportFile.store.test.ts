@@ -143,3 +143,21 @@ test('a read that fails is listed with where it was, and the rest is still read'
   assert.ok(file.boards[0]!.items!.length > 0);
 });
 
+
+// The review of 11 December 2026: the product itself writes a person's address into a source's title ("Answers from
+// <address>, 11 Dec 2026"). Through the reader, each member's address becomes their name, wherever it appears.
+test("a member's address inside a source's title and text reaches the file as their name", async () => {
+  const store = createMemoryStore({ demo });
+  const ws = (await store.listWorkspaces())[0]!;
+  const me = (await store.listPeople(ws.id)).members.find(p => p.email)!;
+  assert.ok(me, 'the demo has a member with an address');
+  const process = (await store.listProcesses(ws.id))[0]!;
+  await store.addSource(process.id, { key: 'ans-9', title: `Answers from ${me.email}, 11 Dec 2026`, fileName: 'answers.txt', format: 'txt', kind: 'other', inferred: false, warnings: [], byteSize: 60,
+    segments: [{ id: 's1', sourceId: 'ans-9', kind: 'paragraph', text: `Confirmed by ${me.email!.toUpperCase()} on the call.`, locator: { paragraph: 1 } as never }] });
+  const file = await readWorkspaceContent(store, ws);
+  const text = JSON.stringify(file);
+  assert.ok(!text.toLowerCase().includes(me.email!.toLowerCase()), 'the address is nowhere in the file');
+  const source = file.processes.flatMap(p => p.sources).find(s => s.key === 'ans-9')!;
+  assert.equal(source.title, `Answers from ${me.name}, 11 Dec 2026`);
+  assert.equal(source.passages![0]!.text, `Confirmed by ${me.name} on the call.`);
+});
