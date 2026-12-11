@@ -28,6 +28,7 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
 import { keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type KeptInputs, type KeptLook } from '../../domain/docs/keep.ts';
@@ -37,6 +38,7 @@ import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type Vers
 import type { StandIn } from './standIns.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
+import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
 
 interface StoredRevision extends RevisionRow { processId: string; model: ProcessModel }
 /** A kept version (package 14), as the database's approved_versions holds it. */
@@ -50,7 +52,7 @@ interface State {
   revisions: StoredRevision[];
   edits: (EditRow & { processId: string })[];
   sources: (SourceRow & { processId: string; segments: IngestSegment[] })[];
-  assessments?: { processId: string; revisionId: string; decisions: Decisions; result: unknown }[];
+  assessments?: { processId: string; revisionId: string; decisions: Decisions; result: unknown; /** When the row was last written, as the database stamps it (block 1 of 10 December). */ updatedAt?: string }[];
   requirements?: Record<string, StoredRequirement[]>;
   docEdits?: Record<string, SectionEdit[]>;
   sectionComments?: (SectionComment & { processId: string })[];
@@ -59,6 +61,8 @@ interface State {
   projects?: (Project & { workspaceId: string })[];
   workItems?: WorkItem[];
   settings?: { workspaceId: string; assessment: AssessmentSettings; updatedBy: string; updatedAt: string }[];
+  /** Workspaces that keep a person's own words away from the AI (#383). Switched in Settings → AI once that is built. */
+  keepFromAi?: string[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
   /** Keep what people type, say or note away from the AI: who switched it and when, as the database records them. */
   keep?: { workspaceId: string; on: boolean; byId: string | null; at: string | null }[];
@@ -104,6 +108,11 @@ export { emptyModel };
 
 const uuid = () => globalThis.crypto.randomUUID();
 const now = () => new Date().toISOString();
+/** A row's stamp, as the database's touch trigger writes it: always later than the last one this page gave. */
+let lastStamp = '';
+const stampNow = () => { let t = now(); if (t <= lastStamp) t = new Date(Date.parse(lastStamp) + 1).toISOString(); lastStamp = t; return t; };
+/** A save refused because the row changed since it was read (domain/docs/readStamp.ts). */
+const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
 const strip = ({ processId: _p, model: _m, ...row }: StoredRevision): RevisionRow => row;
 
 export interface MemoryStoreOptions {
@@ -307,6 +316,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       save();
       return chosen;
     },
+    async getKeepFromAi(workspaceId) { requireMe(); return (state.keepFromAi ?? []).includes(workspaceId); },
     async getSettings(workspaceId) {
       requireMe();
       const row = (state.settings ?? []).find(x => x.workspaceId === workspaceId);
@@ -751,7 +761,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (state.ai) delete state.ai[workspaceId];
       save();
     },
-    async testWorkspaceAi() { throw new StoreError(501, `Testing a key needs the server; it is not available ${where}.`); },
+    async testWorkspaceAi(workspaceId) {
+      // Only the browser tests' stand-in answers a test (window.__avalaKeyTest); it records the result as journey-ai
+      // does, whether the key works or not, then refuses as the server would.
+      const answer = options.standIn?.keyTest?.() ?? null;
+      if (!answer) throw new StoreError(501, `Testing a key needs the server; it is not available ${where}.`);
+      adminOf(workspaceId, true);
+      const ai = state.ai?.[workspaceId];
+      if (!ai) throw new StoreError(404, 'This workspace has no key of its own to test.');
+      state.ai = { ...(state.ai ?? {}), [workspaceId]: { ...ai, lastTestedAt: now(), lastTestOk: answer.ok } };
+      save();
+      if (!answer.ok) throw new StoreError(502, KEY_TEST_REFUSED, 'PROVIDER_AUTH');
+      return { model: ai.model, source: 'workspace' };
+    },
     async getMyName() { requireMe(); return nameOf(); },
     async setMyName(raw) {
       const me = requireMe();
@@ -768,7 +790,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async setNeedsEmail(on) { requireMe(); state.needsEmail = on; save(); },
     // The in-browser store has no AI, so it has no AI use and no allowance to report.
     // Browser tests only: the platform owner's line about the platform key, when a test set one (standIns.ts).
-    async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
+    async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: options.standIn?.allowance?.() ?? null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
+    // The in-browser store has no allowance; a browser test may stand one in (window.__avalaAllowance, standIns.ts).
+    async getAiAllowance(workspaceId) { peopleOf(workspaceId); return options.standIn?.allowance?.() ?? null; },
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
@@ -950,35 +974,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       workspaceOf(processId);
       return structuredClone((state.proposals ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
     },
-    async saveProposals(processId, rows) {
+    async saveProposals(processId, rows, readAt) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Changing work items needs the editor or admin role.');
+      if (!demo) state = { ...state, proposals: load().proposals ?? state.proposals };
       state.proposals ??= {};
       const list = state.proposals[processId] ?? [];
-      for (const r of rows) { const i = list.findIndex(x => x.key === r.key); if (i >= 0) list[i] = structuredClone(r); else list.push(structuredClone(r)); }
+      // A person's save is refused whole when any row it names has moved on since it was read.
+      if (movedKeys(readAt, k => list.find(x => x.key === k)?.updatedAt ?? null).length) throw changedMeanwhile();
+      const stamps: Record<string, string> = {};
+      for (const r of rows) {
+        const at = stampNow();
+        stamps[r.key] = at;
+        const row = { ...structuredClone(r), updatedAt: at };
+        const i = list.findIndex(x => x.key === r.key); if (i >= 0) list[i] = row; else list.push(row);
+      }
       state.proposals[processId] = list;
       save();
+      return stamps;
     },
     async listDocumentEdits(processId) {
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.docEdits ?? {})[processId] ?? []);
     },
-    async saveDocumentEdit(processId, edit) {
+    async saveDocumentEdit(processId, edit, readAt?: ReadAt) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Editing documents needs the editor or admin role.');
+      if (!demo) state = { ...state, docEdits: load().docEdits ?? state.docEdits };
       state.docEdits ??= {};
       const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey);
+      if (movedOn(readAt, was?.updatedAt ?? null)) throw changedMeanwhile();
       if (!was || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
       const list = (state.docEdits[processId] ?? []).filter(e => !(e.docType === edit.docType && e.sectionKey === edit.sectionKey));
-      list.push({ ...structuredClone(edit), updatedBy: state.me?.email, updatedAt: new Date().toISOString() });
+      const at = stampNow();
+      list.push({ ...structuredClone(edit), updatedBy: state.me?.email, updatedAt: at });
       state.docEdits[processId] = list;
       save();
+      return at;
     },
-    async removeDocumentEdit(processId, docType, sectionKey) {
+    async removeDocumentEdit(processId, docType, sectionKey, readAt?: ReadAt) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Editing documents needs the editor or admin role.');
+      if (!demo) state = { ...state, docEdits: load().docEdits ?? state.docEdits };
       state.docEdits ??= {};
+      if (movedOn(readAt, (state.docEdits[processId] ?? []).find(e => e.docType === docType && e.sectionKey === sectionKey)?.updatedAt ?? null)) throw changedMeanwhile();
       if ((state.docEdits[processId] ?? []).some(e => e.docType === docType && e.sectionKey === sectionKey)) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, 'removed', [`${docType}:${sectionKey}`]);
       state.docEdits[processId] = (state.docEdits[processId] ?? []).filter(e => !(e.docType === docType && e.sectionKey === sectionKey));
       save();
@@ -1126,9 +1166,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const rows = (state.assessments ?? []).filter(a => a.processId === processId);
       return rows.length ? structuredClone(rows[rows.length - 1].decisions) : emptyDecisions();
     },
+    async getAssessmentRead(processId) {
+      requireMe();
+      workspaceOf(processId);
+      if (!demo) state = { ...state, assessments: load().assessments ?? state.assessments };
+      const rows = (state.assessments ?? []).filter(a => a.processId === processId);
+      const last = rows[rows.length - 1];
+      return { decisions: last ? structuredClone(last.decisions) : emptyDecisions(), stamp: last ? { revisionId: last.revisionId, at: last.updatedAt ?? '' } : null };
+    },
     async saveAssessment(processId, input) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Saving the assessment needs the editor or admin role.');
+      if (input.read !== undefined) {
+        // A person's save: refused when the row it read has moved on, or another row was written since (the latest is not the one read).
+        if (!demo) state = { ...state, assessments: load().assessments ?? state.assessments };
+        const rows = (state.assessments ?? []).filter(a => a.processId === processId);
+        const last = rows[rows.length - 1];
+        const now = last ? `${last.revisionId}@${last.updatedAt ?? ''}` : null;
+        if (movedOn(input.read ? `${input.read.revisionId}@${input.read.at}` : null, now)) throw changedMeanwhile();
+      }
       // Only a change of people's choices, rate, costs or shape is recorded, not the computed result saved again.
       const prior = (state.assessments ?? []).filter(a => a.processId === processId);
       const before = prior.length ? prior[prior.length - 1].decisions : emptyDecisions();
@@ -1141,8 +1197,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!same(before.costs ?? null, input.decisions.costs ?? null)) noteChange(aw, processId, 'costs');
       if (!same(before.map ?? null, input.decisions.map ?? null)) noteChange(aw, processId, 'map_shape');
       state.assessments = (state.assessments ?? []).filter(a => !(a.processId === processId && a.revisionId === input.revisionId));
-      state.assessments.push({ processId, revisionId: input.revisionId, decisions: structuredClone(input.decisions), result: input.result });
+      const at = stampNow();
+      state.assessments.push({ processId, revisionId: input.revisionId, decisions: structuredClone(input.decisions), result: input.result, updatedAt: at });
       save();
+      return { revisionId: input.revisionId, at };
     },
     async history(processId) {
       requireMe();

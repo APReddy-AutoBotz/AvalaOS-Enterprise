@@ -7,13 +7,16 @@
 import React from 'react';
 import type { JourneyStore, Workspace, WorkspaceAi } from '../store/types.ts';
 import { AI_PROVIDERS, AiSettingsError, selectableProviders, validateAiChoice, validateApiKey, type AiNeed, type AiProvider } from '../../domain/ai/providers.ts';
-import { Button, ErrorNote, Field, troubleOf, Spinner, when } from '../ui.tsx';
+import { Button, ErrorNote, Field, troubleOf, Spinner } from '../ui.tsx';
 import { forgetVoice } from '../process/voice.ts';
+import { keyStateLine, mayTestKey } from '../../domain/ai/keyTest.ts';
+import { whenWithZone } from '../../domain/site/when.ts';
 
 const NEEDS: [AiNeed, string][] = [['transcription', 'Turning speech into text']];
 
 export function AiProviderSettings({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const isAdmin = workspace.role === 'admin';
+  const mayTest = mayTestKey(workspace.role);
   const demo = store.kind === 'demo';
   const [current, setCurrent] = React.useState<WorkspaceAi | null | undefined>(undefined);
   const [editing, setEditing] = React.useState(false);
@@ -62,9 +65,10 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
       setNotice('Saved. Test the key to make sure it works.');
     });
   };
+  // The server records the test's result whether the key works or not, so the line under the key is read again
+  // either way: a refused key reads "Tested …: it did not work." at once, with the provider's answer below it.
   const test = () => act(async () => {
-    const r = await store.testWorkspaceAi(workspace.id);
-    await load();
+    const r = await store.testWorkspaceAi(workspace.id).finally(() => load().catch(() => undefined));
     setNotice(`The ${r.source === 'workspace' ? 'key' : 'platform connection'} works with ${r.model}.`);
   });
   const remove = () => {
@@ -81,10 +85,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
       {current ? (
         <div className="mt-2 space-y-1 text-sm leading-6 text-slate-700" data-testid="ai-provider-state">
           <p>AI work in <span className="font-medium">{workspace.name}</span> runs on your own <span className="font-medium">{AI_PROVIDERS[current.provider].label}</span> key ending <span className="font-mono">{current.keyHint}</span>, with {AI_PROVIDERS[current.provider].modelLabel.toLowerCase()} <span className="font-mono">{current.model}</span>{current.endpoint ? <> at <span className="font-mono">{current.endpoint.replace(/^https:\/\//, '')}</span></> : null}. Avala OS's monthly allowance does not apply.</p>
-          <p className="text-xs text-slate-500">
-            {current.lastUsedAt ? `Last used ${when(current.lastUsedAt)}.` : 'Not used yet.'}{' '}
-            {current.lastTestedAt ? (current.lastTestOk ? `Tested ${when(current.lastTestedAt)}: it worked.` : `Tested ${when(current.lastTestedAt)}: it did not work.`) : 'Not tested yet.'}
-          </p>
+          <p className="text-xs text-slate-500" data-testid="ai-provider-key-state">{keyStateLine(current, iso => whenWithZone(iso))}</p>
           {missing.length > 0 && <p className="text-xs text-slate-500">Not available with this provider yet: {missing.join(', ').toLowerCase()}. Those features say so instead of using another key.</p>}
         </div>
       ) : (
@@ -130,7 +131,8 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
 
       {!showForm && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {current && <Button variant="secondary" disabled={busy} onClick={test}>{busy ? 'Testing…' : 'Test this key'}</Button>}
+          {current && mayTest && <Button variant="secondary" disabled={busy} onClick={test}>{busy ? 'Testing…' : 'Test this key'}</Button>}
+          {current && !mayTest && <p className="text-xs text-slate-500" data-testid="ai-provider-test-admins">An admin of this workspace can test the key.</p>}
           {isAdmin && current && <Button variant="ghost" disabled={busy} onClick={() => { setEditing(true); setNotice(null); setError(null); }}>Change</Button>}
           {isAdmin && current && <Button variant="ghost" disabled={busy} onClick={remove}>Stop using this key</Button>}
         </div>

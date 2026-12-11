@@ -17,6 +17,10 @@ export interface StandIn {
   run(task: string, segments: Segment[]): { data: unknown }; transcribe(): string; read(sources: ReadSources[]): unknown;
   /** The platform key's last refusal for the platform owner's line in Settings → AI, when a test set window.__avalaKeyTrouble. */
   keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
+  /** This month's allowance as the server would give it, when a test set window.__avalaAllowance (round 2, 11 December 2026). */
+  allowance?(): { source: 'workspace' | 'platform'; budget: number | null; used: number | null } | null;
+  /** "Test this key" as the server would answer it, when a test set window.__avalaKeyTest: whether the key works. */
+  keyTest?(): { ok: boolean } | null;
 }
 
 
@@ -41,7 +45,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; /** Each call's task and the sources its segments are labelled with (#383). */ __avalaStandInSent?: { task: string; sentFrom: string[] }[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -49,8 +53,19 @@ export function standInFromPage(): StandIn | undefined {
   const replies = page.__avalaStandIns;
   if (!replies || typeof replies !== 'object') return undefined;
   const log: StandInCall[] = (page.__avalaStandInLog = []);
+  const sent: { task: string; sentFrom: string[] }[] = (page.__avalaStandInSent = []);
   const used: Record<string, number> = {};
   return {
+    allowance() {
+      const a = page.__avalaAllowance;
+      if (!a || typeof a !== 'object') return null;
+      const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+      return { source: a.source === 'workspace' ? 'workspace' : 'platform', budget: n(a.budget), used: n(a.used) };
+    },
+    keyTest() {
+      const t = page.__avalaKeyTest;
+      return t && typeof t === 'object' ? { ok: t.ok === true } : null;
+    },
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
       return t && typeof t.at === 'string'
@@ -60,6 +75,8 @@ export function standInFromPage(): StandIn | undefined {
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);
       const said = task === 'discoveryQuestions' ? { said: segments.filter(x => x.id.startsWith('n:')).map(x => x.text) } : {};
+      // What the server's rule on a person's own words reads of this call (#383): the sources its segments are labelled with.
+      sent.push({ task, sentFrom: [...new Set(segments.map(x => x.sourceId).filter((x): x is string => typeof x === 'string' && x.length > 0))] });
       log.push(why ? { task, answered: false, why, ...said } : { task, answered: true, ...said });
       if (why) throw new StoreError(501, why);
       const data = byWords(standInReply(replies, used, task), segments);

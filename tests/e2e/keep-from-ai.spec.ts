@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { KEPT_FROM_AI, KEPT_FROM_AI_WORDS } from '../../domain/ai/keepFromAi.ts';
+import { KEPT_FROM_AI, KEPT_FROM_AI_WORDS, KEPT_SOURCES_LINE } from '../../domain/ai/keepFromAi.ts';
 
 test.use({
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
@@ -108,4 +108,96 @@ test('kept from the AI: Discovery\'s first reading of the person\'s own words sa
   await expect(discovery.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   const sources = await page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).sources.map((x: { key: string }) => x.key), KEY);
   expect(sources).toEqual(['own-1']);
+});
+
+// Review of 11 December 2026 (#383): with the setting on, the readings that send source passages leave a person's own
+// sources out and read the uploaded documents, and the Sources stage leaves those sources unticked with one line.
+// The process holds one uploaded document ("sop") and two sources of a person's own words ("own-1", Discovery's;
+// "ans-1", a saved call's), all made up. Each test fails if own-1 or ans-1 is ticked or sent while the setting is on.
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { __avalaStandInSent?: { task: string; sentFrom: string[] }[] }).__avalaStandInSent ?? []);
+
+async function withOwnSources(page: Page, keep: boolean): Promise<string> {
+  const processUrl = await sampleProcess(page);
+  await page.evaluate(({ KEY, keep }) => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    const p = s.processes[0];
+    const row = (key: string, title: string, text: string) => ({
+      id: `row-${key}`, key, title, fileName: `${key}.txt`, format: 'txt', kind: 'document', inferred: false, segmentCount: 1, warnings: [],
+      createdAt: new Date().toISOString(), archived: false, processId: p.id,
+      segments: [{ id: `${key}:1`, sourceId: key, kind: 'paragraph', text, locator: { section: '1' } }],
+    });
+    // The first step's own passage (the sample's SOP), so the step facts read it; then a change (profile facts) and a question (Ask, the look).
+    const words = 'Paper invoices received at the Pune office are scanned by the AP Clerk. Currently the team plans to move to a new tool. Who approves invoices above tolerance?';
+    s.sources.push(row('sop', 'Invoice SOP (made up)', `UPLOADED ${words}`), row('own-1', 'Described in own words (made up)', `OWNWORDS ${words}`), row('ans-1', 'Call notes (made up)', `ANSWERWORDS ${words}`));
+    if (keep) s.keepFromAi = [p.workspaceId];
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, { KEY, keep });
+  return processUrl;
+}
+
+test('kept from the AI: the Sources stage leaves a person\'s own sources unticked and says why; the document is ticked', async ({ page }) => {
+  test.setTimeout(120_000);
+  await withStandIns(page, {});
+  const processUrl = await withOwnSources(page, true);
+  await page.goto(`${processUrl}/sources`);
+  await expect(page.getByTestId('kept-sources')).toHaveText(KEPT_SOURCES_LINE);
+  for (const title of ['Described in own words (made up)', 'Call notes (made up)']) {
+    const box = page.getByLabel(`Use ${title} for extraction`);
+    await expect(box).not.toBeChecked();
+    await expect(box).toBeDisabled();
+  }
+  await expect(page.getByLabel('Use Invoice SOP (made up) for extraction')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Read 1 source' })).toBeEnabled();
+});
+
+test('the setting off: every source is ticked and no line is shown', async ({ page }) => {
+  test.setTimeout(120_000);
+  await withStandIns(page, {});
+  const processUrl = await withOwnSources(page, false);
+  await page.goto(`${processUrl}/sources`);
+  await expect(page.getByRole('button', { name: 'Read 3 sources' })).toBeEnabled();
+  await expect(page.getByTestId('kept-sources')).toHaveCount(0);
+});
+
+test('kept from the AI: the brief\'s reading, Ask Avala\'s Ask tab and the step facts send the document and nothing of a person\'s own words', async ({ page }) => {
+  test.setTimeout(180_000);
+  await withStandIns(page, { askProcess: [{ sentences: [], missing: 'Not in the record (made up).' }] });
+  const processUrl = await withOwnSources(page, true);
+
+  await page.goto(`${processUrl}/process`);
+  await page.getByRole('button', { name: /^Read it (again )?from the sources$/ }).click();
+  await expect.poll(async () => (await sent(page)).some(c => c.task === 'readBrief'), { timeout: 20_000 }).toBe(true);
+
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  const panel = page.getByTestId('ask-panel');
+  await panel.getByRole('tab', { name: /^Ask$/ }).click();
+  const box = panel.getByLabel('Your question');
+  await box.fill('Who approves invoices above tolerance?');
+  await box.press('Enter');
+  await expect(panel.getByTestId('ask-turn')).toContainText('Not in the record (made up).', { timeout: 20_000 });
+  // The stand-in's record starts afresh with each page load: keep this page's calls before going on.
+  const calls = [...(await sent(page))];
+
+  await page.goto(`${processUrl}/assessment`);
+  await page.getByRole('tab', { name: /^Inputs/ }).click();
+  await page.getByRole('button', { name: 'Read facts from the sources' }).click();
+  await expect.poll(async () => (await sent(page)).some(c => c.task === 'stepTraits'), { timeout: 20_000 }).toBe(true);
+  calls.push(...(await sent(page)));
+
+  for (const task of ['readBrief', 'askProcess', 'stepTraits']) {
+    const mine = calls.filter(c => c.task === task);
+    expect(mine.length, task).toBeGreaterThan(0);
+    expect(mine.some(c => c.sentFrom.includes('sop')), `${task} reads the document`).toBe(true);
+  }
+  // No call of any task, the look in the sources and the profile facts included, sent own-1 or ans-1.
+  expect(calls.filter(c => c.sentFrom.some(k => /^(own|ans)-\d+$/.test(k)))).toEqual([]);
+});
+
+test('the setting off: the same readings send a person\'s own sources too (what the test above would catch)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await withStandIns(page, {});
+  const processUrl = await withOwnSources(page, false);
+  await page.goto(`${processUrl}/process`);
+  await page.getByRole('button', { name: /^Read it (again )?from the sources$/ }).click();
+  await expect.poll(async () => (await sent(page)).find(c => c.task === 'readBrief')?.sentFrom.sort() ?? [], { timeout: 20_000 }).toEqual(['ans-1', 'own-1', 'sop']);
 });

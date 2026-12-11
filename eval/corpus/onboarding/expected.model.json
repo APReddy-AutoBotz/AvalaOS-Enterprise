@@ -1,0 +1,1202 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Employee onboarding (Brightmoor Engineering, made up)",
+    "objective": {
+      "value": "Every new starter has equipment, accounts, pay and training in place so they can work from their first day.",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "1"
+          },
+          "excerpt": "every new starter has equipment, accounts, pay and training in place so they can work from their first day"
+        }
+      ]
+    },
+    "owner": {
+      "value": null,
+      "status": "unknown",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:03:56",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "Nobody has ever said who owns onboarding as a whole."
+        }
+      ],
+      "note": "The HR coordinator owns the orientation schedule only."
+    },
+    "scopeIn": [
+      {
+        "id": "in-1",
+        "text": "Permanent employees joining any UK office",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "Permanent employees joining any Brightmoor Engineering office in the United Kingdom."
+          }
+        ]
+      }
+    ],
+    "scopeOut": [
+      {
+        "id": "out-1",
+        "text": "The 30-day check-in (part of the performance process)",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "the 30-day check-in, which belongs to the performance process"
+          },
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:06:21",
+              "speaker": "Grace Okafor"
+            },
+            "excerpt": "that's part of the performance process, not onboarding"
+          }
+        ]
+      },
+      {
+        "id": "out-2",
+        "text": "People leaving the company",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "people leaving the company"
+          }
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "id": "m-volume",
+        "kind": "volume",
+        "label": "New starters a month",
+        "value": 25,
+        "unit": "starters/month",
+        "period": "month",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:04:23",
+              "speaker": "Hannah Lindqvist"
+            },
+            "excerpt": "About 25 people start each month, yes."
+          }
+        ]
+      },
+      {
+        "id": "m-cycle",
+        "kind": "cycle_time",
+        "label": "Signed offer to first day",
+        "value": 15,
+        "unit": "working days",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:04:39",
+              "speaker": "Hannah Lindqvist"
+            },
+            "excerpt": "From the signed offer to the first day it's about fifteen working days on average."
+          }
+        ]
+      },
+      {
+        "id": "m-aht",
+        "kind": "handling_time",
+        "label": "HR coordinator time per starter",
+        "value": 3,
+        "unit": "hours",
+        "appliesTo": "process",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:04:56",
+              "speaker": "Hannah Lindqvist"
+            },
+            "excerpt": "It's about three hours of my own time for each starter, mostly chasing."
+          }
+        ]
+      }
+    ]
+  },
+  "roles": [
+    {
+      "id": "r-hr",
+      "name": "HR coordinator",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "HR",
+        "HR team"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "HR coordinator: receives the signed offer, creates the employee record, schedules orientation and assigns training."
+        }
+      ]
+    },
+    {
+      "id": "r-manager",
+      "name": "Hiring manager",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "manager",
+        "line manager"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "Hiring manager: raises the laptop and accounts request and welcomes the new starter."
+        }
+      ]
+    },
+    {
+      "id": "r-it",
+      "name": "IT service desk",
+      "kind": "team",
+      "inScope": true,
+      "aliases": [
+        "IT"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "IT service desk: creates the accounts."
+        }
+      ]
+    },
+    {
+      "id": "r-facilities",
+      "name": "Facilities",
+      "kind": "team",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "Facilities: orders the access badge."
+        }
+      ]
+    },
+    {
+      "id": "r-payroll",
+      "name": "Payroll administrator",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "payroll"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "Payroll administrator: sets up pay."
+        }
+      ]
+    },
+    {
+      "id": "r-starter",
+      "name": "New starter",
+      "kind": "external",
+      "inScope": true,
+      "aliases": [
+        "starter",
+        "new joiner"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.9"
+          },
+          "excerpt": "welcomes the new starter on their first day"
+        }
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "id": "sys-workday",
+      "name": "Workday HCM",
+      "kind": "erp",
+      "inScope": true,
+      "aliases": [
+        "Workday"
+      ],
+      "status": "stated",
+      "access": [
+        {
+          "method": "ui",
+          "operations": [
+            "check the signed offer",
+            "create the employee record",
+            "onboarding plan"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:00:32",
+                "speaker": "Hannah Lindqvist"
+              },
+              "excerpt": "Then I create the employee record in Workday"
+            },
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:06:36",
+                "speaker": "Tom Becker"
+              },
+              "excerpt": "We only use the screens."
+            }
+          ]
+        },
+        {
+          "method": "api",
+          "operations": [
+            "new hires"
+          ],
+          "access": "reported",
+          "status": "stated",
+          "note": "Exists; not approved for onboarding.",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:06:36",
+                "speaker": "Tom Becker"
+              },
+              "excerpt": "Workday has an API for new hires, but nobody has approved it for onboarding yet."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.2"
+          },
+          "excerpt": "creates the employee record in Workday HCM with the start date, team and manager"
+        }
+      ]
+    },
+    {
+      "id": "sys-servicenow",
+      "name": "ServiceNow",
+      "kind": "workflow",
+      "inScope": true,
+      "status": "stated",
+      "access": [
+        {
+          "method": "ui",
+          "operations": [
+            "raise a request"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:00:53",
+                "speaker": "Grace Okafor"
+              },
+              "excerpt": "The hiring manager raises the laptop and accounts request in ServiceNow."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.3"
+          },
+          "excerpt": "The hiring manager raises one request in ServiceNow for the laptop and the accounts."
+        }
+      ]
+    },
+    {
+      "id": "sys-entra",
+      "name": "Microsoft Entra ID",
+      "kind": "other",
+      "inScope": true,
+      "aliases": [
+        "Entra ID",
+        "Entra"
+      ],
+      "status": "stated",
+      "access": [
+        {
+          "method": "ui",
+          "operations": [
+            "create accounts"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:13",
+                "speaker": "Tom Becker"
+              },
+              "excerpt": "the IT service desk creates the accounts in Microsoft Entra ID"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.4"
+          },
+          "excerpt": "The IT service desk creates the accounts in Microsoft Entra ID"
+        }
+      ]
+    },
+    {
+      "id": "sys-payroll",
+      "name": "Payroll system",
+      "kind": "erp",
+      "inScope": true,
+      "aliases": [
+        "payroll"
+      ],
+      "status": "stated",
+      "access": [
+        {
+          "method": "ui",
+          "operations": [
+            "set up pay"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:02:53",
+                "speaker": "Sam Patel"
+              },
+              "excerpt": "I set up pay in the payroll system once Workday sends the new starter over"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.7"
+          },
+          "excerpt": "The payroll administrator sets up pay in the payroll system."
+        }
+      ]
+    },
+    {
+      "id": "sys-learning",
+      "name": "Learning portal",
+      "kind": "portal",
+      "inScope": true,
+      "status": "stated",
+      "access": [
+        {
+          "method": "ui",
+          "operations": [
+            "assign training"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:03:11",
+                "speaker": "Hannah Lindqvist"
+              },
+              "excerpt": "I assign the mandatory training in the Learning portal"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.8"
+          },
+          "excerpt": "The HR coordinator assigns the mandatory training in the Learning portal."
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e-start",
+      "kind": "start",
+      "name": "Offer signed",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:20",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "It starts when the candidate signs the offer."
+        }
+      ]
+    },
+    {
+      "id": "e-end",
+      "kind": "end",
+      "name": "New starter welcomed",
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.9"
+          },
+          "excerpt": "The hiring manager welcomes the new starter on their first day."
+        }
+      ]
+    },
+    {
+      "id": "e-moved",
+      "kind": "end",
+      "name": "Start date moved",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "the HR coordinator moves the start date and tells the hiring manager"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s-offer",
+      "name": "Receive the signed offer",
+      "description": "Receive the signed offer and check it in Workday HCM.",
+      "roleIds": [
+        "r-hr"
+      ],
+      "systemIds": [
+        "sys-workday"
+      ],
+      "taskType": "receive",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.1"
+          },
+          "excerpt": "The HR coordinator receives the signed offer and checks it in Workday HCM."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:20",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "The signed offer comes back to me and I check it in Workday."
+        }
+      ]
+    },
+    {
+      "id": "s-record",
+      "name": "Create the employee record",
+      "description": "Create the employee record in Workday HCM with the start date, team and manager.",
+      "roleIds": [
+        "r-hr"
+      ],
+      "systemIds": [
+        "sys-workday"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.2"
+          },
+          "excerpt": "The HR coordinator creates the employee record in Workday HCM with the start date, team and manager."
+        }
+      ]
+    },
+    {
+      "id": "s-request",
+      "name": "Request the laptop and accounts",
+      "description": "Raise one request in ServiceNow for the laptop and the accounts.",
+      "roleIds": [
+        "r-manager"
+      ],
+      "systemIds": [
+        "sys-servicenow"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-laptop"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.3"
+          },
+          "excerpt": "The hiring manager raises one request in ServiceNow for the laptop and the accounts."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:53",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "The hiring manager raises the laptop and accounts request in ServiceNow."
+        }
+      ]
+    },
+    {
+      "id": "s-accounts",
+      "name": "Create the accounts",
+      "description": "Create the accounts in Microsoft Entra ID once the background check is complete, five working days before the start date.",
+      "roleIds": [
+        "r-it"
+      ],
+      "systemIds": [
+        "sys-entra"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-accounts-timing",
+        "br-check-first"
+      ],
+      "exceptionIds": [
+        "x-check-late"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.4"
+          },
+          "excerpt": "The IT service desk creates the accounts in Microsoft Entra ID once HR confirms the background check is complete."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:01:13",
+            "speaker": "Tom Becker"
+          },
+          "excerpt": "the IT service desk creates the accounts in Microsoft Entra ID"
+        }
+      ]
+    },
+    {
+      "id": "s-badge",
+      "name": "Order the access badge",
+      "description": "Order the access badge through ServiceNow.",
+      "roleIds": [
+        "r-facilities"
+      ],
+      "systemIds": [
+        "sys-servicenow"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.5"
+          },
+          "excerpt": "Facilities order the access badge through ServiceNow."
+        }
+      ]
+    },
+    {
+      "id": "s-orientation",
+      "name": "Schedule the orientation meetings",
+      "description": "Schedule the orientation meetings in the onboarding plan in Workday HCM.",
+      "roleIds": [
+        "r-hr"
+      ],
+      "systemIds": [
+        "sys-workday"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.6"
+          },
+          "excerpt": "The HR coordinator schedules the orientation meetings in the onboarding plan in Workday HCM."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:02:36",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "I schedule the orientation meetings in the onboarding plan in Workday."
+        }
+      ]
+    },
+    {
+      "id": "s-payroll",
+      "name": "Set up payroll",
+      "description": "Set up pay in the payroll system once Workday HCM sends the new starter over.",
+      "roleIds": [
+        "r-payroll"
+      ],
+      "systemIds": [
+        "sys-payroll"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-payroll-cutoff"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.7"
+          },
+          "excerpt": "The payroll administrator sets up pay in the payroll system."
+        }
+      ]
+    },
+    {
+      "id": "s-training",
+      "name": "Assign the mandatory training",
+      "description": "Assign the mandatory training (safety, data protection, code of conduct) in the Learning portal.",
+      "roleIds": [
+        "r-hr"
+      ],
+      "systemIds": [
+        "sys-learning"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.8"
+          },
+          "excerpt": "The HR coordinator assigns the mandatory training in the Learning portal."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:03:11",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "I assign the mandatory training in the Learning portal: safety, data protection and the code of conduct."
+        }
+      ]
+    },
+    {
+      "id": "s-welcome",
+      "name": "Welcome the new starter on day one",
+      "description": "Welcome the new starter in person on their first day; nothing is recorded.",
+      "roleIds": [
+        "r-manager"
+      ],
+      "systemIds": [],
+      "taskType": "manual",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [
+        "x-no-show"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.9"
+          },
+          "excerpt": "The hiring manager welcomes the new starter on their first day."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:03:26",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "On day one I welcome the new starter in person."
+        }
+      ]
+    }
+  ],
+  "gateways": [
+    {
+      "id": "g-check",
+      "type": "exclusive",
+      "question": "Background check complete five working days before the start?",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If the background check is not complete five working days before the start date"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "f-01",
+      "from": "e-start",
+      "to": "s-offer"
+    },
+    {
+      "id": "f-02",
+      "from": "s-offer",
+      "to": "s-record"
+    },
+    {
+      "id": "f-03",
+      "from": "s-record",
+      "to": "s-request"
+    },
+    {
+      "id": "f-04",
+      "from": "s-request",
+      "to": "g-check"
+    },
+    {
+      "id": "f-05",
+      "from": "g-check",
+      "to": "s-accounts",
+      "label": "Yes"
+    },
+    {
+      "id": "f-06",
+      "from": "g-check",
+      "to": "e-moved",
+      "label": "No",
+      "isException": true
+    },
+    {
+      "id": "f-07",
+      "from": "s-accounts",
+      "to": "s-badge"
+    },
+    {
+      "id": "f-08",
+      "from": "s-badge",
+      "to": "s-orientation"
+    },
+    {
+      "id": "f-09",
+      "from": "s-orientation",
+      "to": "s-payroll"
+    },
+    {
+      "id": "f-10",
+      "from": "s-payroll",
+      "to": "s-training"
+    },
+    {
+      "id": "f-11",
+      "from": "s-training",
+      "to": "s-welcome"
+    },
+    {
+      "id": "f-12",
+      "from": "s-welcome",
+      "to": "e-end"
+    }
+  ],
+  "rules": [
+    {
+      "id": "br-accounts-timing",
+      "name": "Accounts ready five working days before the start",
+      "condition": "A new starter has a start date",
+      "action": "Create the accounts five working days before the start date, never earlier",
+      "aliases": [
+        "account timing"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "policy",
+          "locator": {
+            "heading": "Accounts"
+          },
+          "excerpt": "Accounts for a new starter are created five working days before the start date, and never earlier."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:01:41",
+            "speaker": "Tom Becker"
+          },
+          "excerpt": "Five working days, Hannah."
+        }
+      ]
+    },
+    {
+      "id": "br-check-first",
+      "name": "Background check before accounts",
+      "condition": "The background check is not complete",
+      "action": "Create no account",
+      "aliases": [
+        "no check, no accounts"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "policy",
+          "locator": {
+            "heading": "Accounts"
+          },
+          "excerpt": "No account is created until the background check is complete."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:02:02",
+            "speaker": "Tom Becker"
+          },
+          "excerpt": "No check, no accounts."
+        }
+      ]
+    },
+    {
+      "id": "br-laptop",
+      "name": "Laptop other than the standard model",
+      "condition": "A laptop other than the standard model is requested",
+      "action": "The hiring manager approves it",
+      "aliases": [
+        "non-standard laptop approval"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "policy",
+          "locator": {
+            "heading": "Equipment"
+          },
+          "excerpt": "Any other model needs the approval of the hiring manager."
+        }
+      ]
+    },
+    {
+      "id": "br-payroll-cutoff",
+      "name": "Payroll cut-off on the 15th",
+      "condition": "The new starter's first day is after the 15th of the month",
+      "action": "Pay them in the following month",
+      "aliases": [
+        "payroll cut-off"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.7"
+          },
+          "excerpt": "A new starter whose first day is after the 15th of the month is paid in the following month."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:02:53",
+            "speaker": "Sam Patel"
+          },
+          "excerpt": "Anyone starting after the 15th is paid in the following month."
+        }
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "x-check-late",
+      "kind": "business",
+      "name": "Background check not complete in time",
+      "trigger": "The background check is not complete five working days before the start date",
+      "stepIds": [
+        "s-accounts"
+      ],
+      "handling": "The HR coordinator moves the start date and tells the hiring manager",
+      "routedToRoleId": "r-hr",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If the background check is not complete five working days before the start date, the HR coordinator moves the start date and tells the hiring manager."
+        }
+      ]
+    },
+    {
+      "id": "x-no-show",
+      "kind": "business",
+      "name": "New starter does not arrive on day one",
+      "trigger": "A new starter does not arrive on the first day",
+      "stepIds": [
+        "s-welcome"
+      ],
+      "handling": "The hiring manager contacts them; if they cannot be reached, IT disables the accounts after five working days",
+      "routedToRoleId": "r-manager",
+      "aliases": [
+        "no-show"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If a new starter does not arrive on the first day, the hiring manager contacts them."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:05:31",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "If someone doesn't turn up on day one I call them."
+        }
+      ]
+    }
+  ],
+  "dataObjects": [
+    {
+      "id": "d-offer",
+      "name": "Signed offer",
+      "format": "Document",
+      "structured": false,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:20",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "The signed offer comes back to me"
+        }
+      ]
+    },
+    {
+      "id": "d-record",
+      "name": "Employee record",
+      "format": "Workday HCM record",
+      "structured": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.2"
+          },
+          "excerpt": "creates the employee record in Workday HCM"
+        }
+      ]
+    }
+  ],
+  "painPoints": [
+    {
+      "id": "p-laptop-late",
+      "text": "The laptop arrives late for about one starter in five, who then has nothing to do on the first morning.",
+      "stepIds": [
+        "s-request",
+        "s-accounts"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:05:11",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "The laptop arrives late for about one starter in five."
+        }
+      ]
+    },
+    {
+      "id": "p-chasing",
+      "text": "The HR coordinator's time goes mostly on chasing.",
+      "stepIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:04:56",
+            "speaker": "Hannah Lindqvist"
+          },
+          "excerpt": "mostly chasing"
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "c-check",
+      "text": "No account is created until the background check is complete.",
+      "stepIds": [
+        "s-accounts"
+      ],
+      "ruleIds": [
+        "br-check-first"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "policy",
+          "locator": {
+            "heading": "Accounts"
+          },
+          "excerpt": "No account is created until the background check is complete."
+        }
+      ]
+    }
+  ],
+  "risks": [],
+  "openQuestions": [
+    {
+      "id": "q-owner",
+      "target": {
+        "kind": "meta",
+        "field": "owner"
+      },
+      "question": "Who owns onboarding as a whole?",
+      "whyItMatters": "The HR coordinator owns only the orientation schedule; nobody has said who owns the process.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "own"
+      ]
+    },
+    {
+      "id": "q-contractors",
+      "target": {
+        "kind": "meta"
+      },
+      "question": "How are contractors onboarded?",
+      "whyItMatters": "Nobody has agreed it; some contractors get accounts and some do not.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "contractor"
+      ]
+    },
+    {
+      "id": "q-badge",
+      "target": {
+        "kind": "step",
+        "id": "s-badge"
+      },
+      "question": "How long does Facilities take to make an access badge?",
+      "whyItMatters": "Facilities never said, so the badge may not be ready on day one.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "badge"
+      ]
+    }
+  ],
+  "conflicts": []
+}

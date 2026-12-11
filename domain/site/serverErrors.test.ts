@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
+  OUR_CODES, logReason, ourCode,
   NOT_OURS, UNEXPECTED, answerCode, answerToReport, errorKind, errorPlace, monitorSend, serverErrorEvent, serverReporter,
   watchServer, type ServerWatchIo,
 } from './serverErrors.ts';
@@ -172,4 +174,58 @@ test('monitorSend posts the envelope and reads nothing back', async () => {
   assert.equal(status, 200);
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.redirect, 'error');
+});
+
+// Security read S3 (overnight plan of 10 December 2026, block 3): a function's log line names the failure by our
+// code, or its kind and place, and never carries the message's text.
+test('a log line keeps the code and the place, never the text', () => {
+  const provider = new Error('Invalid request: the input "Asha Rao, card 4111 1111 1111 1111" is too long');
+  assert.equal(logReason(provider).split(' at ')[0], 'Error');
+  assert.ok(!logReason(provider).includes('Asha'));
+  // A code of ours at the start is kept; what follows it is not.
+  assert.equal(logReason(new Error('TIMEOUT: the provider took 120 s on "the supplier Kaveri"')).split(' at ')[0], 'TIMEOUT');
+  assert.equal(logReason(new Error('WORKSPACE_KEY_MISSING: Add the key in Settings')).split(' at ')[0], 'WORKSPACE_KEY_MISSING');
+  assert.equal(logReason(new Error('NO_STEPS')).split(' at ')[0], 'NO_STEPS');
+  // A capitalised word that is not one of our codes is not taken for one.
+  assert.equal(logReason(new Error('Asha Rao sent this')).split(' at ')[0], 'Error');
+  assert.equal(logReason(new Error('OK then')).split(' at ')[0], 'Error');
+  // The database's words, thrown as a string or an object without a class, are not kept.
+  assert.equal(logReason('duplicate key value violates unique constraint "x"'), 'ThrownString');
+  assert.equal(logReason({ message: 'permission denied for table processes' }), 'Unknown');
+  // A typed error keeps its class name, and the place is ours only.
+  const typed = new TypeError('Cannot read properties of undefined (reading "name")');
+  typed.stack = 'TypeError: Cannot read properties\n    at f (file:///repo/node_modules/x/index.js:1:1)\n    at g (file:///repo/supabase/functions/journey-ai/index.ts:312:9)';
+  assert.equal(logReason(typed), 'TypeError at supabase/functions/journey-ai/index.ts:312');
+  assert.ok(!logReason(typed).includes('Cannot read'));
+});
+
+// The review of 11 December 2026: a word in capitals is a code only when it is one of ours (OUR_CODES).
+test('a word in capitals at the start is logged only when it is one of our codes', () => {
+  const first = (e: unknown) => logReason(e).split(' at ')[0];
+  // A person's words, or a provider's own code, written in capitals: never logged.
+  assert.equal(first(new Error('ASHA RAO PAID 4,200 TO KAVERI SUPPLIES')), 'Error');
+  assert.equal(first(new Error('ASHA: the invoice is late')), 'Error');
+  assert.equal(first(new Error('INVALID_ARGUMENT: "Asha Rao" is not allowed')), 'Error');
+  assert.equal(first(new Error('PAYMENT_DUE_FOR_ASHA_RAO')), 'Error');
+  // Ours, at the start of the message or as the error's own code.
+  assert.equal(first(new Error('EDIT_CONFLICT: the draft is at edit 4, not 3')), 'EDIT_CONFLICT');
+  assert.equal(first(Object.assign(new Error('merge_flow: the answer was cut off at "Asha"'), { code: 'TRUNCATED' })), 'TRUNCATED');
+  assert.equal(first(Object.assign(new Error('Asha Rao'), { code: 'ASHA' })), 'Error', 'a code that is not ours is not kept either');
+  assert.equal(ourCode('TIMEOUT'), 'TIMEOUT');
+  assert.equal(ourCode('TIMEOUTS happened'), null);
+});
+
+test('the list of our codes holds every code the database raises and every failure code of a reading', () => {
+  const dir = new URL('../../supabase/migrations/', import.meta.url);
+  const raised = new Set<string>();
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
+    for (const m of readFileSync(new URL(file, dir), 'utf8').matchAll(/raise exception '([A-Z][A-Z0-9_]{2,})\b/g)) raised.add(m[1]);
+  }
+  assert.ok(raised.size >= 20, `read the migrations (${raised.size} codes)`);
+  assert.deepEqual([...raised].filter(c => !OUR_CODES.has(c)), [], 'a code a migration raises is missing from OUR_CODES');
+  const failure = readFileSync(new URL('../extract/failure.ts', import.meta.url), 'utf8');
+  const kinds = failure.slice(failure.indexOf('export type FailureCode'), failure.indexOf(';', failure.indexOf('export type FailureCode')));
+  const codes = [...kinds.matchAll(/'([A-Z_]+)'/g)].map(m => m[1]);
+  assert.ok(codes.length >= 10, 'read FailureCode');
+  assert.deepEqual(codes.filter(c => !OUR_CODES.has(c)), [], 'a reading\'s failure code is missing from OUR_CODES');
 });

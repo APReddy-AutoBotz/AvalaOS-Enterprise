@@ -19,6 +19,7 @@ import { DocumentBranding } from './DocumentBranding.tsx';
 import { OrganizationParts } from './OrganizationParts.tsx';
 import { WalkthroughRequests } from './WalkthroughRequests.tsx';
 import { YourName } from './YourName.tsx';
+import { WorkspaceContent } from './WorkspaceContent.tsx';
 
 // One mark per section, drawn in the current colour, so the menu can be scanned without reading it.
 const ICON: Record<SettingsSection, React.ReactNode> = {
@@ -29,6 +30,7 @@ const ICON: Record<SettingsSection, React.ReactNode> = {
   documents: <><path d="M5.5 2.8h6L15 6.3v10.9H5.5z" /><path d="M11.5 2.8v3.5H15M8 10.5h4.5M8 13.5h4.5" /></>,
   requests: <><path d="M3 5.5h14v9H3z" /><path d="m3.5 6 6.5 5 6.5-5" /></>,
   you: <><circle cx="10" cy="6.8" r="3" /><path d="M4 17c.6-3.3 2.8-5 6-5s5.4 1.7 6 5" /></>,
+  content: <><path d="M10 3v9" /><path d="m6.5 8.5 3.5 3.5 3.5-3.5" /><path d="M3.5 13.5v2.2c0 .7.6 1.3 1.3 1.3h10.4c.7 0 1.3-.6 1.3-1.3v-2.2" /></>,
   parts: <><rect x="2.5" y="4" width="15" height="5" rx="2.5" /><circle cx="14.8" cy="6.5" r="1.2" /><rect x="2.5" y="11" width="15" height="5" rx="2.5" /><circle cx="5.2" cy="13.5" r="1.2" /></>,
 };
 
@@ -36,7 +38,7 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
   // The platform owner alone sees the walkthrough requests; the database refuses anyone else in any case.
   const [owner, setOwner] = React.useState(false);
   React.useEffect(() => { store.isPlatformOwner().then(setOwner).catch(() => setOwner(false)); }, [store]);
-  const shown = settingsFor(workspace.modules, { platformOwner: owner });
+  const shown = settingsFor(workspace.modules, { platformOwner: owner, admin: workspace.role === 'admin' });
   const sections = SETTINGS.filter(s => shown.includes(s.id));
   return (
     <div data-testid="settings">
@@ -56,7 +58,8 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
           </ul>
         </nav>
         <div className="min-w-0 max-w-4xl space-y-5" data-testid="settings-section">
-          {!shown.includes(section) ? <EmptyState title="Not switched on">This part of Avala OS is not switched on for {workspace.organizationName}.</EmptyState>
+          {section === 'content' && !shown.includes(section) ? <WorkspaceContent store={store} workspace={workspace} />
+            : !shown.includes(section) ? <EmptyState title="Not switched on">This part of Avala OS is not switched on for {workspace.organizationName}.</EmptyState>
             : section === 'people' ? <PeoplePage store={store} workspace={workspace} />
             : section === 'applications' ? <ApplicationsList store={store} workspace={workspace} />
             : section === 'assessment' ? <AssessmentSettingsPanel store={store} workspace={workspace} />
@@ -64,6 +67,7 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
             : section === 'documents' ? <DocumentBranding store={store} workspace={workspace} />
             : section === 'requests' ? <WalkthroughRequests store={store} />
             : section === 'you' ? <YourName store={store} />
+            : section === 'content' ? <WorkspaceContent store={store} workspace={workspace} />
             : <OrganizationParts store={store} workspace={workspace} />}
         </div>
       </div>
