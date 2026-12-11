@@ -127,9 +127,9 @@ function heldFrom(v: unknown): HeldCounts | undefined {
   return out;
 }
 
-/** The switch as the database holds it: on by #383's rule (`keepFromStoreRead`); no settings row reads as off, switched by nobody. */
-const keepFrom = (row: { keep_from_ai?: boolean | null; keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): KeepSetting =>
-  ({ on: keepFromStoreRead(row ?? null, null), byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
+/** Who last switched keeping a person's words away from the AI, and when (keep_from_ai_who); nobody when not recorded. */
+const switchedBy = (row: { keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): Pick<KeepSetting, 'byId' | 'at'> =>
+  ({ byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
 
 export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
   const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
@@ -260,7 +260,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       // that who and when read as nobody until keep_from_ai_who adds them. Every reader asks for `on`.
       const { data, error } = await db.from('workspace_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
-      return keepFrom(data);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
@@ -283,7 +283,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         .upsert({ workspace_id: workspaceId, keep_from_ai: on, updated_by: auth.user.id }, { onConflict: 'workspace_id' })
         .select('*').single();
       if (error) fail(error);
-      return keepFrom(data);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getDocumentSettings(workspaceId) {
       const { data, error } = await db.from('document_settings').select('settings').eq('workspace_id', workspaceId).maybeSingle();
