@@ -66,30 +66,28 @@ test('Flows and the Assessment stage: the database test reads the latest, update
   assert.match(statement('assessments latest'), /from public\.assessments where process_id = p order by updated_at desc limit 1/);
 });
 
-test('Work items: the database test updates and inserts as the store does', () => {
+test('Work items: the store saves several at once in one all-or-nothing call, sending the stamps the person read', () => {
   const save = method('saveProposals');
-  const cols = rowKeys(save);
-  // An update also sends the row's id and batch (`u`); an insert its new batch.
-  same(setColumns(statement('work_item_proposals update')), [...cols, 'id', 'batch_id'], 'the columns an update writes');
-  same(whereColumns(statement('work_item_proposals update')), conditions(save, ".from('work_item_proposals').update(u)"), 'an update\'s conditions');
-  same(insertColumns(statement('work_item_proposals insert')), [...cols, 'batch_id'], 'the columns an insert writes');
-  assert.match(save, /const updates = rows\.filter\(r => idOf\.has\(r\.key\)\)\.map\(r => \(\{ \.\.\.row\(r\), id: [^,]+, batch_id: [^}]+\}\)\)/);
-  assert.match(save, /const inserts = rows\.filter\(r => !idOf\.has\(r\.key\)\)\.map\(r => \(\{ \.\.\.row\(r\), batch_id: batch \}\)\)/);
+  // One call (round 2 of 11 to 12 December 2026), in place of the separate writes the database test's groups 6 to 8
+  // show: those groups stay as the proof of what separate writes did, and of the table's own refusals.
+  assert.match(save, /db\.rpc\('save_work_item_proposals', \{ p_process_id: processId, p_rows: rows\.map\(row\), p_read: readAt \?\? \{\} \}\)/);
+  assert.match(save, /if \(error\?\.code === 'PT409'\) throw changedMeanwhile\(\);/);
+  assert.ok(!/from\('work_item_proposals'\)\.(update|insert|upsert)/.test(save), 'no separate write is left');
 });
 
-test('the all-or-nothing function (a file only, awaiting the owner) writes the columns the store writes for a work item', () => {
+test('the all-or-nothing function reads exactly the fields the store sends for a work item, and writes them all', () => {
   const dir = new URL('../../supabase/migrations/', import.meta.url);
   const found = readdirSync(dir).filter(f => f.endsWith('_save_work_item_proposals.sql'));
   assert.equal(found.length, 1, 'one migration makes the function');
   const fn = readFileSync(new URL(found[0]!, dir), 'utf8').replace(/\s+/g, ' ');
-  const cols = rowKeys(method('saveProposals'));
+  const sent = rowKeys(method('saveProposals'));
+  const read = [...new Set([...fn.matchAll(/\br ->>? '(\w+)'/g)].map(x => x[1]!))];
+  same(read, sent, 'the fields the function reads from a row are those the store sends');
   const set = [...(/update public\.work_item_proposals set (.*?) where process_id = p_process_id/.exec(fn)![1]!).matchAll(/(\w+) = /g)].map(x => x[1]!);
-  same(set, cols.filter(c => !['workspace_id', 'process_id', 'derivation_key'].includes(c)), 'an update writes every column the store writes, but the keys');
+  same(set, sent.filter(c => c !== 'derivation_key'), 'an update writes every field but the key it finds the row by');
   const ins = /insert into public\.work_item_proposals \(([^)]*)\)/.exec(fn)![1]!.split(',').map(x => x.trim());
-  same(ins, [...cols, 'batch_id'], 'an insert writes the store\'s columns and a batch');
+  same(ins, [...sent, 'workspace_id', 'process_id', 'batch_id'], 'an insert writes them with the process\'s workspace and one batch');
   // Granted to signed-in people in the same file (rule 9), never to visitors.
   assert.match(fn, /grant execute on function public\.save_work_item_proposals\(uuid, jsonb, jsonb\) to authenticated;/);
   assert.match(fn, /revoke all on function public\.save_work_item_proposals\(uuid, jsonb, jsonb\) from public, anon;/);
-  // Nothing calls it yet: the store keeps today's way until the owner says yes.
-  assert.ok(!store.includes('save_work_item_proposals'));
 });

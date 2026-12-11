@@ -826,45 +826,19 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
     async saveProposals(processId, rows, readAt) {
       if (!rows.length) return {};
-      const process = await this.getProcess(processId);
-      if (!process) throw new StoreError(404, 'Process not found.');
-      const { data: existing, error: e1 } = await db.from('work_item_proposals').select('id, derivation_key, batch_id, updated_at').eq('process_id', processId).in('derivation_key', rows.map(r => r.key));
-      if (e1) fail(e1);
-      const idOf = new Map((existing ?? []).map((x: any) => [x.derivation_key, x]));
-      // A person's save (block 1 of 10 December): refused whole when a row it names moved on since it was read.
-      // Checked here first, then each update writes only while its own stamp still matches, so a save that meets a
-      // change in between is refused too; rows already written by it then stay written (several rows are separate
-      // writes on the server), and the screen reads the list again.
-      if (readAt && Object.keys(readAt).some(k => (readAt[k] ?? null) !== ((idOf.get(k) as any)?.updated_at ?? null))) throw changedMeanwhile();
-      const batch = crypto.randomUUID();
+      // All or nothing (round 2 of 11 to 12 December 2026, on the owner's yes to the migration save_work_item_proposals):
+      // one call writes every work item the save names, after locking them and checking each stamp the person read
+      // (`readAt`, null for an item read as new), or writes none and refuses with 409. Before, the items were separate
+      // writes, and a save that met someone else's change halfway kept the items written before it. A save with no
+      // stamps read (the stage bringing derived items in) goes through the same call with none to check.
       const row = (r: Proposal) => ({
-        workspace_id: process.workspaceId, process_id: processId, derivation_key: r.key, item_type: r.type, parent_key: r.parentKey, title: r.title, description: r.description,
+        derivation_key: r.key, item_type: r.type, parent_key: r.parentKey, title: r.title, description: r.description,
         acceptance_criteria: r.acceptance, step_ids: r.stepIds, requirement_codes: r.requirements, state: r.state, rejected_reason: r.rejectedReason, user_edited: r.edited, sort_order: r.order, base_hash: r.baseHash ?? null,
       });
-      const updates = rows.filter(r => idOf.has(r.key)).map(r => ({ ...row(r), id: (idOf.get(r.key) as any).id, batch_id: (idOf.get(r.key) as any).batch_id }));
-      const inserts = rows.filter(r => !idOf.has(r.key)).map(r => ({ ...row(r), batch_id: batch }));
-      const stamps: Record<string, string> = {};
-      if (readAt) {
-        for (const u of updates) {
-          const key = u.derivation_key as string;
-          const q = db.from('work_item_proposals').update(u).eq('id', u.id);
-          const { data, error } = await (key in readAt ? q.eq('updated_at', readAt[key] as string) : q).select('derivation_key, updated_at');
-          if (error) fail(error);
-          if (!data?.length) throw changedMeanwhile();
-          stamps[key] = data[0]!.updated_at as string;
-        }
-      } else if (updates.length) {
-        const { data, error } = await db.from('work_item_proposals').upsert(updates, { onConflict: 'id' }).select('derivation_key, updated_at');
-        if (error) fail(error);
-        for (const r of data ?? []) stamps[(r as any).derivation_key] = (r as any).updated_at;
-      }
-      if (inserts.length) {
-        const { data, error } = await db.from('work_item_proposals').insert(inserts).select('derivation_key, updated_at');
-        if (readAt && takenMeanwhile(error)) throw changedMeanwhile();
-        if (error) fail(error);
-        for (const r of data ?? []) stamps[(r as any).derivation_key] = (r as any).updated_at;
-      }
-      return stamps;
+      const { data, error } = await db.rpc('save_work_item_proposals', { p_process_id: processId, p_rows: rows.map(row), p_read: readAt ?? {} });
+      if (error?.code === 'PT409') throw changedMeanwhile();
+      if (error) fail(error);
+      return (data ?? {}) as Record<string, string>;
     },
     async listDocumentEdits(processId) {
       const { data, error } = await db.from('document_edits').select('doc_type, section_key, html, base_hash, updated_by, updated_at').eq('process_id', processId);
