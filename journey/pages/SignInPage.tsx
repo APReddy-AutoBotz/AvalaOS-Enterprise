@@ -2,8 +2,14 @@ import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
 import { providerLabel, type ProviderId } from '../../domain/auth/providers.ts';
+import { CodeStep } from './TwoStepSignIn.tsx';
 
-export function SignInPage({ store, initialError = null }: { store: JourneyStore; initialError?: string | null }) {
+/** The sign-in page; `codeNeeded` shows two-step sign-in's code step in its place (journey/pages/TwoStepSignIn.tsx). */
+export function SignInPage({ store, initialError = null, codeNeeded = false }: { store: JourneyStore; initialError?: string | null; codeNeeded?: boolean }) {
+  return codeNeeded ? <CodeStep store={store} /> : <PasswordSignIn store={store} initialError={initialError} />;
+}
+
+function PasswordSignIn({ store, initialError = null }: { store: JourneyStore; initialError?: string | null }) {
   const [mode, setMode] = React.useState<'signin' | 'signup' | 'reset'>('signin');
   const switchTo = (m: 'signin' | 'signup' | 'reset') => { setMode(m); setError(null); setNotice(null); };
   const [email, setEmail] = React.useState('');
