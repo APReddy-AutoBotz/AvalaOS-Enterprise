@@ -23,6 +23,7 @@ import type { PlannedItem } from '../../domain/workitems/jiraImport.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
 import type { Segment } from '../../domain/ai/gateway.ts';
 import type { AuditEntry, Job, RoleDef } from '../../domain/people/roles.ts';
+import type { TwoStepStatus } from '../../domain/site/twoStepRequired.ts';
 import type { ProviderId } from '../../domain/auth/providers.ts';
 import type { AiProvider } from '../../domain/ai/providers.ts';
 import type { Allowance, UsageRow } from '../../domain/ai/usage.ts';
@@ -250,6 +251,15 @@ export interface JourneyStore {
   removeTwoStep(factorId: string, code: string): Promise<void>;
   /** At sign-in, when `Me.codeNeeded`: checks a code from one of the person's apps. */
   signInCode(factorId: string, code: string): Promise<void>;
+  /**
+   * Two-step sign-in required by an organization (migration two_step_required): the session's level and the person's
+   * organizations, with which require it. Requires nothing when it cannot be read: the database still holds the wall.
+   */
+  twoStepStatus(): Promise<TwoStepStatus>;
+  /** The organization's owner requires two-step sign-in of everyone in it, or stops; needs the owner's own code given. */
+  setTwoStepRequired(organizationId: string, required: boolean): Promise<void>;
+  /** An admin who has given their own code removes another member's authenticator apps (journey-invite); recorded. */
+  removeTwoStepOf(workspaceId: string, userId: string): Promise<{ removed: number }>;
   /** Emails a link to choose a new password, if an account uses the address (never says whether one does). */
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in person (after following the emailed link). */

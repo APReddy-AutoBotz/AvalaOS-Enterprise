@@ -2,6 +2,7 @@ import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import { codeNeeded, levelOf } from '../../domain/site/twoStep.ts';
+import { NO_REQUIREMENT, readStatus } from '../../domain/site/twoStepRequired.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
@@ -210,6 +211,19 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async signInCode(factorId, code) {
       const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) authFail(error);
+    },
+    async twoStepStatus() {
+      // Before the migration is applied the function is not there; the screens then require nothing, as today.
+      const { data, error } = await db.rpc('two_step_status');
+      return error ? NO_REQUIREMENT : readStatus(data);
+    },
+    async setTwoStepRequired(organizationId, required) {
+      const { error } = await db.rpc('set_two_step_required', { target_organization: organizationId, required });
+      if (error) throw new StoreError(error.code === '42501' ? 403 : 400, error.message, error.message.startsWith('CODE_NEEDED') ? 'CODE_NEEDED' : error.code);
+    },
+    async removeTwoStepOf(workspaceId, userId) {
+      const data = await call('journey-invite', { action: 'remove-two-step', workspaceId, userId });
+      return { removed: Number(data?.removed ?? 0) };
     },
     async signIn(email, password) {
       const { error } = await db.auth.signInWithPassword({ email, password });

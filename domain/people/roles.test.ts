@@ -48,3 +48,13 @@ test('audit lines read as sentences', () => {
   assert.equal(describeAudit({ kind: 'approved', actor: 'Asha', subject: 'Vendor Invoice Processing', detail: 'version 2' }), 'Asha approved Vendor Invoice Processing (version 2)');
   assert.equal(describeAudit({ kind: 'removed', actor: 'Asha', subject: 'Ravi', detail: '' }), 'Asha removed Ravi');
 });
+
+test('every kind the database records reads as a sentence (two-step sign-in, and a cancelled invitation)', () => {
+  // Made-up names. The kinds are the database's own list (workspace_audit_kind_check, migration two_step_required).
+  const kinds = ['invited', 'joined', 'role_changed', 'removed', 'invite_cancelled', 'two_step_required', 'two_step_not_required', 'two_step_removed'] as const;
+  for (const kind of kinds) assert.equal(typeof describeAudit({ kind, actor: 'Made-up admin', subject: 'Made-up person', detail: 'x' }), 'string', kind);
+  assert.equal(describeAudit({ kind: 'invite_cancelled', actor: 'Made-up admin', subject: 'person@example.test', detail: '' }), 'Made-up admin cancelled the invitation to person@example.test');
+  assert.equal(describeAudit({ kind: 'two_step_required', actor: 'Made-up owner', subject: 'Made-up Ltd', detail: '' }), 'Made-up owner required two-step sign-in for everyone in Made-up Ltd');
+  assert.equal(describeAudit({ kind: 'two_step_not_required', actor: 'Made-up owner', subject: 'Made-up Ltd', detail: '' }), 'Made-up owner stopped requiring two-step sign-in in Made-up Ltd');
+  assert.equal(describeAudit({ kind: 'two_step_removed', actor: 'Made-up admin', subject: 'Made-up person', detail: '1 authenticator app' }), 'Made-up admin removed the two-step sign-in of Made-up person (1 authenticator app)');
+});
