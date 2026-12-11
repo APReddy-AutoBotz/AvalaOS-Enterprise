@@ -128,7 +128,7 @@ export function discoveryMeasure(session: Pick<StoredSession, 'startedAt' | 'sta
   for (const e of record.ended) last.set(e.k, e.how);
   const ended = Object.fromEntries([...CARD_ENDS, 'open'].map(h => [h, 0])) as Record<CardEnd | 'open', number>;
   const list = [...label.keys()].map(k => {
-    const how = last.get(k) ?? 'open';
+    const how: CardEnd | 'open' = last.get(k) ?? 'open';
     ended[how] += 1;
     return { card: label.get(k)!, shownAtSeconds: secondsBetween(session.startedAt, first.get(k)!), timesShown: times.get(k) ?? 1, ended: how };
   });
