@@ -54,6 +54,8 @@ import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, KeptOnContext, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
@@ -76,6 +78,9 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
 }) {
   useDiscoveryOpenHere(process.id);
   const voice = useVoice(store, workspace.id);
+  // The workspace keeps a person's words from the AI (night of 11 to 12 December 2026, block 1): nothing they say is
+  // read or heard here; each place says so in one line, and what is already kept stays kept.
+  const keptOn = useKeptOn(store, workspace.id) === true;
   const [session, setSession] = React.useState<StoredSession | null | undefined>(undefined);
   const [run, setRun] = React.useState<ExtractionRow | null | undefined>(undefined);
   const [names, setNames] = React.useState<Record<string, string>>({});
@@ -176,7 +181,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
    * call refused or failed simply raises nothing, and the cards by rule go on.
    */
   const noticeSaid = async (said: Said[], against?: ProcessModel) => {
-    if (!said.some(x => x.text.trim()) || !store.aiAvailable || allowanceGone || !canReadWords(state.use)) return;
+    if (keptOn || !said.some(x => x.text.trim()) || !store.aiAvailable || allowanceGone || !canReadWords(state.use)) return;
     try {
       // What was read is checked against the session as stored now, not as this screen last drew it.
       const latest = readState((await store.getDiscoverySession(process.id))?.state);
@@ -215,7 +220,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.id, run?.status, session?.id, sources]);
   const speak = voiceProps(voice, store, workspace.id);
-  const boxVoice = speak.transcribe ? { transcribe: async (audio: string) => { const t = await speak.transcribe!(audio); await commit(usedCall(null)).catch(() => {}); return t; } } : speak;
+  const boxVoice: BoxVoice = keptOn ? { voiceLine: KEPT_LINES.voice } : speak.transcribe ? { transcribe: async (audio: string) => { const t = await speak.transcribe!(audio); await commit(usedCall(null)).catch(() => {}); return t; } } : speak;
 
   /** Reads sources as the Sources stage does, and remembers that this session started it. */
   const read = async (ids: string[]) => {
@@ -310,6 +315,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   const files = active.filter(s => !/^own-|^ans-/.test(s.key)).length;
 
   return (
+    <KeptOnContext.Provider value={keptOn}>
     <section aria-label="Discovery" data-testid="discovery">
       {header}
       {notice && stage !== 'cards' && <Notice text={notice} />}
@@ -377,10 +383,11 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               {unread.answers > 0 && !running && <p className="text-sm text-amber-950" data-testid="discovery-unread">{unreadLine(unread.answers)}</p>}
               {updateNote(active.length + 1, files) && <p className="text-xs text-amber-900">{updateNote(active.length + 1, files)}</p>}
               {/* About what the update's reading will use: the sources the last reading read, the answers saved and not read, and the waiting answers' words (block 2, 10 December 2026). */}
-              {!running && store.aiAvailable && <ReadingEstimate store={store} workspaceId={workspace.id}
+              {!running && store.aiAvailable && !keptOn && <ReadingEstimate store={store} workspaceId={workspace.id}
                 sourceIds={[...new Set([...sourcesRead(state, run?.id).filter(id => active.some(a => a.id === id)), ...unread.ids])]}
                 extra={waiting > 0 ? [{ passages: waiting, characters: state.waiting.reduce((n, a) => n + a.words.length, 0) }] : []} />}
-              <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>
+              {keptOn ? <KeptLine line={KEPT_LINES.update} testId="kept-update" />
+                : <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>}
             </div>
           )}
           {/* A reading the AI could not do because of a key or the allowance says so, with no "Try again": trying again cannot work (overnight plan, 9 December 2026). */}
@@ -408,6 +415,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         </>
       )}
     </section>
+    </KeptOnContext.Provider>
   );
 }
 
@@ -465,6 +473,14 @@ function Describe({ m, asksPurpose, boxVoice, capped, busy, onSave, onSources }:
   const [words, setWords] = React.useState('');
   const first = startCards(m, { asksPurpose });
   const [picks, setPicks] = React.useState<Record<string, string>>({});
+  // Nothing said here can be read: the line, and the way that still works (the Sources stage).
+  if (React.useContext(KeptOnContext) === true) return (
+    <div className="space-y-4" data-testid="discovery-describe">
+      <h3 className="font-display text-lg font-semibold text-slate-900">Tell Ask Avala about the process</h3>
+      <KeptLine line={KEPT_LINES.describe} testId="kept-describe" />
+      <button type="button" onClick={onSources} className="text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4">Add documents on the Sources stage</button>
+    </div>
+  );
   return (
     <div className="space-y-4" data-testid="discovery-describe">
       <div>
@@ -502,6 +518,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   /** "Read it again": the hourly limit's words when it was refused for that, else null. */
   onReadAgain: (ids: string[]) => Promise<string | null>;
 }) {
+  const keptOn = React.useContext(KeptOnContext) === true;
   const [limited, setLimited] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [words, setWords] = React.useState('');
@@ -513,9 +530,11 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       <div className="space-y-2" data-testid="discovery-first">
         {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={active} /></>}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
+        {keptOn ? <KeptLine line={KEPT_LINES.describe} testId="kept-describe" /> : <>
         {store.aiAvailable && <ReadingEstimate store={store} workspaceId={process.workspaceId} sourceIds={lastRead.length ? lastRead : active.map(s => s.id)} />}
         {/* After a failure trying again cannot mend, the button reads the words again without promising it will work. */}
         <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run && canTryAgain(aiFailureKind(undefined, run.error ?? '')) ? 'Try again' : 'Read it'}</Button>
+        </>}
       </div>
     );
   }
@@ -595,11 +614,12 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       <ErrorNote message={error} />
       <div className="flex flex-wrap items-center gap-2">
         {!empty && <Button variant="accent" onClick={start} disabled={saving || noticing}>Start the process from this</Button>}
-        {empty && none && !stopped && <Button variant="accent" onClick={again} disabled={busy}>Read it again</Button>}
-        <Button variant="secondary" onClick={() => setAdding(a => !a)}>Add to what I said</Button>
+        {empty && none && !stopped && !keptOn && <Button variant="accent" onClick={again} disabled={busy}>Read it again</Button>}
+        {!keptOn && <Button variant="secondary" onClick={() => setAdding(a => !a)}>Add to what I said</Button>}
       </div>
+      {keptOn && <KeptLine line={KEPT_LINES.again} testId="kept-again" />}
       {!empty && <p className="text-xs text-slate-500">It becomes a working draft you can edit. Nothing is approved yet.</p>}
-      {adding && (
+      {adding && !keptOn && (
         <div className="space-y-2">
           <AnswerBox label="What to add" value={words} onChange={setWords} rows={4} sent placeholder="What else happens, who does it, in which application…" {...boxVoice} />
           <Button disabled={busy || words.trim().length < 2} onClick={() => onAdd(words)}>{stopped ? 'Save my words' : 'Save and read it again'}</Button>
@@ -690,6 +710,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   addWords: (key: string, question: string, words: string) => Promise<void>;
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
 }) {
+  const keptOn = React.useContext(KeptOnContext) === true;
   const [text, setText] = React.useState(later?.words ?? '');
   // Any words from the microphone make the answer spoken in the record (3.1).
   const [spoken, setSpoken] = React.useState(false);
@@ -804,7 +825,8 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
         )}
         {way === 'field' && <FieldInput name={card.key} field={(card as InputCard).field} model={model} value={field} onChange={setField} />}
         {way === 'waits' && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-950" data-testid="discovery-waits">{WORDS.shapeWaits}</p>}
-        {(way === 'words' || way === 'waits') && (
+        {way === 'words' && keptOn && <KeptLine line={KEPT_LINES.card} testId="kept-card" />}
+        {((way === 'words' && !keptOn) || way === 'waits') && (
           <>
             {followUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950" data-testid="discovery-follow-up">{followUp.question}</p>}
             {later && (
@@ -813,7 +835,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
                 <Button variant="ghost" disabled={busy} onClick={() => run(async () => { if (await commit(dropLater(card.key))) setText(''); })}>Clear my kept words</Button>
               </div>
             )}
-            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
+            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent={!keptOn} maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
           </>
         )}
         {reading?.r.kind === 'unanswered' && <p className="text-sm text-slate-700">{reading.r.message}</p>}
@@ -836,7 +858,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
         {way === 'field' && <Button onClick={fieldSave} disabled={busy}>Save</Button>}
         {way === 'waits' && <Button onClick={keep} disabled={busy || text.trim().length < 2}>Save</Button>}
         {showNamed && !namedHeld && <Button onClick={saveNamed} disabled={busy || !namedReady}>Save</Button>}
-        {way === 'words' && !reading && <Button variant={showNamed ? 'secondary' : undefined} onClick={readWords} disabled={busy || capped || text.trim().length < 2}>Read my answer</Button>}
+        {way === 'words' && !reading && !keptOn && <Button variant={showNamed ? 'secondary' : undefined} onClick={readWords} disabled={busy || capped || text.trim().length < 2}>Read my answer</Button>}
         {way === 'words' && capped && text.trim().length > 1 && <Button variant="secondary" onClick={() => run(async () => { if (await commit(keepLater({ key: card.key, question: card.question, words: text.trim(), at: new Date().toISOString() }))) done('Your words are kept with this session, to read later.', false); })}>Keep my words to read later</Button>}
         {reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') && <>
           <Button onClick={() => saveWords(reading.r as Extract<Reading, { kind: 'record' | 'confirm' }>)} disabled={busy}>Save</Button>
