@@ -41,7 +41,9 @@ export function endReadOf(endFailed: { failed: number; of: number } | null, allo
  * (the review chat's walk of preview 340, 9 December 2026); with something listed after a part failed, it says the
  * list may miss what the notes not read answer (`partly`, shown beside the usual line).
  */
-export function reviewOpening(nothing: boolean, read: EndRead, noAi = false, limited = false): { line: string; partly: string | null } {
+export function reviewOpening(nothing: boolean, read: EndRead, noAi = false, limited = false, kept = false): { line: string; partly: string | null } {
+  // The workspace keeps notes away from the AI: nothing was read, by the workspace's choice, not a failure.
+  if (kept) return nothing ? { line: CALL_WORDS.reviewKeptNothing, partly: null } : { line: CALL_WORDS.reviewLine, partly: CALL_WORDS.reviewKept };
   // Past 60 questions, the rest not read yet (readiness plan 5.4): nothing found so far, never "did not answer".
   if (nothing && read === 'read' && limited && !noAi) return { line: CALL_WORDS.reviewNothingYet, partly: null };
   if (nothing) return { line: noAi ? CALL_WORDS.reviewNothingDemo : read === 'read' ? CALL_WORDS.reviewNothing : CALL_WORDS.reviewNotRead, partly: null };
