@@ -1,0 +1,36 @@
+// What a person reads on the Sources stage about a file: what was read, and what was left out and why. One place for
+// every reader's lines, so each says what the file does not let Avala OS read, and none guesses (round 2 of 11 to 12
+// December 2026, second chat, block 1). A line names a count or a place, never the file's own words.
+
+const n = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
+
+export const READER_WORDS = {
+  // Word
+  trackedChanges: 'This document has tracked changes that are not accepted yet. It was read as if they were accepted: inserted and moved text is read, deleted text is not.',
+  comments: (count: number) => `${n(count, 'comment', 'comments')} in the margin ${count === 1 ? 'was' : 'were'} not read.`,
+  notes: (count: number) => `${n(count, 'footnote or endnote', 'footnotes and endnotes')} ${count === 1 ? 'was' : 'were'} not read.`,
+  headersFooters: 'The page headers and footers were not read.',
+  pictures: (count: number) => `${n(count, 'picture', 'pictures')} in the document ${count === 1 ? 'was' : 'were'} not read: what ${count === 1 ? 'it shows is' : 'they show is'} not in this source.`,
+  onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
+  // Excel
+  hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,
+  tooManyRows: (sheet: string, rows: number, read: number) => `Sheet "${sheet}" has ${n(rows, 'row', 'rows')} with values; the first ${read.toLocaleString('en-GB')} were read and the other ${(rows - read).toLocaleString('en-GB')} were not.`,
+  noSavedResult: (sheet: string, cells: string[]) => `Sheet "${sheet}": ${n(cells.length, 'cell holds a formula', 'cells hold formulas')} with no saved result (${cells.slice(0, 5).join(', ')}${cells.length > 5 ? ', …' : ''}), so ${cells.length === 1 ? 'it was' : 'they were'} not read. Open the file in Excel, save it and upload it again to read ${cells.length === 1 ? 'it' : 'them'}.`,
+  merged: (sheet: string, ranges: string[]) => `Sheet "${sheet}" has merged cells (${ranges.slice(0, 5).join(', ')}${ranges.length > 5 ? ', …' : ''}). A merged cell's value is read once, in the first row and column it covers.`,
+  // PDF
+  pageWithoutText: (pages: number[]) => `${pages.length === 1 ? `Page ${pages[0]} has` : `Pages ${listPages(pages)} have`} no text that can be selected, so nothing on ${pages.length === 1 ? 'it' : 'them'} was read. If ${pages.length === 1 ? 'it is a scan' : 'they are scans'}, run OCR on the file to read ${pages.length === 1 ? 'it' : 'them'}.`,
+  twoColumns: (pages: number[]) => `${pages.length === 1 ? `Page ${pages[0]} is` : `Pages ${listPages(pages)} are`} set in two columns: each was read down the left column, then down the right.`,
+  formFields: (filled: number, empty: number) => `This PDF is a form: ${n(filled, 'filled-in field was', 'filled-in fields were')} read as "name: value"${empty ? `, and ${n(empty, 'field is', 'fields are')} empty` : ''}.`,
+  password: 'This PDF is protected with a password, so it cannot be read. Save a copy without the password and upload that.',
+  // Transcripts
+  noSpeaker: (count: number, of: number) => `${n(count, 'passage', 'passages')} of ${of.toLocaleString('en-GB')} ${count === 1 ? 'names' : 'name'} no speaker, so ${count === 1 ? 'it is' : 'they are'} read without one.`,
+  timesBack: (from: string, to: string) => `The times go back from ${from} to ${to}: the file may join two recordings. Passages are kept in the file's order.`,
+  together: (count: number) => `${n(count, 'line has', 'lines have')} two or more people speaking at once; each person's words are read as a passage of their own, at the same time.`,
+} as const;
+
+function listPages(pages: number[]): string {
+  const shown = pages.slice(0, 6);
+  const rest = pages.length - shown.length;
+  if (rest > 0) return `${shown.join(', ')} and ${rest} more`;
+  return shown.length === 1 ? String(shown[0]) : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+}
