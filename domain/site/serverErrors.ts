@@ -55,18 +55,55 @@ export function errorKind(e: unknown): string {
   return typeof e === 'string' ? 'ThrownString' : 'Unknown';
 }
 
-/** A code of ours at the start of a message: "TIMEOUT: …", "NO_STEPS …", "WORKSPACE_KEY_MISSING: …". */
-const LEADING_CODE = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,})(?=[:\s(]|$)/;
+/**
+ * Every code our own code puts at the start of a failure's message, or on an error as its `code`: the server
+ * functions' and the AI gateway's, a reading's failure codes (FailureCode in domain/extract/failure.ts), the ones
+ * the domain's rules throw, and those the database's functions raise (supabase/migrations). A word in capitals that
+ * is not here is not ours ("ASHA RAO PAID …", a provider's own code) and is never logged. serverErrors.test.ts holds
+ * this list to the migrations and to FailureCode, so a new code there fails the test until it is added here.
+ */
+export const OUR_CODES: ReadonlySet<string> = new Set([
+  // The server functions and the AI gateway.
+  'AI_NOT_AVAILABLE', 'AI_SETTINGS_UNAVAILABLE', 'ALREADY_STARTED', 'BAD_REQUEST', 'BUDGET_EXCEEDED', 'BUDGET_UNAVAILABLE',
+  'EMAIL_FAILED', 'EMAIL_NOT_CONFIGURED', 'ENDPOINT_NOT_ALLOWED', 'INVALID_FILES', 'INVALID_REQUEST', 'INVALID_RESULT',
+  'LIMIT_UNAVAILABLE', 'METHOD_NOT_ALLOWED', 'MODEL_UNAVAILABLE', 'NOT_A_NEW_CHECK', 'NOT_CONFIGURED', 'NOT_STORED',
+  'NOT_SUPPORTED', 'NOT_SUPPORTED_BY_PROVIDER', 'NO_INVITATION', 'OFFERED_MEANWHILE', 'PROVIDER_AUTH', 'PROVIDER_LIMIT',
+  'RATE_LIMITED', 'RATE_LIMIT_UNAVAILABLE', 'READINGS_PER_HOUR', 'READING_IN_PROGRESS', 'SOURCE_NOT_FOUND',
+  'START_UNAVAILABLE', 'TEST_LIMIT', 'TOO_LARGE', 'TOO_MANY_INVITES', 'UNKNOWN_TASK', 'WORKSPACE_KEY_MISSING',
+  'WORKSPACE_NOT_FOUND',
+  // A reading's failure codes (FailureCode).
+  'TRUNCATED', 'TIMEOUT', 'UNREACHABLE', 'PROVIDER_ERROR', 'REFUSED', 'INVALID_OUTPUT', 'SETUP', 'STOPPED', 'NO_STEPS',
+  'OTHER', 'KEY_REFUSED', 'KEY_NO_CREDIT',
+  // The domain's rules.
+  'AMBIGUOUS_POSITION', 'BAD_APPROACH', 'BAD_INPUT', 'BAD_POSITION', 'BAD_PURPOSE', 'DUPLICATE', 'EMPTY', 'ID_TAKEN',
+  'INVALID_INPUT', 'NAME_APPLICATION', 'NOT_EMPTY', 'NOT_TYPICAL', 'NO_REASON', 'STEPS_FIRST', 'UNSOURCED',
+  // The database's functions.
+  'ALREADY_KEPT', 'CHANGED_MEANWHILE', 'CONFLICT', 'DRAFT_EXISTS', 'EDIT_CONFLICT', 'FINISHED', 'FORBIDDEN', 'LAST_ADMIN',
+  'MODEL_INVALID', 'NAME_INVALID', 'NOTHING_SELECTED', 'NOTHING_TO_APPROVE', 'NOT_EDITABLE', 'NOT_FOUND', 'NOT_SELECTED',
+  'PATCH_INVALID', 'PATCH_PATH_NOT_FOUND', 'PATCH_TEST_FAILED', 'PATCH_TOO_LARGE', 'REASON_NOT_TAKEN', 'REASON_REQUIRED',
+  'REASON_TOO_LONG', 'RELOAD_TO_APPROVE', 'TOO_MANY', 'VERSION_CONFLICT', 'VERSION_INVALID',
+]);
+
+/** The word in capitals at the start of a message ("TIMEOUT: …", "NO_STEPS …"); kept only when it is one of ours. */
+const LEADING_WORD = /^([A-Z][A-Z0-9_]*)(?=[:\s(]|$)/;
+
+/** Our code for an error: its own `code` when that is ours, else the word that starts its message when that is. */
+export function ourCode(e: unknown): string | null {
+  const own = e && typeof e === 'object' ? (e as { code?: unknown }).code : undefined;
+  if (typeof own === 'string' && OUR_CODES.has(own)) return own;
+  const message = e && typeof e === 'object' ? (e as { message?: unknown }).message : e;
+  const word = typeof message === 'string' ? LEADING_WORD.exec(message.trim())?.[1] : undefined;
+  return word && OUR_CODES.has(word) ? word : null;
+}
 
 /**
  * What a function's log line says about a failure (security read S3, overnight plan of 10 December 2026, block 3):
- * the code our own code put at the start of the message when there is one, else the error's kind and, when the
- * stack has one of our frames, its place. Never the message's text, which can quote a provider's answer, the
+ * our own code for it when there is one (OUR_CODES: its `code`, or the word that starts its message), else its kind
+ * and, when the stack has one of our frames, its place. Never the message's text, which can quote a provider's answer, the
  * database's words or what a person sent. Logs never show data (AGENTS.md).
  */
 export function logReason(e: unknown): string {
-  const message = e && typeof e === 'object' ? (e as { message?: unknown }).message : e;
-  const code = typeof message === 'string' ? LEADING_CODE.exec(message.trim())?.[1] : undefined;
+  const code = ourCode(e);
   const kind = errorKind(e);
   const place = errorPlace(e);
   return [code ?? kind, place].filter(Boolean).join(' at ');
