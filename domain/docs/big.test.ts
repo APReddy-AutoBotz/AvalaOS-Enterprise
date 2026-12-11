@@ -24,7 +24,7 @@ import { reconcileProposals, type Proposal } from '../workitems/register.ts';
 import { flowPicture, verticalLayout } from '../flowchart/svg.ts';
 import { mapShape } from '../flowchart/shape.ts';
 import { modelToBpmn, parseBpmn } from '../flowchart/bpmn.ts';
-import { figureSlices, shapeBands, wordScale, WORD_PAGE } from './figureSlices.ts';
+import { figureSlices, pictureScale, shapeBands, wordScale, WORD_PAGE } from './figureSlices.ts';
 
 const m = bigModel();
 /** Each piece within this many milliseconds on the CI runner; on a laptop each takes under a tenth of it. */
@@ -129,8 +129,10 @@ test('the Word file: a tall map is cut into pages at the width of the page, neve
     assert.ok(slices.length > 1, shape);
     assert.equal(slices.reduce((t, s) => t + s.height, 0), p.height, `${shape}: the slices cover the map`);
     for (const s of slices) assert.ok(s.height * scale <= WORD_PAGE.height + 0.5, `${shape}: a slice ${s.height} tall at ${scale}`);
-    // Each slice at twice its size stays within what a browser can draw (32,767 pixels a side).
-    for (const s of slices) assert.ok(s.height * 2 < 32_767 && p.width * 2 < 32_767);
+    // Each slice is drawn at one and a half times its size (a single picture keeps twice), within what a browser can
+    // draw (32,767 pixels a side).
+    assert.equal(pictureScale(slices.length), 1.5);
+    for (const s of slices) assert.ok(s.height * 1.5 < 32_767 && p.width * 1.5 < 32_767);
     const bands = shapeBands(p.svg);
     for (const s of slices.slice(1)) assert.ok(!bands.some(([a, b]) => a < s.top && s.top < b), `${shape}: a cut at ${s.top} goes through a shape or a word`);
   }
@@ -140,6 +142,7 @@ test('the Word file: a tall map is cut into pages at the width of the page, neve
   const small = { ...m, steps: m.steps.slice(0, 5), gateways: [], events: [], flows: m.steps.slice(1, 5).map((s, i) => ({ id: `f${i}`, from: m.steps[i]!.id, to: s.id })), exceptions: [], rules: [] };
   const sp = flowPicture({ ...small, steps: small.steps.map(s => ({ ...s, exceptionIds: [], ruleIds: [] })) }, { shape: 'simple' });
   assert.deepEqual(figureSlices(sp), [{ top: 0, height: sp.height }]);
+  assert.equal(pictureScale(1), 2, 'and drawn at twice its size, as before');
 });
 
 test('the Word file of the PDD, without the map pictures the browser adds, is built within two seconds and is under a megabyte', async (t) => {

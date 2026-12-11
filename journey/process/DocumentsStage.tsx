@@ -12,7 +12,7 @@ import { buildBrd } from '../../domain/docs/brd.ts';
 import { buildPdd } from '../../domain/docs/pdd.ts';
 import { toMarkdown } from '../../domain/docs/markdown.ts';
 import { docShort, type Block, type Cell, type DocTree, type DocType } from '../../domain/docs/tree.ts';
-import { figureSlices } from '../../domain/docs/figureSlices.ts';
+import { figureSlices, pictureScale } from '../../domain/docs/figureSlices.ts';
 import type { JourneyStore, RevisionRow, SourceRow } from '../store/types.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
@@ -129,17 +129,20 @@ function BlockView({ b }: { b: Block; key?: React.Key }) {
 }
 
 /**
- * SVG maps drawn to PNG through a canvas, at twice their size, for the Word file: one picture when the map fits a
- * page, else one a page (`figureSlices`), so a big process's map is readable and never taller than a canvas can be.
+ * SVG maps drawn to PNG through a canvas for the Word file, larger than the map for sharpness (`pictureScale`): one
+ * picture when the map fits a page, else one a page (`figureSlices`), so a big process's map is readable and never
+ * taller than a canvas can be.
  */
 async function svgToPngs(svg: string, width: number, height: number): Promise<{ png: string; height: number }[]> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('The map could not be drawn.')); i.src = url; });
-    return figureSlices({ svg, width, height }).map(sl => {
-      const canvas = Object.assign(document.createElement('canvas'), { width: width * 2, height: sl.height * 2 });
+    const slices = figureSlices({ svg, width, height });
+    const k = pictureScale(slices.length);
+    return slices.map(sl => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(width * k), height: Math.round(sl.height * k) });
       const ctx = canvas.getContext('2d')!;
-      ctx.scale(2, 2); ctx.drawImage(img, 0, sl.top, width, sl.height, 0, 0, width, sl.height);
+      ctx.scale(k, k); ctx.drawImage(img, 0, sl.top, width, sl.height, 0, 0, width, sl.height);
       return { png: canvas.toDataURL('image/png'), height: sl.height };
     });
   } finally { URL.revokeObjectURL(url); }

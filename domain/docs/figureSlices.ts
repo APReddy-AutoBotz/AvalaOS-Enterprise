@@ -7,6 +7,13 @@
 /** The room Word gives a picture: the text width, and a page's height less its caption. */
 export const WORD_PAGE = { width: 620, height: 820 } as const;
 
+/**
+ * How much larger than the map a picture of it is drawn, for sharpness in print. A map that fits a page keeps twice,
+ * as before; a map cut into page slices is drawn at one and a half times (round 3 of 11 to 12 December 2026): a big
+ * process's PDD at twice was 5.9 MB, nearly all pictures.
+ */
+export const pictureScale = (slices: number) => (slices > 1 ? 1.5 : 2);
+
 /** Where a slice starts and how tall it is, in the map's own pixels. */
 export interface Slice { top: number; height: number }
 
