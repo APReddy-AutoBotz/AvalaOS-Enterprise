@@ -18,7 +18,7 @@
 // Deployed with verify_jwt = false: 'create' checks the user's session; stages check the run token.
 
 import { withCors } from '../../../domain/site/origins.ts';
-import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { READING_LIMIT, readingRefusal, readStartAnswer, type StartAnswer } from '../../../domain/extract/startLimit.ts';
 import { buildImageRequest, buildListingRequest, buildOpenAIRequest, isRetryableStatus, missingListsMessage, verifyExcerpts, LIMITS, type TaskDefinition } from '../../../domain/ai/gateway.ts';
 import { holdBackSegments, holdBackTexts, restoreHeld } from '../../../domain/ai/holdBack.ts';
@@ -172,7 +172,7 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
   const parsed = answer.ok && held ? { ...answer, data: restoreHeld(answer.data, held.restore) } : answer;
   if (!parsed.ok && parsed.trouble) {
     // The provider's own text goes to the log only; the reading's sentence names whose key it was (owner, 6 December 2026).
-    console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble], String(parsed.message).slice(0, 300));
+    console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble]);
     // Its detail is "<whose key> <provider> HTTP <status>": failure.ts reads the first word, the owner's email the rest.
     throw new TaskError(`${task.id}: ${KEY_CODE[parsed.trouble]} ${conn.source === 'workspace' ? 'workspace' : 'platform'} ${conn.provider} HTTP ${parsed.status}`, parsed.usage, KEY_CODE[parsed.trouble] as FailureCode);
   }
@@ -212,14 +212,14 @@ async function logUsage(run: Run, conn: AiConnection, task: string, usage: { inp
     status: ok ? 'ok' : (code && USAGE_STATUS[code]) ?? 'provider_error', input_tokens: usage.input, output_tokens: usage.output, attempts: 1,
     // A refused key or no credit keeps its own code, which "at most once a day" reads (domain/ai/refused.ts).
     error_code: ok ? null : code && KEY_CODES.includes(code) ? code : (error ?? '').slice(0, 60),
-  }) }).catch(e => console.error('usage log failed', e));
+  }) }).catch(e => console.error('usage log failed', logReason(e)));
   if (!ok && conn.source === 'workspace' && code && KEY_CODES.includes(code)) {
     await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_test_ok: false }) })
-      .catch(e => console.error('key state update failed', e));
+      .catch(e => console.error('key state update failed', logReason(e)));
   }
   if (ok && conn.source === 'workspace') {
     await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_used_at: new Date().toISOString() }) })
-      .catch(e => console.error('last used update failed', e));
+      .catch(e => console.error('last used update failed', logReason(e)));
   }
 }
 
@@ -250,7 +250,7 @@ async function trigger(body: Record<string, unknown>) {
 function inBackground(work: () => Promise<void>, runId: string, step: ReadingStep, stepKey: string, retry?: Record<string, unknown>) {
   const p = work().catch(async e => {
     const message = String((e as Error).message ?? e);
-    console.error('stage failed', runId, message);
+    console.error('stage failed', runId, step.key, logReason(e));
     if (retry && message.startsWith('TIMEOUT') && !retry.retried) {
       try { await trigger({ ...retry, retried: true }); return; } catch { /* fall through and fail the run */ }
     }
@@ -267,7 +267,7 @@ function inBackground(work: () => Promise<void>, runId: string, step: ReadingSte
 async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unknown, twice: boolean) {
   const message = String((e as Error)?.message ?? e);
   const code = codeOf(e), { detail } = classify(message), usage = spentOn(e);
-  await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, err));
+  await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, logReason(err)));
   // What it had read before it stopped, by source id and stage only (domain/extract/readSoFar.ts); never a passage.
   const sofar = await failedReadSoFar(runId);
   // The first stage to fail the run writes its sentence (stages run side by side, and each failed one comes here);
@@ -275,7 +275,7 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
   const first = await rest(`extraction_runs?id=eq.${runId}&status=neq.failed&select=created_at`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ status: 'failed', error: plainFailure(step, code, runId, detail, twice), result: { failure: { step: stepKey, code, detail: message.slice(0, 1000), ...(sofar ? { readSoFar: sofar } : {}) } } }),
-  }).catch(err => { console.error('failure write', runId, err); return null; });
+  }).catch(err => { console.error('failure write', runId, logReason(err)); return null; });
   const row = Array.isArray(first) ? first[0] : null;
   const [whose, provider, , status] = detail.split(' ');
   if (row && KEY_CODES.includes(code) && whose === 'platform') {
@@ -301,7 +301,7 @@ async function failedReadSoFar(runId: string): Promise<ReadSoFar | null> {
     const parts = await rest(`extraction_run_parts?run_id=eq.${runId}&select=part`) as { part: string }[];
     return readSoFar(parts.map(p => p.part), run?.source_ids ?? []);
   } catch (err) {
-    console.error('read so far', runId, (err as Error).message);
+    console.error('read so far', runId, logReason(err));
     return null;
   }
 }
@@ -325,7 +325,7 @@ async function alertOwner(trouble: KeyTrouble, runStartedAt: string, provider: s
     });
     if (!sent.ok) console.error('the owner\'s email failed', sent.status);
   } catch (e) {
-    console.error('the owner could not be emailed', (e as Error).message);
+    console.error('the owner could not be emailed', logReason(e));
   }
 }
 
@@ -542,7 +542,7 @@ async function createRun(req: Request, body: any): Promise<Response> {
     const message = (e as Error).message;
     if (e instanceof EndpointError) return fail(422, 'ENDPOINT_NOT_ALLOWED', message.replace(/^ENDPOINT_NOT_ALLOWED: /, ''));
     const known = /^(NOT_CONFIGURED|WORKSPACE_KEY_MISSING): /.exec(message);
-    if (!known) console.error('connection failed', message);
+    if (!known) console.error('connection failed', logReason(e));
     return fail(known?.[1] === 'WORKSPACE_KEY_MISSING' ? 409 : 422, known?.[1] ?? 'AI_NOT_AVAILABLE', known ? message.slice(known[0].length) : 'The AI provider could not be prepared just now. Try again in a minute.');
   }
   if (usesPlatformAllowance(conn)) {
@@ -561,7 +561,7 @@ async function createRun(req: Request, body: any): Promise<Response> {
     }) }));
   } catch (e) {
     // The detail goes to the log only; the caller gets a plain message.
-    console.error('reading start failed', (e as Error).message);
+    console.error('reading start failed', logReason(e));
     return fail(500, 'START_UNAVAILABLE', 'The reading could not be started just now. Try again in a minute.');
   }
   if (!answer.admitted) {
