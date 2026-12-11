@@ -38,6 +38,7 @@ import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type Vers
 import type { StandIn } from './standIns.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
+import { runningUntil, type RunningCall } from '../../domain/meeting/running.ts';
 import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
 
 interface StoredRevision extends RevisionRow { processId: string; model: ProcessModel }
@@ -86,6 +87,8 @@ interface State {
   extractions?: (ExtractionRow & { processId: string; createdBy?: string; done: ProcessModel; sourceIds: string[] })[];
   /** Package B: discovery sessions, by the server's rules (table discovery_sessions). */
   discovery?: (StoredSession & { workspaceId: string; updatedBy: string | null })[];
+  /** Readiness plan 1.4: calls running on a process, by the server's rules (table running_calls); no notes. */
+  runningCalls?: { processId: string; workspaceId: string; userId: string; startedAt: string; minutes: number }[];
 }
 
 const KEY = 'avala.journey.memory.v1';
@@ -1136,6 +1139,33 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async finishDiscoverySession(sessionId, version) {
       return writeSession(sessionId, version, row => ({ ...row, status: 'finished' }));
+    },
+    async listRunningCalls(processId) {
+      requireMe();
+      const { w } = workspaceOf(processId);
+      if (!demo) state = { ...state, runningCalls: load().runningCalls ?? state.runningCalls };
+      const t = Date.now();
+      const names = new Map(peopleOf(w.id).members.map(m => [m.userId, m.name]));
+      return (state.runningCalls ?? [])
+        .filter(r => r.processId === processId && Date.parse(runningUntil(r.startedAt, r.minutes)) > t)
+        .map((r): RunningCall => ({ userId: r.userId, name: names.get(r.userId) ?? '', startedAt: r.startedAt, minutes: r.minutes }));
+    },
+    async markCallRunning(processId, workspaceId, minutes) {
+      const me = requireMe();
+      if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'A call needs the editor or admin role.');
+      if (![30, 45, 60].includes(minutes)) throw new StoreError(422, 'A call is 30, 45 or 60 minutes long.');
+      if (!demo) state = { ...state, runningCalls: load().runningCalls ?? state.runningCalls };
+      const t = Date.now();
+      // As the database does: the person's row replaced, and calls past their time removed.
+      const kept = (state.runningCalls ?? []).filter(r => !(r.processId === processId && r.userId === me.id) && Date.parse(runningUntil(r.startedAt, r.minutes)) > t);
+      state = { ...state, runningCalls: [...kept, { processId, workspaceId, userId: me.id, startedAt: now(), minutes }] };
+      save();
+    },
+    async markCallDone(processId) {
+      const me = requireMe();
+      if (!demo) state = { ...state, runningCalls: load().runningCalls ?? state.runningCalls };
+      state = { ...state, runningCalls: (state.runningCalls ?? []).filter(r => !(r.processId === processId && r.userId === me.id)) };
+      save();
     },
     async getAssessmentDecisions(processId) {
       requireMe();

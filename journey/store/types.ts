@@ -30,6 +30,7 @@ import type { Application, ApplicationInput } from '../../domain/workspace/appli
 import type { InquiryStatus, WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import type { Fingerprints, KeptDocuments, KeptInputs, KeptLook } from '../../domain/docs/keep.ts';
 import type { VersionChanges, WorkspaceChange } from '../../domain/docs/versions.ts';
+import type { RunningCall } from '../../domain/meeting/running.ts';
 import type { ReadAt } from '../../domain/docs/readStamp.ts';
 
 export interface Me { id: string; email: string }
@@ -375,6 +376,16 @@ export interface JourneyStore {
   saveDiscoverySession(sessionId: string, state: SessionState, version: number): Promise<SaveAnswer>;
   /** Finishes a session read at `version` (any editor may). */
   finishDiscoverySession(sessionId: string, version: number): Promise<SaveAnswer>;
+  /**
+   * Calls running on a process (readiness plan 1.4, table running_calls; awaits the owner's decision and its
+   * migration): who started each, by name, when and for how long. No notes, questions or answers. Each person's own
+   * row is written when their call starts and removed at Save and at Discard; the call page reads them before a call.
+   */
+  listRunningCalls?(processId: string): Promise<RunningCall[]>;
+  /** Notes that the signed-in person's call on the process has started, planned for `minutes`. */
+  markCallRunning?(processId: string, workspaceId: string, minutes: number): Promise<void>;
+  /** Removes the signed-in person's own running call on the process (at Save and at Discard). */
+  markCallDone?(processId: string): Promise<void>;
   getAssessmentDecisions(processId: string): Promise<Decisions>;
   /** Saves the decisions with a snapshot of the result for the model revision it was computed on. */
   saveAssessment(processId: string, input: { revisionId: string; modelHash: string; rulesVersion: string; result: unknown; decisions: Decisions; /** A person's save: the row it read (`getAssessmentRead`), null when none; refused with `CHANGED_MEANWHILE` when another save came first. */ read?: AssessmentStamp | null }): Promise<AssessmentStamp | void>;
