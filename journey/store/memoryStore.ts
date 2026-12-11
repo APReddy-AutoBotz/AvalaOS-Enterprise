@@ -28,6 +28,7 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
 import { keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type KeptInputs, type KeptLook } from '../../domain/docs/keep.ts';
@@ -740,7 +741,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (state.ai) delete state.ai[workspaceId];
       save();
     },
-    async testWorkspaceAi() { throw new StoreError(501, `Testing a key needs the server; it is not available ${where}.`); },
+    async testWorkspaceAi(workspaceId) {
+      // Only the browser tests' stand-in answers a test (window.__avalaKeyTest); it records the result as journey-ai
+      // does, whether the key works or not, then refuses as the server would.
+      const answer = options.standIn?.keyTest?.() ?? null;
+      if (!answer) throw new StoreError(501, `Testing a key needs the server; it is not available ${where}.`);
+      adminOf(workspaceId, true);
+      const ai = state.ai?.[workspaceId];
+      if (!ai) throw new StoreError(404, 'This workspace has no key of its own to test.');
+      state.ai = { ...(state.ai ?? {}), [workspaceId]: { ...ai, lastTestedAt: now(), lastTestOk: answer.ok } };
+      save();
+      if (!answer.ok) throw new StoreError(502, KEY_TEST_REFUSED, 'PROVIDER_AUTH');
+      return { model: ai.model, source: 'workspace' };
+    },
     async getMyName() { requireMe(); return nameOf(); },
     async setMyName(raw) {
       const me = requireMe();
