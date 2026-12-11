@@ -21,8 +21,8 @@
 -- 4. The same check inside the helpers that decide what a person may change or administer (is_workspace_admin,
 --    can_edit_workspace, can_approve_workspace, is_organization_member, shares_workspace_with), because the
 --    functions a signed-in person calls with the owner's rights (model_save_patch, approve_version, invite_member
---    and the rest) ask those helpers and do not meet the row rules; and in create_workspace and list_people, which
---    check membership themselves. is_workspace_member, which every read's row rule asks once per row, is left as it
+--    and the rest) ask those helpers and do not meet the row rules; and in create_workspace, list_people and
+--    model_start_draft, which check membership themselves and return before asking those helpers. is_workspace_member, which every read's row rule asks once per row, is left as it
 --    is: the restrictive rule already covers every read. The server functions read membership with the caller's
 --    own token (journey-ai, journey-extract, journey-invite), so the rule refuses them too, with no change of
 --    their own.
@@ -207,6 +207,46 @@ create policy two_step_level on public.workspaces as restrictive for all to auth
 create policy two_step_level on public.organizations as restrictive for all to authenticated
   using (id <> all (coalesce((select app_private.organizations_needing_code()), '{}'::uuid[])))
   with check (id <> all (coalesce((select app_private.organizations_needing_code()), '{}'::uuid[])));
+
+-- Starting (or reopening) a draft: as before, with the level check. It returns an existing draft, with its whole
+-- model, on membership alone, before any check that carries the level (found by the test's group 10).
+create or replace function public.model_start_draft(target_process uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  proc public.processes;
+  draft public.process_model_revisions;
+  approved public.process_model_revisions;
+  next_no int;
+begin
+  select * into proc from public.processes where id = target_process for update;
+  if not found or not app_private.is_workspace_member(proc.workspace_id) or not app_private.session_level_ok(proc.workspace_id) then
+    raise exception 'NOT_FOUND: process' using errcode = 'PT404';
+  end if;
+
+  select * into draft from public.process_model_revisions where process_id = proc.id and state = 'working';
+  if found then
+    return jsonb_build_object('revisionId', draft.id, 'revNo', draft.rev_no, 'seq', draft.edit_seq,
+                              'model', draft.model, 'modelHash', draft.model_hash, 'created', false);
+  end if;
+
+  if not app_private.can_edit_workspace(proc.workspace_id) then
+    raise exception 'FORBIDDEN: editing needs the editor or admin role' using errcode = 'PT403';
+  end if;
+
+  select * into approved from public.process_model_revisions where process_id = proc.id and state = 'approved';
+  select coalesce(max(rev_no), 0) + 1 into next_no from public.process_model_revisions where process_id = proc.id;
+
+  insert into public.process_model_revisions (workspace_id, process_id, rev_no, model, model_hash, based_on, created_by)
+  values (
+    proc.workspace_id, proc.id, next_no,
+    coalesce(approved.model, app_private.empty_model(proc.name)),
+    app_private.model_hash(coalesce(approved.model, app_private.empty_model(proc.name))),
+    approved.id, auth.uid())
+  returning * into draft;
+
+  return jsonb_build_object('revisionId', draft.id, 'revNo', draft.rev_no, 'seq', draft.edit_seq,
+                            'model', draft.model, 'modelHash', draft.model_hash, 'created', true);
+end $$;
 
 -- The people of a workspace: as before, with the level check (it checks membership itself).
 create or replace function public.list_people(target_workspace uuid) returns jsonb

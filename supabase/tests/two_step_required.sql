@@ -1,6 +1,6 @@
 -- Behaviour checks for two-step sign-in required by an organization (migration two_step_required). A session's
 -- level is the `aal` claim: "aal1" after the password, "aal2" after the code. Rolls back: success ends with the
--- error "ALL_TESTS_PASSED (9 groups)"; any other error names the failed check. All names are made up.
+-- error "ALL_TESTS_PASSED (10 groups)"; any other error names the failed check. All names are made up.
 
 create function pg_temp.as_user(u uuid, level text) returns void language plpgsql as $$
 begin
@@ -22,6 +22,17 @@ begin
   end loop;
 end $$;
 grant execute on function pg_temp.visible(uuid) to authenticated;
+
+-- Runs one call and says how it ended: 'ok' (then undone, so it changes nothing for the next), or its error code.
+create function pg_temp.outcome(call text) returns text language plpgsql as $$
+begin
+  execute call;
+  raise exception 'undone' using errcode = 'P0099';
+exception
+  when sqlstate 'P0099' then return 'ok';
+  when others then return sqlstate;
+end $$;
+grant execute on function pg_temp.outcome(text) to authenticated;
 
 do $test$
 declare
@@ -202,6 +213,76 @@ begin
   perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
   if not app_private.session_level_ok(ws_req) or not app_private.organization_level_ok(org_req) then
     raise exception 'FAILED 9: the service role is refused'; end if;
+  passed := passed + 1;
+
+  -- 10. Every function of public that a signed-in person can call with the owner's rights (it skips the row rules),
+  --     read from the database's own catalogue, is either refused without the code, or on the short list of those
+  --     safe without it, with its reason. A function added later that is on neither list fails here by name.
+  --     "Refused without the code" is proven by the owner of the requiring organization, an admin and approver of
+  --     its workspace: without the code the call fails; with the code it succeeds (and is undone) or fails for
+  --     another reason, so the code was what stopped it.
+  declare
+    safe jsonb := jsonb_build_object(
+      'two_step_status', 'what the screens read before the code is given: the session''s level and the person''s own organizations, names only',
+      'set_needs_email', 'the person''s own email setting; no workspace''s content',
+      'can_create_organization', 'whether the person may create an organization; no workspace''s content',
+      'create_organization', 'makes a new organization, which requires nothing until its owner switches it on; touches no existing workspace',
+      'list_walkthrough_requests', 'the platform owner''s list of visitors'' requests from the homepage; no organization''s content',
+      'delete_walkthrough_request', 'the platform owner''s, a visitor''s request; no organization''s content',
+      'note_walkthrough_reply', 'the platform owner''s, a visitor''s request; no organization''s content',
+      'set_walkthrough_request_status', 'the platform owner''s, a visitor''s request; no organization''s content');
+    refused jsonb;
+    rev uuid;
+    fn text; call text; without_code text; with_code text;
+  begin
+    execute 'reset role';
+    select id into rev from public.process_model_revisions where process_id = p_req and state = 'working' limit 1;
+    insert into public.workspace_invites (workspace_id, email, role, invited_by) values (ws_req, 'invited-x@example.test', 'viewer', owner_u);
+    refused := jsonb_build_object(
+      'approve_version', format('select public.approve_version(%L, %L, 0, 0, 0, null, %L, %L, %L, %L, %L)', p_req, rev, '{}', '{}', '{}', '{}', '{}'),
+      'cancel_invite', format('select public.cancel_invite(%L, %L)', ws_req, 'invited-x@example.test'),
+      'change_member', format('select public.change_member(%L, %L, %L, null, false)', ws_req, other_u, 'editor'),
+      'clear_workspace_ai', format('select public.clear_workspace_ai(%L)', ws_req),
+      'confirm_proposals', format('select public.confirm_proposals(%L, %L, array[%L])', p_req, proj_req, 'made-up-key'),
+      'create_workspace', format('select public.create_workspace(%L, %L)', org_req, 'R9'),
+      'invite_member', format('select public.invite_member(%L, %L, %L, null, false)', ws_req, 'new-x@example.test', 'viewer'),
+      'invite_send_admit', format('select public.invite_send_admit(%L, %L, 5, 20)', ws_req, 'invited-x@example.test'),
+      'keep_version_as_reads_now', format('select public.keep_version_as_reads_now(%L, 1, 0, null, %L, %L, %L, %L, %L)', p_req, '{}', '{}', '{}', '{}', '{}'),
+      'list_people', format('select public.list_people(%L)', ws_req),
+      'model_save_patch', format('select public.model_save_patch(%L, 0, %L, %L, %L)', rev, '[{"op":"test","path":"/schemaVersion","value":2}]', 'user', 'Made-up edit'),
+      'model_start_draft', format('select public.model_start_draft(%L)', p_req),
+      'record_two_step_removed', format('select public.record_two_step_removed(%L, %L, 1)', ws_req, other_u),
+      'remove_member', format('select public.remove_member(%L, %L)', ws_req, other_u),
+      'set_organization_modules', format('select public.set_organization_modules(%L, array[%L])', org_req, 'assess'),
+      'set_two_step_required', format('select public.set_two_step_required(%L, false)', org_req),
+      'set_workspace_ai', format('select public.set_workspace_ai(%L, %L, %L, null, null)', ws_req, 'openai', 'made-up-model'),
+      'two_step_removal_allowed', format('select public.two_step_removal_allowed(%L, %L)', ws_req, other_u),
+      'workspace_audit_log', format('select public.workspace_audit_log(%L, 10)', ws_req));
+    for fn in select p.proname from pg_proc p
+               where p.pronamespace = 'public'::regnamespace and p.prosecdef
+                 and has_function_privilege('authenticated', p.oid, 'execute') order by 1 loop
+      if safe ? fn then continue; end if;
+      if not refused ? fn then
+        raise exception 'FAILED 10a: %() can be called by a signed-in person with the owner''s rights and is on neither list: refuse it without the code, or add it to the safe list with its reason', fn;
+      end if;
+      call := refused ->> fn;
+      perform pg_temp.as_user(owner_u, 'aal1');
+      without_code := pg_temp.outcome(call);
+      perform pg_temp.as_user(owner_u, 'aal2');
+      with_code := pg_temp.outcome(call);
+      execute 'reset role';
+      if without_code = 'ok' then raise exception 'FAILED 10b: %() goes on without the code', fn; end if;
+      if with_code = without_code then
+        raise exception 'FAILED 10c: %() fails the same way with the code (%), so the test does not show the code stopped it', fn, with_code;
+      end if;
+    end loop;
+    -- Every name on the two lists is still a function, so neither list goes stale.
+    for fn in select jsonb_object_keys(safe) union all select jsonb_object_keys(refused) loop
+      if not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = fn and p.prosecdef) then
+        raise exception 'FAILED 10d: % is listed but is no longer such a function', fn;
+      end if;
+    end loop;
+  end;
   passed := passed + 1;
 
   raise exception 'ALL_TESTS_PASSED (% groups)', passed;
