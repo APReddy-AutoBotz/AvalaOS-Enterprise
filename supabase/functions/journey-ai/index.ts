@@ -1,6 +1,6 @@
 // journey-ai: the only route from the app to an AI provider.
 //
-// POST { action: 'health', workspaceId }                    -> checks sign-in, membership, key and model
+// POST { action: 'health', workspaceId }                    -> checks sign-in, that the caller is an admin, key and model
 // POST { action: 'run', workspaceId, task, segments[] }     -> runs a registered task with strict output
 // POST { action: 'run', workspaceId, task, image }          -> the same, for tasks that read an image (a data URL)
 // POST { action: 'transcribe', workspaceId, audio }         -> the text of a recorded answer (a data URL)
@@ -27,6 +27,7 @@ import { holdBackSegments, restoreHeld } from '../../../domain/ai/holdBack.ts';
 import {
   KEY_TEST_LIMITED, keyTestLimited, RATE_LIMIT_UNAVAILABLE, admitArgs, rateLimitApplies, rateLimitedMessage, readAdmit, refusalOf, type AdmitAnswer,
 } from '../../../domain/ai/usage.ts';
+import { KEY_TEST_ADMINS_ONLY, mayTestKey } from '../../../domain/ai/keyTest.ts';
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
@@ -97,6 +98,16 @@ async function isMember(authHeader: string, workspaceId: string): Promise<boolea
   if (!res.ok) return false;
   const rows = await res.json();
   return Array.isArray(rows) && rows.length === 1;
+}
+
+/** The caller's role in the workspace, as the row rules let the caller read it; null when it cannot be read. */
+async function memberRole(authHeader: string, workspaceId: string, userId: string): Promise<string | null> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/workspace_members?workspace_id=eq.${workspaceId}&user_id=eq.${userId}&select=role`, {
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: authHeader },
+  });
+  if (!res.ok) return null;
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length === 1 && typeof rows[0]?.role === 'string' ? rows[0].role : null;
 }
 
 async function tokensUsedThisMonth(workspaceId: string): Promise<number> {
@@ -296,6 +307,10 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
     const user = await currentUser(authHeader);
     if (!user) return fail(401, 'UNAUTHENTICATED', 'Sign in again.');
     if (!(await isMember(authHeader, request.workspaceId))) return fail(403, 'FORBIDDEN', 'You are not a member of this workspace.');
+    // "Test this key" is for admins only (S5): refused before the key is read or any provider is called.
+    if (request.action === 'health' && !mayTestKey(await memberRole(authHeader, request.workspaceId, user.id))) {
+      return fail(403, 'ADMIN_ONLY', KEY_TEST_ADMINS_ONLY);
+    }
     userId = user.id;
   }
 

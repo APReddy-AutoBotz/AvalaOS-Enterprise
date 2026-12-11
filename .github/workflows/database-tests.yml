@@ -1,0 +1,81 @@
+# Database tests on a scratch database (first chat, 11 December 2026; supabase/scratch/README.md).
+# Builds a database from nothing on a Postgres started inside this job: the stand-ins for what Supabase
+# provides, then every migration in supabase/migrations/ in file order, then runs each file in
+# supabase/tests/ on its own fresh copy, and prints the built database's shape (supabase/scratch/shape.sql).
+# It never reaches the live project and needs no secret.
+#
+# Runs on a pull request that changes supabase/** (a draft runs nothing until it is marked ready, as CI does),
+# and by hand from "Run workflow".
+name: Database tests
+
+on:
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/database-tests.yml']
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scratch:
+    name: Database tests (scratch)
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a local Postgres
+        run: |
+          set -euo pipefail
+          if ! ls -d /usr/lib/postgresql/*/bin >/dev/null 2>&1; then
+            sudo apt-get update -q && sudo apt-get install -y -q postgresql
+          fi
+          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          "$bin/postgres" --version
+          # The stand-ins for pg_net and pg_cron go where this server looks for extensions.
+          sudo cp supabase/scratch/extensions/* "$("$bin/pg_config" --sharedir)/extension/"
+          # A server of this job's own, its superuser named supabase_admin as on Supabase, reachable only by
+          # a socket in the job's temporary folder.
+          data="$RUNNER_TEMP/pgdata"; sock="$RUNNER_TEMP/pgsock"
+          mkdir -p "$sock"
+          "$bin/initdb" -D "$data" -U supabase_admin --auth=trust -E UTF8 >/dev/null
+          "$bin/pg_ctl" -D "$data" -o "-k $sock -c listen_addresses=" -l "$RUNNER_TEMP/pg.log" -w start
+          echo "PGHOST=$sock" >> "$GITHUB_ENV"
+          echo "PGUSER=supabase_admin" >> "$GITHUB_ENV"
+          echo "PATH=$bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Build from the migrations and run every database test
+        run: SHAPE_OUT="$RUNNER_TEMP/shape.txt" supabase/scratch/run.sh
+
+      - name: The built database's shape
+        # One line per table, column, constraint, index, row rule, right, function, trigger and scheduled job
+        # (supabase/scratch/shape.sql), counted here; compare-shape.mjs compares it with another database's.
+        run: |
+          set -euo pipefail
+          { echo "### The built database's shape"; echo; echo "| Kind | Lines |"; echo "| --- | --- |"
+            cut -d' ' -f1 "$RUNNER_TEMP/shape.txt" | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
+          node --test supabase/scratch/compare-shape.test.mjs
+
+      - name: A broken test turns it red
+        # The same run on a copy of one test with one check turned round must fail; if it passes, the check
+        # above could pass a broken test too.
+        run: |
+          set -uo pipefail
+          broken="$RUNNER_TEMP/broken-tests"; mkdir -p "$broken"
+          sed "s/invite_send_admit(ws, 'person@example.test', 3, 20)/invite_send_admit(ws, 'someone-new@example.test', 3, 20)/" \
+            supabase/tests/invite_send_limit.sql > "$broken/invite_send_limit.sql"
+          cmp -s supabase/tests/invite_send_limit.sql "$broken/invite_send_limit.sql" && { echo "::error::The test was not changed."; exit 1; }
+          # GitHub runs this with bash -e, so the expected failure is caught here, not left to stop the step.
+          GITHUB_STEP_SUMMARY=/dev/null TESTS_DIR="$broken" supabase/scratch/run.sh invite_send_limit && status=0 || status=$?
+          if [ "$status" -ne 1 ]; then echo "::error::A broken test was not caught (exit $status)."; exit 1; fi
+          echo "The broken copy failed, as it must."
+
+      - name: The server's log, when something failed
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/pg.log" || true
