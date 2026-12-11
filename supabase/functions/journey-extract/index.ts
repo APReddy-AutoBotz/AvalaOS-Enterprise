@@ -355,7 +355,7 @@ async function passesToTakeOver(run: Run, input: Run['input']): Promise<ReusedPa
     const parts = await rest(`extraction_run_parts?run_id=eq.${f.id}&part=like.pass:*&select=part,output`);
     return reusablePasses({ now: new Date(), version: input.readingVersion, sources: input.sources ?? [], failed, parts: Array.isArray(parts) ? parts : [] });
   } catch (e) {
-    console.error('passes to take over', run.id, (e as Error).message);
+    console.error('passes to take over', run.id, logReason(e));
     return [];
   }
 }
@@ -406,7 +406,7 @@ async function stageStart(run: Run, token: string, files: Map<string, Uint8Array
   // A connection that cannot be made here takes nothing over; the passes then meet the trouble as they did before.
   if (run.kind === 'process') {
     try { const c = await connectionFor(run); input = { ...input, readingVersion: await sha256hex(readingVersionText({ provider: c.provider, model: c.model, endpoint: c.endpoint, effort: env('OPENAI_REASONING_EFFORT') || null })) }; }
-    catch (e) { console.error('reading version', run.id, (e as Error).message); }
+    catch (e) { console.error('reading version', run.id, logReason(e)); }
   }
   const reused = await passesToTakeOver(run, input);
   await patchRun(run.id, { input, source_ids: sourceIds, status: 'running' });
