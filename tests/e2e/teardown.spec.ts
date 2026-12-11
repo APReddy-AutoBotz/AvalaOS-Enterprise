@@ -64,7 +64,7 @@ test('every document a teardown offers starts with its section; the downloads th
   const [word] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Word' }).click()]);
   const xml = await openZip(new Uint8Array(readFileSync(await word.path()))).readText('word/document.xml');
   expect(xml).toContain(ABOUT_TITLE);
-  expect(xml).toContain('not a review of any organisation');
+  expect(xml).toContain('not a review of any organization');
   // Markdown too.
   const [md] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Markdown' }).click()]);
   const text = readFileSync(await md.path(), 'utf8');

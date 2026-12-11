@@ -27,7 +27,7 @@ export const STATUS_TONE = { neutral: 'neutral', draft: 'info', approved: 'ok', 
 
 /**
  * One process's facts for a list. `version` is its row of version_states, read once for the whole workspace by
- * the page (`versionRows`); without it (the read failed) the list keeps the revision's own words.
+ * the page (`versionRows`); without it (the read failed) the list says "Approved" with no number.
  */
 export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, settings?: AssessmentSettings, version?: VersionStateRow | null): Promise<LoadedFacts> {
   const revisions = await store.listRevisions(p.id);
@@ -35,7 +35,10 @@ export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, setti
   const v = version ?? null;
   const tag = v ? versionTag({ latest: v.latest, processChanged: v.processChanged, legacyRevision: v.approvedHasVersion ? null : v.approvedRevNo }) : null;
   const byRevision = revisionStatus(revisions);
-  const status: { label: string; tone: typeof byRevision.tone } = v?.latest && tag ? { label: tag, tone: v.processChanged ? 'changed' : 'approved' } : tag ? { label: tag, tone: byRevision.tone } : byRevision;
+  // Without the versions read, the list names no number: a revision's number is not its version's (the glossary,
+  // claude/glossary-10-dec.md: a person reads "version"; "revision" stays inside).
+  const unnumbered = { label: byRevision.tone === 'approved' ? 'Approved' : byRevision.tone === 'changed' ? 'Approved · unapproved changes' : byRevision.label, tone: byRevision.tone };
+  const status: { label: string; tone: typeof byRevision.tone } = v?.latest && tag ? { label: tag, tone: v.processChanged ? 'changed' : 'approved' } : tag ? { label: tag, tone: byRevision.tone } : unnumbered;
   const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
   // The look in the sources as the server shares it, so every page and the weekday email count the same.
   const [model, proposals, decisions, shared, comments] = await Promise.all([current ? store.getModel(current.id) : Promise.resolve(null), store.listProposals(p.id), store.getAssessmentDecisions(p.id).catch(() => null), sharedLookOf(store, p.id), store.listSectionComments(p.id).catch(() => [])]);

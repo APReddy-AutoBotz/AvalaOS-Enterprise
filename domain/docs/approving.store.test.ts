@@ -173,9 +173,9 @@ test('the lists read where every process stands in one call for the workspace, a
   const facts = await Promise.all(processes.map(x => loadProcessFacts(counted, x, undefined, rows.get(x.id))));
   assert.equal(calls, 1, 'one call for the whole workspace');
   assert.equal(facts.find(f => f.id === p.id)!.statusLabel, 'Approved version 1');
-  // The read failed: the revision's own words, as before package 14.
+  // The read failed: "Approved" with no number, since a revision's number is not its version's (round 2, item 6).
   const fallback = await loadProcessFacts(counted, processes.find(x => x.id === p.id)!, undefined, undefined);
-  assert.equal(fallback.statusLabel, 'Approved revision 1');
+  assert.equal(fallback.statusLabel, 'Approved');
   assert.equal(calls, 1);
 });
 

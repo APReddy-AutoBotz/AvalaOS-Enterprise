@@ -7,7 +7,7 @@
 import React from 'react';
 import type { JourneyStore, Workspace, WorkspaceAi } from '../store/types.ts';
 import { AI_PROVIDERS, AiSettingsError, selectableProviders, validateAiChoice, validateApiKey, type AiNeed, type AiProvider } from '../../domain/ai/providers.ts';
-import { Button, ErrorNote, Field, messageOf, Spinner, when } from '../ui.tsx';
+import { Button, ErrorNote, Field, troubleOf, Spinner, when } from '../ui.tsx';
 import { forgetVoice } from '../process/voice.ts';
 
 const NEEDS: [AiNeed, string][] = [['transcription', 'Turning speech into text']];
@@ -35,7 +35,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
     setEndpoint(ai?.endpoint ?? '');
     setApiKey('');
   }, [store, workspace.id]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleOf(e))); }, [load]);
 
   if (current === undefined) return error ? <ErrorNote message={error} /> : <Spinner />;
   const info = AI_PROVIDERS[provider];
@@ -47,7 +47,7 @@ export function AiProviderSettings({ store, workspace }: { store: JourneyStore; 
 
   const act = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null); setNotice(null);
-    try { await fn(); } catch (e) { setError(e instanceof AiSettingsError ? e.message : messageOf(e)); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(e instanceof AiSettingsError ? e.message : troubleOf(e)); } finally { setBusy(false); }
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();

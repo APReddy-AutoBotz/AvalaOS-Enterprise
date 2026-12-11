@@ -18,6 +18,7 @@
 // Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import {
   validateRequest, buildOpenAIRequest, buildImageRequest, verifyExcerpts, missingListsMessage,
   isRetryableStatus, monthlyBudgetExceeded, type ParsedResponse,
@@ -31,6 +32,7 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { TASKS } from '../../../domain/ai/tasks.ts';
 import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
+import { recoveredStillShown, watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, testRequestBody, transcriptionTarget,
@@ -205,16 +207,23 @@ async function alertOwner(trouble: KeyTrouble, status: number, provider: string)
   }
 }
 
-/** The platform owner's line in Settings → AI: the last refusal of the platform key, while no call has worked since. */
-async function platformKeyTrouble(): Promise<{ at: string; kind: KeyTrouble } | null> {
+/**
+ * The platform owner's line in Settings → AI: the last refusal of the platform key while no call has worked since,
+ * and, for seven days after a call on it worked again, when it last failed and since when it works (domain/ai/watch.ts).
+ */
+async function platformKeyTrouble(): Promise<{ at: string; kind: KeyTrouble; workedAgainAt?: string } | null> {
   const [bad, good] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&order=created_at.desc&limit=1&select=created_at,error_code`, { headers: serviceHeaders() }),
     fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&status=eq.ok&order=created_at.desc&limit=1&select=created_at`, { headers: serviceHeaders() }),
   ]);
   if (!bad.ok || !good.ok) return null;
   const b = (await bad.json())?.[0], g = (await good.json())?.[0];
-  if (!b || !troubleStillOpen(b.created_at, g?.created_at ?? null)) return null;
-  return { at: b.created_at, kind: b.error_code === KEY_CODE.no_credit ? 'no_credit' : 'refused' };
+  if (!b) return null;
+  const kind: KeyTrouble = b.error_code === KEY_CODE.no_credit ? 'no_credit' : 'refused';
+  if (troubleStillOpen(b.created_at, g?.created_at ?? null)) return { at: b.created_at, kind };
+  const first = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&status=eq.ok&created_at=gt.${encodeURIComponent(b.created_at)}&order=created_at.asc&limit=1&select=created_at`, { headers: serviceHeaders() });
+  const w = first.ok ? (await first.json())?.[0] : null;
+  return w && recoveredStillShown(w.created_at, new Date()) ? { at: b.created_at, kind, workedAgainAt: w.created_at } : null;
 }
 
 async function post(url: string, headers: Record<string, string>, body: BodyInit): Promise<Response> {
@@ -265,7 +274,8 @@ function withError(json: any, status: number, ok = false) {
 const STATUS_FOR: Record<string, string> = { PROVIDER_ERROR: 'provider_error', INVALID_OUTPUT: 'invalid_output', TRUNCATED: 'truncated', REFUSED: 'refused' };
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -406,7 +416,19 @@ Deno.serve(withCors(async (req: Request) => {
   // A refused key or an account out of credit: the owner is emailed (platform key, before this call's row is
   // logged), the workspace's key is marked as needing a look, and the person gets plain words (owner, 6 December 2026).
   const beforeKeyTroubleLogged = async (trouble: KeyTrouble | null, status: number) => {
-    if (trouble && conn.source === 'platform') await alertOwner(trouble, status, conn.provider);
+    if (!trouble || conn.source !== 'platform') return;
+    await alertOwner(trouble, status, conn.provider);
+    // The error monitor hears it too, at most once per kind per clock hour (domain/ai/watch.ts); nothing until SENTRY_DSN is set.
+    await watchPlatformKey({ kind: trouble, fn: 'journey-ai', provider: conn.provider, status }, {
+      dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), log: l => console.error(l),
+      earlier: async (kind, since) => {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=eq.${KEY_CODE[kind]}&created_at=gte.${since.toISOString()}&select=created_at&limit=1`, { headers: serviceHeaders() });
+        if (!res.ok) throw new Error(`ai_usage ${res.status}`);
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows.map((r: { created_at: string }) => r.created_at) : [];
+      },
+      send: async req => { const r = await fetch(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'error' }); await r.body?.cancel(); return r.status; },
+    });
   };
   const keyTroubleReply = async (trouble: KeyTrouble) => {
     if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_test_ok: false });
@@ -527,4 +549,4 @@ Deno.serve(withCors(async (req: Request) => {
   await used();
   if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model, held: held.held.counts });
   return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model, held: held.held.counts });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));
