@@ -36,6 +36,7 @@ import { reasonProblem } from '../../domain/docs/versions.ts';
 import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
 import type { StandIn } from './standIns.ts';
+import { TWO_STEP } from '../../domain/site/twoStep.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
@@ -66,6 +67,8 @@ interface State {
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
   needsEmail?: boolean;
+  /** Two-step sign-in, browser tests only (the stand-in): each address's authenticator apps, as Supabase keeps them. */
+  twoStep?: { email: string; factors: { id: string; createdAt: string; confirmed: boolean }[]; wrongTries: number }[];
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
   comments?: ItemComment[];
@@ -222,6 +225,28 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return ok;
   };
 
+  // Two-step sign-in in the browser tests (the stand-in): factors by address, and Supabase's answers to a code.
+  const twoStepStandIn = () => {
+    const t = options.standIn?.twoStep?.() ?? null;
+    if (!t) throw new StoreError(501, TWO_STEP.notHere);
+    return t;
+  };
+  const twoStepRow = (email: string) => {
+    const rows = (state.twoStep ??= []);
+    let row = rows.find(r => r.email === email);
+    if (!row) { row = { email, factors: [], wrongTries: 0 }; rows.push(row); }
+    return row;
+  };
+  const factorsOf = (email: string) => (state.twoStep ?? []).find(r => r.email === email)?.factors ?? [];
+  const checkCode = (email: string, code: string) => {
+    const t = twoStepStandIn();
+    const row = twoStepRow(email);
+    if (row.wrongTries >= 5) throw new StoreError(429, 'Too many requests.', 'over_request_rate_limit');
+    if (t.expiredCode && code === t.expiredCode) throw new StoreError(422, 'MFA challenge has expired.', 'mfa_challenge_expired');
+    if (code !== t.code) { row.wrongTries += 1; save(); throw new StoreError(422, 'Invalid TOTP code entered.', 'mfa_verification_failed'); }
+    row.wrongTries = 0;
+  };
+
   return {
     kind: demo ? 'demo' : 'memory',
     async currentUser() { return state.me; },
@@ -229,6 +254,57 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async signIn(email, password) {
       if (!email.includes('@') || password.length < 6) throw new StoreError(400, 'Enter an email address and a password of at least 6 characters.');
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
+      // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
+      if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+
+    // Two-step sign-in: only the browser tests' stand-in stands in for Supabase's factor calls (journey/store/
+    // standIns.ts, window.__avalaTwoStep); the demo and the local mode say it needs the server.
+    async listTwoStep() {
+      const me = requireMe();
+      return factorsOf(me.email).filter(f => f.confirmed).map(f => ({ id: f.id, createdAt: f.createdAt, name: null }));
+    },
+    async startTwoStep() {
+      const me = requireMe();
+      const t = twoStepStandIn();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.confirmed);
+      const factor = { id: uuid(), createdAt: now(), confirmed: false };
+      row.factors.push(factor);
+      save();
+      return { factorId: factor.id, qrCode: t.qrCode, secret: t.secret };
+    },
+    async confirmTwoStep(factorId, code) {
+      const me = requireMe();
+      const f = factorsOf(me.email).find(x => x.id === factorId);
+      if (!f) throw new StoreError(404, 'That setup has ended. Start again.');
+      checkCode(me.email, code);
+      f.confirmed = true;
+      state.me = { id: me.id, email: me.email };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+    async cancelTwoStep(factorId) {
+      const me = requireMe();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId || f.confirmed);
+      save();
+    },
+    async removeTwoStep(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'Two-step sign-in is already removed.');
+      checkCode(me.email, code);
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId);
+      save();
+    },
+    async signInCode(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'That app is no longer on your account. Sign in again.');
+      checkCode(me.email, code);
+      state.me = { id: me.id, email: me.email };
       save();
       listeners.forEach(l => l(state.me));
     },

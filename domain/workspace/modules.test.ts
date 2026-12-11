@@ -26,7 +26,7 @@ test('the main navigation follows the workspace the person is in', () => {
   assert.deepEqual(navFor(null), { processes: true, board: true });
 });
 
-test('Settings shows People, the parts and Your name always, and the rest with the part they belong to', () => {
+test('Settings shows People, the parts and You always, and the rest with the part they belong to', () => {
   assert.deepEqual(settingsFor(undefined), ['people', 'applications', 'assessment', 'ai', 'documents', 'parts', 'you']);
   assert.deepEqual(settingsFor(['assess']), ['people', 'applications', 'assessment', 'ai', 'parts', 'you']);
   assert.deepEqual(settingsFor(['board']), ['people', 'parts', 'you']);

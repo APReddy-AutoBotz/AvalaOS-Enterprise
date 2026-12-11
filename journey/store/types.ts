@@ -32,7 +32,18 @@ import type { Fingerprints, KeptDocuments, KeptInputs, KeptLook } from '../../do
 import type { VersionChanges, WorkspaceChange } from '../../domain/docs/versions.ts';
 import type { ReadAt } from '../../domain/docs/readStamp.ts';
 
-export interface Me { id: string; email: string }
+export interface Me {
+  id: string; email: string;
+  /**
+   * Two-step sign-in (domain/site/twoStep.ts): true while this session has a confirmed authenticator app and has not
+   * yet given its code. The app then shows the code step and nothing of the product.
+   */
+  codeNeeded?: boolean;
+}
+/** A confirmed authenticator app on the signed-in person's account. Never its key. */
+export interface TwoStepFactor { id: string; createdAt: string; name: string | null }
+/** What setting up an authenticator app shows once: the QR picture (a data URL) and the key to type. Kept in the page only. */
+export interface TwoStepSetup { factorId: string; qrCode: string; secret: string }
 /** A workspace's own AI provider. The key is never here: only its last four characters. */
 export interface WorkspaceAi {
   provider: AiProvider; model: string; endpoint: string | null; keyHint: string;
@@ -227,6 +238,18 @@ export interface JourneyStore {
   /** Leaves for the provider's sign-in page; the provider sends the person back to /signin. */
   signInWithProvider(provider: ProviderId): Promise<void>;
   signOut(): Promise<void>;
+  /** Two-step sign-in: the signed-in person's confirmed authenticator apps. */
+  listTwoStep(): Promise<TwoStepFactor[]>;
+  /** Starts setting up an authenticator app: a new, unconfirmed factor with its QR picture and key, shown once. */
+  startTwoStep(): Promise<TwoStepSetup>;
+  /** Confirms a factor being set up with a code from the app; the session then counts as past the second step. */
+  confirmTwoStep(factorId: string, code: string): Promise<void>;
+  /** Drops a factor whose setup was not finished (Cancel). Nothing else. */
+  cancelTwoStep(factorId: string): Promise<void>;
+  /** Removes a confirmed factor; needs a current code from it, as Supabase does. */
+  removeTwoStep(factorId: string, code: string): Promise<void>;
+  /** At sign-in, when `Me.codeNeeded`: checks a code from one of the person's apps. */
+  signInCode(factorId: string, code: string): Promise<void>;
   /** Emails a link to choose a new password, if an account uses the address (never says whether one does). */
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in person (after following the emailed link). */

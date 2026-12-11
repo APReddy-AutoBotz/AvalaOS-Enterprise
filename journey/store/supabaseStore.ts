@@ -1,6 +1,7 @@
 import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
+import { codeNeeded, levelOf } from '../../domain/site/twoStep.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
@@ -116,6 +117,18 @@ const versionFrom = (r: Record<string, any>): VersionRow => ({
   reason: r.reason ?? null, changes: { sections: r.changes?.sections ?? [], documents: r.changes?.documents ?? [], look: r.changes?.look ?? [] }, keptAt: r.kept_at ?? null, keptByName: r.kept_by_name ?? null,
 });
 const toMe = (u: { id: string; email?: string | null } | null | undefined): Me | null => (u ? { id: u.id, email: u.email ?? '' } : null);
+/**
+ * The signed-in person from a session, with whether two-step sign-in still asks for a code (domain/site/twoStep.ts):
+ * read from the session itself (its token's level and the user's factors), so it needs no call and can run inside
+ * Supabase's own change listener.
+ */
+const meFromSession = (session: { access_token?: string; user?: { id: string; email?: string | null; factors?: { status?: string; factor_type?: string }[] | null } | null } | null | undefined): Me | null => {
+  const me = toMe(session?.user);
+  if (!me) return null;
+  return codeNeeded({ level: levelOf(session?.access_token), factors: session?.user?.factors ?? [] }) ? { ...me, codeNeeded: true } : me;
+};
+/** Supabase's sign-in errors carry their own code (`mfa_verification_failed` and the like); kept for `codeTrouble`. */
+const authFail = (e: { message: string; status?: number; code?: string }): never => { throw new StoreError(e.status ?? 400, e.message, e.code); };
 
 /** The server's counts of what it held back (`journey-ai`'s `held`); anything else is no count. */
 function heldFrom(v: unknown): HeldCounts | undefined {
@@ -156,11 +169,47 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     kind: 'supabase',
     async currentUser() {
       const { data } = await db.auth.getSession();
-      return toMe(data.session?.user);
+      return meFromSession(data.session);
     },
     onAuthChange(listener) {
-      const { data } = db.auth.onAuthStateChange((_e, session) => listener(toMe(session?.user)));
+      const { data } = db.auth.onAuthStateChange((_e, session) => listener(meFromSession(session)));
       return () => data.subscription.unsubscribe();
+    },
+
+    // Two-step sign-in (domain/site/twoStep.ts): Supabase's authenticator-app factors. The key is returned once, to
+    // the page that shows it, and is never logged or kept here.
+    async listTwoStep() {
+      const { data, error } = await db.auth.mfa.listFactors();
+      if (error) authFail(error);
+      return (data?.totp ?? []).filter(f => f.status === 'verified').map(f => ({ id: f.id, createdAt: f.created_at, name: f.friendly_name ?? null }));
+    },
+    async startTwoStep() {
+      // A setup left unfinished earlier is dropped first, so unconfirmed factors never pile up.
+      const { data: list } = await db.auth.mfa.listFactors();
+      for (const f of (list?.all ?? []).filter(f => f.factor_type === 'totp' && f.status !== 'verified')) await db.auth.mfa.unenroll({ factorId: f.id });
+      const { data, error } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator app, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}` });
+      if (error) authFail(error);
+      return { factorId: data!.id, qrCode: data!.totp.qr_code, secret: data!.totp.secret };
+    },
+    async confirmTwoStep(factorId, code) {
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) authFail(error);
+    },
+    async cancelTwoStep(factorId) {
+      const { error } = await db.auth.mfa.unenroll({ factorId });
+      if (error) authFail(error);
+    },
+    async removeTwoStep(factorId, code) {
+      // Supabase removes a confirmed factor only from a session past the second step: the code first.
+      const checked = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (checked.error) authFail(checked.error);
+      const { error } = await db.auth.mfa.unenroll({ factorId });
+      if (error) authFail(error);
+      await db.auth.refreshSession();
+    },
+    async signInCode(factorId, code) {
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) authFail(error);
     },
     async signIn(email, password) {
       const { error } = await db.auth.signInWithPassword({ email, password });

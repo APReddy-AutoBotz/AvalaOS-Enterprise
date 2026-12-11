@@ -103,7 +103,11 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
   // The prefix a call's own window opens under (journey/process/openCall.ts), whatever page opens it.
   setJourneyBase(base);
   const demo = store.kind === 'demo';
-  const [me, setMe] = React.useState<Me | null | undefined>(undefined);
+  // Who the session says is signed in. While two-step sign-in still asks for a code (domain/site/twoStep.ts), nobody
+  // counts as signed in: no page of the product, no workspace list, only the sign-in page with the code step.
+  const [session, setMe] = React.useState<Me | null | undefined>(undefined);
+  const codeNeeded = Boolean(session?.codeNeeded);
+  const me = session && codeNeeded ? null : session;
   const afterSignIn = React.useRef<JourneyRoute | null>(null);
   // The workspaces the person belongs to and the one they are in. Every page works in that one; the top
   // bar shows it and switches it. Read again when the platform owner changes what an organisation uses.
@@ -230,7 +234,7 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
         </div>
       )}
       <main className={`mx-auto px-6 py-8 ${wide ? 'max-w-[120rem]' : 'max-w-7xl'}`}>
-        {!me || nav.route.page === 'signin' ? <SignInPage store={store} initialError={signInRedirectError} /> :
+        {!me || nav.route.page === 'signin' ? <SignInPage store={store} initialError={signInRedirectError} codeNeeded={codeNeeded} /> :
           nav.route.page === 'reset-password' ? <ResetPasswordPage store={store} nav={nav} /> :
           !list ? (listError ? <ErrorNote message={listError} /> : <Spinner />) :
           !ws ? <FirstRun store={store} onCreated={reload} /> :
