@@ -25,7 +25,7 @@ function CodeField({ id, value, onChange, disabled }: { id: string; value: strin
   );
 }
 
-export function TwoStepCard({ store }: { store: JourneyStore }) {
+export function TwoStepCard({ store, onChanged }: { store: JourneyStore; /** Called once it is turned on or removed, so a page can check again what it needs. */ onChanged?: () => void }) {
   const [factors, setFactors] = React.useState<TwoStepFactor[] | null>(null);
   const [setup, setSetup] = React.useState<TwoStepSetup | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
@@ -57,6 +57,7 @@ export function TwoStepCard({ store }: { store: JourneyStore }) {
     setSetup(null); setCode('');
     await load();
     setNotice(TWO_STEP.turnedOn);
+    onChanged?.();
   });
   const cancel = () => act(async () => {
     if (setup) await store.cancelTwoStep(setup.factorId);
@@ -69,6 +70,7 @@ export function TwoStepCard({ store }: { store: JourneyStore }) {
     setRemoving(null); setCode('');
     await load();
     setNotice(TWO_STEP.removed);
+    onChanged?.();
   });
 
   const on = (factors ?? []).length > 0;

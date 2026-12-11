@@ -69,6 +69,10 @@ interface State {
   needsEmail?: boolean;
   /** Two-step sign-in, browser tests only (the stand-in): each address's authenticator apps, as Supabase keeps them. */
   twoStep?: { email: string; factors: { id: string; createdAt: string; confirmed: boolean }[]; wrongTries: number }[];
+  /** The session's level, as Supabase marks it: "aal1" after a password, "aal2" after a code. */
+  twoStepLevel?: 'aal1' | 'aal2';
+  /** Organizations that require two-step sign-in, by id, with when it was set (the database's organizations row). */
+  twoStepRequired?: Record<string, string>;
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
   comments?: ItemComment[];
@@ -256,6 +260,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
       // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
       if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
+      state.twoStepLevel = 'aal1';
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -283,6 +288,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       checkCode(me.email, code);
       f.confirmed = true;
       state.me = { id: me.id, email: me.email };
+      state.twoStepLevel = 'aal2';
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -298,6 +304,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       checkCode(me.email, code);
       const row = twoStepRow(me.email);
       row.factors = row.factors.filter(f => f.id !== factorId);
+      // As Supabase: the session is refreshed at the first level once no app is left.
+      if (!row.factors.some(f => f.confirmed)) state.twoStepLevel = 'aal1';
       save();
     },
     async signInCode(factorId, code) {
@@ -305,8 +313,49 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'That app is no longer on your account. Sign in again.');
       checkCode(me.email, code);
       state.me = { id: me.id, email: me.email };
+      state.twoStepLevel = 'aal2';
       save();
       listeners.forEach(l => l(state.me));
+    },
+    // Required by an organization: the screens' side of the database's rule (migration two_step_required). The
+    // in-browser store keeps the setting and the level; it does not hide rows, which is the database's work.
+    async twoStepStatus() {
+      requireMe();
+      const required = state.twoStepRequired ?? {};
+      const orgs = new Map<string, { id: string; name: string; required: boolean; owner: boolean; setAt: string | null }>();
+      for (const w of state.workspaces) {
+        const id = w.organizationId ?? w.id;
+        if (!orgs.has(id)) orgs.set(id, { id, name: w.organizationName, required: id in required, owner: w.canAddWorkspace !== false, setAt: required[id] ?? null });
+      }
+      return { level: state.twoStepLevel ?? 'aal1', organizations: [...orgs.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    },
+    async setTwoStepRequired(organizationId, on) {
+      requireMe();
+      twoStepStandIn();
+      const ws = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
+      if (!ws.length || ws[0].canAddWorkspace === false) throw new StoreError(403, 'FORBIDDEN: only the organization\'s owner can change this');
+      if (state.twoStepLevel !== 'aal2') throw new StoreError(403, 'CODE_NEEDED: sign in with the code from your authenticator app first', 'CODE_NEEDED');
+      const required = (state.twoStepRequired ??= {});
+      if ((organizationId in required) === on) return;
+      if (on) required[organizationId] = now(); else delete required[organizationId];
+      for (const w of ws) peopleOf(w.id).audit.unshift({ id: uuid(), at: now(), kind: on ? 'two_step_required' : 'two_step_not_required', actor: nameOf(), subject: w.organizationName, detail: '' });
+      save();
+    },
+    async removeTwoStepOf(workspaceId, userId) {
+      const me = requireMe();
+      twoStepStandIn();
+      adminOf(workspaceId);
+      if (state.twoStepLevel !== 'aal2') throw new StoreError(403, 'CODE_NEEDED: sign in with the code from your authenticator app first', 'CODE_NEEDED');
+      if (userId === me.id) throw new StoreError(400, 'Remove your own two-step sign-in in Settings, You.', 'OWN_ACCOUNT');
+      const p = peopleOf(workspaceId);
+      const m = p.members.find(x => x.userId === userId);
+      if (!m || !m.email) throw new StoreError(404, 'That person is not a member of this workspace.', 'NOT_FOUND');
+      const row = twoStepRow(m.email);
+      const removed = row.factors.length;
+      row.factors = [];
+      if (removed > 0) p.audit.unshift({ id: uuid(), at: now(), kind: 'two_step_removed', actor: nameOf(), subject: m.name, detail: removed === 1 ? '1 authenticator app' : `${removed} authenticator apps` });
+      save();
+      return { removed };
     },
     async signUp(email, password) { await this.signIn(email, password); return { needsConfirmation: false }; },
     async signOut() { forgetOnSignOut(); state.me = null; save(); listeners.forEach(l => l(null)); },

@@ -60,7 +60,9 @@ export function leavesNoAdmin(members: { userId: string; access: AccessLevel }[]
   return others === 0 && nextAccess !== 'admin';
 }
 
-export type AuditKind = 'invited' | 'joined' | 'role_changed' | 'removed' | 'approved';
+export type AuditKind = 'invited' | 'joined' | 'role_changed' | 'removed' | 'invite_cancelled' | 'approved'
+  // Two-step sign-in (migration two_step_required): an owner requiring it or not, an admin removing someone's apps.
+  | 'two_step_required' | 'two_step_not_required' | 'two_step_removed';
 export interface AuditEntry { id: string; at: string; kind: AuditKind; actor: string; subject: string; detail: string }
 
 export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' | 'detail'>): string {
@@ -70,5 +72,10 @@ export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' |
     case 'role_changed': return `${e.actor} changed ${e.subject} to ${e.detail}`;
     case 'removed': return `${e.actor} removed ${e.subject}`;
     case 'approved': return `${e.actor} approved ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
+    // The database has recorded this kind since the people and roles migration; the trail showed nothing for it.
+    case 'invite_cancelled': return `${e.actor} cancelled the invitation to ${e.subject}`;
+    case 'two_step_required': return `${e.actor} required two-step sign-in for everyone in ${e.subject}`;
+    case 'two_step_not_required': return `${e.actor} stopped requiring two-step sign-in in ${e.subject}`;
+    case 'two_step_removed': return `${e.actor} removed the two-step sign-in of ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
   }
 }
