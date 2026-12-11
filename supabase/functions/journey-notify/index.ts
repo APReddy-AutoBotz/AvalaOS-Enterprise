@@ -16,7 +16,7 @@
 // unsubscribe needs only the person's own token.
 
 import { withCors } from '../../../domain/site/origins.ts';
-import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { commentLines, digestFacts, namedNeeds, needsDigest, type AssignedItem, type DigestProcessRow } from '../../../domain/work/digest.ts';
 import type { OpenComment } from '../../../domain/work/home.ts';
 import type { AccessLevel, Job } from '../../../domain/people/roles.ts';
@@ -134,7 +134,7 @@ Deno.serve(withCors(watchServer('journey-notify', { dsn: env('SENTRY_DSN'), envi
     }
     return fail(400, 'INVALID_REQUEST', 'Unknown action.');
   } catch (e) {
-    console.error('journey-notify', (e as Error).message);
+    console.error('journey-notify', logReason(e));
     return fail(500, 'FAILED', 'Something went wrong. Try again in a minute.');
   }
 }), env('ALLOWED_ORIGIN')));

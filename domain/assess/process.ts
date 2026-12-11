@@ -14,6 +14,7 @@ import { prioritise, type Priority } from './priority.ts';
 import { notDoneToday, processWords } from '../plan/intended.ts';
 import { DEFAULT_SETTINGS, type AssessmentSettings } from './settings.ts';
 import type { Decisions } from './decisions.ts';
+import { enteredByShown } from './enteredBy.ts';
 import { APPROACH_LABEL, AUTOMATION, CAPS, FIT, limiter, lower, decidedFits, scoreOf, scoreSteps, type Approach, type Confidence, type StepQuestion, type StepScore } from './scoring.ts';
 
 export const THRESHOLDS = {
@@ -329,7 +330,7 @@ export function assessProcess(model: ProcessModel, options: { rate?: Rate | null
   let money: ProcessAssessment['money'] = { computable: false, reason: 'No cost rate has been entered.' };
   if (options.rate && hours.computable) {
     const r = options.rate.amount;
-    money = { computable: true, value: { automatable: [hours.value!.automatable[0] * r, hours.value!.automatable[1] * r], currency: options.rate.currency }, note: `At ${options.rate.currency} ${r} an hour, entered by ${options.rate.enteredBy}.` };
+    money = { computable: true, value: { automatable: [hours.value!.automatable[0] * r, hours.value!.automatable[1] * r], currency: options.rate.currency }, note: `At ${options.rate.currency} ${r} an hour${enteredByShown(options.rate.enteredBy) ? `, entered by ${enteredByShown(options.rate.enteredBy)}` : ''}.` };
   } else if (options.rate && !hours.computable) money = { computable: false, reason: hours.reason ?? '' };
 
   const questions = scored.flatMap(s => s.questions).filter((q, i, all) => all.findIndex(x => x.question === q.question) === i);

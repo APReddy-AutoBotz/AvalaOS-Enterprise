@@ -10,7 +10,7 @@ import { readingToGraph } from '../../domain/flowchart/vision.ts';
 import { formatFromName, FORMAT_LABEL, sourceKey, titleFromFileName, type StoredFormat } from '../../domain/workspace/sources.ts';
 import type { JourneyStore, NewSource } from '../store/types.ts';
 
-export const ACCEPT = '.vtt,.srt,.txt,.md,.docx,.pdf,.xlsx,.drawio,.bpmn,.xml,.png,.jpg,.jpeg,.webp';
+export const ACCEPT = '.vtt,.srt,.txt,.md,.docx,.pdf,.xlsx,.drawio,.bpmn,.vsdx,.xml,.png,.jpg,.jpeg,.webp';
 const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
 
 let pdfjs: Promise<PdfJs> | null = null;

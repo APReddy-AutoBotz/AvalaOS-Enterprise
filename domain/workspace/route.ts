@@ -20,7 +20,9 @@ export const SETTINGS = [
   { id: 'ai', label: 'AI' },
   { id: 'documents', label: 'Documents' },
   { id: 'parts', label: 'Parts of Avala OS' },
-  { id: 'you', label: 'Your name' },
+  { id: 'content', label: 'Content' },
+  // "You" since two-step sign-in joined the name there (overnight plan of 11 December 2026, block 1).
+  { id: 'you', label: 'You' },
   { id: 'requests', label: 'Walkthrough requests' },
 ] as const;
 export type SettingsSection = (typeof SETTINGS)[number]['id'];

@@ -4,7 +4,7 @@
 import type { SourceLocator } from '../processModel/types.ts';
 import type { Segment as GatewaySegment } from '../ai/gateway.ts';
 
-export type SourceFormat = 'txt' | 'md' | 'vtt' | 'srt' | 'transcript_txt' | 'docx' | 'xlsx' | 'pdf' | 'drawio' | 'bpmn';
+export type SourceFormat = 'txt' | 'md' | 'vtt' | 'srt' | 'transcript_txt' | 'docx' | 'xlsx' | 'pdf' | 'drawio' | 'bpmn' | 'vsdx';
 
 export type SegmentKind = 'heading' | 'paragraph' | 'list_item' | 'table_row' | 'cue';
 

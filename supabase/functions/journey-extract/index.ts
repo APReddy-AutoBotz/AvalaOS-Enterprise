@@ -18,7 +18,7 @@
 // Deployed with verify_jwt = false: 'create' checks the user's session; stages check the run token.
 
 import { withCors } from '../../../domain/site/origins.ts';
-import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { READING_LIMIT, readingRefusal, readStartAnswer, type StartAnswer } from '../../../domain/extract/startLimit.ts';
 import { buildImageRequest, buildListingRequest, buildOpenAIRequest, isRetryableStatus, missingListsMessage, verifyExcerpts, LIMITS, type TaskDefinition } from '../../../domain/ai/gateway.ts';
 import { holdBackSegments, holdBackTexts, restoreHeld } from '../../../domain/ai/holdBack.ts';
@@ -42,7 +42,9 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { KEY_CODE, KEY_CODES, alertDayStart, alertDue, keyTroubleOf, ownerAlert, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { readSoFar, type ReadSoFar } from '../../../domain/extract/readSoFar.ts';
+import { passesLeft, readingVersionText, REUSE, reusablePasses, reusedReport, type FailedRun, type ReusedPass } from '../../../domain/extract/reuse.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, unsupported, usesPlatformAllowance, validateAiChoice, type AiConnection,
 } from '../../../domain/ai/providers.ts';
@@ -172,7 +174,7 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
   const parsed = answer.ok && held ? { ...answer, data: restoreHeld(answer.data, held.restore) } : answer;
   if (!parsed.ok && parsed.trouble) {
     // The provider's own text goes to the log only; the reading's sentence names whose key it was (owner, 6 December 2026).
-    console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble], String(parsed.message).slice(0, 300));
+    console.error('provider answer', task.id, parsed.status, KEY_CODE[parsed.trouble]);
     // Its detail is "<whose key> <provider> HTTP <status>": failure.ts reads the first word, the owner's email the rest.
     throw new TaskError(`${task.id}: ${KEY_CODE[parsed.trouble]} ${conn.source === 'workspace' ? 'workspace' : 'platform'} ${conn.provider} HTTP ${parsed.status}`, parsed.usage, KEY_CODE[parsed.trouble] as FailureCode);
   }
@@ -185,13 +187,13 @@ async function runTask(conn: AiConnection, task: TaskDefinition, input: { segmen
 interface SourceInput { sourceId: string; title: string; kind: string; segments: IngestSegment[]; inferred?: boolean }
 interface Run {
   id: string; kind: 'process' | 'eval'; status: string; token_hash: string; source_ids: string[];
-  input: { processName?: string; sources?: SourceInput[]; gold?: unknown; factsStart?: FactsStart }; case_id: string | null; ref: string | null;
-  workspace_id: string | null; created_by: string | null; updated_at: string;
+  input: { processName?: string; sources?: SourceInput[]; gold?: unknown; factsStart?: FactsStart; readingVersion?: string }; case_id: string | null; ref: string | null;
+  workspace_id: string | null; created_by: string | null; updated_at: string; process_id: string | null;
 }
 
 async function loadRun(id: string, token: string): Promise<Run | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id) || typeof token !== 'string' || token.length < 32) return null;
-  const rows = await rest(`extraction_runs?id=eq.${id}&select=id,kind,status,token_hash,source_ids,input,case_id,ref,workspace_id,created_by,updated_at`);
+  const rows = await rest(`extraction_runs?id=eq.${id}&select=id,kind,status,token_hash,source_ids,input,case_id,ref,workspace_id,created_by,updated_at,process_id`);
   const run: Run | undefined = rows?.[0];
   if (!run) return null;
   const hash = await sha256hex(token);
@@ -212,14 +214,14 @@ async function logUsage(run: Run, conn: AiConnection, task: string, usage: { inp
     status: ok ? 'ok' : (code && USAGE_STATUS[code]) ?? 'provider_error', input_tokens: usage.input, output_tokens: usage.output, attempts: 1,
     // A refused key or no credit keeps its own code, which "at most once a day" reads (domain/ai/refused.ts).
     error_code: ok ? null : code && KEY_CODES.includes(code) ? code : (error ?? '').slice(0, 60),
-  }) }).catch(e => console.error('usage log failed', e));
+  }) }).catch(e => console.error('usage log failed', logReason(e)));
   if (!ok && conn.source === 'workspace' && code && KEY_CODES.includes(code)) {
     await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_test_ok: false }) })
-      .catch(e => console.error('key state update failed', e));
+      .catch(e => console.error('key state update failed', logReason(e)));
   }
   if (ok && conn.source === 'workspace') {
     await rest(`workspace_ai_settings?workspace_id=eq.${run.workspace_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ last_used_at: new Date().toISOString() }) })
-      .catch(e => console.error('last used update failed', e));
+      .catch(e => console.error('last used update failed', logReason(e)));
   }
 }
 
@@ -250,7 +252,7 @@ async function trigger(body: Record<string, unknown>) {
 function inBackground(work: () => Promise<void>, runId: string, step: ReadingStep, stepKey: string, retry?: Record<string, unknown>) {
   const p = work().catch(async e => {
     const message = String((e as Error).message ?? e);
-    console.error('stage failed', runId, message);
+    console.error('stage failed', runId, step.key, logReason(e));
     if (retry && message.startsWith('TIMEOUT') && !retry.retried) {
       try { await trigger({ ...retry, retried: true }); return; } catch { /* fall through and fail the run */ }
     }
@@ -267,7 +269,7 @@ function inBackground(work: () => Promise<void>, runId: string, step: ReadingSte
 async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unknown, twice: boolean) {
   const message = String((e as Error)?.message ?? e);
   const code = codeOf(e), { detail } = classify(message), usage = spentOn(e);
-  await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, err));
+  await putPart(runId, `failed:${stepKey}`, { step: step.key, code, detail: message.slice(0, 1000), usage }, usage).catch(err => console.error('failure part', runId, logReason(err)));
   // What it had read before it stopped, by source id and stage only (domain/extract/readSoFar.ts); never a passage.
   const sofar = await failedReadSoFar(runId);
   // The first stage to fail the run writes its sentence (stages run side by side, and each failed one comes here);
@@ -275,7 +277,7 @@ async function failRun(runId: string, step: ReadingStep, stepKey: string, e: unk
   const first = await rest(`extraction_runs?id=eq.${runId}&status=neq.failed&select=created_at`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ status: 'failed', error: plainFailure(step, code, runId, detail, twice), result: { failure: { step: stepKey, code, detail: message.slice(0, 1000), ...(sofar ? { readSoFar: sofar } : {}) } } }),
-  }).catch(err => { console.error('failure write', runId, err); return null; });
+  }).catch(err => { console.error('failure write', runId, logReason(err)); return null; });
   const row = Array.isArray(first) ? first[0] : null;
   const [whose, provider, , status] = detail.split(' ');
   if (row && KEY_CODES.includes(code) && whose === 'platform') {
@@ -301,7 +303,7 @@ async function failedReadSoFar(runId: string): Promise<ReadSoFar | null> {
     const parts = await rest(`extraction_run_parts?run_id=eq.${runId}&select=part`) as { part: string }[];
     return readSoFar(parts.map(p => p.part), run?.source_ids ?? []);
   } catch (err) {
-    console.error('read so far', runId, (err as Error).message);
+    console.error('read so far', runId, logReason(err));
     return null;
   }
 }
@@ -325,7 +327,7 @@ async function alertOwner(trouble: KeyTrouble, runStartedAt: string, provider: s
     });
     if (!sent.ok) console.error('the owner\'s email failed', sent.status);
   } catch (e) {
-    console.error('the owner could not be emailed', (e as Error).message);
+    console.error('the owner could not be emailed', logReason(e));
   }
 }
 
@@ -335,8 +337,28 @@ const startMerges = (run: Run, token: string) => Promise.all([
   trigger({ action: 'merge', ...stageBody(run, token, { which: 'flow' }) }),
   ...startParts(run.input.factsStart).map(part => trigger({ action: 'merge', ...stageBody(run, token, { which: 'facts', part }) })),
 ]);
-async function startPasses(run: Run, token: string, sourceIds: string[]) {
-  await Promise.all(sourceIds.flatMap(sourceId => ['facts', 'steps'].map(pass => trigger({ action: 'pass', ...stageBody(run, token, { sourceId, pass }) }))));
+async function startPasses(run: Run, token: string, sourceIds: string[], reused: readonly ReusedPass[] = []) {
+  await Promise.all(passesLeft(sourceIds, reused).map(({ sourceId, pass }) => trigger({ action: 'pass', ...stageBody(run, token, { sourceId, pass }) })));
+}
+
+/**
+ * The passes a new process reading takes over from the last failed reading of the same process (domain/extract/reuse.ts,
+ * night of 10 December 2026, block 4): read only, and any trouble reading them means none is taken over.
+ */
+async function passesToTakeOver(run: Run, input: Run['input']): Promise<ReusedPass[]> {
+  if (run.kind !== 'process' || !run.process_id || !input.readingVersion) return [];
+  try {
+    const since = new Date(Date.now() - REUSE.maxAgeMs).toISOString();
+    const rows = await rest(`extraction_runs?process_id=eq.${run.process_id}&kind=eq.process&status=eq.failed&id=neq.${run.id}&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1&select=id,status,kind,created_at,input`);
+    const f = Array.isArray(rows) ? rows[0] : null;
+    if (!f) return [];
+    const failed: FailedRun = { id: f.id, status: f.status, kind: f.kind, createdAt: f.created_at, input: f.input };
+    const parts = await rest(`extraction_run_parts?run_id=eq.${f.id}&part=like.pass:*&select=part,output`);
+    return reusablePasses({ now: new Date(), version: input.readingVersion, sources: input.sources ?? [], failed, parts: Array.isArray(parts) ? parts : [] });
+  } catch (e) {
+    console.error('passes to take over', run.id, logReason(e));
+    return [];
+  }
 }
 
 // ---- eval cases -----------------------------------------------------------------------------
@@ -377,11 +399,24 @@ async function loadEvalInput(run: Run, files: Map<string, Uint8Array>) {
 
 async function stageStart(run: Run, token: string, files: Map<string, Uint8Array> | null, factsStart: FactsStart) {
   if (run.status !== 'queued') return;
-  const input = run.kind === 'eval' ? { ...(await loadEvalInput(run, files!)), ...(factsStart === 'kinds' ? { factsStart } : {}) } : run.input;
+  let input: Run['input'] = run.kind === 'eval' ? { ...(await loadEvalInput(run, files!)), ...(factsStart === 'kinds' ? { factsStart } : {}) } : run.input;
   const sourceIds = (input.sources ?? []).map(s => s.sourceId);
   if (!sourceIds.length) throw new Error('no sources');
+  // A process reading keeps the version of the code and model that reads its passes, so a later reading can tell
+  // whether this one's passes may be taken over (domain/extract/reuse.ts). The extraction check always reads afresh.
+  // A connection that cannot be made here takes nothing over; the passes then meet the trouble as they did before.
+  if (run.kind === 'process') {
+    try { const c = await connectionFor(run); input = { ...input, readingVersion: await sha256hex(readingVersionText({ provider: c.provider, model: c.model, endpoint: c.endpoint, effort: env('OPENAI_REASONING_EFFORT') || null })) }; }
+    catch (e) { console.error('reading version', run.id, logReason(e)); }
+  }
+  const reused = await passesToTakeOver(run, input);
   await patchRun(run.id, { input, source_ids: sourceIds, status: 'running' });
-  await startPasses(run, token, sourceIds);
+  // Passes taken over are stored with no tokens counted (what they saved is in each); the last one in starts the merges.
+  for (const p of reused) {
+    const next = await putPart(run.id, p.part, p.output, { input: 0, output: 0 });
+    if (next === 'merge') await startMerges(run, token);
+  }
+  await startPasses(run, token, sourceIds, reused);
 }
 
 async function stagePass(run: Run, token: string, sourceId: string, pass: 'facts' | 'steps') {
@@ -396,7 +431,8 @@ async function stagePass(run: Run, token: string, sourceId: string, pass: 'facts
     // A reply lacking a list its task requires is refused, not stored unchecked (F16).
     if (v.missing.length) throw new TaskError(`${task.id}: INVALID_OUTPUT ${missingListsMessage(v.missing)}`, r.usage, 'INVALID_OUTPUT');
     await logUsage(run, conn, task.id, r.usage, true);
-    const next = await putPart(run.id, `pass:${pass}:${sourceId}`, { data: v.data, dropped: v.dropped }, r.usage);
+    // The pass keeps the tokens it used, so a later reading that takes it over knows what it saved (reuse.ts).
+    const next = await putPart(run.id, `pass:${pass}:${sourceId}`, { data: v.data, dropped: v.dropped, usage: r.usage }, r.usage);
     if (next === 'merge') await startMerges(run, token);
   } catch (e) {
     await logUsage(run, conn, task.id, spentOn(e), false, (e as Error).message, codeOf(e));
@@ -492,7 +528,7 @@ async function stageAssemble(run: Run) {
     }
     ({ model, report } = finishAgain(name, set, again, facts));
   }
-  const result: Record<string, unknown> = { model, report: { ...report, droppedQuotes: dropped, candidates: set.items.length }, model_name: MODEL };
+  const result: Record<string, unknown> = { model, report: { ...report, droppedQuotes: dropped, candidates: set.items.length, reused: reusedReport(parts) }, model_name: MODEL };
   if (run.kind === 'eval') {
     const gold = run.input.gold;
     if (!gold) throw new Error('the run has no gold to score against');
@@ -531,6 +567,9 @@ async function createRun(req: Request, body: any): Promise<Response> {
   const rows: any[] = await rest(`process_sources?process_id=eq.${processId}&id=in.(${sourceIds.join(',')})&archived_at=is.null&select=source_key,title,kind,format,inferred,segments`);
   if (!Array.isArray(rows) || rows.length !== new Set(sourceIds).size) return fail(404, 'SOURCE_NOT_FOUND', 'A source was not found for this process.');
   const sources = rows.map(r => ({ sourceId: r.source_key, title: r.title, kind: r.kind || r.format, segments: r.segments, ...(r.inferred ? { inferred: true } : {}) }));
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts).
+  const kept = await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(workspaceId)}`, { headers: service() }), { action: 'read', sourceKeys: sources.map(s => String(s.sourceId)) });
+  if (kept) return fail(kept.status, kept.code, kept.message);
   const total = sources.reduce((n, s) => n + s.segments.reduce((k: number, x: any) => k + String(x?.text ?? '').length, 0), 0);
   if (total > LIMITS.maxTotalChars * 2) return fail(413, 'TOO_LARGE', 'The sources are too large for one extraction.');
   const processName = String(procRows[0].name ?? '');
@@ -542,7 +581,7 @@ async function createRun(req: Request, body: any): Promise<Response> {
     const message = (e as Error).message;
     if (e instanceof EndpointError) return fail(422, 'ENDPOINT_NOT_ALLOWED', message.replace(/^ENDPOINT_NOT_ALLOWED: /, ''));
     const known = /^(NOT_CONFIGURED|WORKSPACE_KEY_MISSING): /.exec(message);
-    if (!known) console.error('connection failed', message);
+    if (!known) console.error('connection failed', logReason(e));
     return fail(known?.[1] === 'WORKSPACE_KEY_MISSING' ? 409 : 422, known?.[1] ?? 'AI_NOT_AVAILABLE', known ? message.slice(known[0].length) : 'The AI provider could not be prepared just now. Try again in a minute.');
   }
   if (usesPlatformAllowance(conn)) {
@@ -561,7 +600,7 @@ async function createRun(req: Request, body: any): Promise<Response> {
     }) }));
   } catch (e) {
     // The detail goes to the log only; the caller gets a plain message.
-    console.error('reading start failed', (e as Error).message);
+    console.error('reading start failed', logReason(e));
     return fail(500, 'START_UNAVAILABLE', 'The reading could not be started just now. Try again in a minute.');
   }
   if (!answer.admitted) {

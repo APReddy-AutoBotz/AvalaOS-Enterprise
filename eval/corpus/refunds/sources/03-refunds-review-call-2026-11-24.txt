@@ -1,0 +1,35 @@
+Customer refunds - review call (made up for Avala OS: not a real company, person or meeting)
+Tuesday 24 November 2026, 10:00-10:30 GMT (Teams)
+Attendees: Marta Quinlan (Head of Customer Operations), Leo Brandt (Customer service team lead), Aisha Rahman (Finance refunds clerk), Owen Price (IT, retail systems)
+
+[00:00:06] Marta Quinlan: Thanks all. I own refunds end to end, so I want the numbers and the systems on the record today.
+
+[00:00:20] Leo Brandt: We get about 1200 refund requests a week. Many more in January.
+
+[00:00:31] Leo Brandt: Handling one request is about 12 minutes of an agent's time, if nothing goes wrong.
+
+[00:00:44] Leo Brandt: Eight agents work on refunds full time.
+
+[00:00:55] Marta Quinlan: The payments team owns chargebacks, by the way, so leave those out. That's their process, not ours.
+
+[00:01:08] Leo Brandt: On approvals: anything over 200 pounds goes to the store manager. That's what the team does every day.
+
+[00:01:21] Marta Quinlan: Yes, 200 is the limit we work to.
+
+[00:01:30] Aisha Rahman: I record every refund in NetSuite, in the ledger, by hand from the Adyen report.
+
+[00:01:44] Owen Price: Adyen has an API, live and approved by IT for refunds.
+
+[00:01:55] Owen Price: Service Cloud has an API that we already use for other work, so that one can be used.
+
+[00:02:07] Owen Price: NetSuite has a REST API for credit memos, but it is not switched on for our account.
+
+[00:02:20] Owen Price: The Returns portal has no API at all. People use its screens.
+
+[00:02:31] Leo Brandt: Agents are supposed to tell the customer the same day. In practice it can take a week.
+
+[00:02:44] Aisha Rahman: The weekly refunds meeting is there to spot fraud early.
+
+[00:02:55] Marta Quinlan: One thing nobody knows: what do we do with a refund for something bought with a gift card?
+
+[00:03:08] Leo Brandt: And nobody reviews the approval limit. It has been the same for years.
