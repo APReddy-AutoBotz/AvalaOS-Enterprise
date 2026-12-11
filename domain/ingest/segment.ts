@@ -19,7 +19,7 @@ export interface IngestSegment {
 }
 
 export type ParseResult =
-  | { status: 'ok'; format: SourceFormat; segments: IngestSegment[]; warnings: string[] }
+  | { status: 'ok'; format: SourceFormat; segments: IngestSegment[]; warnings: string[]; /** A Word file read as a meeting transcript. */ transcript?: true }
   | { status: 'needs_ocr' | 'needs_vision' | 'unsupported' | 'empty' | 'error'; format: SourceFormat | 'image' | 'unknown'; message: string };
 
 /** Longest segment kept whole. Longer text is split at sentence ends, keeping the same locator. */

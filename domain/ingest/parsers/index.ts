@@ -62,7 +62,7 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       if (e === 'docx' || e === 'docm' || e === '') {
         const r = await readDocx(bytes, sourceId);
         if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
-        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings, ...(r.transcript ? { transcript: true as const } : {}) } : { status: 'empty', format: 'docx', message: 'No text was found.' };
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }

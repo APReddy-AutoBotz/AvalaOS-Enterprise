@@ -11,6 +11,7 @@ export const READER_WORDS = {
   notes: (count: number) => `${n(count, 'footnote or endnote', 'footnotes and endnotes')} ${count === 1 ? 'was' : 'were'} not read.`,
   headersFooters: 'The page headers and footers were not read.',
   pictures: (count: number) => `${n(count, 'picture', 'pictures')} in the document ${count === 1 ? 'was' : 'were'} not read: what ${count === 1 ? 'it shows is' : 'they show is'} not in this source.`,
+  wordTranscript: (turns: number) => `This Word document is a meeting transcript, as Teams saves one: ${n(turns, 'turn was', 'turns were')} read, each with its speaker and time.`,
   onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,

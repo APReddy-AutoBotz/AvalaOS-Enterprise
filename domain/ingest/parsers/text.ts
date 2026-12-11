@@ -10,7 +10,7 @@ import { READER_WORDS } from './words.ts';
 const lines = (text: string) => text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
 
 /** "00:04:34.120" or "04:34,120" -> "00:04:34". */
-function clock(t: string): string {
+export function clock(t: string): string {
   const parts = t.trim().split(/[.,]/)[0].split(':');
   while (parts.length < 3) parts.unshift('00');
   return parts.map(p => p.padStart(2, '0')).join(':');
@@ -19,7 +19,9 @@ function clock(t: string): string {
 const TIMING = /^((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})/;
 
 /** "Name: text" at the start of a cue. Kept short so ordinary sentences with a colon are not mistaken for it. */
-const SPEAKER_PREFIX = /^([\p{Lu}][\p{L}.'-]*(?: [\p{Lu}][\p{L}.'-]*){0,3}|(?:Unknown )?(?:Speaker|Guest|Participant|Caller|Attendee) \d{1,3}):\s+([\s\S]+)$/u;
+/** A speaker's name as transcripts write it: one to four words with capitals, or a label such as "Speaker 2". */
+export const SPEAKER_NAME = String.raw`[\p{Lu}][\p{L}.'-]*(?: [\p{Lu}][\p{L}.'-]*){0,3}|(?:Unknown )?(?:Speaker|Guest|Participant|Caller|Attendee) \d{1,3}`;
+const SPEAKER_PREFIX = new RegExp(`^(${SPEAKER_NAME}):\\s+([\\s\\S]+)$`, 'u');
 
 /** What a reading of a transcript counted, for the lines a person sees. */
 export interface CueNotes { together: number }

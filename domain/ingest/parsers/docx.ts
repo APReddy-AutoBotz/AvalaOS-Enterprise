@@ -9,6 +9,8 @@ import { attr, openZip, xmlUnescape } from '../zip.ts';
 import { leadingSection, SegmentBuilder, type IngestSegment } from '../segment.ts';
 import type { SourceLocator } from '../../processModel/types.ts';
 import { READER_WORDS } from './words.ts';
+import { transcriptSegments, wordTurns } from './wordTranscript.ts';
+import { transcriptWarnings } from './text.ts';
 
 interface StyleInfo { name: string; basedOn?: string; numId?: string; ilvl?: number; outline?: number }
 interface Level { start: number; fmt: string; text: string }
@@ -150,7 +152,7 @@ function children(xml: string, name: string): string[] {
   return out;
 }
 
-export interface DocxReading { segments: IngestSegment[]; warnings: string[]; pictures: number }
+export interface DocxReading { segments: IngestSegment[]; warnings: string[]; pictures: number; /** A meeting transcript, as Teams saves one (wordTranscript.ts). */ transcript?: true }
 
 export async function parseDocx(bytes: Uint8Array, sourceId: string): Promise<IngestSegment[]> {
   return (await readDocx(bytes, sourceId)).segments;
@@ -291,5 +293,10 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
 
   readBlocks(/<w:body>([\s\S]*)<\/w:body>/.exec(doc)?.[1] ?? doc);
   if (pictures && b.segments.length) warnings.push(READER_WORDS.pictures(pictures));
+  const asTurns = wordTurns(b.segments);
+  if (asTurns) {
+    const segments = transcriptSegments(sourceId, asTurns.leading, asTurns.turns);
+    return { segments, warnings: [READER_WORDS.wordTranscript(asTurns.turns.length), ...transcriptWarnings(segments), ...warnings], pictures, transcript: true };
+  }
   return { segments: b.segments, warnings, pictures };
 }
