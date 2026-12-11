@@ -46,6 +46,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import type { RunningCall } from '../../domain/meeting/running.ts';
+import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -85,6 +86,11 @@ async function refusedOrGone(still: PromiseLike<{ data: unknown }>, refused: str
   if (!data) throw new StoreError(409, 'Someone else removed this first.', 'GONE');
   throw new StoreError(403, refused);
 }
+
+/** A person's save refused because the row changed since it was read (domain/docs/readStamp.ts). */
+const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
+/** A unique key taken meanwhile: someone else created the row first. */
+const takenMeanwhile = (e: { code?: string } | null) => e?.code === '23505';
 
 function fail(error: { message: string; code?: string; status?: number } | null, fallback = 500): never {
   const code = error?.code ?? '';
@@ -487,14 +493,39 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (error) fail(error);
       return decisionsFromEntries(data?.overrides);
     },
+    async getAssessmentRead(processId) {
+      const { data, error } = await db.from('assessments').select('overrides, model_revision_id, updated_at').eq('process_id', processId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      if (error) fail(error);
+      return { decisions: decisionsFromEntries(data?.overrides), stamp: data ? { revisionId: data.model_revision_id as string, at: data.updated_at as string } : null };
+    },
     async saveAssessment(processId, input) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
-      const { error } = await db.from('assessments').upsert({
+      const row = {
         workspace_id: process.workspaceId, process_id: processId, model_revision_id: input.revisionId, model_hash: input.modelHash,
         rules_version: input.rulesVersion, result: input.result, overrides: decisionsToEntries(input.decisions), is_stale: false,
-      }, { onConflict: 'model_revision_id' });
+      };
+      if (input.read !== undefined) {
+        // A person's save (block 1 of 10 December): the row it read must still be the latest, unchanged. The database
+        // stamps updated_at itself (assessments_touch), so the update writes only while the stamp matches.
+        const { data: latest, error: e0 } = await db.from('assessments').select('model_revision_id, updated_at').eq('process_id', processId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+        if (e0) fail(e0);
+        const now = latest ? `${latest.model_revision_id}@${latest.updated_at}` : null;
+        if ((input.read ? `${input.read.revisionId}@${input.read.at}` : null) !== now) throw changedMeanwhile();
+        if (input.read && input.read.revisionId === input.revisionId) {
+          const { data, error } = await db.from('assessments').update(row).eq('model_revision_id', input.revisionId).eq('updated_at', input.read.at).select('updated_at');
+          if (error) fail(error);
+          if (!data?.length) throw changedMeanwhile();
+          return { revisionId: input.revisionId, at: data[0]!.updated_at as string };
+        }
+        const { data, error } = await db.from('assessments').insert(row).select('updated_at').single();
+        if (takenMeanwhile(error)) throw changedMeanwhile();
+        if (error) fail(error);
+        return { revisionId: input.revisionId, at: data.updated_at as string };
+      }
+      const { data, error } = await db.from('assessments').upsert(row, { onConflict: 'model_revision_id' }).select('updated_at').single();
       if (error) fail(error);
+      return { revisionId: input.revisionId, at: data.updated_at as string };
     },
     async listRequirements(processId) {
       const { data, error } = await db.from('requirements').select('code, requirement_type, statement, rationale, priority, acceptance_criteria, links, origin, derivation_key, state, user_edited, sort_order').eq('process_id', processId).order('sort_order');
@@ -611,6 +642,14 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async setNeedsEmail(on) {
       const { error } = await db.rpc('set_needs_email', { email_on: on });
       if (error) fail(error);
+    },
+    async getAiAllowance(workspaceId) {
+      const a = await call('journey-ai', { action: 'allowance', workspaceId }).catch(() => null);
+      return a?.ok ? {
+        source: a.source === 'workspace' ? 'workspace' : 'platform',
+        budget: typeof a.budget === 'number' ? a.budget : null,
+        used: typeof a.used === 'number' ? a.used : null,
+      } : null;
     },
     async getAiUsage(workspaceId) {
       // The server returns at most a set number of rows per request (1,000 by default) and says nothing when it
@@ -799,20 +838,25 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       return (data ?? []).map((r: any): ItemEvent => ({ id: String(r.id), workItemId: r.work_item_id, actorId: r.actor_id, kind: r.kind, field: r.field, oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at }));
     },
     async listProposals(processId) {
-      const { data, error } = await db.from('work_item_proposals').select('derivation_key, item_type, parent_key, title, description, acceptance_criteria, step_ids, requirement_codes, state, rejected_reason, user_edited, sort_order, confirmed_work_item_id, base_hash').eq('process_id', processId).not('derivation_key', 'is', null).order('sort_order');
+      const { data, error } = await db.from('work_item_proposals').select('derivation_key, item_type, parent_key, title, description, acceptance_criteria, step_ids, requirement_codes, state, rejected_reason, user_edited, sort_order, confirmed_work_item_id, base_hash, updated_at').eq('process_id', processId).not('derivation_key', 'is', null).order('sort_order');
       if (error) fail(error);
-      return (data ?? []).map((r: any): Proposal => ({
+      return (data ?? []).map((r: any): Proposal => ({ updatedAt: r.updated_at,
         key: r.derivation_key, type: r.item_type, parentKey: r.parent_key, title: r.title, description: r.description, acceptance: r.acceptance_criteria ?? [], stepIds: r.step_ids ?? [],
         requirements: r.requirement_codes ?? [], state: r.state === 'edited' ? 'proposed' : r.state, rejectedReason: r.rejected_reason, edited: r.user_edited, order: r.sort_order, workItemId: r.confirmed_work_item_id, baseHash: r.base_hash,
       }));
     },
-    async saveProposals(processId, rows) {
-      if (!rows.length) return;
+    async saveProposals(processId, rows, readAt) {
+      if (!rows.length) return {};
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
-      const { data: existing, error: e1 } = await db.from('work_item_proposals').select('id, derivation_key, batch_id').eq('process_id', processId).in('derivation_key', rows.map(r => r.key));
+      const { data: existing, error: e1 } = await db.from('work_item_proposals').select('id, derivation_key, batch_id, updated_at').eq('process_id', processId).in('derivation_key', rows.map(r => r.key));
       if (e1) fail(e1);
       const idOf = new Map((existing ?? []).map((x: any) => [x.derivation_key, x]));
+      // A person's save (block 1 of 10 December): refused whole when a row it names moved on since it was read.
+      // Checked here first, then each update writes only while its own stamp still matches, so a save that meets a
+      // change in between is refused too; rows already written by it then stay written (several rows are separate
+      // writes on the server), and the screen reads the list again.
+      if (readAt && Object.keys(readAt).some(k => (readAt[k] ?? null) !== ((idOf.get(k) as any)?.updated_at ?? null))) throw changedMeanwhile();
       const batch = crypto.randomUUID();
       const row = (r: Proposal) => ({
         workspace_id: process.workspaceId, process_id: processId, derivation_key: r.key, item_type: r.type, parent_key: r.parentKey, title: r.title, description: r.description,
@@ -820,26 +864,68 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       });
       const updates = rows.filter(r => idOf.has(r.key)).map(r => ({ ...row(r), id: (idOf.get(r.key) as any).id, batch_id: (idOf.get(r.key) as any).batch_id }));
       const inserts = rows.filter(r => !idOf.has(r.key)).map(r => ({ ...row(r), batch_id: batch }));
-      if (updates.length) { const { error } = await db.from('work_item_proposals').upsert(updates, { onConflict: 'id' }); if (error) fail(error); }
-      if (inserts.length) { const { error } = await db.from('work_item_proposals').insert(inserts); if (error) fail(error); }
+      const stamps: Record<string, string> = {};
+      if (readAt) {
+        for (const u of updates) {
+          const key = u.derivation_key as string;
+          const q = db.from('work_item_proposals').update(u).eq('id', u.id);
+          const { data, error } = await (key in readAt ? q.eq('updated_at', readAt[key] as string) : q).select('derivation_key, updated_at');
+          if (error) fail(error);
+          if (!data?.length) throw changedMeanwhile();
+          stamps[key] = data[0]!.updated_at as string;
+        }
+      } else if (updates.length) {
+        const { data, error } = await db.from('work_item_proposals').upsert(updates, { onConflict: 'id' }).select('derivation_key, updated_at');
+        if (error) fail(error);
+        for (const r of data ?? []) stamps[(r as any).derivation_key] = (r as any).updated_at;
+      }
+      if (inserts.length) {
+        const { data, error } = await db.from('work_item_proposals').insert(inserts).select('derivation_key, updated_at');
+        if (readAt && takenMeanwhile(error)) throw changedMeanwhile();
+        if (error) fail(error);
+        for (const r of data ?? []) stamps[(r as any).derivation_key] = (r as any).updated_at;
+      }
+      return stamps;
     },
     async listDocumentEdits(processId) {
       const { data, error } = await db.from('document_edits').select('doc_type, section_key, html, base_hash, updated_by, updated_at').eq('process_id', processId);
       if (error) fail(error);
       return (data ?? []).map((r: any): SectionEdit => ({ docType: r.doc_type, sectionKey: r.section_key, html: r.html, baseHash: r.base_hash, updatedBy: r.updated_by, updatedAt: r.updated_at }));
     },
-    async saveDocumentEdit(processId, edit) {
+    async saveDocumentEdit(processId, edit, readAt) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
       const me = (await db.auth.getUser()).data.user?.id;
-      const { error } = await db.from('document_edits').upsert({
-        workspace_id: process.workspaceId, process_id: processId, doc_type: edit.docType, section_key: edit.sectionKey, html: edit.html, base_hash: edit.baseHash, updated_by: me, updated_at: new Date().toISOString(),
-      }, { onConflict: 'process_id,doc_type,section_key' });
+      const at = new Date().toISOString();
+      const row = { workspace_id: process.workspaceId, process_id: processId, doc_type: edit.docType, section_key: edit.sectionKey, html: edit.html, base_hash: edit.baseHash, updated_by: me, updated_at: at };
+      if (readAt === undefined) {
+        const { error } = await db.from('document_edits').upsert(row, { onConflict: 'process_id,doc_type,section_key' });
+        if (error) fail(error);
+        return at;
+      }
+      // A person's save (block 1 of 10 December): no edit when read, so insert (refused when someone else's came
+      // first); else update only while the edit's stamp is the one read.
+      if (readAt === null) {
+        const { error } = await db.from('document_edits').insert(row);
+        if (takenMeanwhile(error)) throw changedMeanwhile();
+        if (error) fail(error);
+        return at;
+      }
+      const { data, error } = await db.from('document_edits').update(row).eq('process_id', processId).eq('doc_type', edit.docType).eq('section_key', edit.sectionKey).eq('updated_at', readAt).select('updated_at');
       if (error) fail(error);
+      if (!data?.length) throw changedMeanwhile();
+      return at;
     },
-    async removeDocumentEdit(processId, docType, sectionKey) {
-      const { error } = await db.from('document_edits').delete().eq('process_id', processId).eq('doc_type', docType).eq('section_key', sectionKey);
+    async removeDocumentEdit(processId, docType, sectionKey, readAt) {
+      const q = db.from('document_edits').delete().eq('process_id', processId).eq('doc_type', docType).eq('section_key', sectionKey);
+      if (readAt === undefined || readAt === null) {
+        const { error } = await q;
+        if (error) fail(error);
+        return;
+      }
+      const { data, error } = await q.eq('updated_at', readAt).select('section_key');
       if (error) fail(error);
+      if (!data?.length) throw changedMeanwhile();
     },
     async listSectionComments(processId) {
       const { data, error } = await db.from('document_comments').select(SECTION_COMMENT_COLUMNS).eq('process_id', processId).order('created_at');

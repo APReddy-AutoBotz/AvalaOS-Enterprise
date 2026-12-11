@@ -367,3 +367,38 @@ test('the flow merge has the rule only: a cut-off flow stops the reading with th
   });
   assert.equal(calls.filter(c => c === 'merge_flow').length, 1);
 });
+
+test('a question is stored once only when it is the same question; the one left out is named with the one kept', async () => {
+  // Night of 10 December 2026, block 3. The rule triage uses (`sameQuestion`, `sameMatter`); when unsure, both stay.
+  // Fails if assembly goes back to the looser likeness (it left out the price-variance question for the missing-GR
+  // one, a different question) or stops naming what it left out.
+  const asked = [
+    'How many non-PO invoices arrive each month?',
+    'How many non-PO invoices are rejected each month?',
+    'Each month, how many non-PO invoices arrive?',
+    'What is the volume and handling time for missing-GR cases?',
+    'What is the volume and handling time for price variance cases?',
+    'How many PO invoices arrive each month?',
+    'Who owns this process?',
+    'Who is the owner of this process?',
+  ];
+  const run: RunTask = async (task, input) => {
+    const r = await fake(task, input);
+    if (task.id.startsWith('merge_facts_') && 'questions' in (r.data as object)) (r.data as any).questions = asked.map((question, i) => ({ question, whyItMatters: 'w', members: [`U${i}`] }));
+    return r;
+  };
+  const { model, report } = await extractProcessModel(run, 'P', SOURCES);
+  const stored = model.openQuestions.filter(q => q.target.kind === 'meta').map(q => q.question);
+  assert.deepEqual(stored, [
+    'How many non-PO invoices arrive each month?',
+    'How many non-PO invoices are rejected each month?',
+    'What is the volume and handling time for missing-GR cases?',
+    'What is the volume and handling time for price variance cases?',
+    'How many PO invoices arrive each month?',
+    'Who owns this process?',
+  ]);
+  assert.deepEqual(report.repeated, [
+    { question: 'Each month, how many non-PO invoices arrive?', keptAs: 'How many non-PO invoices arrive each month?' },
+    { question: 'Who is the owner of this process?', keptAs: 'Who owns this process?' },
+  ]);
+});

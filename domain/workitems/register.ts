@@ -22,6 +22,8 @@ export interface Proposal {
   workItemId?: string | null;
   /** For an edited item: the hash of the derived text it was edited from. */
   baseHash?: string | null;
+  /** When the stored row was last written, as read; a person's save names it (domain/docs/readStamp.ts). */
+  updatedAt?: string;
 }
 export interface ProposalRow extends Proposal {
   sourceRemoved: boolean;

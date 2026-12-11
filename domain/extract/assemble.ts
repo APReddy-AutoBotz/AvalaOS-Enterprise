@@ -9,6 +9,10 @@ import type { AccessMethod, AccessMethodKind, AccessStatus, BusinessRule, Confli
 import { PROCESS_MODEL_SCHEMA_VERSION } from '../processModel/types.ts';
 import { validateModel, errorsOf } from '../processModel/validate.ts';
 import { gaps } from '../processModel/selectors.ts';
+// The one rule for two wordings of one question (night of 10 December 2026, block 3), in its own file since round 2
+// so this file loads it without the rest of triage.
+import { sameQuestion } from '../questions/same.ts';
+import { sameMatter } from '../questions/matter.ts';
 import { formatMetric, type Candidate, type CandidateSet } from './candidates.ts';
 
 export interface MergeFlowOutput {
@@ -49,6 +53,25 @@ export interface AssembleReport {
   corrected: AccessCorrection[];
   /** Members read by the place the listing prints in place of the id, and members that named no candidate (members.ts). */
   members: MemberCounts;
+  /** Questions not stored because an earlier one is the same question (`repeatOf`), each with the one kept. */
+  repeated: RepeatedQuestion[];
+}
+
+/** A question left out of the stored list, and the question already there that asks the same. */
+export interface RepeatedQuestion { question: string; keptAs: string }
+
+/**
+ * The question already listed that asks the same as this one, or null. Only when it is the same question by the one
+ * rule triage uses (`sameQuestion` in domain/questions/same.ts: the same words that carry meaning, the same numbers,
+ * no "not" on one side only, no word put in place of another) or the same matter (`sameMatter`: both ask only for the
+ * objective, or only for the owner). When unsure, both stay. Before 10 December 2026 a looser likeness (0.8 of all
+ * words) left out different questions here, such as the volume of price variance cases against the volume of
+ * missing-GR cases.
+ */
+export function repeatOf(listed: readonly { target: ElementTarget; question: string }[], target: ElementTarget, question: string): string | null {
+  const q = question.trim();
+  const hit = listed.find(x => sameQuestion(x.question, q) || sameMatter({ target: x.target, text: x.question }, { target, text: q }));
+  return hit ? hit.question : null;
 }
 
 // ---- small helpers --------------------------------------------------------------------------
@@ -341,8 +364,11 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   // Questions: from the merge pass, then interfaces nobody has confirmed, then the gap pass.
   const questions: OpenQuestion[] = [];
+  const repeated: RepeatedQuestion[] = [];
   const addQuestion = (target: ElementTarget, question: string, whyItMatters: string) => {
-    if (!question.trim() || questions.some(q => nameSimilarity(q.question, question) >= 0.8)) return;
+    if (!question.trim()) return;
+    const keptAs = repeatOf(questions, target, question);
+    if (keptAs !== null) { repeated.push({ question: question.trim(), keptAs }); return; }
     questions.push({ id: nextId('q'), target, question: question.trim(), whyItMatters: whyItMatters.trim(), owner: null, status: 'open' });
   };
   for (const q of facts.questions) addQuestion({ kind: 'meta' }, q.question, q.whyItMatters);
@@ -365,7 +391,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   const v = validateModel(model);
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
-  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts } } };
+  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated } };
 }
 
 /** An element supported only by sources read from images is "inferred", not "stated". */
