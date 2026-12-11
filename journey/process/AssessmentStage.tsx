@@ -31,6 +31,7 @@ import { useModelEditor, type ModelEditor } from './useModelEditor.ts';
 import { coarsePatch } from './SourcesStage.tsx';
 import { ChooserContext, chosenBy, Select, SidePanel, SourceList, StatusBadge } from './widgets.tsx';
 import { AssessmentReport } from './AssessmentReport.tsx';
+import { DecisionsConflictNote, useDecisionsStamp, type DecisionsRefusal, type WriteDecisions } from './DecisionsConflict.tsx';
 import { AssessmentWhy } from './AssessmentWhy.tsx';
 import { AbsentOperations, ApiCoverageAnswer } from './ApiCoverageAnswer.tsx';
 import { AssessmentInputs } from './AssessmentInputs.tsx';
@@ -71,7 +72,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const [view, setView] = React.useState<'assessment' | 'inputs' | 'report'>('assessment');
 
   const [settings, setSettings] = React.useState<AssessmentSettings | undefined>(undefined);
-  React.useEffect(() => { store.getAssessmentDecisions(processId).then(setDecisions).catch(e => setError(troubleWords(e))); }, [store, processId]);
+  // The decisions with the stamp of the row they came from (round 2 of 10 to 11 December, block 1): a save names it.
+  const stamped = useDecisionsStamp(store, processId, setDecisions, e => setError(troubleWords(e)));
   React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(troubleWords(e))); }, [store, workspaceId]);
 
   const result = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, scoringAlone: true }), [editor.model, decisions?.rate, settings]);
@@ -93,17 +95,20 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const loadedImpact = useImpactContext(store, processId, workspaceId);
   const impact = React.useMemo(() => (loadedImpact && decisions ? { ...loadedImpact, decisions, ...(settings ? { settings } : {}) } : null), [loadedImpact, decisions, settings]);
 
-  const save = async (next: Decisions) => {
+  const write: WriteDecisions = (next, read) => store.saveAssessment(processId, {
+    revisionId: working?.id ?? revisionId, modelHash: hashModel(editor.model), rulesVersion: MODEL_VERSION, decisions: next,
+    result: assessmentResult(result, next), ...read,
+  });
+  const save = async (next: Decisions, over?: DecisionsRefusal) => {
     setError(null);
     const prev = decisions;
-    setDecisions(next);
+    if (!over) setDecisions(next);
     try {
-      await store.saveAssessment(processId, {
-        revisionId: working?.id ?? revisionId, modelHash: hashModel(editor.model), rulesVersion: MODEL_VERSION, decisions: next,
-        result: assessmentResult(result, next),
-      });
+      const done = await stamped.save(prev ?? emptyDecisions(), next, write, over);
+      if (!done) return; // refused: theirs are on the screen, mine waits in the note
+      setDecisions(done.saved);
       // A person's choice for a step withdrawn or changed: the requirements follow at once (requirementsFollow.ts).
-      if (prev) await followChoices(store, processId, editor.model, prev, next);
+      if (prev) await followChoices(store, processId, editor.model, done.before, done.saved);
     } catch (e) { setDecisions(prev); setError(troubleWords(e)); }
   };
 
@@ -202,6 +207,10 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
     <div className="space-y-6">
       {tabs}
       <ErrorNote message={error ?? editor.error} />
+      {stamped.refusal && (
+        <DecisionsConflictNote refusal={stamped.refusal} model={editor.model} busy={stamped.busy}
+          onSaveMine={() => void save(stamped.refusal!.mine, stamped.refusal!)} onTakeTheirs={stamped.dismiss} />
+      )}
       {/* A process started from a typical one is assessed provisionally until its steps are confirmed (part I). */}
       {provisionalNote(editor.model) && <p className="rounded-xl bg-orange-50 px-4 py-3 text-sm leading-6 text-orange-950 ring-1 ring-inset ring-orange-200" data-testid="provisional">{provisionalNote(editor.model)}</p>}
       {/* The stricter API rule of 18 November 2026 changed figures here: said, not done silently (package 13 B). */}

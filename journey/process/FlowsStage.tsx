@@ -5,6 +5,7 @@ import { whatFollows } from '../../domain/plan/purpose.ts';
 import React from 'react';
 import { processWords } from '../../domain/plan/intended.ts';
 import type { JourneyStore } from '../store/types.ts';
+import { DecisionsConflictNote, useDecisionsStamp, type DecisionsRefusal, type WriteDecisions } from './DecisionsConflict.tsx';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
@@ -74,24 +75,32 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
 
   // The decisions as stored (a person's choices of approach, and of the maps' shape), updated here when the shape is switched.
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
-  React.useEffect(() => { if (impactCtx) setDecisions(impactCtx.decisions); }, [impactCtx]);
+  // The decisions read with the stamp below come first, so the shape is never saved on decisions older than its stamp.
+  React.useEffect(() => { if (impactCtx) setDecisions(d => d ?? impactCtx.decisions); }, [impactCtx]);
+  // Two people at once (block 1 of 10 December; one way for every screen since round 2, block 1): the decisions are
+  // read with the stamp of their row, the shape's save names it, and a refusal shows what each person changed.
+  const stamped = useDecisionsStamp(store, processId, setDecisions);
   // The maps' shape: an editor's choice is kept for everyone; a viewer's lasts for the visit.
   const [visit, setVisit] = React.useState<MapShape | null>(() => (canEdit ? null : visitShape(processId)));
   const [across, setAcross] = React.useState(readAcross);
   const [shapeBusy, setShapeBusy] = React.useState(false);
   const shape = React.useMemo(() => shapeInEffect(model, visit ? { map: { shape: visit, by: '', at: '' } } : decisions), [model, decisions, visit]);
   const runsAcross = shape.shape === 'simple' && across;
-  const chooseShape = async (next: MapShape) => {
+  const chooseShape = async (next: MapShape, over?: DecisionsRefusal) => {
     setError(null);
     if (!canEdit) { const v = next === shape.suggested && !decisions?.map ? null : next; setVisit(v); setVisitShape(processId, v); return; }
     if (!decisions) return;
     const prev = decisions;
     const nextDecisions = withMapShape(decisions, { shape: next, suggested: shape.suggested, ...chosenBy(chooser) });
-    setDecisions(nextDecisions);
+    if (!over) setDecisions(nextDecisions);
     setShapeBusy(true);
+    const write: WriteDecisions = (d, read) => {
+      const result = assessProcess(model, { rate: d.rate, ...(impactCtx?.settings ? { settings: impactCtx.settings } : {}) });
+      return store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: d, result: assessmentResult(result, d), ...read });
+    };
     try {
-      const result = assessProcess(model, { rate: nextDecisions.rate, ...(impactCtx?.settings ? { settings: impactCtx.settings } : {}) });
-      await store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: nextDecisions, result: assessmentResult(result, nextDecisions) });
+      const done = await stamped.save(prev, nextDecisions, write, over);
+      if (done) setDecisions(done.saved);
     } catch (e) { setDecisions(prev); setError(messageOf(e)); } finally { setShapeBusy(false); }
   };
   // The To-Be map follows the approach in effect for each step: a person's choice where one was made.
@@ -167,6 +176,10 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         </div>
       </div>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
+      {stamped.refusal && (
+        <DecisionsConflictNote refusal={stamped.refusal} model={model} busy={shapeBusy || stamped.busy}
+          onSaveMine={() => void chooseShape(stamped.refusal!.mine.map?.shape ?? shape.shape, stamped.refusal!)} onTakeTheirs={stamped.dismiss} />
+      )}
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">{note}</p>}
 
       {view !== 'edit' ? (
