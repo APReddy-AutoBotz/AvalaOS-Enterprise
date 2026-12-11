@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WorkItem } from '../workitems/board.ts';
-import { addressBook, APPROVED_BEFORE_COPIES, buildExportFile, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutAddresses, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
+import { addressBook, APPROVED_BEFORE_COPIES, buildExportFile, standInFor, EMAIL_LEFT_OUT, EXPORT_FORMAT, exportFileName, exportSummary, isEmailAddress, NAME_NOT_RECORDED, problemLine, withoutAddresses, withoutEmailAddresses, type ExportInput } from './exportFile.ts';
 
 const workItem: WorkItem = {
   id: 'i1', projectId: 'b1', parentId: null, type: 'story', title: 'Read invoices', description: '', acceptance: [], status: 'todo',
@@ -124,4 +124,32 @@ test('a known address is matched whole, never inside a longer one, and a member 
   assert.equal(withoutAddresses('Ask nobody@made-up.example (a viewer)', book), `Ask ${EMAIL_LEFT_OUT} (a viewer)`);
   assert.equal(withoutAddresses('asha@made-up.example', book), 'Asha Rao', 'a value that is only a member\'s address gives the name');
   assert.deepEqual(withoutAddresses({ 'asha@made-up.example': 1 }, book), { 'asha@made-up.example': 1 }, 'keys are kept');
+});
+
+// The review of 11 December 2026: a member whose profile name is itself an email address was replaced by that same
+// address. When the name is, or holds, an address, "[email address left out]" stands for the member everywhere.
+test("a member whose name is an email address, or holds one, is written as left out, never by that address", () => {
+  const file = buildExportFile(input({
+    people: [
+      { userId: 'u-asha', name: 'asha.rao@made-up.example', role: 'admin', email: 'asha.rao@made-up.example' },
+      { userId: 'u-vik', name: 'Vikram <vikram@made-up.example>', role: 'editor', email: 'vikram@made-up.example' },
+      { userId: 'u-neha', name: 'Neha Iyer', role: 'viewer', email: 'neha@made-up.example' },
+    ],
+    exportedByName: 'asha.rao@made-up.example',
+    processes: [{ ...input().processes[0]!, sources: [{
+      ...input().processes[0]!.sources[0]!,
+      title: 'Answers from asha.rao@made-up.example, 11 Dec 2026',
+      passages: [{ locator: { paragraph: 1 }, kind: 'paragraph', text: 'Asked vikram@made-up.example and neha@made-up.example.' }],
+    }] }],
+  }));
+  const text = JSON.stringify(file);
+  for (const gone of ['asha.rao@', 'vikram@']) assert.ok(!text.includes(gone), gone);
+  const source = file.processes[0]!.sources[0]!;
+  assert.equal(source.title, `Answers from ${EMAIL_LEFT_OUT}, 11 Dec 2026`);
+  assert.equal(source.passages![0]!.text, `Asked ${EMAIL_LEFT_OUT} and Neha Iyer.`);
+  assert.deepEqual(file.people.map(p => p.name), [EMAIL_LEFT_OUT, EMAIL_LEFT_OUT, 'Neha Iyer']);
+  assert.equal(file.exportedBy, EMAIL_LEFT_OUT);
+  assert.equal(standInFor('  '), EMAIL_LEFT_OUT);
+  assert.equal(standInFor('Asha Rao'), 'Asha Rao');
+  assert.equal(standInFor('Asha Rao (finance)'), 'Asha Rao (finance)');
 });
