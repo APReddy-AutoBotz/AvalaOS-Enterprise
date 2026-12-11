@@ -7,6 +7,7 @@ import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
+import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
 import { graphToSegments, type FlowGraph } from '../../flowchart/graph.ts';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -41,6 +42,8 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       if (r.needsOcr) return { status: 'needs_ocr', format: 'pdf', message: 'This PDF has little or no selectable text (it looks scanned). Run OCR on it, or upload the original document.' };
       return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: [] } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
     }
+    // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
+    if (e === 'vsd') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
       return { status: 'unsupported', format: 'unknown', message: 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.' };
     }
@@ -48,6 +51,12 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       if (e === 'xlsx' || e === 'xlsm') {
         const r = await parseXlsx(bytes, sourceId);
         return r.segments.length ? { status: 'ok', format: 'xlsx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'xlsx', message: 'No cell values were found.' };
+      }
+      // A Visio drawing (round 2 of 10 to 11 December 2026, block 3): read as a flowchart, as a draw.io file is.
+      if (e === 'vsdx' || e === 'vsdm') {
+        const r = await parseVsdx(bytes);
+        if (!r.ok) return { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
+        return flowchartResult(r.graph, sourceId, 'vsdx');
       }
       if (e === 'docx' || e === 'docm' || e === '') {
         const segments = await parseDocx(bytes, sourceId);
@@ -58,7 +67,8 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(e)) {
       return { status: 'needs_vision', format: 'image', message: 'Images are read as flowcharts by the AI; what is read from them is marked inferred.' };
     }
-    if (['svg', 'vsdx', 'vsd'].includes(e)) {
+    if (e === 'vsdx' || e === 'vsdm') return { status: 'error', format: 'vsdx', message: VISIO_WORDS.damaged };
+    if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
 
@@ -83,7 +93,7 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
 }
 
 /** A parsed flowchart as segments, one per shape. */
-export function flowchartResult(graph: FlowGraph, sourceId: string, format: 'drawio' | 'bpmn'): ParseResult {
+export function flowchartResult(graph: FlowGraph, sourceId: string, format: 'drawio' | 'bpmn' | 'vsdx'): ParseResult {
   const segments = graphToSegments(graph, sourceId);
   return segments.length ? { status: 'ok', format, segments, warnings: graph.warnings } : { status: 'empty', format, message: 'No shapes were found in the diagram.' };
 }
