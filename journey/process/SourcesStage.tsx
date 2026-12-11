@@ -21,6 +21,7 @@ import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { InlineText } from './widgets.tsx';
 import { StartInOwnWords } from './StartInOwnWords.tsx';
 import { StartFromTypical } from './StartFromTypical.tsx';
+import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 
 const STATUS_TEXT: Record<ExtractionRow['status'], string> = {
@@ -210,15 +211,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       )}
 
       {canEdit && active.length > 0 && (
-        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} onExtract={extract} processId={processId} following={following} sources={sources}
+        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} sources={sources}
           onApplied={() => { onModelChanged(); goToProcess(); }} />
       )}
     </div>
   );
 }
 
-function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onApplied, following = false, sources = [] }: {
+function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, sources = [] }: {
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
+  /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
+  chosenIds?: readonly string[]; workspaceId?: string;
   /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
   sources?: readonly { id: string; title: string }[];
 }) {
@@ -237,6 +240,7 @@ function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onAppl
           {running ? STATUS_TEXT[run!.status] : `Read ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
         </Button>
       </div>
+      {store.aiAvailable && !running && workspaceId && chosenIds.length > 0 && <ReadingEstimate store={store} workspaceId={workspaceId} sourceIds={chosenIds} />}
       {!store.aiAvailable && (store.kind === 'demo'
         ? <DemoFilesNote />
         : <p className="text-sm text-slate-500">Extraction runs on the server and is not available in local mode.</p>)}

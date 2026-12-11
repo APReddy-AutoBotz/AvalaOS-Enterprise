@@ -5,16 +5,22 @@ import { classifyEvents, tidy, type FlowGraph, type FlowNode } from './graph.ts'
 
 interface Cell { at: number; id: string; value: string; style: string; parent: string; vertex: boolean; edge: boolean; source?: string; target?: string }
 
-/** Visible text of a draw.io label, which may be HTML. */
-export function labelText(value: string): string {
-  return xmlUnescape(value)
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/(div|p|li)>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+/**
+ * Visible text of a draw.io label. `value` is the attribute as read (`attr` has already undone the file's own XML
+ * escaping, once). A cell whose style says `html=1` holds HTML: its tags are taken out and its entities undone, once;
+ * so "Check &lt;b&gt; first", which draw.io writes for a person who typed "Check <b> first", reads as they typed it.
+ * Any other label is plain text, kept as written. (Round 2 of 10 to 11 December 2026, block 2: the reader used to
+ * undo the escaping a second time, so text a person typed between angle brackets was taken out as if it were a tag.)
+ */
+export function labelText(value: string, html = true): string {
+  const text = html
+    ? xmlUnescape(value
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/(div|p|li)>/gi, ' ')
+      .replace(/<\/?[a-zA-Z][^<>]*>/g, '')
+      .replace(/&nbsp;/g, ' '))
+    : value;
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 async function inflateRaw(bytes: Uint8Array): Promise<string> {
@@ -60,14 +66,17 @@ export async function parseDrawio(xml: string): Promise<FlowGraph> {
   const styleOf = (c: Cell) => c.style.split(';')[0];
   const has = (c: Cell, key: string) => new RegExp(`(^|;)${key}(=|;|$)`).test(c.style);
   const isLane = (c: Cell) => c.vertex && (has(c, 'swimlane') || styleOf(c) === 'swimlane' || has(c, 'shape=swimlane') || has(c, 'shape=pool'));
+  // Whether a cell's label is HTML (draw.io's `html=1`); the label reader takes out tags only then.
+  const isHtml = (c: Cell) => /(^|;)html=1(;|$)/.test(c.style);
+  const label = (c: Cell) => labelText(c.value, isHtml(c));
   const isText = (c: Cell) => styleOf(c) === 'text' || has(c, 'text') || has(c, 'edgeLabel') || has(c, 'shape=note') || has(c, 'shape=callout');
 
   const graph: FlowGraph = { lanes: [], nodes: [], edges: [], warnings };
   const title = cells.find(c => c.vertex && styleOf(c) === 'text' && c.parent === '1');
-  if (title) graph.title = labelText(title.value);
+  if (title) graph.title = label(title);
 
   // Lanes: the innermost swimlane is the lane; a lane inside a pool keeps its own name.
-  for (const c of cells) if (isLane(c)) graph.lanes.push({ id: c.id, name: labelText(c.value) || 'Lane' });
+  for (const c of cells) if (isLane(c)) graph.lanes.push({ id: c.id, name: label(c) || 'Lane' });
   const laneIds = new Set(graph.lanes.map(l => l.id));
   const laneOf = (c: Cell): string | undefined => {
     for (let p = byId.get(c.parent), guard = 0; p && guard < 20; p = byId.get(p.parent), guard++) if (laneIds.has(p.id)) return p.id;
@@ -82,21 +91,21 @@ export async function parseDrawio(xml: string): Promise<FlowGraph> {
   const circles = new Set<string>();
   for (const c of cells) {
     if (!c.vertex || isLane(c) || isText(c)) continue;
-    const label = labelText(c.value);
+    const text = label(c);
     let kind: FlowNode['kind'] = 'task';
     if (has(c, 'rhombus') || has(c, 'shape=rhombus')) kind = 'gateway';
     else if (has(c, 'ellipse') || has(c, 'shape=ellipse') || has(c, 'shape=mxgraph.bpmn.event')) { kind = 'task'; circles.add(c.id); }
     else if (has(c, 'shape=process') || has(c, 'shape=mxgraph.flowchart.predefined_process')) kind = 'subprocess';
-    const node: FlowNode = { id: c.id, kind, label };
+    const node: FlowNode = { id: c.id, kind, label: text };
     const lane = laneOf(c);
     if (lane) node.laneId = lane;
     graph.nodes.push(node);
   }
   for (const c of cells) {
     if (!c.edge || !c.source || !c.target) continue;
-    const childLabel = cells.filter(x => x.parent === c.id && x.vertex).map(x => labelText(x.value)).filter(Boolean).join(' ');
-    const label = labelText(c.value) || childLabel;
-    graph.edges.push({ id: c.id, from: c.source, to: c.target, ...(label ? { label } : {}) });
+    const childLabel = cells.filter(x => x.parent === c.id && x.vertex).map(x => label(x)).filter(Boolean).join(' ');
+    const text = label(c) || childLabel;
+    graph.edges.push({ id: c.id, from: c.source, to: c.target, ...(text ? { label: text } : {}) });
   }
   tidy(graph);
   classifyEvents(graph, circles);
