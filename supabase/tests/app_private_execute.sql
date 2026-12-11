@@ -7,6 +7,8 @@ declare
   ws uuid; n int; passed int := 0; failed boolean; label text; r jsonb;
 begin
   insert into auth.users (id, email, invited_at, email_confirmed_at) values (admin_u, 'a-' || admin_u || '@example.test', now(), now());
+  -- While no platform owner is listed, anyone may create an organization; as the other tests do (rolled back).
+  delete from app_private.platform_owners;
   perform set_config('request.jwt.claims', json_build_object('sub', admin_u, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   ws := (public.create_organization('S4 test', 'AP') ->> 'workspaceId')::uuid;
