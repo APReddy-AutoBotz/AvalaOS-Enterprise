@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KEY_TEST_ADMINS_ONLY, mayTestKey } from './keyTest.ts';
+import { KEY_TEST_ADMINS_ONLY, KEY_TEST_REFUSED, keyStateLine, mayTestKey } from './keyTest.ts';
 
 test('only an admin may test the key; any other or unknown role may not', () => {
   assert.equal(mayTestKey('admin'), true);
@@ -27,4 +27,21 @@ test('journey-ai refuses a test by anyone but an admin before it reads the key o
   assert.ok(refusal < src.indexOf('providerRequest(conn, testRequestBody(conn))'), 'before the provider is called');
   // The role is read with the caller's own token, so the row rules decide what it can see.
   assert.match(src, /workspace_members\?workspace_id=eq\.\$\{workspaceId\}&user_id=eq\.\$\{userId\}&select=role`, \{\n\s+headers: \{ apikey: PUBLISHABLE_KEY, Authorization: authHeader \}/);
+});
+
+// Review chat, 11 December 2026: one word for one thing, and the line under the key read at once after a test.
+test('the test says "refused", the word Ask Avala uses for a refused key, never "rejected"', async () => {
+  const { keyTroubleWords } = await import('./refused.ts');
+  assert.equal(KEY_TEST_REFUSED, 'The AI provider refused the key.');
+  assert.match(keyTroubleWords('refused', 'workspace', true), /refused/);
+  const src = readFileSync(new URL('../../supabase/functions/journey-ai/index.ts', import.meta.url), 'utf8');
+  assert.ok(src.includes("fail(502, 'PROVIDER_AUTH', KEY_TEST_REFUSED)"), 'journey-ai answers a refused test with these words');
+  assert.doesNotMatch(src, /rejected the key/);
+});
+
+test('the line under the key: when it was used and tested, and how the test went', () => {
+  const when = (iso: string) => `<${iso}>`;
+  assert.equal(keyStateLine({ lastUsedAt: null, lastTestedAt: null, lastTestOk: null }, when), 'Not used yet. Not tested yet.');
+  assert.equal(keyStateLine({ lastUsedAt: null, lastTestedAt: 't', lastTestOk: false }, when), 'Not used yet. Tested <t>: it did not work.');
+  assert.equal(keyStateLine({ lastUsedAt: 'u', lastTestedAt: 't', lastTestOk: true }, when), 'Last used <u>. Tested <t>: it worked.');
 });
