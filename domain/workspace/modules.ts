@@ -47,12 +47,15 @@ export function navFor(workspace: { modules?: readonly string[] } | null): { pro
 }
 
 /** The Settings sections shown with these parts: People and the parts themselves always; the rest belong to the assessment or the documents. */
-export function settingsFor(modules: readonly string[] | undefined, opts: { platformOwner?: boolean } = {}): SettingsSection[] {
+export function settingsFor(modules: readonly string[] | undefined, opts: { platformOwner?: boolean; admin?: boolean } = {}): SettingsSection[] {
   const out: SettingsSection[] = ['people'];
   if (has(modules, 'assess')) out.push('applications', 'assessment', 'ai');
   if (has(modules, 'documents')) out.push('documents');
+  out.push('parts');
+  // Downloading the whole workspace's content (domain/workspace/exportFile.ts): its admins only.
+  if (opts.admin) out.push('content');
   // A person's own name: everyone, in every set-up and role (domain/people/name.ts).
-  out.push('parts', 'you');
+  out.push('you');
   // Walkthrough requests from the homepage are the platform owner's alone, in whichever workspace they are.
   if (opts.platformOwner) out.push('requests');
   return out;

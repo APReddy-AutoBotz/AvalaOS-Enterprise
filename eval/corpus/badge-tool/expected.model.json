@@ -1,0 +1,813 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Visitor badge requests (Brightmoor Engineering, made up)",
+    "objective": {
+      "value": "Every visit is requested, approved where needed and recorded.",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "1"
+          },
+          "excerpt": "so that every visit is requested, approved where needed and recorded"
+        }
+      ]
+    },
+    "owner": {
+      "value": "Nina Halvorsen, Facilities manager",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "2"
+          },
+          "excerpt": "Owner: Nina Halvorsen, Facilities manager."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:05",
+            "speaker": "Nina Halvorsen"
+          },
+          "excerpt": "I'll own the tool."
+        }
+      ]
+    },
+    "scopeIn": [
+      {
+        "id": "in-1",
+        "text": "Visits to Brightmoor Engineering, requested by an employee host",
+        "status": "inferred",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "3.1"
+            },
+            "excerpt": "The host submits a visit request in the visitor badge tool"
+          }
+        ]
+      }
+    ],
+    "scopeOut": [],
+    "metrics": [
+      {
+        "id": "m-volume",
+        "kind": "volume",
+        "label": "Visitors a week",
+        "value": 60,
+        "unit": "visitors/week",
+        "period": "week",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:33",
+              "speaker": "Oscar Mbeki"
+            },
+            "excerpt": "we see about 60 visitors a week"
+          }
+        ]
+      }
+    ],
+    "brief": {
+      "summary": {
+        "value": "A visitor badge request tool so that every visit is requested, approved where needed and recorded.",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "1"
+            },
+            "excerpt": "We will build a visitor badge request tool so that every visit is requested, approved where needed and recorded."
+          }
+        ]
+      },
+      "doneToday": {
+        "value": "no",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "1"
+            },
+            "excerpt": "Today nobody requests visitor badges in advance."
+          },
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:17",
+              "speaker": "Nina Halvorsen"
+            },
+            "excerpt": "To be clear, we don't do any of this today."
+          }
+        ]
+      },
+      "kind": {
+        "value": "tool",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "1"
+            },
+            "excerpt": "We will build a visitor badge request tool"
+          }
+        ]
+      },
+      "inMind": {
+        "value": [
+          "api"
+        ],
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:01:03",
+              "speaker": "Dev Ramsay"
+            },
+            "excerpt": "the badge printer has an API we'd like to use to print the badges"
+          }
+        ]
+      },
+      "building": {
+        "value": "sys-tool",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "1"
+            },
+            "excerpt": "We will build a visitor badge request tool"
+          }
+        ]
+      },
+      "documents": {
+        "value": [
+          "brd",
+          "frd"
+        ],
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "req",
+            "locator": {
+              "section": "6"
+            },
+            "excerpt": "The IT steering group needs a BRD and an FRD before it approves the build."
+          }
+        ]
+      }
+    }
+  },
+  "roles": [
+    {
+      "id": "r-host",
+      "name": "Host",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "employee host"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.1"
+          },
+          "excerpt": "The host submits a visit request in the visitor badge tool at least one working day before the visit."
+        }
+      ]
+    },
+    {
+      "id": "r-reception",
+      "name": "Reception",
+      "kind": "team",
+      "inScope": true,
+      "aliases": [
+        "receptionist"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.2"
+          },
+          "excerpt": "Reception reviews each request in the visitor badge tool."
+        }
+      ]
+    },
+    {
+      "id": "r-security",
+      "name": "Security officer",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "security"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.3"
+          },
+          "excerpt": "A security officer approves every visit to a lab area in the visitor badge tool."
+        }
+      ]
+    },
+    {
+      "id": "r-visitor",
+      "name": "Visitor",
+      "kind": "external",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.6"
+          },
+          "excerpt": "The visitor signs the safety briefing in the visitor badge tool before entering."
+        }
+      ]
+    },
+    {
+      "id": "r-facilities",
+      "name": "Facilities manager",
+      "kind": "person_role",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.8"
+          },
+          "excerpt": "The Facilities manager reviews the weekly visitor report in the visitor badge tool."
+        }
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "id": "sys-tool",
+      "name": "Visitor badge tool",
+      "kind": "other",
+      "inScope": true,
+      "aliases": [
+        "visitor badge request tool"
+      ],
+      "status": "stated",
+      "access": [],
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "1"
+          },
+          "excerpt": "We will build a visitor badge request tool"
+        }
+      ]
+    },
+    {
+      "id": "sys-printer",
+      "name": "Badge printer",
+      "kind": "other",
+      "inScope": true,
+      "status": "stated",
+      "access": [
+        {
+          "method": "api",
+          "operations": [
+            "print badges"
+          ],
+          "access": "reported",
+          "status": "stated",
+          "note": "Exists; IT has not checked it may be used.",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:21",
+                "speaker": "Dev Ramsay"
+              },
+              "excerpt": "The badge printer API exists, but IT hasn't checked yet that we're allowed to use it."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.5"
+          },
+          "excerpt": "reception prints the badge on the badge printer"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e-start",
+      "kind": "start",
+      "name": "Visit planned",
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.1"
+          },
+          "excerpt": "The host submits a visit request"
+        }
+      ]
+    },
+    {
+      "id": "e-end",
+      "kind": "end",
+      "name": "Visit closed",
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.7"
+          },
+          "excerpt": "closes the visit in the visitor badge tool"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s-request",
+      "name": "Submit the visit request",
+      "description": "The host submits a visit request in the visitor badge tool at least one working day before the visit.",
+      "roleIds": [
+        "r-host"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-ahead"
+      ],
+      "exceptionIds": [
+        "x-no-request"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.1"
+          },
+          "excerpt": "The host submits a visit request in the visitor badge tool at least one working day before the visit."
+        }
+      ]
+    },
+    {
+      "id": "s-review",
+      "name": "Review the request",
+      "description": "Reception reviews each request in the visitor badge tool.",
+      "roleIds": [
+        "r-reception"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.2"
+          },
+          "excerpt": "Reception reviews each request in the visitor badge tool."
+        }
+      ]
+    },
+    {
+      "id": "s-approve",
+      "name": "Approve a visit to a lab area",
+      "description": "A security officer approves every visit to a lab area in the visitor badge tool.",
+      "roleIds": [
+        "r-security"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-lab"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.3"
+          },
+          "excerpt": "A security officer approves every visit to a lab area in the visitor badge tool."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:46",
+            "speaker": "Priya Chandran"
+          },
+          "excerpt": "Security only needs to approve visits to the lab areas."
+        }
+      ]
+    },
+    {
+      "id": "s-email",
+      "name": "Email the arrival details",
+      "description": "The visitor badge tool emails the visitor the arrival details.",
+      "roleIds": [],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "service",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.4"
+          },
+          "excerpt": "The visitor badge tool emails the visitor the arrival details."
+        }
+      ]
+    },
+    {
+      "id": "s-print",
+      "name": "Print the badge on arrival",
+      "description": "On arrival, reception prints the badge on the badge printer.",
+      "roleIds": [
+        "r-reception"
+      ],
+      "systemIds": [
+        "sys-printer"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-day"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.5"
+          },
+          "excerpt": "On arrival, reception prints the badge on the badge printer."
+        }
+      ]
+    },
+    {
+      "id": "s-brief",
+      "name": "Sign the safety briefing",
+      "description": "The visitor signs the safety briefing in the visitor badge tool before entering.",
+      "roleIds": [
+        "r-visitor"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.6"
+          },
+          "excerpt": "The visitor signs the safety briefing in the visitor badge tool before entering."
+        }
+      ]
+    },
+    {
+      "id": "s-depart",
+      "name": "Collect the badge and close the visit",
+      "description": "Reception collects the badge at departure and closes the visit in the visitor badge tool.",
+      "roleIds": [
+        "r-reception"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.7"
+          },
+          "excerpt": "Reception collects the badge at departure and closes the visit in the visitor badge tool."
+        }
+      ]
+    },
+    {
+      "id": "s-report",
+      "name": "Review the weekly visitor report",
+      "description": "The Facilities manager reviews the weekly visitor report in the visitor badge tool.",
+      "roleIds": [
+        "r-facilities"
+      ],
+      "systemIds": [
+        "sys-tool"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.8"
+          },
+          "excerpt": "The Facilities manager reviews the weekly visitor report in the visitor badge tool."
+        }
+      ]
+    }
+  ],
+  "gateways": [
+    {
+      "id": "g-lab",
+      "type": "exclusive",
+      "question": "Visit to a lab area?",
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.3"
+          },
+          "excerpt": "A security officer approves every visit to a lab area"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "f-01",
+      "from": "e-start",
+      "to": "s-request"
+    },
+    {
+      "id": "f-02",
+      "from": "s-request",
+      "to": "s-review"
+    },
+    {
+      "id": "f-03",
+      "from": "s-review",
+      "to": "g-lab"
+    },
+    {
+      "id": "f-04",
+      "from": "g-lab",
+      "to": "s-approve",
+      "label": "Yes"
+    },
+    {
+      "id": "f-05",
+      "from": "g-lab",
+      "to": "s-email",
+      "label": "No"
+    },
+    {
+      "id": "f-06",
+      "from": "s-approve",
+      "to": "s-email"
+    },
+    {
+      "id": "f-07",
+      "from": "s-email",
+      "to": "s-print"
+    },
+    {
+      "id": "f-08",
+      "from": "s-print",
+      "to": "s-brief"
+    },
+    {
+      "id": "f-09",
+      "from": "s-brief",
+      "to": "s-depart"
+    },
+    {
+      "id": "f-10",
+      "from": "s-depart",
+      "to": "s-report"
+    },
+    {
+      "id": "f-11",
+      "from": "s-report",
+      "to": "e-end"
+    }
+  ],
+  "rules": [
+    {
+      "id": "br-ahead",
+      "name": "One working day ahead",
+      "condition": "A visit is planned",
+      "action": "Request it at least one working day before the visit",
+      "aliases": [
+        "request in advance"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "4"
+          },
+          "excerpt": "A request must be made at least one working day before the visit."
+        }
+      ]
+    },
+    {
+      "id": "br-lab",
+      "name": "Lab areas need security approval",
+      "condition": "The visit is to a lab area",
+      "action": "A security officer approves it",
+      "aliases": [
+        "lab approval"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "4"
+          },
+          "excerpt": "Every visit to a lab area needs the approval of a security officer."
+        }
+      ]
+    },
+    {
+      "id": "br-day",
+      "name": "A badge is valid for one day",
+      "condition": "A badge is printed",
+      "action": "It is valid for the day of the visit only",
+      "aliases": [
+        "day badge"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "4"
+          },
+          "excerpt": "A badge is valid for the day of the visit only."
+        }
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "x-no-request",
+      "kind": "business",
+      "name": "Visitor arrives with no request",
+      "trigger": "A visitor arrives with no request",
+      "stepIds": [
+        "s-request"
+      ],
+      "handling": "Reception calls the host, who submits the request on the spot",
+      "routedToRoleId": "r-host",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If a visitor arrives with no request, reception calls the host, who submits the request on the spot."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:01:34",
+            "speaker": "Oscar Mbeki"
+          },
+          "excerpt": "if someone turns up with no request, we ring the host"
+        }
+      ]
+    }
+  ],
+  "dataObjects": [
+    {
+      "id": "d-request",
+      "name": "Visit request",
+      "format": "Visitor badge tool record",
+      "structured": true,
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.1"
+          },
+          "excerpt": "The host submits a visit request in the visitor badge tool"
+        }
+      ]
+    }
+  ],
+  "painPoints": [],
+  "controls": [
+    {
+      "id": "c-weekly",
+      "text": "The Facilities manager reviews the weekly visitor report.",
+      "stepIds": [
+        "s-report"
+      ],
+      "ruleIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "req",
+          "locator": {
+            "section": "3.8"
+          },
+          "excerpt": "The Facilities manager reviews the weekly visitor report in the visitor badge tool."
+        }
+      ]
+    }
+  ],
+  "risks": [],
+  "openQuestions": [
+    {
+      "id": "q-blocked",
+      "target": {
+        "kind": "meta"
+      },
+      "question": "Who keeps the blocked visitor list up to date?",
+      "whyItMatters": "Nobody has decided it.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "blocked"
+      ]
+    },
+    {
+      "id": "q-retention",
+      "target": {
+        "kind": "meta"
+      },
+      "question": "How long are visitor records kept?",
+      "whyItMatters": "Nobody has agreed it.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "records"
+      ]
+    }
+  ],
+  "conflicts": []
+}

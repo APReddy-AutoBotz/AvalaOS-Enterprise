@@ -8,7 +8,8 @@ import { deferQuestion, setPurpose } from '../processModel/patch.ts';
 import { triage } from '../questions/triage.ts';
 import { hasOrigin } from '../discovery/card.ts';
 import { agendaText, arrange, buildBriefing, fits, itemHeading, moveItem, type Briefing, type BriefingInput } from './briefing.ts';
-import { askedParts, coveringItem } from '../discovery/queue.ts';
+import { askedParts, coveringItem, discoveryQueue } from '../discovery/queue.ts';
+import { leaveWith } from '../discovery/flow.ts';
 import type { Attendee } from './kept.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
@@ -97,6 +98,29 @@ test('a question left with a person who is on the call comes first, and says so'
   const b2 = brief(other, everyone);
   assert.ok(!keys([...b2.forCall, ...b2.ifTime]).includes(`item:${item.key}`));
   assert.ok(b2.elsewhere.some(g => g.items.some(i => i.leftWith === 'Meera')));
+});
+
+test('a conflict left with Rahul in Discovery: once, as his question, when he is on the call; only for later when not', () => {
+  // The third chat's answer of 10 December 2026: the briefing lists a conflict left with someone as the question left
+  // with that person. Before #361 it was listed twice when Rahul was on the call (his question and the conflict's own
+  // card), and for this call as well as for Rahul when he was not. Fails if the conflict's card comes back.
+  const a = assessProcess(gold);
+  const first = discoveryQueue({ model: gold, assessment: a, asksPurpose: true, triage: triage(gold, a) }).find(c => c.group === 'conflict')!;
+  assert.equal(first.key, 'conflict:k-01');
+  const m = leaveWith(first, undefined, 'Rahul')!.op(gold).model;
+  const its = (b: Briefing) => [...b.forCall, ...b.ifTime, ...b.leftOut].filter(x => x.card.key === first.key || x.card.question === first.question);
+  const later = (b: Briefing) => b.elsewhere.flatMap(g => g.items.filter(i => i.question === first.question));
+
+  const withRahul = brief(m, [{ kind: 'business', name: 'Rahul' }, { kind: 'it', name: 'Ravi' }, { kind: 'finance' }], { minutes: 60 });
+  assert.equal(its(withRahul).length, 1, 'listed once');
+  assert.equal(its(withRahul)[0]!.leftWith, 'Rahul');
+  assert.notEqual(its(withRahul)[0]!.card.key, first.key, 'as the question left with Rahul, not as the conflict\'s card');
+  assert.equal(withRahul.forCall[0], its(withRahul)[0], 'first on the list');
+  assert.deepEqual(later(withRahul), []);
+
+  const withoutRahul = brief(m, everyone, { minutes: 60 });
+  assert.deepEqual(its(withoutRahul), [], 'not for this call');
+  assert.deepEqual(later(withoutRahul).map(i => i.leftWith), ['Rahul'], 'under "Not for this call", for Rahul');
 });
 
 test('the analyst\'s own questions, moves and left out', () => {

@@ -14,7 +14,7 @@ export type LookPart = 'organisation' | 'font' | 'accent' | 'logo' | 'template';
 export interface VersionChanges { sections: SectionVersionChange[]; documents: DocumentVersionChange[]; look: LookPart[] }
 
 const LOOK_PARTS: LookPart[] = ['organisation', 'font', 'accent', 'logo', 'template'];
-export const LOOK_WORDS: Record<LookPart, string> = { organisation: 'the organisation name', font: 'the font', accent: 'the accent colour', logo: 'the logo', template: 'the Word template' };
+export const LOOK_WORDS: Record<LookPart, string> = { organisation: 'the organization name', font: 'the font', accent: 'the accent colour', logo: 'the logo', template: 'the Word template' };
 
 /** The parts of the look that differ. */
 export function lookChanges(before: KeptLook | null, after: KeptLook): LookPart[] {
