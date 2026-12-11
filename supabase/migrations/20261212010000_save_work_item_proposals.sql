@@ -3,8 +3,9 @@
 -- halfway is refused, but the items written before it stay written (supabase/tests/two_saves_stamps.sql, group 8). This
 -- function does the same writes in one statement: it locks every work item the save names, checks each stamp the
 -- person read, and writes all of them or none. It runs with the caller's own rights, so the row rules decide as for any
--- write (members read; editors and admins write). A FILE ONLY until the owner's yes: nothing calls it, and the browser
--- keeps today's way until a later change of journey/store/supabaseStore.ts does.
+-- write (members read; editors and admins write). Not applied until the owner's yes. The store calls it only from the
+-- draft that follows this file (round 2 of 11 to 12 December 2026: saveProposals in journey/store/supabaseStore.ts),
+-- which merges only after this is applied.
 --
 -- p_rows: the work items, each with the columns the store writes (derivation_key, item_type, parent_key, title,
 -- description, acceptance_criteria, step_ids, requirement_codes, state, rejected_reason, user_edited, sort_order,
