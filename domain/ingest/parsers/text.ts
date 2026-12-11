@@ -32,9 +32,13 @@ function perPerson(body: string, voiced: boolean): { speaker?: string; text: str
     return voices.map(v => ({ speaker: v[1].trim(), text: clean(v[2]) })).filter(v => v.text);
   }
   const lines = body.split('\n').map(l => l.trim()).filter(Boolean);
-  if (lines.length < 2 || !lines.every(l => /^-\s?\S/.test(l))) return null;
+  // A dash marks a new voice only before words: "-5", "- 3.2" and "-$40" start with a minus sign, which stays.
+  if (lines.length < 2 || !lines.every(l => VOICE_DASH.test(l))) return null;
   return lines.map(l => splitSpeaker(l.replace(/^-\s?/, ''))).filter(v => v.text);
 }
+
+/** A line that starts with a dash marking a new voice: a dash, at most one space, then not a digit or a sign of money. */
+export const VOICE_DASH = /^-\s?[^\s\d.,$€£₹¥+-]/u;
 
 const clean = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ').trim();
 

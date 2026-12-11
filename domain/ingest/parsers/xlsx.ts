@@ -12,10 +12,10 @@ export const MAX_ROWS_PER_SHEET = 5000;
 const colNumber = (letters: string) => [...letters].reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
 const colLetters = (n: number) => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
 
-type Shown = 'date' | 'datetime' | 'time' | 'elapsed';
+type Shown = 'date' | 'datetime' | 'time' | 'elapsed' | 'minutes';
 
 /** How Excel's built-in number formats show a number, for those that show a date or time. */
-const BUILT_IN: Record<number, Shown> = { 14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 'time', 19: 'time', 20: 'time', 21: 'time', 22: 'datetime', 45: 'time', 46: 'elapsed' };
+const BUILT_IN: Record<number, Shown> = { 14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 'time', 19: 'time', 20: 'time', 21: 'time', 22: 'datetime', 45: 'time', 46: 'elapsed', 47: 'minutes' };
 
 /** What a custom format code shows: a date, a time or an elapsed time; undefined for any other number. */
 export function shownAs(code: string): Shown | undefined {
@@ -33,8 +33,24 @@ export function shownAs(code: string): Shown | undefined {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** A stored number as the date or time its format shows, from the workbook's date system. */
+/**
+ * Whether Excel shows a stored number as a real date or time in this format. It does not for a negative number (it
+ * shows ####), nor, in the 1900 date system, for a date below 1 (day 0 shows as "0 January 1900") or for day 60 (29
+ * February 1900, a day that did not exist). Such a number is read as stored and named (`READER_WORDS.notADate`).
+ */
+export function showsAsDate(value: number, shown: Shown, date1904 = false): boolean {
+  if (!Number.isFinite(value) || value < 0) return false;
+  if (shown === 'date' || shown === 'datetime') return date1904 || (value >= 1 && Math.floor(value) !== 60);
+  return true;
+}
+
+/** A stored number as the date or time its format shows, from the workbook's date system (only where `showsAsDate`). */
 export function excelDate(value: number, shown: Shown, date1904 = false): string {
+  if (shown === 'minutes') {
+    // Excel's format 47, "mm:ss.0": minutes and seconds of the hour, with tenths.
+    const tenths = Math.round(value * 864000) % 36000;
+    return `${pad(Math.floor(tenths / 600))}:${pad(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
+  }
   if (shown === 'elapsed') {
     const minutes = Math.round(value * 24 * 60);
     return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
@@ -89,6 +105,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     let rows = 0;
     let withValues = 0;
     const noResult: string[] = [];
+    const notADate: string[] = [];
     for (const row of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
       if (rows >= MAX_ROWS_PER_SHEET) {
         if (/<v>|<is>/.test(row[2])) withValues++;
@@ -106,7 +123,9 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
         else if (type === 'inlineStr') text = inlineText(inner);
         else if (type === 'b' && v !== undefined) text = v === '1' ? 'TRUE' : 'FALSE';
         else if (v !== undefined && (type === undefined || type === 'n') && shownOf[Number(attr(` ${c[1]}`, 's') ?? 0)] && Number.isFinite(Number(v))) {
-          text = excelDate(Number(v), shownOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!, date1904);
+          const shown = shownOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!;
+          if (showsAsDate(Number(v), shown, date1904)) text = excelDate(Number(v), shown, date1904);
+          else { text = xmlUnescape(v); notADate.push(ref); }
         } else if (v !== undefined) text = xmlUnescape(v);
         else if (/<f\b/.test(inner)) noResult.push(ref);
         text = text.trim();
@@ -122,6 +141,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     }
     if (withValues > rows) warnings.push(READER_WORDS.tooManyRows(name, withValues, rows));
     if (noResult.length) warnings.push(READER_WORDS.noSavedResult(name, noResult));
+    if (notADate.length) warnings.push(READER_WORDS.notADate(name, notADate));
     const merged = [...xml.matchAll(/<mergeCell\b[^>]*>/g)].map(m => attr(m[0], 'ref') ?? '').filter(Boolean);
     if (merged.length) warnings.push(READER_WORDS.merged(name, merged));
   }

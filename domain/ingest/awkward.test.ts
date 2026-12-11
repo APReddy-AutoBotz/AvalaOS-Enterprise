@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { parseFile } from './parsers/index.ts';
 import { READER_WORDS } from './parsers/words.ts';
 import { columnsOf, fieldLine, type Placed } from './parsers/pdf.ts';
-import { excelDate, shownAs } from './parsers/xlsx.ts';
+import { excelDate, shownAs, showsAsDate } from './parsers/xlsx.ts';
+import { VOICE_DASH } from './parsers/text.ts';
 import type { IngestSegment, ParseResult } from './segment.ts';
 import { commented, decimalList, del, docx, ins, moveFrom, moveTo, num, p, pdf, picture, r, tbl, textBox, xlsx, type XlsxCell } from './fixtures/awkward/build.ts';
 
@@ -148,6 +149,21 @@ test('Excel, dates and times: shown as the cell’s format shows them, from the 
   assert.equal(shownAs('0.00" hrs"'), undefined, 'letters inside quotes are not a date');
 });
 
+test('Excel, numbers Excel cannot show as dates: read as stored and named, never turned into a day', async () => {
+  const r1 = await ok('odd-dates.xlsx', xlsx({ cellXfs: [0, 14, 22, 20, 47], sheets: [{ name: 'Log', cells: [
+    { ref: 'A1', number: 0, style: 1 }, { ref: 'B1', number: -3, style: 1 }, { ref: 'C1', number: 60, style: 1 }, { ref: 'D1', number: 0.5, style: 2 },
+    { ref: 'E1', number: 61, style: 1 }, { ref: 'F1', number: 0.5, style: 3 }, { ref: 'G1', number: -0.25, style: 3 }, { ref: 'H1', number: 65.3 / 86400, style: 4 },
+  ] }] }));
+  // 0, -3, 60 and 0.5 shown as dates stay as stored; 61 is 1 March 1900; 0.5 as a time is noon; a negative time stays.
+  assert.equal(r1.segments[0].text, '0 | -3 | 60 | 0.5 | 1900-03-01 | 12:00 | -0.25 | 01:05.3');
+  assert.deepEqual(r1.warnings, [READER_WORDS.notADate('Log', ['A1', 'B1', 'C1', 'D1', 'G1'])]);
+  const mac = await ok('mac-zero.xlsx', xlsx({ date1904: true, cellXfs: [0, 14], sheets: [{ name: 'Log', cells: [{ ref: 'A1', number: 0, style: 1 }, { ref: 'B1', number: 60, style: 1 }] }] }));
+  assert.equal(mac.segments[0].text, '1904-01-01 | 1904-03-01', 'in the 1904 system day 0 and day 60 are real days');
+  assert.deepEqual(mac.warnings, []);
+  assert.deepEqual([showsAsDate(1, 'date'), showsAsDate(59.9, 'datetime'), showsAsDate(60.5, 'datetime'), showsAsDate(0.99, 'date'), showsAsDate(0, 'time'), showsAsDate(-1, 'elapsed')], [true, true, false, false, true, false]);
+  assert.equal(excelDate(1.5 / 1440, 'minutes'), '01:30.0', 'format 47: minutes and seconds with tenths');
+});
+
 // ---------- PDF ----------
 
 const col = (x: number, lines: string[], top = 740) => lines.map((text, i) => ({ x, y: top - i * 14, text }));
@@ -238,6 +254,16 @@ test('Transcripts, two people at once: one passage per person at the cue’s tim
   assert.deepEqual(srt.segments.map(s => [s.locator.speaker, s.text]), [['Asha Rao', 'Who approves it?'], [undefined, 'The team lead.']]);
 });
 
+test('Transcripts, a minus sign is never taken for a new voice, and never dropped', async () => {
+  const r1 = await ok('minus.vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n-5 was the low\n-3 was the high\n\n00:00:05.000 --> 00:00:07.000\n- 2.5 days on average\n- $40 is the fee\n\n00:00:08.000 --> 00:00:09.000\n- Who approves it?\n- The team lead.\n');
+  assert.deepEqual(r1.segments.map(s => s.text), ['-5 was the low -3 was the high', '- 2.5 days on average - $40 is the fee', 'Who approves it?', 'The team lead.']);
+  assert.deepEqual(r1.warnings, [READER_WORDS.noSpeaker(4, 4), READER_WORDS.together(1)]);
+  const srt = await ok('minus.srt', '1\n00:00:01,000 --> 00:00:03,000\n-40 euros\n-€12 more\n');
+  assert.deepEqual(srt.segments.map(s => s.text), ['-40 euros -€12 more']);
+  for (const line of ['- Yes.', '-Yes.', '- Asha Rao: yes', '- "Quoted"']) assert.ok(VOICE_DASH.test(line), line);
+  for (const line of ['-5 was the low', '- 5 days', '-0.5', '-.5', '-$40', '-€3', '-₹500', '--', '- ']) assert.ok(!VOICE_DASH.test(line), line);
+});
+
 test('Transcripts, a speaker with no name: kept as the file labels them, or read without one and counted', async () => {
   const r1 = await ok('unnamed.vtt', `WEBVTT
 
@@ -308,7 +334,7 @@ test('the lines a person sees are plain: no file’s words, no internal names, e
   const lines = [
     W.trackedChanges, W.comments(1), W.comments(2), W.notes(1), W.notes(3), W.headersFooters, W.pictures(1), W.pictures(4), W.onlyPictures,
     W.hiddenSheet('Rates'), W.tooManyRows('Cases', 20_000, 5000), W.noSavedResult('Totals', ['B1']), W.noSavedResult('Totals', ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']),
-    W.merged('Plan', ['A1:B1']), W.pageWithoutText([2]), W.pageWithoutText([2, 3, 4, 5, 6, 7, 8]), W.twoColumns([1]), W.twoColumns([1, 3]),
+    W.merged('Plan', ['A1:B1']), W.notADate('Log', ['A1']), W.notADate('Log', ['A1', 'B1']), W.pageWithoutText([2]), W.pageWithoutText([2, 3, 4, 5, 6, 7, 8]), W.twoColumns([1]), W.twoColumns([1, 3]),
     W.formFields(1, 0), W.formFields(3, 2), W.password, W.noSpeaker(1, 3), W.noSpeaker(2, 3), W.timesBack('00:41:08', '00:00:02'), W.together(1), W.together(2),
   ];
   assert.equal(new Set(lines.map(l => l.split(' ')[0])).size > 5, true);
