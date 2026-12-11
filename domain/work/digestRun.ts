@@ -3,13 +3,12 @@
 //
 // - `workspaceList`: the answer of needs_digest_workspaces() as a list of ids, or null when the function is not
 //   there (the migration not applied yet): journey-notify then reads everything at once, as before.
-// - `DIGEST_RUN.budgetMs` and `startAnother`: a run starts a workspace only while it has time left. Supabase stops a
-//   function after 150 seconds on the free plan and 400 on a paid one; each workspace is recorded as soon as its
-//   emails are sent, so a run that stops early has recorded every workspace it finished, and what it did not reach
-//   is read at the next run with nothing sent twice.
+// - `DIGEST_RUN.budgetMs` and `startAnother`: a run starts a workspace, and a person's email, only while it has
+//   time left. Supabase stops a function after 150 seconds on the free plan and 400 on a paid one; what a run did is
+//   recorded as soon as it stops, so the next run reads what it did not reach, and sends nothing twice.
 
 export const DIGEST_RUN = {
-  /** Time a run gives itself before starting no further workspace: inside the free plan's 150 s, with room for one. */
+  /** Time a run gives itself before starting no further workspace or email: inside the free plan's 150 s, with room to record. */
   budgetMs: 120_000,
 } as const;
 

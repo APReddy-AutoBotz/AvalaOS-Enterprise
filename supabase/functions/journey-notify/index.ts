@@ -97,24 +97,30 @@ async function digest(): Promise<Response> {
 
   const workspaces = workspaceList(await rpcIfThere('needs_digest_workspaces', {}));
   if (workspaces === null) {
-    // Migration digest_by_workspace not applied yet: everything at once, as before.
-    await sendFor(await rpc('needs_digest_input', {}), ctx, totals);
+    // Migration digest_by_workspace not applied yet: everything at once, as before, with no time budget.
+    await sendFor(await rpc('needs_digest_input', {}), ctx, totals, () => true);
     return reply(200, { ok: true, ...totals });
   }
+  // A person is started only while the run has time left; what was done is recorded at once, so the next run
+  // reads what was left (the rest of a workspace and those after it) and sends nothing twice.
+  const inTime = () => startAnother(startedAt, Date.now(), budgetMs);
   let done = 0;
   for (const workspace of workspaces) {
-    if (!startAnother(startedAt, Date.now(), budgetMs)) break;
-    await sendFor(await rpc('needs_digest_input_for', { target_workspace: workspace }), ctx, totals);
+    if (!inTime()) break;
+    const finished = await sendFor(await rpc('needs_digest_input_for', { target_workspace: workspace }), ctx, totals, inTime);
+    if (!finished) break;
     done++;
   }
   const left = workspaces.length - done;
-  // Each workspace finished is recorded, so the next run reads those left and sends nothing twice.
   if (left > 0) console.warn('digest stopped for time', { workspaces: workspaces.length, left });
   return reply(200, { ok: true, ...totals, workspaces: workspaces.length, left });
 }
 
-/** One read's emails (every workspace's, or one workspace's), then what each person has now is recorded. */
-async function sendFor(input: any, ctx: RunContext, totals: Totals): Promise<void> {
+/**
+ * One read's emails (every workspace's, or one workspace's), then what each person has now is recorded. Stops
+ * before a person once `inTime` says no, records those done, and answers false (not every person was done).
+ */
+async function sendFor(input: any, ctx: RunContext, totals: Totals, inTime: () => boolean): Promise<boolean> {
   const { resendKey, site, from } = ctx;
   const people: PersonRow[] = input.people ?? [];
   // The questions as My work counts them; the model and the look are not kept past this point.
@@ -124,7 +130,10 @@ async function sendFor(input: any, ctx: RunContext, totals: Totals): Promise<voi
   const seen = new Map<string, string[]>((input.seen ?? []).map((s: any) => [`${s.userId}:${s.workspaceId}`, s.keys ?? []]));
 
   const record: { userId: string; workspaceId: string; keys: string[]; sent: boolean }[] = [];
+  let reached = 0;
   for (const p of people) {
+    if (!inTime()) break;
+    reached++;
     const mine = processes.filter(x => x.workspaceId === p.workspaceId);
     const needs = namedNeeds({ userId: p.userId, access: p.access, job: p.job, canApprove: p.canApprove }, mine);
     const assigned = assignedRows.filter(a => a.workspaceId === p.workspaceId && a.ownerId === p.userId);
@@ -155,8 +164,9 @@ async function sendFor(input: any, ctx: RunContext, totals: Totals): Promise<voi
     }
     await sleep(600); // within Resend's rate limit
   }
-  totals.people += people.length;
+  totals.people += reached;
   totals.recorded += Number(await rpc('needs_digest_record', { entries: record })) || 0;
+  return reached === people.length;
 }
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
