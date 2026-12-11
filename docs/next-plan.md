@@ -12,6 +12,19 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 11 December 2026: the twenty-first release.** Pull request #403, merge commit `5b99524` on `main`, was merged on the owner's yes at 02:39 UTC (08:09 IST), from `next` at `4d5f6f8`, after the review chat's walk of preview 403 (`claude/twenty-first-release-walk-11-dec.md`). It carries the three builder chats' night of 9 to 10 December 2026:
+- **the platform's watch:** the platform AI key's last failure for its owner in Settings → AI, and every server function's unexpected error reported to Sentry, its kind and place only, within 3 seconds, once `SENTRY_DSN` is set;
+- **a limit on invitation emails,** which `journey-invite` checks through `invite_send_limit` (applied on 10 December 2026);
+- **plain words when things go wrong,** one rule on every screen (`domain/site/trouble.ts`), and the call and Discovery screens when the AI or the store fails;
+- **the roles table** with a browser test per role, accessibility and narrow windows;
+- **a failed reading says what it had read;**
+- **the evidence pack** gives the number of open questions the screens show (#382);
+- **the release's own commit (#388):** the privacy, terms and security pages dated 11 December 2026, the privacy page's Sentry sentence, and "organization" where a person still read "organisation".
+
+All five functions were redeployed from `main` (`journey-ai` 90, `journey-extract` 93, `journey-inquiry` 18, `journey-invite` 26, `journey-notify` 26). The way back is `claude/functions-before-twenty-first-release` at `df8b2cf`. **Still to do:** the owner sets `SENTRY_DSN`; an extraction check `ap-invoice`, on his yes. The release's notes: `claude/twenty-first-release-notes-11-dec.md` in the owner's project.
+
+**Merged into `next` after the release, for the next one:** #392 (database tests on a scratch database), #393 (Settings → Content), #406 ("Test this key" for admins only), #409 (the Board's burndown and cycle time), and the second and third chats' #389, #390, #394, #396, #397, #398, #400 and #404, with the notes #395, #399 and #402. The migrations `app_private_execute` (#391) and `workspace_key_leaves_vault` (#405) passed their rolled-back trials on the live database on 11 December 2026 (`claude/trials-391-405-11-dec.md`) and wait for the owner's yes to apply.
+
 **Update, 11 December 2026 (night of 10 to 11 December): the first chat's blocks, nothing merged or released** (`claude/overnight-plan-10-dec.md`; report `claude/overnight-first-chat-11-dec.md` in the owner's project). One pull request per block, each on `next` at `4e45b70`, each into `next`:
 - **#388, the twenty-first release's own commit:** the three trust pages dated 11 December 2026, the privacy page's Sentry sentence, and "organization" in the two places a person still read "organisation". The release pull request follows once it is merged (`claude/twenty-first-release-plan-10-dec.md`).
 - **#392, database tests on a scratch database:** the workflow "Database tests" builds a database from nothing on a Postgres inside the job (`supabase/scratch/`: stand-ins for Supabase's roles, `auth.users`, Vault, `pg_cron` and `pg_net`; the migrations run as a `postgres` that is not a superuser, as on Supabase) and runs every file in `supabase/tests/` on its own copy. It runs on a pull request that changes `supabase/**`, and by hand; it never reaches the live project. All 42 migrations apply and all 29 tests pass. The report reconciles the 45 live migration records with the 42 files: 16 match, 26 differ in version only (renames advised, not done), 3 live records were folded into the file before them.
