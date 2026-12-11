@@ -24,6 +24,7 @@ import { failedLine } from '../../domain/extract/failure.ts';
 import { aiFailureKind, canTryAgain } from '../../domain/ai/unavailable.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
+import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
 import { discoveryQueue, nextRound, roundPlace } from '../../domain/discovery/queue.ts';
 import { cardAnnouncement } from '../../domain/discovery/announce.ts';
@@ -375,6 +376,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               {waiting > 0 && <p className="text-sm text-amber-950">{waiting} {waiting === 1 ? 'answer is' : 'answers are'} not in the draft yet.</p>}
               {unread.answers > 0 && !running && <p className="text-sm text-amber-950" data-testid="discovery-unread">{unreadLine(unread.answers)}</p>}
               {updateNote(active.length + 1, files) && <p className="text-xs text-amber-900">{updateNote(active.length + 1, files)}</p>}
+              {/* About what the update's reading will use: the sources the last reading read, the answers saved and not read, and the waiting answers' words (block 2, 10 December 2026). */}
+              {!running && store.aiAvailable && <ReadingEstimate store={store} workspaceId={workspace.id}
+                sourceIds={[...new Set([...sourcesRead(state, run?.id).filter(id => active.some(a => a.id === id)), ...unread.ids])]}
+                extra={waiting > 0 ? [{ passages: waiting, characters: state.waiting.reduce((n, a) => n + a.words.length, 0) }] : []} />}
               <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>
             </div>
           )}
@@ -508,6 +513,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       <div className="space-y-2" data-testid="discovery-first">
         {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={active} /></>}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
+        {store.aiAvailable && <ReadingEstimate store={store} workspaceId={process.workspaceId} sourceIds={lastRead.length ? lastRead : active.map(s => s.id)} />}
         {/* After a failure trying again cannot mend, the button reads the words again without promising it will work. */}
         <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run && canTryAgain(aiFailureKind(undefined, run.error ?? '')) ? 'Try again' : 'Read it'}</Button>
       </div>

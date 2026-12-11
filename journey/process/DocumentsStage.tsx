@@ -18,6 +18,9 @@ import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import { buildEvidence } from '../../domain/docs/evidence.ts';
 import { Button, cx, ErrorNote, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { StatusBadge } from './widgets.tsx';
+import { SaveConflict } from './SaveConflict.tsx';
+import { CHANGED_MEANWHILE, THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
+import { StoreError } from '../store/types.ts';
 import { GapsAssistant } from './GapsAssistant.tsx';
 import { useOpenGaps, type GapsMode } from './openGaps.ts';
 import { useQuestionPlan } from './sourceLook.ts';
@@ -351,21 +354,38 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   const [showChanges, setShowChanges] = React.useState(false);
   const review = built ? Object.values<SectionStatus>(built.status).filter(s => s.state === 'needs_review').length : 0;
 
-  const saveEdit = async (sectionKey: string, html: string, hash: string) => {
+  // Two people at once (block 1 of 10 December): a save names when the section's edit was last written, as read.
+  const readAtOf = (sectionKey: string) => edits.find(x => x.docType === type && x.sectionKey === sectionKey)?.updatedAt ?? null;
+  const [conflict, setConflict] = React.useState<{ sectionKey: string; html?: string; hash?: string; theirs: SectionEdit | null; removing?: boolean } | null>(null);
+  const refusedMeanwhile = (x: unknown) => x instanceof StoreError && x.code === CHANGED_MEANWHILE;
+  const showTheirs = async (c: { sectionKey: string; html?: string; hash?: string; removing?: boolean }) => {
+    const now = await store.listDocumentEdits(processId).catch(() => null);
+    if (now) setEdits(now);
+    setConflict({ ...c, theirs: (now ?? []).find(x => x.docType === type && x.sectionKey === c.sectionKey) ?? null });
+  };
+  const saveEdit = async (sectionKey: string, html: string, hash: string, readAt = readAtOf(sectionKey)) => {
     setEditBusy(true); setError(null);
     try {
       const e = makeEdit(type, sectionKey, html, hash);
-      await store.saveDocumentEdit(processId, e);
-      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), e]);
+      const at = await store.saveDocumentEdit(processId, e, readAt);
+      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
       setEditing(null);
-    } catch (x) { setError(x instanceof EditError ? x.message : messageOf(x)); } finally { setEditBusy(false); }
+      setConflict(null);
+    } catch (x) {
+      if (refusedMeanwhile(x)) await showTheirs({ sectionKey, html, hash });
+      else setError(x instanceof EditError ? x.message : messageOf(x));
+    } finally { setEditBusy(false); }
   };
-  const takeUpdate = async (sectionKey: string) => {
+  const takeUpdate = async (sectionKey: string, readAt = readAtOf(sectionKey)) => {
     setError(null);
     try {
-      await store.removeDocumentEdit(processId, type, sectionKey);
+      await store.removeDocumentEdit(processId, type, sectionKey, readAt);
       setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)));
-    } catch (x) { setError(messageOf(x)); }
+      setConflict(null);
+    } catch (x) {
+      if (refusedMeanwhile(x)) await showTheirs({ sectionKey, removing: true });
+      else setError(messageOf(x));
+    }
   };
 
   const [wordBusy, setWordBusy] = React.useState(false);
@@ -406,6 +426,13 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
     <div className="space-y-5">
       <style>{PRINT_CSS}</style>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
+      {conflict && (
+        <SaveConflict theirsLabel={conflict.theirs ? THEIRS_WORDS.section : THEIRS_WORDS.removedSection} busy={editBusy}
+          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs?.updatedAt ?? null) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs?.updatedAt ?? null))}
+          onTakeTheirs={() => { setConflict(null); setEditing(null); }}>
+          {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: conflict.theirs.html }} />}
+        </SaveConflict>
+      )}
       {toAnswer && (toAnswer.now.length + toAnswer.found.length + toAnswer.wait.length > 0 || toAnswer.counts.alreadyKnown > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4" data-testid="gaps-banner">
           <p className="text-sm text-amber-950"><span className="font-semibold">{nowHeading(toAnswer)}</span>. {planSummary(toAnswer)}</p>

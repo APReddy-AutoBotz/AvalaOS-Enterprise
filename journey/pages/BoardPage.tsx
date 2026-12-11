@@ -14,6 +14,7 @@ import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
 import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
+import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
@@ -218,7 +219,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
       <ErrorNote message={open ? null : error} />
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
-      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} /></React.Fragment>}
+      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} />
+        {shownSprint.state !== 'planned' && <SprintFlow store={store} sprint={shownSprint} items={items} />}</React.Fragment>}
       {!projects.length && <EmptyState title="No projects yet">Start a project with New project, then add epics, stories, tasks and bugs to it. Work items confirmed from a process also arrive on a project's board.</EmptyState>}
       {project && !items && <Spinner />}
       {project && items && !items.length && <EmptyState title="Nothing on this board yet">{canEdit ? 'Add an item with New item, bring a board over with Import from Jira, or confirm work items from a process. New items arrive in To do.' : 'Items appear here when the team adds them.'}</EmptyState>}
