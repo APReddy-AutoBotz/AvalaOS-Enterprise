@@ -255,11 +255,12 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
 
     async getKeepFromAi(workspaceId) {
-      const { data, error } = await db.from('workspace_settings').select('keep_from_ai').eq('workspace_id', workspaceId).maybeSingle();
-      // The column is not there until its migration is applied (42703): off, as today.
-      if (error?.code === '42703') return false;
+      // The whole row, so that a column not added yet (keep_from_ai before its migration, or who and when before
+      // keep_from_ai_who) reads as absent, which is off and nobody, and never as a failed read. Any other failure
+      // refuses as usual. Every reader asks for `on`.
+      const { data, error } = await db.from('workspace_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
-      return (data as { keep_from_ai?: unknown } | null)?.keep_from_ai === true;
+      return keepFrom(data);
     },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
@@ -273,14 +274,6 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       const { error } = await db.from('workspace_settings').upsert({ workspace_id: workspaceId, assessment: valid, updated_by: auth.user.id, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' });
       if (error) fail(error);
     },
-    async getKeepFromAi(workspaceId) {
-      const { data, error } = await db.from('workspace_settings').select('keep_from_ai, keep_from_ai_by, keep_from_ai_at').eq('workspace_id', workspaceId).maybeSingle();
-      // 42703: the column is not there yet (the migrations keep_from_ai and keep_from_ai_who not applied), so
-      // Settings shows no switch. Any other failure is said as usual.
-      if (error && (error as { code?: string }).code === '42703') return null;
-      if (error) fail(error);
-      return keepFrom(data);
-    },
     async setKeepFromAi(workspaceId, on) {
       const { data: auth } = await db.auth.getUser();
       if (!auth.user) throw new StoreError(401, 'Sign in again.');
@@ -288,7 +281,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       // updated_at is left alone, so the assessment settings' own "changed" time does not move.
       const { data, error } = await db.from('workspace_settings')
         .upsert({ workspace_id: workspaceId, keep_from_ai: on, updated_by: auth.user.id }, { onConflict: 'workspace_id' })
-        .select('keep_from_ai, keep_from_ai_by, keep_from_ai_at').single();
+        .select('*').single();
       if (error) fail(error);
       return keepFrom(data);
     },

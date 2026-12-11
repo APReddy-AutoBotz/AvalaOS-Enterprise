@@ -6,7 +6,7 @@ import type { JourneyStore } from '../store/types.ts';
 import { sourcesForAi } from '../../domain/ai/keepFromAi.ts';
 
 export async function sourcesToRead<T extends { key: string }>(store: Pick<JourneyStore, 'getKeepFromAi'>, workspaceId: string, sources: readonly T[]): Promise<T[]> {
-  const keep = await store.getKeepFromAi(workspaceId).catch(() => true);
+  const keep = await store.getKeepFromAi(workspaceId).then(k => k.on, () => true);
   return sourcesForAi(sources, keep);
 }
 

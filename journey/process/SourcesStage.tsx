@@ -57,7 +57,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // With the workspace keeping a person's own words away from the AI (#383), their sources are not ticked for a
   // reading and cannot be: the server would refuse the whole reading. Unread setting: left unticked, the safer side.
   const [keep, setKeep] = React.useState(false);
-  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
+  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k.on); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {

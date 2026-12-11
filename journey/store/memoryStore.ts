@@ -64,8 +64,8 @@ interface State {
   /** Workspaces that keep a person's own words away from the AI (#383). Switched in Settings → AI once that is built. */
   keepFromAi?: string[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
-  /** Keep what people type, say or note away from the AI: who switched it and when, as the database records them. */
-  keep?: { workspaceId: string; on: boolean; byId: string | null; at: string | null }[];
+  /** Who last switched keepFromAi for a workspace and when, as the database records them (#417). */
+  keepBy?: { workspaceId: string; byId: string | null; at: string | null }[];
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
@@ -316,7 +316,6 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       save();
       return chosen;
     },
-    async getKeepFromAi(workspaceId) { requireMe(); return (state.keepFromAi ?? []).includes(workspaceId); },
     async getSettings(workspaceId) {
       requireMe();
       const row = (state.settings ?? []).find(x => x.workspaceId === workspaceId);
@@ -335,9 +334,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async getKeepFromAi(workspaceId) {
       requireMe();
-      if (!state.workspaces.some(x => x.id === workspaceId)) throw new StoreError(404, 'Workspace not found.');
-      const row = (state.keep ?? []).find(x => x.workspaceId === workspaceId);
-      return row ? { on: row.on, byId: row.byId, at: row.at } : { on: false, byId: null, at: null };
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on: (state.keepFromAi ?? []).includes(workspaceId), byId: by?.byId ?? null, at: by?.at ?? null };
     },
     async setKeepFromAi(workspaceId, on) {
       const me = requireMe();
@@ -345,11 +343,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!w) throw new StoreError(404, 'Workspace not found.');
       if (w.role !== 'admin') throw new StoreError(403, 'Only an admin can change the settings.');
       // As the database does: who and when move only when the setting itself changes.
-      const before = (state.keep ?? []).find(x => x.workspaceId === workspaceId);
-      const row = before && before.on === on ? before : { workspaceId, on, byId: me.id, at: now() };
-      state.keep = [...(state.keep ?? []).filter(x => x.workspaceId !== workspaceId), row];
-      save();
-      return { on: row.on, byId: row.byId, at: row.at };
+      const was = (state.keepFromAi ?? []).includes(workspaceId);
+      if (was !== on) {
+        state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
+        state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        save();
+      }
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on, byId: by?.byId ?? null, at: by?.at ?? null };
     },
     async getDocumentSettings(workspaceId) {
       requireMe();

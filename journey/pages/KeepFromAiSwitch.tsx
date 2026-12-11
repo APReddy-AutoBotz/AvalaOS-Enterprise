@@ -1,8 +1,8 @@
 // Settings → AI: "Keep what people type, say or note away from the AI" (the owner's yes to #383, choice 4A,
 // 11 December 2026). A workspace admin switches it on or off; the database records who and when, and the line says
 // so by name. Everyone in the workspace sees whether it is on. The server functions do the keeping
-// (domain/ai/keepFromAi.ts); the words are in domain/ai/keepSwitch.ts. Shown only where the database holds the
-// setting (the store answers null before its migrations are applied).
+// (domain/ai/keepFromAi.ts); the words are in domain/ai/keepSwitch.ts. It is merged only once both migrations,
+// keep_from_ai and keep_from_ai_who, are applied to the live database.
 import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import { KEEP_SWITCH, keepStateLine, type KeepSetting } from '../../domain/ai/keepSwitch.ts';
