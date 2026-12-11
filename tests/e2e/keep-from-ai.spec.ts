@@ -175,14 +175,15 @@ test('kept from the AI: the brief\'s reading, Ask Avala\'s Ask tab and the step 
   await box.fill('Who approves invoices above tolerance?');
   await box.press('Enter');
   await expect(panel.getByTestId('ask-turn')).toContainText('Not in the record (made up).', { timeout: 20_000 });
-  await page.keyboard.press('Escape');
+  // The stand-in's record starts afresh with each page load: keep this page's calls before going on.
+  const calls = [...(await sent(page))];
 
   await page.goto(`${processUrl}/assessment`);
   await page.getByRole('tab', { name: /^Inputs/ }).click();
   await page.getByRole('button', { name: 'Read facts from the sources' }).click();
   await expect.poll(async () => (await sent(page)).some(c => c.task === 'stepTraits'), { timeout: 20_000 }).toBe(true);
+  calls.push(...(await sent(page)));
 
-  const calls = await sent(page);
   for (const task of ['readBrief', 'askProcess', 'stepTraits']) {
     const mine = calls.filter(c => c.task === task);
     expect(mine.length, task).toBeGreaterThan(0);
