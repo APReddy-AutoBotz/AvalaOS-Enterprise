@@ -26,7 +26,7 @@ test('Visio files on the Sources stage: flowcharts read with their lanes, what i
   await expect(rows.filter({ hasText: 'cross functional' })).toContainText('Flowchart (Visio)');
   const decision = rows.filter({ hasText: 'decision.vsdx' });
   await expect(decision).toContainText('Flowchart (Visio)');
-  await expect(decision).toContainText('The file has 2 pages; only the first was read.');
+  await expect(decision).toContainText(VISIO_WORDS.pages(2, 'Page-1'));
   await expect(decision).toContainText('Left out: "Visitor register", a Visio "Database" shape, which is not a flowchart step.');
   await expect(decision).toContainText('Left out: the connector "Later", which is not attached to a shape at both ends.');
   await expect(page.getByRole('button', { name: 'Read 2 sources' })).toBeVisible();

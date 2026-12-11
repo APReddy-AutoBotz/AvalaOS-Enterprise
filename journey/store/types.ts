@@ -292,6 +292,11 @@ export interface JourneyStore {
    * server's existing `allowance` action, for the line before a reading. Null when the server could not say. Members.
    */
   getAiAllowance(workspaceId: string): Promise<AiUsage['allowance']>;
+  /**
+   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383). The readings
+   * then leave a person's own sources out. Off where the database has no such setting yet. Members.
+   */
+  getKeepFromAi(workspaceId: string): Promise<boolean>;
   /** Admins only. Emails the invitation for an open invite (server function journey-invite); throws when email is not set up. */
   sendInviteEmail(workspaceId: string, email: string): Promise<void>;
   /** Admins only. Membership changes and approvals, newest first. */

@@ -33,6 +33,7 @@ import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.t
 import { TASKS } from '../../../domain/ai/tasks.ts';
 import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
 import { recoveredStillShown, watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
@@ -450,6 +451,10 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
     const admin = conn.source === 'workspace' ? await isWorkspaceAdmin(request.workspaceId, userId) : false;
     return fail(502, KEY_CODE[trouble], keyTroubleWords(trouble, conn.source === 'workspace' ? 'workspace' : 'platform', admin));
   };
+
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts): never for the trusted server.
+  const kept = serverCaller ? null : await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(request.workspaceId)}`, { headers: serviceHeaders() }), { action: request.action, segments: request.segments ?? [] } as never);
+  if (kept) return fail(kept.status, kept.code, kept.message);
 
   if (request.action === 'transcribe') {
     const off = unsupported(conn, 'transcription');

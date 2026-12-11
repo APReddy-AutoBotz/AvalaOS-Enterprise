@@ -192,6 +192,17 @@ export function earlierSegments(earlier: Earlier[]): { id: string; text: string 
 const settled = (f: Fact) => (f.id.startsWith('h:') ? 0 : f.id.startsWith('s:') || f.target.kind === 'within' ? 2 : 1);
 
 /**
+ * The source a fact's passage comes from, for its segment's label (#383, review of 11 December 2026): the server's
+ * rule on a person's own words reads `sourceId`, so every passage carries its source's key there. A fact that is
+ * not a passage has none.
+ */
+export function sourceOf(t: Target): string | undefined {
+  if (t.kind === 'source') return t.ref.sourceId;
+  if (t.kind === 'within') return sourceOf(t.target);
+  return undefined;
+}
+
+/**
  * The segments for one question, in the order that costs least: what does not change between questions
  * first, then what this question chose, then the earlier turns, and the question last. A provider that
  * caches the start of a request (OpenAI does, from about 1,000 tokens) then bills the settled part of a
@@ -199,7 +210,10 @@ const settled = (f: Fact) => (f.id.startsWith('h:') ? 0 : f.id.startsWith('s:') 
  * segment is still labelled by its id, and the instructions name the question by its id.
  */
 export const askSegments = (question: string, facts: Fact[], earlier: Earlier[] = []) => [
-  ...facts.map((f, i) => ({ f, i, rank: settled(f) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ f }) => ({ id: f.id, text: f.text })),
+  ...facts.map((f, i) => ({ f, i, rank: settled(f) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ f }) => {
+    const sourceId = sourceOf(f.target);
+    return sourceId ? { id: f.id, text: f.text, sourceId } : { id: f.id, text: f.text };
+  }),
   ...earlierSegments(earlier),
   { id: 'question', text: question },
 ];

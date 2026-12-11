@@ -51,7 +51,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean }; __avalaTwoStep?: { code?: string; expiredCode?: string } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; /** Each call's task and the sources its segments are labelled with (#383). */ __avalaStandInSent?: { task: string; sentFrom: string[] }[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean }; __avalaTwoStep?: { code?: string; expiredCode?: string } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -59,6 +59,7 @@ export function standInFromPage(): StandIn | undefined {
   const replies = page.__avalaStandIns;
   if (!replies || typeof replies !== 'object') return undefined;
   const log: StandInCall[] = (page.__avalaStandInLog = []);
+  const sent: { task: string; sentFrom: string[] }[] = (page.__avalaStandInSent = []);
   const used: Record<string, number> = {};
   return {
     allowance() {
@@ -87,6 +88,8 @@ export function standInFromPage(): StandIn | undefined {
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);
       const said = task === 'discoveryQuestions' ? { said: segments.filter(x => x.id.startsWith('n:')).map(x => x.text) } : {};
+      // What the server's rule on a person's own words reads of this call (#383): the sources its segments are labelled with.
+      sent.push({ task, sentFrom: [...new Set(segments.map(x => x.sourceId).filter((x): x is string => typeof x === 'string' && x.length > 0))] });
       log.push(why ? { task, answered: false, why, ...said } : { task, answered: true, ...said });
       if (why) throw new StoreError(501, why);
       const data = byWords(standInReply(replies, used, task), segments);
