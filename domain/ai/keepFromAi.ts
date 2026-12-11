@@ -21,6 +21,19 @@ export const KEPT_FROM_AI_WORDS = 'This workspace keeps Discovery answers and no
 export const personsWords = (sourceId: string | undefined | null): boolean =>
   sourceId === 'answers' || sourceId === 'call-notes' || /^(?:own|ans)-\d+$/.test(sourceId ?? '');
 
+/**
+ * The sources a reading may send to the AI (review of 11 December 2026): with the setting on, a person's own words
+ * and answers kept as sources (`own-N`, `ans-N`) are left out, and the uploaded documents are read. The brief's
+ * reading, the look in the sources, the step and profile facts and Ask Avala's Ask tab use it, so a process with
+ * Discovery's words or a saved call is still read from its documents instead of the whole call being refused. The
+ * server still refuses a call that holds any (`keptFromAi`).
+ */
+export const sourcesForAi = <T extends { key: string }>(sources: readonly T[], keep: boolean): T[] =>
+  keep ? sources.filter(s => !personsWords(s.key)) : [...sources];
+
+/** The one line on the Sources stage when the setting leaves a person's own sources unticked. */
+export const KEPT_SOURCES_LINE = 'Sources made of a person\'s own words are not ticked: this workspace keeps them away from the AI.';
+
 /** The setting as the server reads it: true only when the workspace's row says so; anything else is off. */
 export function keepSettingFrom(rows: unknown): boolean {
   return Array.isArray(rows) && rows.length === 1 && (rows[0] as { keep_from_ai?: unknown } | null)?.keep_from_ai === true;

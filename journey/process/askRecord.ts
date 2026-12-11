@@ -9,6 +9,7 @@ import { whatFollows } from '../../domain/plan/purpose.ts';
 import type { Override } from '../../domain/assess/decisions.ts';
 import type { AskContext, Passage } from '../../domain/assistant/ask.ts';
 import { STATUS_LABEL } from '../../domain/workitems/board.ts';
+import { sourcesToRead } from './keptSources.ts';
 
 export async function loadAskRecord(store: JourneyStore, p: { processId: string; workspaceId: string; model: ProcessModel; sources: SourceRow[] }): Promise<Omit<AskContext, 'model'>> {
   const { processId, workspaceId, model, sources } = p;
@@ -17,7 +18,9 @@ export async function loadAskRecord(store: JourneyStore, p: { processId: string;
     store.listRequirements(processId).catch(() => []), store.listProjects(workspaceId).catch(() => []), store.listMembers(workspaceId).catch(() => []),
   ]);
   const items = (await Promise.all(projects.map(x => store.listWorkItems(x.id).catch(() => [])))).flat().filter(i => i.processId === processId);
-  const passages: Passage[] = (await Promise.all(sources.map(async s => (await store.getSourceSegments(s.id).catch(() => []))
+  // With the workspace keeping a person's own words away from the AI, their sources are not among the passages (#383).
+  const read = await sourcesToRead(store, workspaceId, sources);
+  const passages: Passage[] = (await Promise.all(read.map(async s => (await store.getSourceSegments(s.id).catch(() => []))
     .map(seg => ({ sourceKey: s.key, sourceTitle: s.title, locator: seg.locator, text: seg.text }))))).flat();
   const name = (id: string | null) => (id ? members.find(m => m.userId === id)?.name ?? null : null);
   return {

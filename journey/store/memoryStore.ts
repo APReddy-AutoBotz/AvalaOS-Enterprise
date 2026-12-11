@@ -60,6 +60,8 @@ interface State {
   projects?: (Project & { workspaceId: string })[];
   workItems?: WorkItem[];
   settings?: { workspaceId: string; assessment: AssessmentSettings; updatedBy: string; updatedAt: string }[];
+  /** Workspaces that keep a person's own words away from the AI (#383). Switched in Settings → AI once that is built. */
+  keepFromAi?: string[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
@@ -311,6 +313,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       save();
       return chosen;
     },
+    async getKeepFromAi(workspaceId) { requireMe(); return (state.keepFromAi ?? []).includes(workspaceId); },
     async getSettings(workspaceId) {
       requireMe();
       const row = (state.settings ?? []).find(x => x.workspaceId === workspaceId);

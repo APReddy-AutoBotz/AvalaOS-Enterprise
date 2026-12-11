@@ -249,6 +249,13 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       return { workspaceId: (data as any).workspaceId };
     },
 
+    async getKeepFromAi(workspaceId) {
+      const { data, error } = await db.from('workspace_settings').select('keep_from_ai').eq('workspace_id', workspaceId).maybeSingle();
+      // The column is not there until its migration is applied (42703): off, as today.
+      if (error?.code === '42703') return false;
+      if (error) fail(error);
+      return (data as { keep_from_ai?: unknown } | null)?.keep_from_ai === true;
+    },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
