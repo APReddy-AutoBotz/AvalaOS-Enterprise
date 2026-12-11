@@ -591,6 +591,14 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       const { error } = await db.rpc('set_needs_email', { email_on: on });
       if (error) fail(error);
     },
+    async getAiAllowance(workspaceId) {
+      const a = await call('journey-ai', { action: 'allowance', workspaceId }).catch(() => null);
+      return a?.ok ? {
+        source: a.source === 'workspace' ? 'workspace' : 'platform',
+        budget: typeof a.budget === 'number' ? a.budget : null,
+        used: typeof a.used === 'number' ? a.used : null,
+      } : null;
+    },
     async getAiUsage(workspaceId) {
       // The server returns at most a set number of rows per request (1,000 by default) and says nothing when it
       // stops there, so the month is read page by page until a page comes back short (finding F11 of the
