@@ -49,6 +49,20 @@ export interface Scorecard {
   pass: boolean;
 }
 
+const containsAll = (text: string, kws: string[]) => kws.every(k => text.toLowerCase().includes(k.toLowerCase()));
+
+/**
+ * Which expected open questions a list of questions finds: an expected question is found when one question, with why
+ * it matters, holds all its keywords (`matchKeywords`, else the first two words of the question). The scorer's open
+ * question recall, and the facts replay's (eval/facts-replay), use this one rule.
+ */
+export function questionsFound(questions: readonly { question: string; whyItMatters?: string | null }[], gold: readonly { id: string; question: string; matchKeywords?: string[] }[]): { found: string[]; missed: string[] } {
+  const texts = questions.map(q => `${q.question} ${q.whyItMatters ?? ''}`);
+  const found: string[] = [], missed: string[] = [];
+  for (const q of gold) (texts.some(t => containsAll(t, q.matchKeywords ?? tokens(q.question).slice(0, 2))) ? found : missed).push(q.id);
+  return { found, missed };
+}
+
 // ---- text similarity ---------------------------------------------------------------------
 const STOP = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'for', 'on', 'with', 'by', 'from', 'as', 'at', 'is', 'be', 'into', 'per']);
 
@@ -156,9 +170,7 @@ export function score(gold: ProcessModel, candidate: ProcessModel, sourceTexts: 
     if (hit) metricHits++;
   }
 
-  const containsAll = (text: string, kws: string[]) => kws.every(k => text.toLowerCase().includes(k.toLowerCase()));
-  const qTexts = candidate.openQuestions.map(q => `${q.question} ${q.whyItMatters ?? ''}`);
-  const qHits = g.openQuestions.filter((q: any) => qTexts.some(t => containsAll(t, q.matchKeywords ?? tokens(q.question).slice(0, 2)))).length;
+  const qHits = questionsFound(candidate.openQuestions, g.openQuestions).found.length;
   const kTexts = candidate.conflicts.map(k => `${k.summary} ${k.values.map(v => v.value).join(' ')}`);
   const kHits = g.conflicts.filter((k: any) => kTexts.some(t => containsAll(t, k.matchKeywords ?? tokens(k.summary).slice(0, 1)))).length;
 

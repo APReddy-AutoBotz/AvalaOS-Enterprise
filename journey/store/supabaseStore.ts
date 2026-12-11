@@ -46,6 +46,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -249,6 +250,12 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       return { workspaceId: (data as any).workspaceId };
     },
 
+    async getKeepFromAi(workspaceId) {
+      const { data, error } = await db.from('workspace_settings').select('keep_from_ai').eq('workspace_id', workspaceId).maybeSingle();
+      // Any failed read is a failure, as every other read (domain/ai/keepFromAi.ts): the column is applied.
+      if (error) fail(error);
+      return keepFromStoreRead(data, null);
+    },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
