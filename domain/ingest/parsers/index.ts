@@ -95,6 +95,9 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
+    // Named .pptx but not a ZIP at all: damaged as far as anyone can tell, in the damaged file's own words, as a .docx or
+    // .xlsx is below. Kept apart from those two lines so this and #470, which adds them too, merge in either order.
+    if (e === 'pptx' || e === 'pptm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a PowerPoint presentation') };
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(e)) {
       return { status: 'needs_vision', format: 'image', message: 'Images are read as flowcharts by the AI; what is read from them is marked inferred.' };
     }
@@ -104,7 +107,6 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     // a damaged Word or Excel file, never read as plain text and kept as a source of the wrong kind.
     if (e === 'docx' || e === 'docm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a Word document') };
     if (e === 'xlsx' || e === 'xlsm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('an Excel workbook') };
-    if (e === 'pptx' || e === 'pptm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a PowerPoint presentation') };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
