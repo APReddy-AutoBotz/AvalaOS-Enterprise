@@ -161,6 +161,14 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     const { plan } = questionPlan(proc.process.id, proc.model!, undefined, look, dismissed);
     return plan.now.length + plan.found.length;
   }, [proc, look, dismissed]);
+  // The tab an arrow key reached takes the focus once the panel is drawn again (Discovery's tab draws a panel of its own).
+  const tabFocus = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    const at = tabFocus.current;
+    if (at === null) return;
+    tabFocus.current = null;
+    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[at]?.focus();
+  });
   const views = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] as const : ['ask', 'interview', 'suggestions'] as const;
   // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
   // still reaches each of them (second pass of 12 December 2026, the second chat's screens by keyboard).
@@ -171,6 +179,7 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     e.preventDefault();
     setStart(null);
     setView(views[to]!);
+    tabFocus.current = to;
     (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to])?.focus();
   };
   const tabs = proc && (
