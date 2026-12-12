@@ -106,6 +106,12 @@ export interface CallState {
    * from those finished after; nothing else reads it.
    */
   meetingOver?: { at: string; asked: string[] };
+  /**
+   * The words in the notes box not yet added as a note (the overnight plan of 13 December 2026, third chat, block 1):
+   * kept as they are typed, so a tab closed, reloaded or crashed mid-sentence loses nothing, and added as the last note
+   * at End. Never read by the AI before then.
+   */
+  draft?: string;
   endedAt?: string;
 }
 
@@ -169,8 +175,25 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     use: { tokens: num(use.tokens), calls: num(use.calls) },
     ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}),
     ...(isObj(o.meetingOver) && isTime(o.meetingOver.at) ? { meetingOver: { at: str(o.meetingOver.at), asked: strs(o.meetingOver.asked) } } : {}),
+    ...(str(o.draft).trim() ? { draft: str(o.draft).slice(0, CALL_LIMITS.noteChars) } : {}),
     ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
   };
+}
+
+/** The words in the notes box as they are typed, kept with the call (an empty box keeps none). */
+export function keepDraft(s: CallState, text: string): CallState {
+  const { draft: _was, ...rest } = s;
+  return text.trim() ? { ...rest, draft: text.slice(0, CALL_LIMITS.noteChars) } : rest;
+}
+
+/**
+ * At End: the words still in the notes box become the last note, so nothing typed is lost. The call as it was when the
+ * box is empty, or when the notes are full (the panel already said so when the words were added, and they stay kept).
+ */
+export function addDraftAtEnd(s: CallState, at: string): CallState {
+  if (!s.draft?.trim()) return s;
+  const r = addNote(s, { id: `n-${Date.parse(at)}-box`, at, text: s.draft });
+  return typeof r === 'string' ? s : r;
 }
 
 /**
@@ -268,7 +291,9 @@ export function addNote(s: CallState, n: { id: string; at: string; text: string;
   if (!text) return 'empty';
   if (s.notes.length >= CALL_LIMITS.notes || total(s.notes) + text.length > CALL_LIMITS.chars) return 'full';
   const note: CallNote = { id: n.id, at: n.at, text, ...(n.speaker?.trim() ? { speaker: n.speaker.trim().slice(0, 120) } : {}), ...(n.spoken ? { spoken: true } : {}) };
-  return { ...s, notes: [...s.notes, note], changedAt: n.at };
+  // The box's words are now a note: the box's kept copy goes.
+  const { draft: _box, ...rest } = s;
+  return { ...rest, notes: [...s.notes, note], changedAt: n.at };
 }
 
 /**

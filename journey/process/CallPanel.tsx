@@ -41,6 +41,8 @@ export interface PanelActions {
   shown?(s: Suggestion): void;
   /** "The meeting is over: I am finishing my notes": a time for the call's measure, and nothing else. */
   meetingOver?(): void;
+  /** The words in the notes box as they are typed, kept with the call so a closed tab loses nothing. */
+  keepDraft?(text: string): void;
 }
 
 function Origin({ s, t, zone }: { s: Suggestion; t: CallState; zone?: string }) {
@@ -73,7 +75,9 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
   voice: { transcribe?: (audio: string) => Promise<string>; voiceLine?: string };
   actions: PanelActions;
 }) {
-  const [note, setNote] = React.useState('');
+  // The box starts with the words kept from before a reload or a closed tab (overnight plan of 13 December 2026).
+  const [note, setNoteState] = React.useState(() => s.draft ?? '');
+  const setNote = (v: string) => { setNoteState(v); actions.keepDraft?.(v); };
   const [spoken, setSpoken] = React.useState(false);
   const [speaker, setSpeaker] = React.useState<string>(W.me);
   const [refusal, setRefusal] = React.useState<string | null>(null);

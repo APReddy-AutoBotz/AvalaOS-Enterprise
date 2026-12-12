@@ -15,7 +15,7 @@ import { stagesForProcess } from '../../domain/plan/purpose.ts';
 import { GAPS_MARK, questionsLanding } from '../../domain/work/home.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
 import { buildBriefing } from '../../domain/meeting/briefing.ts';
-import { addNote, continueCall, editNote, meetingIsOver, mergeCalls, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
+import { addDraftAtEnd, addNote, continueCall, editNote, keepDraft, meetingIsOver, mergeCalls, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
 import { askedList, askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
 import { askedNotListed, buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
@@ -245,7 +245,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     latest.current = s; setCallState(s); keepCall(s); setView('panel');
   };
   const end = async () => {
-    const s = latest.current ? withOtherTab(latest.current) : null;
+    // Words still in the notes box are the last note: nothing typed is lost at End (overnight plan of 13 December 2026).
+    const s = latest.current ? addDraftAtEnd(withOtherTab(latest.current), nowIso()) : null;
     if (!s) return;
     setBusy(true); setError(null);
     try {
@@ -360,6 +361,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         download,
         shown: sug => setCall(s => noteShown(s, sug, nowIso())),
         meetingOver: () => setCall(s => meetingIsOver(s, nowIso())),
+        keepDraft: text => setCall(s => keepDraft(s, text)),
       }} />
     {ending && (
       <div role="dialog" aria-modal="true" aria-label={W.endCall} className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4">
