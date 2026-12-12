@@ -18,7 +18,7 @@ export const hoursText = (c: ProcessCard) => hoursFigure(c) ?? 'Not known yet';
 export const cardLine = (c: ProcessCard) => `${approachText(c)} · ${c.hours === null ? 'hours not known yet' : `${hoursFigure(c)!.replace(/^Up to /, 'up to ')} hours a year`}`;
 
 export const Tile = ({ value, label, className }: { value: React.ReactNode; label: string; className?: string }) => (
-  <div className={cx('min-w-0 rounded-xl bg-slate-50 px-4 py-3', className)}>
+  <div data-figure={label} className={cx('min-w-0 rounded-xl bg-slate-50 px-4 py-3', className)}>
     <div className="font-display text-lg font-semibold leading-snug text-[#002C4B]">{value}</div>
     <div className="mt-0.5 text-xs text-slate-600">{label}</div>
   </div>
@@ -81,11 +81,11 @@ const PILL = { neutral: 'bg-slate-200/70 text-slate-700', info: 'bg-sky-100 text
 export const Pill = ({ tone = 'neutral', children }: { tone?: keyof typeof PILL; children: React.ReactNode }) => (
   <span className={cx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold', PILL[tone])}>{children}</span>
 );
-export const StatusPill = ({ facts }: { facts: LoadedFacts }) => <Pill tone={STATUS_TONE[facts.statusTone]}>{facts.statusLabel}</Pill>;
+export const StatusPill = ({ facts }: { facts: LoadedFacts }) => <span data-testid="status-pill" className="inline-flex"><Pill tone={STATUS_TONE[facts.statusTone]}>{facts.statusLabel}</Pill></span>;
 
 /** Something open on a process: amber, because it is waiting on somebody. */
 export const OpenChip = ({ children }: { children: React.ReactNode }) => (
-  <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#FFF4D6] px-3 py-1 text-[13px] font-semibold text-[#6B4A00]">
+  <span data-testid="open-chip" className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#FFF4D6] px-3 py-1 text-[13px] font-semibold text-[#6B4A00]">
     <span aria-hidden className="h-2 w-2 rounded-full bg-[#E69F00]" />{children}
   </span>
 );
