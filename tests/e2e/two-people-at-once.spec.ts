@@ -3,8 +3,8 @@
 // other's page still shows what it read before: from the server's side that is the same moment, since both read
 // before either wrote and the database takes the writes one after the other. On the Process stage, the map's shape on
 // Flows, the work items and the board (a move, an edit, completing a sprint), each case ends with both changes kept,
-// or one person told plainly with nothing lost without a word, except the one case this test names as left (a field
-// both change on one board item). Everything here is made up for Avala OS.
+// or one person told plainly with nothing lost without a word. Since the review of the late evening of 12 December
+// 2026, also a field both change on one board item (each item's stamp, checked by both stores' writes). Everything here is made up for Avala OS.
 //
 // Two people in one browser: the in-browser store keeps the whole state in this browser's local storage, which both
 // pages share as they would share the server, and follows the other page's saves (its `storage` listener). Who is
@@ -167,7 +167,7 @@ test('Flows and Work items: the map\'s shape chosen by both, and work items chan
   expect(await titles()).toEqual(expect.arrayContaining(['Made-up item, by the analyst', 'Made-up item, by Ravi']));
 });
 
-test('the board: an edit and a move by each at once are kept, a sprint completed meanwhile is said, and one case is named as left', async ({ page, context }) => {
+test('the board: edits and moves by each at once are kept or the second is told, and a sprint completed meanwhile is said', async ({ page, context }) => {
   test.setTimeout(150_000);
   await setUp(page, context);
   const projectId = await page.evaluate(KEY => {
@@ -228,16 +228,38 @@ test('the board: an edit and a move by each at once are kept, a sprint completed
   expect((await stored('Made-up story 2')).status).toBe('done');
   expect((await stored('Made-up story 3')).status).toBe('testing');
 
-  // 3. Named as left (listed in the report): one field of one item changed by both. The analyst moves story 4 to
-  //    Done; Ravi, from what his page read, moves it to In review. His write stands over the analyst's, neither is
-  //    told, and the analyst's page still shows Done until it is opened again. A fix changes this test with it.
+  // 3. One field of one item, changed by both. The analyst moves story 4 to Done; Ravi, from what his page read,
+  //    moves it to In review. His is not written: he sees what it reads now and what was his, and saves his over it.
   await move(page, 'Made-up story 4', 'Done'); await close(page);
   await heard('Made-up story 4', x => x.status === 'done');
   await move(ravi, 'Made-up story 4', 'In review');
-  await expect(panel(ravi).getByTestId('item-meanwhile')).toHaveCount(0);
-  await close(ravi);
+  const both = panel(ravi).getByTestId('save-conflict');
+  await expect(both).toContainText(TROUBLE_WORDS.changed);
+  await expect(both.getByTestId('theirs')).toHaveText('Status: Done');
+  await expect(both.getByTestId('mine')).toHaveText('Status: In review');
+  await expect(panel(ravi).getByLabel('Status')).toHaveValue('done');
+  expect((await stored('Made-up story 4')).status).toBe('done');
+  await both.getByRole('button', { name: 'Save mine over it' }).click();
+  await expect(both).toHaveCount(0);
+  await expect(panel(ravi).getByLabel('Status')).toHaveValue('in_review');
   expect((await stored('Made-up story 4')).status).toBe('in_review');
-  await expect(page.getByTestId('column-done').getByTestId('board-card').filter({ hasText: 'Made-up story 4' })).toHaveCount(1);
+  await close(ravi);
+
+  // 3b. The same title typed by both: Ravi is shown the analyst's, takes it, and his panel shows it.
+  await open(page, 'Made-up story 3'); await open(ravi, 'Made-up story 3');
+  await panel(page).getByLabel('Title').fill('Made-up story 3, by the analyst');
+  await panel(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await heard('Made-up story 3, by the analyst', () => true);
+  await panel(ravi).getByLabel('Title').fill('Made-up story 3, by Ravi');
+  await panel(ravi).getByRole('button', { name: 'Save', exact: true }).click();
+  const title = panel(ravi).getByTestId('save-conflict');
+  await expect(title.getByTestId('theirs')).toHaveText('Title: Made-up story 3, by the analyst');
+  await expect(title.getByTestId('mine')).toHaveText('Title: Made-up story 3, by Ravi');
+  await title.getByRole('button', { name: 'Take theirs' }).click();
+  await expect(panel(ravi).getByTestId('save-conflict')).toHaveCount(0);
+  await expect(panel(ravi).getByLabel('Title')).toHaveValue('Made-up story 3, by the analyst');
+  expect(await shared(page, s => (s.workItems as Stored[]).some(x => x.title === 'Made-up story 3, by Ravi'))).toBe(false);
+  await close(page); await close(ravi);
 
   // 4. The analyst completes the sprint (the unfinished stories go back to the backlog). Ravi's page still shows it
   //    running: he moves story 1, and is told it is no longer in Sprint 1; then he completes the sprint too, and is told

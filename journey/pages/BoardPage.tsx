@@ -5,7 +5,9 @@
 // linked requirements, and warns when a requirement changed after the item was confirmed; the item
 // itself is never changed for you.
 import React from 'react';
-import type { JourneyStore, Member, RequirementCode, Workspace } from '../store/types.ts';
+import { StoreError, type JourneyStore, type Member, type RequirementCode, type Workspace } from '../store/types.ts';
+import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { SaveConflict } from '../process/SaveConflict.tsx';
 import type { Nav } from '../JourneyApp.tsx';
 import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
@@ -18,7 +20,7 @@ import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
-import { changedMeanwhile, changedMeanwhileLine, onlyChanged } from '../../domain/workitems/meanwhile.ts';
+import { changedMeanwhile, changedMeanwhileLine, fieldLine, onlyChanged, sameFieldChanged, type ItemNames } from '../../domain/workitems/meanwhile.ts';
 
 const MAIN: WorkStatus[] = ['todo', 'in_progress', 'in_review', 'testing', 'ready_for_release', 'done'];
 const TRACK = 'grid grid-cols-[repeat(6,minmax(13.5rem,1fr))] gap-[3px]';
@@ -108,11 +110,29 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     return () => { live = false; };
   }, [store, itemId, items, whole]);
 
+  // The same field changed by someone else first (review of the late evening of 12 December 2026): what it reads now,
+  // what was mine, and the choice. The item's panel is drawn again on "Take theirs", so what was typed goes too.
+  const [conflict, setConflict] = React.useState<{ id: string; edit: WorkItemEdit; fields: (keyof WorkItemEdit)[]; theirs: WorkItem } | null>(null);
+  const [panelGen, setPanelGen] = React.useState(0);
+  const names: ItemNames = { sprint: id => sprints.find(x => x.id === id)?.name, person: id => members.find(m => m.userId === id)?.name, item: id => items?.find(i => i.id === id)?.title };
   const update = async (item: WorkItem, e: WorkItemEdit) => {
-    setError(null); setMeanwhile(null);
+    setError(null); setMeanwhile(null); setConflict(null);
     try {
       const sent = validateEdit(item, e, items ?? []);
-      const next = await store.updateWorkItem(item.id, sent);
+      // The write names the stamp the page read: someone else's save first refuses it (both stores).
+      let next: WorkItem;
+      try { next = await store.updateWorkItem(item.id, sent, item.updatedAt ?? null); } catch (x) {
+        if (!(x instanceof StoreError) || x.code !== CHANGED_MEANWHILE) throw x;
+        const theirs = await store.getWorkItem(item.id);
+        if (!theirs) throw new BoardError(ITEM_GONE);
+        setItems(cur => withFull(cur ?? [], theirs));
+        setWhole(w => new Set([...w, theirs.id]));
+        // A field both changed: nothing is written; the person sees what it reads now and chooses.
+        const both = sameFieldChanged(item, theirs, sent);
+        if (both.length) { setConflict({ id: item.id, edit: sent, fields: both, theirs }); return; }
+        // Different fields: mine goes on over the newer item, once, and what moved is said below.
+        next = await store.updateWorkItem(item.id, sent, theirs.updatedAt ?? null);
+      }
       setItems(cur => withFull(cur ?? [], next));
       setWhole(w => new Set([...w, next.id]));
       // What the save brought back that the person did not change and did not see: say so. A card read without its
@@ -121,6 +141,12 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       if (moved.length) setMeanwhile(changedMeanwhileLine(moved, item, next, id => sprints.find(x => x.id === id)?.name));
     } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
+  const conflictBox = (c: NonNullable<typeof conflict>) => (
+    <SaveConflict theirsLabel="What it reads now:" mine={c.fields.map(k => <p key={k}>{fieldLine(k, c.edit[k], names)}</p>)}
+      onSaveMine={() => void update(c.theirs, c.edit)} onTakeTheirs={() => { setConflict(null); setPanelGen(g => g + 1); }}>
+      {c.fields.map(k => <p key={k}>{fieldLine(k, c.theirs[k as keyof WorkItem], names)}</p>)}
+    </SaveConflict>
+  );
   const addItem = async (n: Parameters<typeof validateNewItem>[0]) => {
     if (!project) return;
     const created = await store.createWorkItem(project.id, validateNewItem(n, items ?? []));
@@ -254,6 +280,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
       <ErrorNote message={open ? null : error} />
       {meanwhile && !open && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="board-meanwhile">{meanwhile}</p>}
+      {conflict && !open && conflictBox(conflict)}
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
       {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} />
         {shownSprint.state !== 'planned' && <SprintFlow store={store} sprint={shownSprint} items={items} />}</React.Fragment>}
@@ -354,7 +381,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
         onDone={async n => { setImporting(false); setView('all'); await reloadItems(); setNotice(`${n} ${n === 1 ? 'item' : 'items'} imported from Jira into ${project.name}.`); }} />}
       {creating && project && items && <NewItemDialog items={items} members={members} onAdd={addItem} onClose={() => setCreating(false)} />}
       {open && project && items && !whole.has(open.id) && <OpeningItem title={open.title} error={textError} onClose={() => nav.go({ page: 'board', projectId: project.id })} />}
-      {open && project && items && whole.has(open.id) && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} meanwhile={meanwhile} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {open && project && items && whole.has(open.id) && <React.Fragment key={`${open.id}:${panelGen}`}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} meanwhile={meanwhile} conflict={conflict?.id === open.id ? conflictBox(conflict) : null} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
     </section>
   );
 }
@@ -395,7 +422,7 @@ function OpeningItem({ title, error, onClose }: { title: string; error: string |
   );
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null, meanwhile = null }: { error?: string | null; meanwhile?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null, meanwhile = null, conflict = null }: { error?: string | null; meanwhile?: string | null; conflict?: React.ReactNode; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
   const modal = React.useRef<HTMLElement>(null);
   useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);
@@ -454,6 +481,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
         <div className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
           {error && <div className="mb-5" data-testid="item-error"><ErrorNote message={error} /></div>}
           {meanwhile && <p role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="item-meanwhile">{meanwhile}</p>}
+          {conflict && <div className="mb-5">{conflict}</div>}
           {changes.length > 0 && (
             <div className="mb-5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="upstream-changed">
               <p className="font-semibold">Upstream changed: a linked requirement changed after this item was confirmed.</p>

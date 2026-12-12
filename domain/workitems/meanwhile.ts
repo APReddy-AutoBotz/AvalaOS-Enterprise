@@ -38,3 +38,36 @@ export function changedMeanwhileLine(fields: readonly (keyof WorkItemEdit)[], sh
   const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
   return `Your change is saved. Someone else changed this item meanwhile: ${list}. It is shown as it is now.`;
 }
+
+/**
+ * The fields this person's save writes that someone else changed to something else since the page read the item:
+ * the save is not written over them without a word (review of the late evening of 12 December 2026). A field only
+ * one of them changed is not here: the save goes on over the newer item, and `changedMeanwhile` says what moved.
+ */
+export function sameFieldChanged(shown: WorkItem, theirs: WorkItem, edit: WorkItemEdit): (keyof WorkItemEdit)[] {
+  return FIELDS.map(([k]) => k).filter(k => edit[k] !== undefined && !same(theirs[k as keyof WorkItem], shown[k as keyof WorkItem]) && !same(theirs[k as keyof WorkItem], edit[k]));
+}
+
+/** What to call things when a field's value is shown in words. */
+export interface ItemNames { sprint: (id: string) => string | null | undefined; person: (id: string) => string | null | undefined; item: (id: string) => string | null | undefined }
+
+/** A field's value in words, as the panel shows it: "Status: In review". */
+export function fieldLine(k: keyof WorkItemEdit, v: unknown, names: ItemNames): string {
+  const label = FIELDS.find(f => f[0] === k)![1].replace(/^the /, '');
+  const Label = label[0]!.toUpperCase() + label.slice(1);
+  const none = 'Not set';
+  const text = (() => {
+    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return k === 'sprintId' ? 'Backlog (no sprint)' : k === 'ownerId' ? 'Nobody' : none;
+    if (k === 'status') return STATUS_LABEL[v as WorkItem['status']] ?? String(v);
+    if (k === 'priority') return String(v)[0]!.toUpperCase() + String(v).slice(1);
+    if (k === 'sprintId') return names.sprint(String(v)) ?? 'Another sprint';
+    if (k === 'ownerId') return names.person(String(v)) ?? 'A former member';
+    if (k === 'parentId') return names.item(String(v)) ?? 'Another item';
+    if (k === 'estimateHours') return `${v} h`;
+    if (Array.isArray(v)) return v.join(', ');
+    const s = String(v);
+    return s.length > 160 ? `${s.slice(0, 157)}…` : s;
+  })();
+  return `${Label}: ${text}`;
+}
+

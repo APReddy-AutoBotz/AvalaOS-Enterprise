@@ -28,3 +28,20 @@ test('what the save brought back says what someone else changed meanwhile', () =
   // The stamp changes on every save and is not a field a person changed.
   assert.deepEqual(changedMeanwhile(item, { ...item, updatedAt: '2026-12-12T11:00:00.000Z' } as WorkItem, {}), []);
 });
+
+test('the same field changed by both: named, with what it reads now and what was mine', async () => {
+  const { sameFieldChanged, fieldLine } = await import('./meanwhile.ts');
+  const theirs = { ...item, status: 'in_review', title: 'Their made-up title' } as WorkItem;
+  assert.deepEqual(sameFieldChanged(item, theirs, { status: 'done' }), ['status']);
+  assert.deepEqual(sameFieldChanged(item, theirs, { description: 'Made up: mine.' }), [], 'a field only I changed: no conflict');
+  assert.deepEqual(sameFieldChanged(item, theirs, { status: 'in_review' }), [], 'both set the same: no conflict');
+  assert.deepEqual(sameFieldChanged(item, theirs, { title: 'Mine', status: 'done' }), ['title', 'status']);
+  const names = { sprint: (id: string) => (id === 's1' ? 'Sprint 1' : null), person: () => 'Ravi Kumar (made up)', item: () => null };
+  assert.equal(fieldLine('status', 'in_review', names), 'Status: In review');
+  assert.equal(fieldLine('sprintId', null, names), 'Sprint: Backlog (no sprint)');
+  assert.equal(fieldLine('sprintId', 's1', names), 'Sprint: Sprint 1');
+  assert.equal(fieldLine('ownerId', 'u1', names), 'Owner: Ravi Kumar (made up)');
+  assert.equal(fieldLine('title', 'Their made-up title', names), 'Title: Their made-up title');
+  assert.equal(fieldLine('estimateHours', 3, names), 'Estimate: 3 h');
+});
+

@@ -742,7 +742,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (error) fail(error);
       return (data ?? []) as AuditEntry[];
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       const row: Record<string, unknown> = {};
       if (e.title !== undefined) row.title = e.title;
       if (e.description !== undefined) row.description = e.description;
@@ -755,9 +755,19 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (e.parentId !== undefined) row.parent_id = e.parentId;
       if (e.labels !== undefined) row.labels = e.labels;
       if (e.sprintId !== undefined) row.sprint_id = e.sprintId;
-      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+      if (!readAt) {
+        const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+        if (error) fail(error);
+        return itemFrom(data);
+      }
+      // Written only while the stamp the page read still stands (delivery_work_items_touch moves it on every update).
+      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).eq('updated_at', readAt).select(ITEM_COLUMNS);
       if (error) fail(error);
-      return itemFrom(data);
+      if (data?.length) return itemFrom(data[0]);
+      const { data: still } = await db.from('delivery_work_items').select('id, updated_at').eq('id', id).maybeSingle();
+      if (!still) throw new StoreError(409, 'Someone else removed this first.', 'GONE');
+      if (still.updated_at !== readAt) throw changedMeanwhile();
+      throw new StoreError(403, 'Changing an item needs the editor or admin role.');
     },
     async createWorkItem(projectId, n) {
       const { data: project, error: e1 } = await db.from('delivery_projects').select('workspace_id').eq('id', projectId).single();
