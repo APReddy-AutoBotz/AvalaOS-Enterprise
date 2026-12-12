@@ -58,3 +58,23 @@ test('the real engine starts from the site\'s own files, under the policy, and r
   // Nothing left the site to be read: every request the page made for it was to the site itself.
   // (A breach of the policy, such as WebAssembly not allowed, fails the run in cspTeardown.ts.)
 });
+
+test('the real engine on a made-up scanned SOP page: the page is added, marked as read from a scan, and its words logged', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signInAndCreateProcess(page);
+  // Print drawn as a picture at about 150 dots an inch, turned half a degree and speckled (make_fixtures.py).
+  await page.getByLabel('Upload source files').setInputFiles(['domain/ingest/fixtures/scanned-sop.pdf']);
+  const note = page.getByTestId('upload-note');
+  await expect(note).toHaveCount(1, { timeout: 180_000 });
+  const said = await note.textContent();
+  const read = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('avala.journey.memory.v1') ?? '{}') as { sources?: { segments: { text: string; locator: { heading?: string } }[]; warnings: string[] }[] };
+    const src = s.sources?.at(-1);
+    return src ? { passages: src.segments.map(x => `[${x.locator.heading ?? ''}] ${x.text}`), warnings: src.warnings } : null;
+  });
+  // For the report: what the engine made of the page, word for word, and how sure it was.
+  console.log(`Real engine on scanned-sop.pdf: ${said}\n${JSON.stringify(read, null, 1)}`);
+  await expect(note).toContainText('Added:');
+  await expect(page.getByTestId('source-row')).toContainText(/Page 1 was read from a scan of the page on this device, nothing sent anywhere to read it \(\d+% of the words recognised surely\)/);
+  expect(read?.passages.join(' ')).toMatch(/purchase order/i);
+});
