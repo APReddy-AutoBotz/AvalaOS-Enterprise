@@ -79,6 +79,9 @@ for (const width of [1280, 380]) {
       await page.getByLabel('Upload source files').setInputFiles([TEAMS, BROKEN, CALL]);
       await expect(page.getByTestId('upload-note')).toHaveCount(3, { timeout: 20_000 });
       await expect(page.getByTestId('looks-like-transcript')).toContainText(READER_WORDS.looksLikeTranscript);
+      // The file that cannot be read says why and is not kept (it was once read as plain text and kept).
+      await expect(page.getByTestId('upload-note').filter({ hasText: 'made-up-broken.docx' })).toContainText(READER_WORDS.notWhole('a Word document'));
+      await expect(page.getByTestId('source-row')).toHaveCount(2);
       await noSeriousFaults(page, 'main', 'sources');
       await nothingCutOff(page, 'main', 'sources');
       // Each source's buttons say which source they act on: two sources kept, two Archive buttons, each named apart.
