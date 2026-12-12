@@ -61,6 +61,7 @@ function lineFor(line: ReturnType<typeof panelLine>, month: string, down = false
   if (line === 'failed') return down ? W.readDownList : W.readFailed;
   if (line === 'allowance') return W.allowanceUsed(month);
   if (line === 'noAi') return W.noAiDemo;
+  if (line === 'kept') return W.keptPanel;
   return null;
 }
 

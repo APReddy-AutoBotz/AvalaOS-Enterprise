@@ -80,7 +80,7 @@ caseFor('Ask Avala\'s Ask tab on the workspace, naming a process (askWorkspace)'
 test('Ask\'s record, as the panel loads it: with the setting on, own-1 and ans-1 are not among its passages; when the setting cannot be read, neither', async () => {
   const rows = SOURCES.map(s => ({ id: `row-${s.key}`, key: s.key, title: s.title }));
   const store = (keep: boolean | 'unreadable') => ({
-    getKeepFromAi: async () => { if (keep === 'unreadable') throw new Error('made up'); return keep; },
+    getKeepFromAi: async () => { if (keep === 'unreadable') throw new Error('made up'); return { on: keep, byId: null, at: null }; },
     getSettings: async () => { throw new Error('none'); }, getAssessmentDecisions: async () => null,
     listRequirements: async () => [], listProjects: async () => [], listMembers: async () => [], listWorkItems: async () => [],
     getSourceSegments: async (id: string) => SOURCES.find(s => `row-${s.key}` === id)!.segments,

@@ -57,7 +57,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // With the workspace keeping a person's own words away from the AI (#383), their sources are not ticked for a
   // reading and cannot be: the server would refuse the whole reading. Unread setting: left unticked, the safer side.
   const [keep, setKeep] = React.useState(false);
-  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
+  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k.on); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
@@ -152,7 +152,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>

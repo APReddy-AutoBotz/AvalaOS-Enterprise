@@ -80,8 +80,8 @@ export function keptTypes(input: Pick<KeepInput, 'model' | 'assessment' | 'evide
     && (t !== 'evidence' || Boolean(input.evidence)));
 }
 
-// A map's PNG is drawn by the browser at download and never kept: the kept SVG is the drawing.
-const withoutPng = (b: Block): Block => (b.kind === 'figure' && 'png' in b ? (({ png: _png, ...rest }) => rest)(b) : b);
+// A map's PNG (or its slices, for a tall map) is drawn by the browser at download and never kept: the kept SVG is the drawing.
+const withoutPng = (b: Block): Block => (b.kind === 'figure' && ('png' in b || 'pngs' in b) ? (({ png: _png, pngs: _pngs, ...rest }) => rest)(b) : b);
 const keptTree = (doc: DocTree): DocTree => ({ ...doc, sections: doc.sections.map(s => ({ ...s, blocks: s.blocks.map(withoutPng) })) });
 
 /**
