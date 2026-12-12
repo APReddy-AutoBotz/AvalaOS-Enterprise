@@ -302,9 +302,10 @@ export interface Suggestion {
 
 /**
  * Whether readings can run on this call: yes; not this month, the workspace's allowance being used up; or not at all,
- * the workspace having no AI (and the demo). When they cannot, the next question follows the list with its line.
+ * the workspace having no AI (and the demo); or not at all, the workspace keeping notes away from the AI (`kept`,
+ * domain/ai/keepFromAi.ts). When they cannot, the next question follows the list with its line.
  */
-export type Readings = 'ok' | 'allowance' | 'noAi';
+export type Readings = 'ok' | 'allowance' | 'noAi' | 'kept';
 
 const ready = (r: Raised, now: string) => r.state === 'ready' || (r.state === 'held' && Date.parse(now) - Date.parse(r.heldSince) >= HOLD_MS);
 
@@ -375,8 +376,9 @@ export function nextQuestion(s: CallState, list: BriefItem[], t: Triage, now: st
  * (CALL_WORDS.readFailed; the list until a reading comes back); "checking" while no question left has been read
  * against every note so far (CALL_WORDS.checking; a reading starts at once, `readingDue` with `waiting`).
  */
-export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'capped' | 'failed' | 'checking' | null {
-  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI). Both: the list's order.
+export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'kept' | 'capped' | 'failed' | 'checking' | null {
+  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI); "kept": the workspace
+  // keeps notes away from the AI, CALL_WORDS.keptPanel (night of 11 to 12 December 2026, block 1). All: the list's order.
   if (readings !== 'ok') return readings;
   if (capReachedDuringCall(s.use, s.minutes)) return 'capped';
   if (s.lastFailed) return 'failed';

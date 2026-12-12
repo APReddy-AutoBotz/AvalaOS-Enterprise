@@ -18,6 +18,9 @@ import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
+import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
+import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
 import { InlineText } from './widgets.tsx';
 import { StartInOwnWords } from './StartInOwnWords.tsx';
 import { StartFromTypical } from './StartFromTypical.tsx';
@@ -57,7 +60,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // With the workspace keeping a person's own words away from the AI (#383), their sources are not ticked for a
   // reading and cannot be: the server would refuse the whole reading. Unread setting: left unticked, the safer side.
   const [keep, setKeep] = React.useState(false);
-  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
+  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k.on); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
@@ -121,6 +124,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
+  const pressing = React.useRef(false);
+  const [readingAs, setReadingAs] = React.useState(false);
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -135,6 +141,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   };
 
   if (!sources) return error ? <ErrorNote message={error} /> : <p className="p-6 text-sm text-slate-500">Loading sources…</p>;
+
+  // The other reading of a Word file, at the person's press: added as a source, the one shown archived (readAs.ts).
+  // One press at a time: both buttons are disabled while a press is working (pressOnce).
+  const readAs = (row: SourceRow, how: typeof readAsTranscript) => pressOnce(pressing, setReadingAs, async () => {
+    setError(null);
+    try {
+      const refused = await how(store, processId, row, sources ?? []);
+      if (refused) setError(refused);
+      await load();
+      onSourcesChanged();
+    } catch (e) { setError(troubleWords(e)); }
+  });
 
   return (
     <div className="space-y-6">
@@ -152,7 +170,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
@@ -205,7 +223,19 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                   {/* On a phone the passages and the date go under the name, not in columns. */}
                   <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{s.segmentCount} passages<span className="mx-1.5 text-slate-300" aria-hidden>|</span>added {ago(s.createdAt)}</p>
                   {s.inferred && <p className="mt-1 text-xs text-slate-600">Everything this source supports is marked Inferred until a person confirms it.</p>}
-                  {s.warnings.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {/* A Word file shaped like a meeting transcript is read as a Word document; the person decides (readAs.ts). */}
+                  {offersTranscript(s) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
+                      <span>{READER_WORDS.looksLikeTranscript}</span>
+                      {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
+                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                    </p>
+                  )}
+                  {chosenTranscript(s) && canEdit && (
+                    <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
+                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                  )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>

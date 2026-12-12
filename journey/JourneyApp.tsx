@@ -11,6 +11,7 @@ import { journeyPath, parseJourneyPath, type JourneyRoute } from '../domain/work
 import { createJourneyStore } from './store/index.ts';
 import { redirectError, withoutRedirectError } from '../domain/auth/providers.ts';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
+import { SetupFirst, useSetupFirst } from './pages/TwoStepRequired.tsx';
 import { SignInPage } from './pages/SignInPage.tsx';
 import { BoardPage } from './pages/BoardPage.tsx';
 import { FirstRun, ProcessesPage } from './pages/ProcessesPage.tsx';
@@ -115,6 +116,9 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
   const [listError, setListError] = React.useState<string | null>(null);
   const [currentId, setCurrentId] = React.useState<string | null>(remembered);
   const meId = me?.id ?? null;
+  // In an organization that requires two-step sign-in, a person with no authenticator app sets one up before anything
+  // else opens (domain/site/twoStepRequired.ts); the database refuses the rest until then.
+  const setup = useSetupFirst(store, meId);
   const reload = React.useCallback(async () => { setList(await store.listWorkspaces()); }, [store]);
   React.useEffect(() => {
     if (!meId) { setList(null); return; }
@@ -236,6 +240,8 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
       <main className={`mx-auto px-6 py-8 ${wide ? 'max-w-[120rem]' : 'max-w-7xl'}`}>
         {!me || nav.route.page === 'signin' ? <SignInPage store={store} initialError={signInRedirectError} codeNeeded={codeNeeded} /> :
           nav.route.page === 'reset-password' ? <ResetPasswordPage store={store} nav={nav} /> :
+          setup.names === undefined ? <Spinner /> :
+          setup.names ? <SetupFirst store={store} names={setup.names} onDone={() => { setup.check(); void reload().catch(() => undefined); }} /> :
           !list ? (listError ? <ErrorNote message={listError} /> : <Spinner />) :
           !ws ? <FirstRun store={store} onCreated={reload} /> :
           nav.route.page === 'work' ? <React.Fragment key={ws.current.id}><MyWorkPage store={store} nav={nav} workspace={ws.current} userId={me.id} /></React.Fragment> :

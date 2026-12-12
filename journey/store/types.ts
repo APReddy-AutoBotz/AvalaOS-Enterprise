@@ -2,6 +2,7 @@ import type { ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -23,6 +24,7 @@ import type { PlannedItem } from '../../domain/workitems/jiraImport.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
 import type { Segment } from '../../domain/ai/gateway.ts';
 import type { AuditEntry, Job, RoleDef } from '../../domain/people/roles.ts';
+import type { TwoStepStatus } from '../../domain/site/twoStepRequired.ts';
 import type { ProviderId } from '../../domain/auth/providers.ts';
 import type { AiProvider } from '../../domain/ai/providers.ts';
 import type { Allowance, UsageRow } from '../../domain/ai/usage.ts';
@@ -250,6 +252,15 @@ export interface JourneyStore {
   removeTwoStep(factorId: string, code: string): Promise<void>;
   /** At sign-in, when `Me.codeNeeded`: checks a code from one of the person's apps. */
   signInCode(factorId: string, code: string): Promise<void>;
+  /**
+   * Two-step sign-in required by an organization (migration two_step_required): the session's level and the person's
+   * organizations, with which require it. Requires nothing when it cannot be read: the database still holds the wall.
+   */
+  twoStepStatus(): Promise<TwoStepStatus>;
+  /** The organization's owner requires two-step sign-in of everyone in it, or stops; needs the owner's own code given. */
+  setTwoStepRequired(organizationId: string, required: boolean): Promise<void>;
+  /** An admin who has given their own code removes another member's authenticator apps (journey-invite); recorded. */
+  removeTwoStepOf(workspaceId: string, userId: string): Promise<{ removed: number }>;
   /** Emails a link to choose a new password, if an account uses the address (never says whether one does). */
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in person (after following the emailed link). */
@@ -293,10 +304,11 @@ export interface JourneyStore {
    */
   getAiAllowance(workspaceId: string): Promise<AiUsage['allowance']>;
   /**
-   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383). The readings
-   * then leave a person's own sources out. Off where the database has no such setting yet. Members.
+   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383), and who last
+   * switched it and when (#417; the database records both). Readers ask for `on`: the readings then leave a person's
+   * own sources out. Off where the database has no such setting yet. Members.
    */
-  getKeepFromAi(workspaceId: string): Promise<boolean>;
+  getKeepFromAi(workspaceId: string): Promise<KeepSetting>;
   /** Admins only. Emails the invitation for an open invite (server function journey-invite); throws when email is not set up. */
   sendInviteEmail(workspaceId: string, email: string): Promise<void>;
   /** Admins only. Membership changes and approvals, newest first. */
@@ -323,6 +335,8 @@ export interface JourneyStore {
   getSettings(workspaceId: string): Promise<SettingsRecord>;
   /** Admins only. */
   saveSettings(workspaceId: string, settings: AssessmentSettings): Promise<void>;
+  /** Admins only: switches keeping a person's words away from the AI on or off. Returns the setting as the database recorded it. */
+  setKeepFromAi(workspaceId: string, on: boolean): Promise<KeepSetting>;
   /** How the workspace's documents look and are laid out; the defaults when none are set. */
   getDocumentSettings(workspaceId: string): Promise<DocumentSettings>;
   /** Admins only. */
@@ -368,6 +382,11 @@ export interface JourneyStore {
   /** Sources of a process, oldest first, without their content. Archived ones are included and marked. */
   listSources(processId: string): Promise<SourceRow[]>;
   getSourceSegments(sourceId: string): Promise<IngestSegment[]>;
+  /**
+   * The text of every source of a process, by source id, each as `getSourceSegments` gives it, in a few requests
+   * (round 3 of 11 to 12 December 2026; the workspace download read one request per source).
+   */
+  listSourceSegments(processId: string): Promise<Record<string, IngestSegment[]>>;
   addSource(processId: string, source: NewSource): Promise<SourceRow>;
   archiveSource(sourceId: string): Promise<void>;
 
@@ -411,6 +430,11 @@ export interface JourneyStore {
 
   /** The process's requirements register (every requirement ever given an ID). */
   listRequirements(processId: string): Promise<StoredRequirement[]>;
+  /**
+   * What a board's cards show of requirements, for every process of a workspace, by process, each in the order
+   * `listRequirements` gives (round 3 of 11 to 12 December 2026; a board read every process's whole register).
+   */
+  listRequirementCodes(workspaceId: string): Promise<Record<string, RequirementCode[]>>;
   /** Inserts or updates requirements by their ID; editors and admins only. Nothing is deleted. */
   saveRequirements(processId: string, rows: StoredRequirement[]): Promise<void>;
 
@@ -451,6 +475,8 @@ export interface JourneyStore {
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;
+  /** A person's own items on the given boards, as `listWorkItems` gives them (round 3: My work read every item). */
+  listOwnWorkItems(projectIds: string[], userId: string): Promise<WorkItem[]>;
   updateWorkItem(id: string, edit: WorkItemEdit): Promise<WorkItem>;
   /** An item a person adds by hand (checked by validateNewItem); editors and admins. */
   createWorkItem(projectId: string, item: ReturnType<typeof validateNewItem>): Promise<WorkItem>;
@@ -465,6 +491,11 @@ export interface JourneyStore {
   deleteComment(id: string): Promise<void>;
   /** What changed on an item and who changed it, written by the database (members read). */
   listItemHistory(workItemId: string): Promise<ItemEvent[]>;
+  /**
+   * Every board item's comments and history in a workspace, by item, each list as `listComments` and
+   * `listItemHistory` give it, in a few requests (round 3; the workspace download read two requests per item).
+   */
+  listWorkspaceActivity(workspaceId: string): Promise<WorkspaceActivity>;
   /** A board's sprints (domain/workitems/sprints.ts). Members read; editors and admins change them. */
   /** The workspace's applications list, by name. Members read; editors and admins write. */
   listApplications(workspaceId: string): Promise<Application[]>;
@@ -482,3 +513,8 @@ export interface JourneyStore {
   /** Adds the items of an import (planJiraImport) in one go, all or nothing, after the board's items. Editors and admins. */
   importWorkItems(projectId: string, items: PlannedItem[]): Promise<number>;
 }
+
+/** A requirement as a board's card shows it (`listRequirementCodes`). */
+export interface RequirementCode { code: string; statement: string; state: StoredRequirement['state'] }
+/** Every board item's comments and history in a workspace, by item id (`listWorkspaceActivity`). */
+export interface WorkspaceActivity { comments: Record<string, ItemComment[]>; history: Record<string, ItemEvent[]> }

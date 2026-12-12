@@ -133,6 +133,10 @@ test('a read that fails is listed with where it was, and the rest is still read'
   const failing: JourneyStore = Object.create(store);
   failing.getSourceSegments = async () => { throw new Error('made-up failure with words that must not reach the file'); };
   failing.listItemHistory = async () => { throw new Error('another made-up failure'); };
+  // The reads in few requests fail too (round 3 of 11 to 12 December 2026): the reader then goes back to one at a time,
+  // so each failure is still listed against its own source or item.
+  failing.listSourceSegments = async () => { throw new Error('a made-up failure of the joined read'); };
+  failing.listWorkspaceActivity = async () => { throw new Error('a made-up failure of the joined read'); };
   const file = await readWorkspaceContent(failing, ws);
   const process = (await store.listProcesses(ws.id))[0]!;
   assert.ok(file.problems.some(p => p.where === `The process ${process.name}` && p.what.startsWith('the text of the source ')));

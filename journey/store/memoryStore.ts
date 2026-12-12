@@ -65,12 +65,18 @@ interface State {
   /** Workspaces that keep a person's own words away from the AI (#383). Switched in Settings → AI once that is built. */
   keepFromAi?: string[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
+  /** Who last switched keepFromAi for a workspace and when, as the database records them (#417). */
+  keepBy?: { workspaceId: string; byId: string | null; at: string | null }[];
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
   needsEmail?: boolean;
   /** Two-step sign-in, browser tests only (the stand-in): each address's authenticator apps, as Supabase keeps them. */
   twoStep?: { email: string; factors: { id: string; createdAt: string; confirmed: boolean }[]; wrongTries: number }[];
+  /** The session's level, as Supabase marks it: "aal1" after a password, "aal2" after a code. */
+  twoStepLevel?: 'aal1' | 'aal2';
+  /** Organizations that require two-step sign-in, by id, with when it was set (the database's organizations row). */
+  twoStepRequired?: Record<string, string>;
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
   comments?: ItemComment[];
@@ -258,6 +264,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
       // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
       if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
+      state.twoStepLevel = 'aal1';
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -285,6 +292,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       checkCode(me.email, code);
       f.confirmed = true;
       state.me = { id: me.id, email: me.email };
+      state.twoStepLevel = 'aal2';
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -300,6 +308,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       checkCode(me.email, code);
       const row = twoStepRow(me.email);
       row.factors = row.factors.filter(f => f.id !== factorId);
+      // As Supabase: the session is refreshed at the first level once no app is left.
+      if (!row.factors.some(f => f.confirmed)) state.twoStepLevel = 'aal1';
       save();
     },
     async signInCode(factorId, code) {
@@ -307,8 +317,49 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'That app is no longer on your account. Sign in again.');
       checkCode(me.email, code);
       state.me = { id: me.id, email: me.email };
+      state.twoStepLevel = 'aal2';
       save();
       listeners.forEach(l => l(state.me));
+    },
+    // Required by an organization: the screens' side of the database's rule (migration two_step_required). The
+    // in-browser store keeps the setting and the level; it does not hide rows, which is the database's work.
+    async twoStepStatus() {
+      requireMe();
+      const required = state.twoStepRequired ?? {};
+      const orgs = new Map<string, { id: string; name: string; required: boolean; owner: boolean; setAt: string | null }>();
+      for (const w of state.workspaces) {
+        const id = w.organizationId ?? w.id;
+        if (!orgs.has(id)) orgs.set(id, { id, name: w.organizationName, required: id in required, owner: w.canAddWorkspace !== false, setAt: required[id] ?? null });
+      }
+      return { level: state.twoStepLevel ?? 'aal1', organizations: [...orgs.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    },
+    async setTwoStepRequired(organizationId, on) {
+      requireMe();
+      twoStepStandIn();
+      const ws = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
+      if (!ws.length || ws[0].canAddWorkspace === false) throw new StoreError(403, 'FORBIDDEN: only the organization\'s owner can change this');
+      if (state.twoStepLevel !== 'aal2') throw new StoreError(403, 'CODE_NEEDED: sign in with the code from your authenticator app first', 'CODE_NEEDED');
+      const required = (state.twoStepRequired ??= {});
+      if ((organizationId in required) === on) return;
+      if (on) required[organizationId] = now(); else delete required[organizationId];
+      for (const w of ws) peopleOf(w.id).audit.unshift({ id: uuid(), at: now(), kind: on ? 'two_step_required' : 'two_step_not_required', actor: nameOf(), subject: w.organizationName, detail: '' });
+      save();
+    },
+    async removeTwoStepOf(workspaceId, userId) {
+      const me = requireMe();
+      twoStepStandIn();
+      adminOf(workspaceId);
+      if (state.twoStepLevel !== 'aal2') throw new StoreError(403, 'CODE_NEEDED: sign in with the code from your authenticator app first', 'CODE_NEEDED');
+      if (userId === me.id) throw new StoreError(400, 'Remove your own two-step sign-in in Settings, You.', 'OWN_ACCOUNT');
+      const p = peopleOf(workspaceId);
+      const m = p.members.find(x => x.userId === userId);
+      if (!m || !m.email) throw new StoreError(404, 'That person is not a member of this workspace.', 'NOT_FOUND');
+      const row = twoStepRow(m.email);
+      const removed = row.factors.length;
+      row.factors = [];
+      if (removed > 0) p.audit.unshift({ id: uuid(), at: now(), kind: 'two_step_removed', actor: nameOf(), subject: m.name, detail: removed === 1 ? '1 authenticator app' : `${removed} authenticator apps` });
+      save();
+      return { removed };
     },
     async signUp(email, password) { await this.signIn(email, password); return { needsConfirmation: false }; },
     async signOut() { forgetOnSignOut(); state.me = null; save(); listeners.forEach(l => l(null)); },
@@ -390,7 +441,6 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       save();
       return chosen;
     },
-    async getKeepFromAi(workspaceId) { requireMe(); return (state.keepFromAi ?? []).includes(workspaceId); },
     async getSettings(workspaceId) {
       requireMe();
       const row = (state.settings ?? []).find(x => x.workspaceId === workspaceId);
@@ -406,6 +456,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.settings = [...(state.settings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, assessment: valid, updatedBy: me.email, updatedAt: now() }];
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
       save();
+    },
+    async getKeepFromAi(workspaceId) {
+      requireMe();
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on: (state.keepFromAi ?? []).includes(workspaceId), byId: by?.byId ?? null, at: by?.at ?? null };
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const me = requireMe();
+      const w = state.workspaces.find(x => x.id === workspaceId);
+      if (!w) throw new StoreError(404, 'Workspace not found.');
+      if (w.role !== 'admin') throw new StoreError(403, 'Only an admin can change the settings.');
+      // As the database does: who and when move only when the setting itself changes.
+      const was = (state.keepFromAi ?? []).includes(workspaceId);
+      if (was !== on) {
+        state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
+        state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        save();
+      }
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on, byId: by?.byId ?? null, at: by?.at ?? null };
     },
     async getDocumentSettings(workspaceId) {
       requireMe();
@@ -631,6 +701,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!src) throw new StoreError(404, 'Source not found.');
       return src.segments;
     },
+    async listSourceSegments(processId) {
+      requireMe();
+      workspaceOf(processId);
+      return Object.fromEntries(state.sources.filter(x => x.processId === processId).map(x => [x.id, x.segments]));
+    },
     async addSource(processId, input) {
       requireMe();
       const { w } = workspaceOf(processId);
@@ -755,6 +830,20 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listWorkItems(projectId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
+    },
+    async listOwnWorkItems(projectIds, userId) {
+      requireMe();
+      return structuredClone((state.workItems ?? []).filter(i => projectIds.includes(i.projectId) && i.ownerId === userId));
+    },
+    async listWorkspaceActivity(workspaceId) {
+      requireMe();
+      const boards = new Set((state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(p => p.id));
+      const items = new Set((state.workItems ?? []).filter(i => boards.has(i.projectId)).map(i => i.id));
+      const comments: Record<string, ItemComment[]> = {}, history: Record<string, ItemEvent[]> = {};
+      for (const c of state.comments ?? []) if (items.has(c.workItemId)) (comments[c.workItemId] ??= []).push(structuredClone(c));
+      // Each item's history newest first, as listItemHistory gives it.
+      for (const e of [...(state.itemEvents ?? [])].reverse()) if (items.has(e.workItemId)) (history[e.workItemId] ??= []).push(structuredClone(e));
+      return { comments, history };
     },
     async listMembers(workspaceId) {
       requireMe();
@@ -1145,6 +1234,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listRequirementCodes(workspaceId) {
+      requireMe();
+      const out: Record<string, { code: string; statement: string; state: StoredRequirement['state'] }[]> = {};
+      for (const p of state.processes.filter(x => x.workspaceId === workspaceId)) {
+        const rows = [...((state.requirements ?? {})[p.id] ?? [])].sort((a, b) => a.order - b.order);
+        if (rows.length) out[p.id] = rows.map(r => ({ code: r.code, statement: r.statement, state: r.state }));
+      }
+      return out;
     },
     async saveRequirements(processId, rows) {
       requireMe();

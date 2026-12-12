@@ -1,10 +1,11 @@
 // One entry point: bytes and a file name in, ordered segments or a clear state out.
 import type { ParseResult, SourceFormat } from '../segment.ts';
-import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt } from './text.ts';
-import { parseDocx } from './docx.ts';
+import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
+import { readDocx } from './docx.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
+import { READER_WORDS } from './words.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
 import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
@@ -40,7 +41,7 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       const pdfjs = typeof opts.pdfjs === 'function' ? await opts.pdfjs() : opts.pdfjs;
       const r = await parsePdf(bytes, sourceId, pdfjs);
       if (r.needsOcr) return { status: 'needs_ocr', format: 'pdf', message: 'This PDF has little or no selectable text (it looks scanned). Run OCR on it, or upload the original document.' };
-      return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: [] } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
+      return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
     }
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
     // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
@@ -60,8 +61,9 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
         return flowchartResult(r.graph, sourceId, 'vsdx');
       }
       if (e === 'docx' || e === 'docm' || e === '') {
-        const segments = await parseDocx(bytes, sourceId);
-        return segments.length ? { status: 'ok', format: 'docx', segments, warnings: [] } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        const r = await readDocx(bytes, sourceId);
+        if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
+        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
@@ -82,13 +84,17 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       return flowchartResult(graph, sourceId, isDrawio ? 'drawio' : 'bpmn');
     }
     const format = textFormat(name, text);
+    const notes: CueNotes = { together: 0 };
     const segments =
-      format === 'vtt' ? parseVtt(text, sourceId)
-        : format === 'srt' ? parseSrt(text, sourceId)
+      format === 'vtt' ? parseVtt(text, sourceId, notes)
+        : format === 'srt' ? parseSrt(text, sourceId, notes)
           : format === 'transcript_txt' ? parseTranscriptText(text, sourceId)
             : parsePlainText(text, sourceId, format === 'md');
-    return segments.length ? { status: 'ok', format, segments, warnings: [] } : { status: 'empty', format, message: 'No text was found.' };
+    const warnings = format === 'vtt' || format === 'srt' || format === 'transcript_txt' ? transcriptWarnings(segments, notes) : [];
+    return segments.length ? { status: 'ok', format, segments, warnings } : { status: 'empty', format, message: 'No text was found.' };
   } catch (err) {
+    // pdf.js names a file it cannot open without a password so; its message is not shown.
+    if ((err as { name?: string } | null)?.name === 'PasswordException') return { status: 'error', format: 'pdf', message: READER_WORDS.password };
     const message = err instanceof ZipError ? `The file could not be opened: ${err.message}` : `The file could not be read: ${(err as Error).message}`;
     return { status: 'error', format: 'unknown', message };
   }

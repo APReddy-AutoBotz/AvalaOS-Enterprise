@@ -4,6 +4,7 @@ import React from 'react';
 import type { Invite, JourneyStore, Person, Workspace } from '../store/types.ts';
 import { ROLES, describeAudit, roleOf, validateEmail, type AuditEntry, type RoleDef } from '../../domain/people/roles.ts';
 import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, troubleOf, when } from '../ui.tsx';
+import { REQUIRED, requiredTrouble } from '../../domain/site/twoStepRequired.ts';
 
 const choice = (r: RoleDef) => ({ access: r.access, job: r.job, canApprove: r.canApprove });
 
@@ -34,6 +35,19 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
     } catch (e) { setError(troubleOf(e)); }
   }, [store, workspace.id, isAdmin]);
   React.useEffect(() => { load(); }, [load]);
+  // Who is looking, so the row of their own has no "Remove their two-step sign-in" (their own is in Settings → You).
+  const [meId, setMeId] = React.useState<string | null>(null);
+  React.useEffect(() => { store.currentUser().then(me => setMeId(me?.id ?? null), () => setMeId(null)); }, [store]);
+  // An admin removing another member's authenticator apps, for a person who lost their phone (journey-invite).
+  const removeTwoStep = async (m: Person) => {
+    if (!window.confirm(REQUIRED.removeAsk(m.name))) return;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const { removed } = await store.removeTwoStepOf(workspace.id, m.userId);
+      setNotice(removed > 0 ? REQUIRED.removed(m.name, removed) : REQUIRED.noneToRemove(m.name));
+      await load();
+    } catch (e) { setError(requiredTrouble(e) ?? troubleOf(e)); } finally { setBusy(false); }
+  };
 
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true); setError(null); setNotice(null);
@@ -77,6 +91,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
                 {isAdmin
                   ? <RoleSelect label={`Role of ${m.name}`} value={role.key} disabled={busy} onChange={k => run(() => store.changePerson(workspace.id, m.userId, choice(ROLES.find(r => r.key === k)!)))} />
                   : <Tag>{role.label}</Tag>}
+                {isAdmin && meId && m.userId !== meId && <Button variant="ghost" disabled={busy} aria-label={`${REQUIRED.removeTheirs}: ${m.name}`} onClick={() => void removeTwoStep(m)}>{REQUIRED.removeTheirs}</Button>}
                 {isAdmin && <Button variant="ghost" disabled={busy} aria-label={`Remove ${m.name}`} onClick={() => { if (window.confirm(`Remove ${m.name} from ${workspace.name}? Their board items stay, unassigned.`)) run(() => store.removePerson(workspace.id, m.userId)); }}>Remove</Button>}
               </li>
             );

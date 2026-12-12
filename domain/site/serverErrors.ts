@@ -82,6 +82,8 @@ export const OUR_CODES: ReadonlySet<string> = new Set([
   'MODEL_INVALID', 'NAME_INVALID', 'NOTHING_SELECTED', 'NOTHING_TO_APPROVE', 'NOT_EDITABLE', 'NOT_FOUND', 'NOT_SELECTED',
   'PATCH_INVALID', 'PATCH_PATH_NOT_FOUND', 'PATCH_TEST_FAILED', 'PATCH_TOO_LARGE', 'REASON_NOT_TAKEN', 'REASON_REQUIRED',
   'REASON_TOO_LONG', 'RELOAD_TO_APPROVE', 'TOO_MANY', 'VERSION_CONFLICT', 'VERSION_INVALID',
+  // Two-step sign-in required (migration two_step_required), on a line of its own so other pull requests' codes merge.
+  'CODE_NEEDED', 'OWN_ACCOUNT',
 ]);
 
 /** The word in capitals at the start of a message ("TIMEOUT: …", "NO_STEPS …"); kept only when it is one of ours. */

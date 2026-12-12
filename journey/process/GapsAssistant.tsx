@@ -29,6 +29,8 @@ import { closedGaps } from '../../domain/questions/closedGaps.ts';
 import { earlierAnswers, NO_WAY_IN, NO_WAY_IN_LABEL, waysMissing, waysRecordLine } from '../../domain/questions/ways.ts';
 import type { GapsMode } from './openGaps.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 
 const GROUP_TONE: Record<QGroup, string> = { decides: 'bg-[#002C4B] text-white', signoff: 'bg-sky-100 text-sky-900', detail: 'bg-slate-100 text-slate-700' };
 const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
@@ -48,7 +50,10 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
   const [before, setBefore] = React.useState<ProcessModel | null>(null);
   const sendRef = React.useRef<HTMLDivElement>(null);
   const [reply, setReply] = React.useState<ImportedReply | null>(null);
-  const ai = Boolean(notes?.aiAvailable && canEdit);
+  // With the workspace keeping a person's words from the AI, nothing here reads them: no "Several at once", no "Fill in
+  // from my answer", no microphone, each with its line (night of 11 to 12 December 2026, block 1).
+  const kept = useKeptOn(notes?.store, notes?.workspaceId) === true && Boolean(notes?.aiAvailable && canEdit);
+  const ai = Boolean(notes?.aiAvailable && canEdit) && !kept;
   // The first list (part D): only what people must answer is asked first; answers found in the sources are confirmed; the rest waits.
   const { plan, found, triage: t, look, looking } = useQuestionPlan(processId, model);
   const [view, setView] = React.useState<View | null>(null);
@@ -114,7 +119,7 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h4 className="font-display text-lg font-semibold text-slate-900">Replies from {reply.label}</h4>
-              <p className="mt-1 text-sm text-slate-600" data-testid="pack-reply-count">{reply.answered ? `${reply.answered} answered ${reply.answered === 1 ? 'row' : 'rows'} read from the file.` : 'No answered rows; the whole reply is read as notes.'} {ai ? 'Check what each answer settles before saving.' : 'Matching answers to questions needs the AI service, which is not available here; the replies are shown so you can answer each question yourself.'}</p>
+              <p className="mt-1 text-sm text-slate-600" data-testid="pack-reply-count">{reply.answered ? `${reply.answered} answered ${reply.answered === 1 ? 'row' : 'rows'} read from the file.` : 'No answered rows; the whole reply is read as notes.'} {ai ? 'Check what each answer settles before saving.' : kept ? KEPT_LINES.several : 'Matching answers to questions needs the AI service, which is not available here; the replies are shown so you can answer each question yourself.'}</p>
             </div>
             <button type="button" className="text-sm text-slate-600 hover:underline" onClick={() => setReply(null)}>Close</button>
           </div>
@@ -153,6 +158,7 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
                 ))}
               </div>
             )}
+            {kept && <div className="mb-5"><KeptLine line={KEPT_LINES.several} testId="kept-several" /></div>}
             {scope === 'several' && ai ? (
               <>
                 <h4 className="font-display text-lg font-semibold text-slate-900">{list.length === 1 ? 'Answer the question listed' : `Answer any of the ${list.length} questions listed`}</h4>
@@ -160,7 +166,7 @@ export function GapsAssistant({ processId, model, editor, canEdit, onClose, note
                 <SeveralAnswers model={model} items={list} editor={editor} ctx={notes!} onSaved={setBefore} />
               </>
             ) : (
-              <QuestionCard key={item.key} item={item} model={model} canEdit={canEdit} position={`${at + 1} of ${list.length}`} notes={ai ? notes : undefined} waits={shown === 'wait' ? holdReason(plan.held[item.key]) : ''}
+              <QuestionCard key={item.key} item={item} model={model} canEdit={canEdit} position={`${at + 1} of ${list.length}`} notes={ai ? notes : undefined} kept={kept} waits={shown === 'wait' ? holdReason(plan.held[item.key]) : ''}
                 focusOnShow={afterSave.current}
                 onApply={async (op, summary) => {
                   // Night 2, item 2: what was saved is read out, and the next question takes the focus (it was lost
@@ -265,8 +271,10 @@ function MeetingResultPanel({ before, after, onSend, onClose }: { before: Proces
   );
 }
 
-function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack, notes, waits, focusOnShow }: {
+function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack, notes, waits, focusOnShow, kept = false }: {
   key?: React.Key; item: TriageItem; model: ProcessModel; canEdit: boolean; position: string; notes?: NotesContext; waits?: string;
+  /** The workspace keeps a person's words from the AI: say so in place of reading them. */
+  kept?: boolean;
   onApply: (op: Op, summary: string) => Promise<boolean>; onSkip: () => void; onBack?: () => void; focusOnShow?: boolean;
 }) {
   const voice = useVoice(notes?.store, notes?.workspaceId);
@@ -368,9 +376,10 @@ function QuestionCard({ item, model, canEdit, position, onApply, onSkip, onBack,
               <AnswerBox label={notes ? 'Or say it' : 'Note (optional)'} value={said} onChange={setSaid} onSpoken={() => setSpoken(true)} rows={2} sent={Boolean(notes)} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
                 placeholder={notes ? 'Or type or say the answer in your own words, then press Fill in' : 'Anything worth recording with the answer'} />
               {notes && <div className="-mt-1 flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={!said.trim() || filling === 'Reading your answer…'} onClick={fill}>Fill in from my answer</Button><span className="text-xs text-slate-600" role="status">{filling ?? ''}</span></div>}
+              {kept && <KeptLine line={KEPT_LINES.fill} testId="kept-fill" />}
             </div>
           ) : (
-            <AnswerBox label="Answer" value={text} onChange={setText} onSpoken={() => setSpoken(true)} rows={4} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : {})}
+            <AnswerBox label="Answer" value={text} onChange={setText} onSpoken={() => setSpoken(true)} rows={4} {...(notes ? voiceProps(voice, notes.store, notes.workspaceId) : kept ? { voiceLine: KEPT_LINES.voice } : {})}
               placeholder="Type the answer as you would say it, or press the microphone and speak" />
           )}
           <div className="flex flex-wrap items-center gap-2">

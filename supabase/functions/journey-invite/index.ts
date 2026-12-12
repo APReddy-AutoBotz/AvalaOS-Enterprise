@@ -1,6 +1,11 @@
-// journey-invite: sends the invitation email for an open invitation.
+// journey-invite: sends the invitation email for an open invitation, and removes a member's two-step sign-in.
 //
 // POST { workspaceId, email } -> { ok: true, sent: true, id }
+// POST { action: 'remove-two-step', workspaceId, userId } -> { ok: true, removed }
+//   An admin of the workspace who has given their own code removes another member's authenticator apps, for a
+//   person who lost their phone (migration two_step_required). The database decides who may (two_step_removal_allowed,
+//   asked as the caller) and records it in the audit trail (record_two_step_removed, as the caller). Only the removal
+//   itself uses the project's secret key, because Supabase's admin call needs it; nothing else here does.
 //
 // The caller's own token decides access: list_people returns invitations only to admins, and the caller
 // must be an admin member of the workspace. The email is built by domain/people/inviteEmail.ts and sent
@@ -13,6 +18,7 @@ import { logReason, monitorSend, watchServer } from '../../../domain/site/server
 import { inviteEmail } from '../../../domain/people/inviteEmail.ts';
 import { INVITE_SEND_LIMIT, inviteLimitWords, readAdmit } from '../../../domain/people/inviteLimit.ts';
 import { validateEmail, type AccessLevel, type Job } from '../../../domain/people/roles.ts';
+import { factorIdsToRemove } from '../../../domain/site/twoStepRequired.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SUPABASE_URL = env('SUPABASE_URL');
@@ -25,6 +31,8 @@ function pickKey(jsonVar: string, legacyVar: string): string {
   return env(legacyVar);
 }
 const PUBLISHABLE_KEY = pickKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY');
+// Only for Supabase's admin call that removes a person's authenticator apps (removeTwoStep below).
+const SECRET_KEY = pickKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY');
 
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -44,7 +52,8 @@ Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), envi
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
 
-  const body = await req.json().catch(() => null) as { workspaceId?: unknown; email?: unknown } | null;
+  const body = await req.json().catch(() => null) as { action?: unknown; workspaceId?: unknown; email?: unknown; userId?: unknown } | null;
+  if (body?.action === 'remove-two-step') return await removeTwoStep(req, body);
   const workspaceId = typeof body?.workspaceId === 'string' && UUID.test(body.workspaceId) ? body.workspaceId : null;
   if (!workspaceId) return fail(400, 'BAD_REQUEST', 'workspaceId must be a workspace id.');
   let email: string;
@@ -114,3 +123,54 @@ Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), envi
   }
   return reply(200, { ok: true, sent: true, id: result?.id ?? null });
 }), env('ALLOWED_ORIGIN')));
+
+/**
+ * The database's refusal, by the code its message starts with. PostgREST answers 404 both for a function that is not
+ * there yet (its own code PGRST202: the migration is not applied) and for the database's "not a member" (P0002).
+ */
+async function refusal(res: Response): Promise<Response> {
+  const said = await res.json().catch(() => null) as { code?: unknown; message?: unknown } | null;
+  if (said?.code === 'PGRST202') return fail(501, 'NOT_AVAILABLE', 'This is not available yet.');
+  const code = typeof said?.message === 'string' ? said.message.split(':')[0] : '';
+  if (code === 'CODE_NEEDED') return fail(403, 'CODE_NEEDED', 'Sign in with the code from your own authenticator app first.');
+  if (code === 'OWN_ACCOUNT') return fail(400, 'OWN_ACCOUNT', 'Remove your own two-step sign-in in Settings, You.');
+  if (code === 'NOT_FOUND') return fail(404, 'NOT_FOUND', 'That person is not a member of this workspace.');
+  return fail(403, 'FORBIDDEN', 'Only an admin of this workspace can do this.');
+}
+
+async function removeTwoStep(req: Request, body: { workspaceId?: unknown; userId?: unknown }): Promise<Response> {
+  const workspaceId = typeof body.workspaceId === 'string' && UUID.test(body.workspaceId) ? body.workspaceId : null;
+  const userId = typeof body.userId === 'string' && UUID.test(body.userId) ? body.userId : null;
+  if (!workspaceId || !userId) return fail(400, 'BAD_REQUEST', 'workspaceId and userId must be ids.');
+  if (!SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!auth.startsWith('Bearer ')) return fail(401, 'UNAUTHENTICATED', 'Sign in again.');
+  const asCaller = { apikey: PUBLISHABLE_KEY, Authorization: auth, 'Content-Type': 'application/json' };
+  const args = JSON.stringify({ target_workspace: workspaceId, target_user: userId });
+
+  // 1. The database decides, as the caller: an admin of the workspace, with their own code given, about another member.
+  const allowed = await fetch(`${SUPABASE_URL}/rest/v1/rpc/two_step_removal_allowed`, { method: 'POST', headers: asCaller, body: args });
+  if (!allowed.ok) return refusal(allowed);
+
+  // 2. Supabase's admin call, with the secret key: every authenticator app of that person. Removing a confirmed one
+  //    signs them out everywhere.
+  const admin = { apikey: SECRET_KEY, ...(SECRET_KEY.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${SECRET_KEY}` }) };
+  const listed = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}/factors`, { headers: admin });
+  if (!listed.ok) { console.error('two-step factors could not be listed', listed.status); return fail(502, 'FAILED', 'This could not be done just now. Try again in a minute.'); }
+  const ids = factorIdsToRemove(await listed.json().catch(() => null));
+  let removed = 0;
+  for (const id of ids) {
+    const gone = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}/factors/${id}`, { method: 'DELETE', headers: admin });
+    if (gone.ok) removed++; else console.error('a two-step factor could not be removed', gone.status);
+  }
+
+  // 3. Recorded in the workspace's audit trail, as the caller, when anything was removed.
+  if (removed > 0) {
+    const recorded = await fetch(`${SUPABASE_URL}/rest/v1/rpc/record_two_step_removed`, {
+      method: 'POST', headers: asCaller, body: JSON.stringify({ target_workspace: workspaceId, target_user: userId, removed }),
+    });
+    if (!recorded.ok) console.error('two-step removal not recorded', recorded.status);
+  }
+  if (removed < ids.length) return fail(502, 'FAILED', `Only ${removed} of ${ids.length} could be removed. Try again in a minute.`);
+  return reply(200, { ok: true, removed });
+}

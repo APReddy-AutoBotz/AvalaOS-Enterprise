@@ -5,11 +5,10 @@
 // linked requirements, and warns when a requirement changed after the item was confirmed; the item
 // itself is never changed for you.
 import React from 'react';
-import type { JourneyStore, Member, Workspace } from '../store/types.ts';
+import type { JourneyStore, Member, RequirementCode, Workspace } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
-import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
 import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
@@ -33,7 +32,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
   const [projects, setProjects] = React.useState<Project[] | null>(null);
   const [items, setItems] = React.useState<WorkItem[] | null>(null);
-  const [reqs, setReqs] = React.useState<Record<string, StoredRequirement[]>>({});
+  const [reqs, setReqs] = React.useState<Record<string, RequirementCode[]>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [newName, setNewName] = React.useState('');
@@ -83,9 +82,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     store.listSprints(project.id).then(list => { setSprints(list); setView(defaultView(list)); }).catch(() => { setSprints([]); setView('all'); });
     store.listWorkItems(project.id).then(async list => {
       setItems(list);
-      const procs = [...new Set(list.map(i => i.processId).filter((x): x is string => Boolean(x)))];
-      const all = await Promise.all(procs.map(p => store.listRequirements(p).then(r => [p, r] as const)));
-      setReqs(Object.fromEntries(all));
+      // What the cards show of requirements, for the whole workspace in one read (round 3 of 11 to 12 December 2026).
+      if (list.some(i => i.processId)) setReqs(await store.listRequirementCodes(ws.current.id));
     }).catch(e => setError(troubleOf(e)));
   }, [store, project]);
 
@@ -343,7 +341,7 @@ function useAutosize(value: string) {
   return ref;
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
   const modal = React.useRef<HTMLElement>(null);
   useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);
