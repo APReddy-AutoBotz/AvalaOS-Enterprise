@@ -76,8 +76,25 @@ export function planFlowEdits(model: ProcessModel, drawn: FlowGraph): FlowPlan {
   const included = new Set(nodes.map(n => n.ref));
   const labelOf = (ref: string) => { const n = nodes.find(x => x.ref === ref)!; return n.id ? (model.steps.find(s => s.id === n.id)?.name ?? model.gateways.find(g => g.id === n.id)?.question ?? model.events.find(e => e.id === n.id)?.name ?? n.name) : n.name; };
   const flows: FlowStructure['flows'] = [];
+  // Two paths drawn between the same two shapes (deleting a step on the canvas joins its neighbours, even where they
+  // were already joined) are saved as one: the process holds one path per pair. The one already in the process
+  // between them is kept, else the first drawn; the review says so.
+  const pairOf = (e: { from: string; to: string }) => `${e.from}>${e.to}`;
+  const drawnEdges = drawn.edges.filter(e => !e.id.endsWith('__attached'));
+  const keptPath = new Map<string, (typeof drawnEdges)[number]>();
+  for (const e of drawnEdges) {
+    const have = keptPath.get(pairOf(e));
+    const existing = (x: typeof e) => { const id = modelId(x.id); const f = id && model.flows.find(y => y.id === id); return Boolean(f && modelId(x.from) === f.from && modelId(x.to) === f.to); };
+    if (!have || (!existing(have) && existing(e))) keptPath.set(pairOf(e), e);
+  }
+  for (const e of drawnEdges) {
+    if (keptPath.get(pairOf(e)) === e || !included.has(e.from) || !included.has(e.to)) continue;
+    const k = keptPath.get(pairOf(e))!;
+    warnings.push(`Two paths are drawn from ${name(labelOf(e.from))} to ${name(labelOf(e.to))}: they are saved as one${k.label ? `, labelled ${name(k.label)}` : ''}.`);
+  }
   for (const e of drawn.edges) {
     if (e.id.endsWith('__attached')) continue;
+    if (keptPath.get(pairOf(e)) !== e) continue;
     if (!included.has(e.from) || !included.has(e.to)) { if (drawn.nodes.some(n => n.id === e.from) && drawn.nodes.some(n => n.id === e.to)) warnings.push('A flow to an unnamed element is left out.'); continue; }
     const from = nodes.find(n => n.ref === e.from)!, to = nodes.find(n => n.ref === e.to)!;
     const id = modelId(e.id);
