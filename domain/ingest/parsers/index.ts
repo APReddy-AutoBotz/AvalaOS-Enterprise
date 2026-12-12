@@ -90,6 +90,10 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     }
     // Named .vsdx but not a ZIP at all (an image or a text file renamed): not a Visio drawing, rather than "damaged".
     if (e === 'vsdx' || e === 'vsdm') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.notVisio };
+    // Named .docx or .xlsx but not a ZIP at all (damaged, cut short, or a text file renamed): refused in the same words as
+    // a damaged Word or Excel file, never read as plain text and kept as a source of the wrong kind.
+    if (e === 'docx' || e === 'docm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a Word document') };
+    if (e === 'xlsx' || e === 'xlsm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('an Excel workbook') };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }

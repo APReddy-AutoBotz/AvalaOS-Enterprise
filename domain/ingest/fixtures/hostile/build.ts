@@ -160,5 +160,11 @@ export const HOSTILE: Record<string, HostileCase> = {
   'BPMN, cut short': { file: () => ['cut.bpmn', cutShort(text('<definitions><process id="p"><startEvent id="s" name="Start"/><task id="t" name="Made-up task"/><sequenceFlow id="f" sourceRef="s" targetRef="t"/></process></definitions>'), 0.6)], status: 'error', says: /damaged or cut short, so it could not be read as a BPMN diagram/ },
   'Transcript, cut short': { file: () => ['cut.vtt', cutShort(text('WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nAnna: Made-up words about the work.\n\n00:00:05.000 --> 00:00:09.000\nBen: More made-up words.\n'), 0.7)], status: 'ok' },
   // Random bytes under each name.
-  ...Object.fromEntries(['docx', 'xlsx', 'pdf', 'vtt', 'srt', 'txt', 'drawio', 'bpmn', 'vsdx'].map(e => [`Random bytes named .${e}`, { file: () => [`random.${e}`, randomBytes(200_000)] as [string, Uint8Array], status: e === 'pdf' ? 'error' : 'unsupported' }])),
+  // Named .docx or .xlsx but no ZIP at all: damaged as far as anyone can tell, in the damaged file's own words (agreed with
+  // #470, which refuses a text file so named the same way, 12 December 2026).
+  ...Object.fromEntries(['docx', 'xlsx', 'pdf', 'vtt', 'srt', 'txt', 'drawio', 'bpmn', 'vsdx'].map(e => [`Random bytes named .${e}`, {
+    file: () => [`random.${e}`, randomBytes(200_000)] as [string, Uint8Array],
+    status: e === 'pdf' || e === 'docx' || e === 'xlsx' ? 'error' : 'unsupported',
+    ...(e === 'docx' ? { says: /damaged or cut short, so it could not be read as a Word document/ } : e === 'xlsx' ? { says: /damaged or cut short, so it could not be read as an Excel workbook/ } : {}),
+  }])),
 };

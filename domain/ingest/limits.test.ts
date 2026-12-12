@@ -92,3 +92,16 @@ test('a reading that waits on work that never ends is stopped after READ_LIMITS.
   assert.equal(await withinTime(Promise.resolve(quick), 50), quick);
   assert.match(LIMIT_WORDS.tookTooLong, new RegExp(`${READ_LIMITS.readSeconds} seconds`));
 });
+
+// #447 and #470 agreed one answer (12 December 2026): a file named .docx or .xlsx with no ZIP inside is refused in the
+// damaged file's words, whether it is random bytes (here) or a text file renamed (#470). The two lines must not drift.
+test('a .docx or .xlsx with no ZIP inside is told what a damaged one is told, in the same words', async () => {
+  const { READER_WORDS } = await import('./parsers/words.ts');
+  for (const [e, kind] of [['docx', 'a Word document'], ['xlsx', 'an Excel workbook']] as const) {
+    assert.equal(READER_WORDS.notWhole(kind), LIMIT_WORDS.damaged(kindOf(e)));
+    for (const bytes of [new TextEncoder().encode('Made-up words, not a Word file.'), new Uint8Array([0x00, 0x13, 0x37, 0x00, 0xff])]) {
+      const r = await parseFile({ name: `made-up.${e}`, bytes, sourceId: 'doc-1' });
+      assert.deepEqual([r.status, (r as { message?: string }).message], ['error', LIMIT_WORDS.damaged(kindOf(e))], e);
+    }
+  }
+});
