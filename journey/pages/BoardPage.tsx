@@ -10,6 +10,7 @@ import type { Nav } from '../JourneyApp.tsx';
 import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
+import { withFull } from '../../domain/workitems/cards.ts';
 import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
@@ -53,6 +54,10 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const [importing, setImporting] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [me, setMe] = React.useState('');
+  // The items read whole (block 3 of 12 to 13 December 2026): a board reads its cards without their long texts, and an
+  // item's panel reads its own when it opens. An item saved here comes back whole too.
+  const [whole, setWhole] = React.useState<Set<string>>(new Set());
+  const [textError, setTextError] = React.useState<string | null>(null);
   React.useEffect(() => { store.currentUser().then(u => setMe(u?.id ?? '')).catch(() => {}); }, [store]);
 
   React.useEffect(() => {
@@ -80,24 +85,39 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   React.useEffect(() => {
     if (!project) { setItems(null); return; }
     store.listSprints(project.id).then(list => { setSprints(list); setView(defaultView(list)); }).catch(() => { setSprints([]); setView('all'); });
-    store.listWorkItems(project.id).then(async list => {
-      setItems(list);
+    store.listBoardCards(project.id).then(async list => {
+      setItems(list); setWhole(new Set());
       // What the cards show of requirements, for the whole workspace in one read (round 3 of 11 to 12 December 2026).
       if (list.some(i => i.processId)) setReqs(await store.listRequirementCodes(ws.current.id));
     }).catch(e => setError(troubleOf(e)));
   }, [store, project]);
 
+  // An item's panel reads the item whole when it opens: the cards hold no description and no criteria.
+  React.useEffect(() => {
+    if (!itemId || !items || whole.has(itemId) || !items.some(i => i.id === itemId)) return;
+    let live = true;
+    setTextError(null);
+    store.getWorkItem(itemId).then(full => {
+      if (!live) return;
+      if (full) { setItems(cur => withFull(cur ?? [], full)); setWhole(w => new Set([...w, full.id])); }
+      else setTextError(ITEM_GONE);
+    }).catch(x => { if (live) setTextError(troubleOf(x)); });
+    return () => { live = false; };
+  }, [store, itemId, items, whole]);
+
   const update = async (item: WorkItem, e: WorkItemEdit) => {
     setError(null);
     try {
       const next = await store.updateWorkItem(item.id, validateEdit(item, e, items ?? []));
-      setItems(cur => (cur ?? []).map(x => (x.id === item.id ? next : x)));
+      setItems(cur => withFull(cur ?? [], next));
+      setWhole(w => new Set([...w, next.id]));
     } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
   const addItem = async (n: Parameters<typeof validateNewItem>[0]) => {
     if (!project) return;
     const created = await store.createWorkItem(project.id, validateNewItem(n, items ?? []));
     setItems(cur => [...(cur ?? []), created]);
+    setWhole(w => new Set([...w, created.id]));
     setCreating(false);
   };
   const remove = async (item: WorkItem) => {
@@ -128,7 +148,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     && (!q || i.title.toLowerCase().includes(q) || i.requirements.some(c => c.toLowerCase().includes(q)) || TYPE[i.type].label.toLowerCase() === q || (nameOf(i.ownerId) ?? '').toLowerCase().includes(q) || (i.labels ?? []).some(l => l.toLowerCase() === q));
   const filtering = Boolean(q || who || label || view !== 'all');
   const shownSprint = sprints.find(x => x.id === view) ?? null;
-  const reloadItems = async () => { if (project) setItems(await store.listWorkItems(project.id)); };
+  const reloadItems = async () => { if (project) { setItems(await store.listBoardCards(project.id)); setWhole(new Set()); } };
   const completeSprint = async (sp: Sprint, moveTo: string | null) => {
     await store.closeSprint(sp.id, moveTo);
     if (project) setSprints(await store.listSprints(project.id));
@@ -194,7 +214,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
                       ['Azure DevOps', 'azure-devops', toAzureCsv, 'In Azure Boards, open Queries and choose Import work items (Agile process). An epic arrives as a Feature, a story as a User Story, its tasks as a Task. Azure creates every item as New, so the status is in the tags.'],
                     ] as const).map(([label, slug, build, how]) => (
                       <div key={slug} className="rounded-lg bg-slate-50 p-3">
-                        <Button variant="secondary" onClick={() => download(`${fileName(project.name)}-${slug}.csv`, build(items, id => members.find(m => m.userId === id)?.name ?? null))}>Download for {label} (CSV)</Button>
+                        {/* The file holds every item whole: the cards hold no descriptions or criteria, so it reads them first. */}
+                        <Button variant="secondary" onClick={() => void store.listWorkItems(project.id).then(full => download(`${fileName(project.name)}-${slug}.csv`, build(full, id => members.find(m => m.userId === id)?.name ?? null))).catch(x => setError(troubleOf(x)))}>Download for {label} (CSV)</Button>
                         <p className="mt-2 text-xs leading-5 text-slate-600">{how}</p>
                       </div>
                     ))}
@@ -315,7 +336,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {importing && project && <JiraImportDialog store={store} projectId={project.id} projectName={project.name} members={members} onClose={() => setImporting(false)}
         onDone={async n => { setImporting(false); setView('all'); await reloadItems(); setNotice(`${n} ${n === 1 ? 'item' : 'items'} imported from Jira into ${project.name}.`); }} />}
       {creating && project && items && <NewItemDialog items={items} members={members} onAdd={addItem} onClose={() => setCreating(false)} />}
-      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {open && project && items && !whole.has(open.id) && <OpeningItem title={open.title} error={textError} onClose={() => nav.go({ page: 'board', projectId: project.id })} />}
+      {open && project && items && whole.has(open.id) && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
     </section>
   );
 }
@@ -339,6 +361,21 @@ function useAutosize(value: string) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
   React.useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = '0px'; el.style.height = `${el.scrollHeight}px`; } }, [value]);
   return ref;
+}
+
+/** Said when an item's own read finds nothing: deleted by someone else since the board was read. */
+const ITEM_GONE = 'This item could not be opened: it may have been deleted since the board was read. Reload the board.';
+
+/** The item's panel while it reads the item whole (block 3 of 12 to 13 December 2026), or why it could not. */
+function OpeningItem({ title, error, onClose }: { title: string; error: string | null; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/25" onClick={onClose}>
+      <aside role="dialog" aria-modal="true" aria-label={title} aria-busy={!error} className="flex h-full w-full max-w-[44rem] flex-col bg-white p-6" onClick={e => e.stopPropagation()} data-testid="item-opening">
+        <p className="text-sm font-semibold text-slate-900">{title}</p>
+        {error ? <><p className="mt-3 text-sm text-red-700" role="alert">{error}</p><div className="mt-3"><Button variant="secondary" onClick={onClose}>Close</Button></div></> : <Spinner label="Opening the item" />}
+      </aside>
+    </div>
+  );
 }
 
 function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {

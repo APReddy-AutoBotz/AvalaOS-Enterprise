@@ -23,6 +23,7 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { validateModules } from '../../domain/workspace/modules.ts';
@@ -705,6 +706,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listWorkItems(projectId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
+    },
+    async listBoardCards(projectId) {
+      return (await this.listWorkItems(projectId)).map(asCard);
+    },
+    async getWorkItem(itemId) {
+      requireMe();
+      const i = (state.workItems ?? []).find(x => x.id === itemId);
+      return i ? structuredClone(i) : null;
     },
     async listOwnWorkItems(projectIds, userId) {
       requireMe();
