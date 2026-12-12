@@ -10,6 +10,10 @@
 //   made up.
 // - HR: employee onboarding from a workshop transcript, the SOP and a short policy (eval/corpus/onboarding),
 //   documented as it is.
+// - Decided: customer refunds (eval/corpus/refunds: the SOP, the flowchart and a review call) added with how it will
+//   be built already decided, rule-based RPA, through to its documents (second pass of 12 December 2026).
+// - A tool: a visitor badge request tool to be built, work not done today (eval/corpus/badge-tool: a requirements
+//   note and the kickoff call), the brief said by a person, through to its documents.
 //
 // `journeys.test.ts` walks each stage in the domain; tests/e2e/journey-finance.spec.ts and journey-onboarding.spec.ts
 // walk the screens.
@@ -40,6 +44,29 @@ export const ONBOARDING: Journey = {
   ],
 };
 
+export const DECIDED: Journey = {
+  process: 'Customer refunds',
+  caseDir: 'eval/corpus/refunds',
+  files: [
+    { path: 'eval/corpus/refunds/sources/01-SOP-CS-RF-003-customer-refunds.docx', key: 'doc-1', caseId: 'sop' },
+    { path: 'eval/corpus/refunds/sources/02-Refunds-AsIs.drawio', key: 'flow-1', caseId: 'flow' },
+    { path: 'eval/corpus/refunds/sources/03-refunds-review-call-2026-11-24.txt', key: 'doc-2', caseId: 'call-1' },
+  ],
+};
+/** How it will be built, as the person says when the process is added. */
+export const DECIDED_APPROACH = { approach: 'rpa' as const, label: 'Rule-based RPA', reason: 'Made-up reason: the company runs one RPA platform for every finance process' };
+
+export const TOOL: Journey = {
+  process: 'Visitor badge requests',
+  caseDir: 'eval/corpus/badge-tool',
+  files: [
+    { path: 'eval/corpus/badge-tool/sources/01-visitor-badge-tool-requirements-note.docx', key: 'doc-1', caseId: 'req' },
+    { path: 'eval/corpus/badge-tool/sources/02-visitor-badge-tool-kickoff-2026-12-02.vtt', key: 'call-1', caseId: 'call-1' },
+  ],
+};
+/** What a person says in The brief for the tool: not done today, a tool to be built, and which application it is. */
+export const TOOL_BRIEF = { doneToday: 'no' as const, kind: 'tool' as const, building: 'sys-tool', buildingName: 'Visitor badge tool' };
+
 /**
  * The reading the AI is stood in for with: the case's hand-checked model, with each quote's source renamed to the key
  * of the file added, and the quotes from the case's other files (not added on this journey) left out.
@@ -59,5 +86,8 @@ export function readingFor(journey: Journey, gold: ProcessModel): ProcessModel {
     }
     return v;
   };
-  return walk(structuredClone(gold)) as ProcessModel;
+  const reading = walk(structuredClone(gold)) as ProcessModel;
+  // The extraction does not read the brief (the `readBrief` task does, when a person asks): a reading brings none.
+  delete reading.meta.brief;
+  return reading;
 }
