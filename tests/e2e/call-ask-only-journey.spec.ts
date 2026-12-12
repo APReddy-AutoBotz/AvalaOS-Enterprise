@@ -3,12 +3,12 @@
 // added in the review and read by the stand-in, Save, and then where the call shows afterwards: the Sources, History's
 // line for its Save, the evidence pack's "Questions answered" and "Calls", and the effort scorecard. Every transcript
 // and name here is made up for Avala OS. What the journey found is in the third chat's report
-// (`claude/long-day-third-chat-13-dec.md`, block 2); where this test holds today's behaviour that the report names as a
-// finding, the line says so.
+// (`claude/long-day-third-chat-13-dec.md`, block 2); two of them are fixed since (block 3 of the second pass): History
+// names the call, its transcript and where the answer came from, and "Calls" lists the call. The third is held as it is.
 import fs from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { CALL_WORDS as W } from '../../domain/meeting/words.ts';
+import { CALL_WORDS as W, readCallSummary } from '../../domain/meeting/words.ts';
 import { HOW_TRANSCRIPT } from '../../domain/docs/answeredQuestions.ts';
 import { CALLS_WORDS } from '../../domain/docs/evidenceCalls.ts';
 
@@ -115,7 +115,13 @@ test('a whole Ask only call: briefing, call, transcript, review, Save; then Sour
   // History's own line for a call, with what was planned and who took part; no notes named, since none were kept.
   expect(line).toMatch(/^Call of [^(]+\(30 minutes planned, with Process owner or SME\): 1 answer, \d+ questions? kept open, 1 left with someone/);
   expect(line).not.toContain('Notes kept as');
-  expect(line).toContain(SLA);
+  // An Ask only call keeps no notes, so the line names the call and its transcript (block 3 of 12 December 2026's
+  // second pass), and says the answer came from the transcript.
+  const read = readCallSummary(line)!;
+  expect(read.asked).toMatch(/^Call(?: by .+)?, \d{1,2} [A-Za-z]+ \d{4}, \d{2}:\d{2} to \d{2}:\d{2}$/);
+  expect(read.transcript).toBe(kept.key);
+  expect(line).toContain(`${W.historyTranscript}: ${SLA}`);
+  expect(line).not.toContain('Answered from call notes');
   await call.close();
 
   // Sources: the transcript, under its own title.
@@ -126,10 +132,8 @@ test('a whole Ask only call: briefing, call, transcript, review, Save; then Sour
   await page.goto(`${processUrl}/process`);
   await page.getByRole('button', { name: 'History', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'History' });
-  await expect(history).toContainText(line.slice(0, 120));
-  // Finding (report, block 2): History says "Answered from call notes" for an answer read from the transcript; the
-  // line is written by domain/questions/answered.ts (`HOW_HISTORY`), not a call file, so it is reported, not changed.
-  await expect(history).toContainText(`Answered from call notes: ${SLA}`);
+  await expect(history).toContainText(line);
+  await expect(history).not.toContainText('Answered from call notes');
 
   // The evidence pack: "Questions answered" lists the answer, how it was read and the transcript's words, and the
   // question left with Meera.
@@ -141,11 +145,16 @@ test('a whole Ask only call: briefing, call, transcript, review, Save; then Sour
   await expect(row).toContainText(HOW_TRANSCRIPT);
   await expect(row).toContainText(`“${QUOTE}” (${TITLE}, ${kept.key})`);
   await expect(answered.getByRole('row').filter({ hasText: THIRD })).toContainText('Meera');
-  // Finding (report, block 2): "Calls" lists each call whose notes were saved, and an Ask only call keeps none, so the
-  // section says no call's notes were saved and the call is not there.
+  // "Calls" lists the call from History's line: when, what was planned, no notes but the transcript, and what it recorded.
   const calls = page.locator('section#s-8');
   await expect(calls.getByRole('heading', { name: /Calls/ })).toBeVisible();
-  await expect(calls).toContainText(CALLS_WORDS.none);
+  await expect(calls).not.toContainText(CALLS_WORDS.none);
+  await expect(calls).toContainText(CALLS_WORDS.askedIntro);
+  const block = calls.getByRole('table', { name: read.asked! });
+  await expect(block.getByRole('row', { name: /^Notes/ })).toContainText(CALLS_WORDS.askedNotes(kept.key));
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Answered on this call/ })).toContainText('1');
+  await expect(block.getByRole('row', { name: /Left with someone on this call/ })).toContainText('1');
 
   // The effort scorecard: the answer counted, the question left with Meera counted; nothing else moved.
   // Finding (report, block 2, and #446's): an answer read from the meeting's transcript counts as "answered from the

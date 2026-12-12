@@ -8,7 +8,7 @@ import type { Op } from '../questions/answer.ts';
 import type { CallState, CallTranscript } from './kept.ts';
 import { transcriptKey } from './transcript.ts';
 import { rekey } from '../ingest/readAs.ts';
-import { callEdit, callNotesSource, type CallCounts, type NotesSource, type Review, type ReviewContext, type SaveChoice } from './review.ts';
+import { callEdit, callNotesSource, callOwnTitle, type CallCounts, type NotesSource, type Review, type ReviewContext, type SaveChoice } from './review.ts';
 import { CALL_WORDS, callFacts, callSourceFacts } from './words.ts';
 import { troubleWords } from '../site/trouble.ts';
 
@@ -61,6 +61,8 @@ export async function saveCall(a: {
   try {
     const edit = callEdit(a.s, a.review, a.choice, {
       ...a.ctx, source: source ? { ...source, key: key ?? source.key } : null, ...(tChosen ? { transcriptKey: tChosen } : {}),
+      // A call that kept no notes is named by its own title in History's line; a transcript added after Save is not a call of its own.
+      ...(!source && !a.s.afterSave ? { asked: callOwnTitle(a.s, { ...(name ? { by: name } : {}), endedAt: a.endedAt, timeZone: a.ctx.timeZone }) } : {}),
       date: a.date, by: { id: a.by.id, name: name ?? '' }, at: a.at,
     });
     // Nothing to record in the process: the notes are kept with what was planned and who took part, and no edit is
