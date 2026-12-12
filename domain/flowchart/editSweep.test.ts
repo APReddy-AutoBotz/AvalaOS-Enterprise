@@ -168,7 +168,7 @@ test('a decision added, with two labelled paths', async () => {
   }, {
     listed: ['Add the decision "Made-up: over the limit?"', `Connect "Made-up: over the limit?" to "${toName}" (Made-up: no)`, 'Connect "Made-up: over the limit?" to "Invoice returned to vendor" (Made-up: yes)'],
     check: m => assert.ok(m.gateways.some(x => x.question === 'Made-up: over the limit?')),
-    doc: { has: ['Made-up: over the limit?'] },
+    doc: { has: ['Made-up: over the limit?', 'Made-up: yes'] },
     maps: { labels: ['Made-up: over the limit?'], edges: [`Made-up: over the limit? > ${toName} [Made-up: no]`, 'Made-up: over the limit? > Invoice returned to vendor [Made-up: yes]'] },
   });
 });
@@ -187,6 +187,7 @@ test('a path added with its label, between two steps already there', async () =>
   await edit('add a path', g => { g.edges.push({ id: 'Flow_p1', from: VALIDATE.id, to: 'e-returned', label: 'Made-up: vendor blocked' }); }, {
     listed: ['Connect "Validate vendor" to "Invoice returned to vendor" (Made-up: vendor blocked)'],
     check: m => assert.ok(m.flows.some(f => f.from === VALIDATE.id && f.to === 'e-returned' && f.label === 'Made-up: vendor blocked')),
+    doc: { has: ['Made-up: vendor blocked'] },
     maps: { edges: ['Validate vendor > Invoice returned to vendor [Made-up: vendor blocked]'] },
   });
 });
@@ -196,6 +197,7 @@ test('a path relabelled', async () => {
   await edit('relabel a path', g => { g.edges.find(e => e.id === f.id)!.label = 'Made-up: on paper'; }, {
     listed: [`Label the flow from "${gold.gateways.find(x => x.id === f.from)?.question ?? f.from}" to "${gold.steps.find(s => s.id === f.to)?.name ?? f.to}" "Made-up: on paper"`],
     check: m => assert.equal(m.flows.find(x => x.id === f.id)!.label, 'Made-up: on paper'),
+    doc: { has: ['Made-up: on paper'] },
     maps: { edges: [`${gold.gateways.find(x => x.id === f.from)!.question} > ${gold.steps.find(s => s.id === f.to)!.name} [Made-up: on paper]`] },
   });
 });
