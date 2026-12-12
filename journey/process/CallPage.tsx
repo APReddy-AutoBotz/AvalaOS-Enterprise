@@ -437,7 +437,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   if (view === 'unfinished' && call) return shell(
     <section className={cx(CARD, 'p-6')} data-testid="call-unfinished">
       <p className="text-sm text-slate-800">{unfinishedLine(call, nowIso(), ZONE)}</p>
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         {/* An ended call goes back to its review, never to the panel, where End would read the notes again. */}
         <Button onClick={() => { setCall(s => continueCall(s, nowIso())); setView(call.endedAt ? 'review' : 'panel'); }}>{W.continue}</Button>
         <Button variant="secondary" onClick={discard}>{W.discard}</Button>

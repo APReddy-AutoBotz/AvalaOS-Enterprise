@@ -109,14 +109,14 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
                 </label>
                 {a.needsUnit && (
                   <label className="ml-7 mt-1 flex items-center gap-2 text-xs text-slate-700">{W.needsUnit}
-                    <select aria-label="Unit" value={units[a.key] ?? ''} onChange={e => setUnits({ ...units, [a.key]: e.target.value as TimeUnit })} className="rounded border border-slate-300 px-1.5 py-1">
+                    <select aria-label="Unit" value={units[a.key] ?? ''} onChange={e => setUnits({ ...units, [a.key]: e.target.value as TimeUnit })} className="rounded border border-slate-300 px-1.5 py-1 pointer-coarse:min-h-11">
                       <option value="">Choose</option>{UNITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </label>
                 )}
                 {a.needsPeriod && (
                   <label className="ml-7 mt-1 flex items-center gap-2 text-xs text-slate-700">{W.needsPeriod}
-                    <select aria-label="Period" value={periods[a.key] ?? ''} onChange={e => setPeriods({ ...periods, [a.key]: e.target.value })} className="rounded border border-slate-300 px-1.5 py-1">
+                    <select aria-label="Period" value={periods[a.key] ?? ''} onChange={e => setPeriods({ ...periods, [a.key]: e.target.value })} className="rounded border border-slate-300 px-1.5 py-1 pointer-coarse:min-h-11">
                       <option value="">Choose</option>{PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </label>
@@ -145,7 +145,7 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
                 ) : <div className="mt-1 flex flex-wrap gap-2">
                   {c.choices.map(([v, l]) => (
                     <button key={v} type="button" aria-pressed={picks[c.key] === v} onClick={() => setPicks({ ...picks, [c.key]: picks[c.key] === v ? '' : v })}
-                      className={cx('rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ring-inset', picks[c.key] === v ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{l}</button>
+                      className={cx('rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ring-inset pointer-coarse:min-h-11', picks[c.key] === v ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{l}</button>
                   ))}
                 </div>}
               </li>
@@ -159,7 +159,7 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
           <h2 className="text-sm font-semibold text-slate-900">{W.keepOpenHeading(review.keepOpen.length)}</h2>
           <ul className="mt-2 space-y-2">
             {review.keepOpen.map(k => (
-              <li key={k.id}><label className="flex gap-3 text-sm">{box(k.id)}<span><span className="block text-slate-900">{k.question}</span>
+              <li key={k.id}><label className="flex gap-3 text-sm pointer-coarse:min-h-11">{box(k.id)}<span><span className="block text-slate-900">{k.question}</span>
                 {k.quote && <span className="block text-xs italic text-slate-500">{W.quoteAt(k.quote, k.time ?? '')}</span>}
                 {k.asked && <span className="block text-xs text-slate-600">{W.askedNotAnswered}</span>}</span></label></li>
             ))}
@@ -177,14 +177,14 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
       {review.leftWith.length > 0 && (
         <section className={cx(CARD, 'p-5')} data-testid="review-left">
           <h2 className="text-sm font-semibold text-slate-900">{W.leftWithHeading(review.leftWith.length)}</h2>
-          <ul className="mt-2 space-y-2">{review.leftWith.map(l => <li key={l.id}><label className="flex gap-3 text-sm">{box(l.id)}<span>{W.leftWithLine(l.question, l.name)}</span></label></li>)}</ul>
+          <ul className="mt-2 space-y-2">{review.leftWith.map(l => <li key={l.id}><label className="flex gap-3 text-sm pointer-coarse:min-h-11">{box(l.id)}<span>{W.leftWithLine(l.question, l.name)}</span></label></li>)}</ul>
         </section>
       )}
 
       {review.own.length > 0 && (
         <section className={cx(CARD, 'p-5')} data-testid="review-own">
           <h2 className="text-sm font-semibold text-slate-900">{W.ownHeadingReview(review.own.length)}</h2>
-          <ul className="mt-2 space-y-2">{review.own.map(o => <li key={o.id}><label className="flex gap-3 text-sm">{box(o.id)}<span>{o.question}</span></label></li>)}</ul>
+          <ul className="mt-2 space-y-2">{review.own.map(o => <li key={o.id}><label className="flex gap-3 text-sm pointer-coarse:min-h-11">{box(o.id)}<span>{o.question}</span></label></li>)}</ul>
         </section>
       )}
 
@@ -193,7 +193,7 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
           <h2 className="text-sm font-semibold text-slate-900">{W.wantedHeading(review.wanted.length)}</h2>
           <p className="mt-1 text-xs text-slate-600">{W.wantedLine}</p>
           <ul className="mt-2 space-y-2">{review.wanted.map(w => (
-            <li key={w.id}><label className="flex gap-3 text-sm">{box(w.id)}<span><span className="block text-slate-900">{w.excerpt}</span>
+            <li key={w.id}><label className="flex gap-3 text-sm pointer-coarse:min-h-11">{box(w.id)}<span><span className="block text-slate-900">{w.excerpt}</span>
               <span className="block text-xs text-slate-500">{W.noteAt(w.time)}</span></span></label></li>
           ))}</ul>
         </section>
@@ -209,7 +209,7 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
       {notesTitle && <p className="text-sm text-slate-600" data-testid="notes-kept">{W.notesKept(notesTitle)}</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       <footer className="flex flex-wrap gap-2">
-        <Button variant="accent" onClick={save} disabled={busy} data-testid="save-call">{W.save}</Button>
+        <Button variant="accent" onClick={save} disabled={busy} className="pointer-coarse:min-h-11" data-testid="save-call">{W.save}</Button>
         {onDownload && <Button variant="secondary" onClick={onDownload} disabled={busy}>{W.download}</Button>}
         {onMeasure && <Button variant="secondary" onClick={() => onMeasure(ticked)} disabled={busy} aria-describedby="call-measure-help" data-testid="download-measure">{MEASURE_WORDS.button}</Button>}
         <Button variant="ghost" onClick={onDiscard} disabled={busy}>{W.discardCall}</Button>

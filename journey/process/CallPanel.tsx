@@ -115,16 +115,16 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-display text-xl font-semibold text-[#002C4B]">{W.panelHeading(process)}</h1>
         <span className="text-sm text-slate-600">{W.started(started, minutes)}</span>
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex flex-wrap gap-2">
           <Button variant="ghost" onClick={actions.download}>{W.download}</Button>
           {actions.meetingOver && !s.meetingOver && <Button variant="secondary" onClick={actions.meetingOver} data-testid="meeting-over">{W.meetingOverButton}</Button>}
-          <Button variant="secondary" onClick={actions.end} data-testid="end-call">{W.endCall}</Button>
+          <Button variant="secondary" onClick={actions.end} className="pointer-coarse:min-h-11" data-testid="end-call">{W.endCall}</Button>
         </span>
       </header>
       {s.meetingOver && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status" data-testid="meeting-over-line">{W.meetingOverLine(clock(s.meetingOver.at, zone))}</p>}
       {!gotIt && (
         <p className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" data-testid="private-line">
-          {W.privateLine}<button type="button" onClick={() => setGotIt(true)} className="font-semibold text-[#002C4B] underline">{W.gotIt}</button>
+          {W.privateLine}<button type="button" onClick={() => setGotIt(true)} className="font-semibold text-[#002C4B] underline pointer-coarse:min-h-11">{W.gotIt}</button>
         </p>
       )}
 
@@ -142,14 +142,14 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
             <p className="mt-1 text-xs text-slate-600">{W.whoCanAnswer(sug.owner, sug.name)}</p>
             {leaving === sug.card.key ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input aria-label={W.whoKnows} placeholder={W.whoKnows} value={who} onChange={e => setWho(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
-                <Button variant="secondary" disabled={!who.trim()} onClick={() => { actions.leave(sug.card.key, who.trim()); setLeaving(null); setWho(''); }}>{W.leaveWithThem}</Button>
+                <input aria-label={W.whoKnows} placeholder={W.whoKnows} value={who} onChange={e => setWho(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm pointer-coarse:min-h-11" />
+                <Button variant="secondary" className="pointer-coarse:min-h-11" disabled={!who.trim()} onClick={() => { actions.leave(sug.card.key, who.trim()); setLeaving(null); setWho(''); }}>{W.leaveWithThem}</Button>
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button onClick={() => { focusNext.current = true; actions.asked(sug); }} data-testid="asked">{W.asked}</Button>
-                <Button variant="secondary" onClick={() => actions.skip(sug.card.key)}>{W.skip}</Button>
-                <Button variant="ghost" onClick={() => setLeaving(sug.card.key)}>{W.someoneElse}</Button>
+                <Button className="pointer-coarse:min-h-11" onClick={() => { focusNext.current = true; actions.asked(sug); }} data-testid="asked">{W.asked}</Button>
+                <Button variant="secondary" className="pointer-coarse:min-h-11" onClick={() => actions.skip(sug.card.key)}>{W.skip}</Button>
+                <Button variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setLeaving(sug.card.key)}>{W.someoneElse}</Button>
               </div>
             )}
           </>}
@@ -157,7 +157,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
       </section>
 
       <section aria-label="Your notes" className="space-y-2">
-        {voice.transcribe && !micOnce && <p className="text-xs text-slate-600" data-testid="before-recording">{W.beforeRecording} <button type="button" className="font-semibold underline" onClick={() => setMicOnce(true)}>{W.gotIt}</button></p>}
+        {voice.transcribe && !micOnce && <p className="text-xs text-slate-600" data-testid="before-recording">{W.beforeRecording} <button type="button" className="font-semibold underline pointer-coarse:min-h-11" onClick={() => setMicOnce(true)}>{W.gotIt}</button></p>}
         {/* The line under the box (#311's follow-up, 7 December 2026): only while the notes are read, so not in the demo,
             without AI, or once the month's allowance is used up, when nothing more is sent. */}
         <AnswerBox label="Your notes" value={note} onChange={setNote} rows={2} placeholder={W.notePlaceholder} maxSeconds={SPOKEN_NOTE_SECONDS} sent={readings === 'ok'}
@@ -166,11 +166,11 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
           <span>{W.whoSaid}</span>
           {people.map(p => (
             <button key={p} type="button" aria-pressed={speaker === p} onClick={() => setSpeaker(p)}
-              className={cx('rounded-full px-2.5 py-1 font-semibold ring-1 ring-inset', speaker === p ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{p}</button>
+              className={cx('rounded-full px-2.5 py-1 font-semibold ring-1 ring-inset pointer-coarse:min-h-11', speaker === p ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{p}</button>
           ))}
           <span className="ml-auto" role="status" data-testid="read-status">
             {status?.kind === 'reading' ? W.reading : status?.kind === 'read' ? W.readAt(clock(status.at, zone)) : status?.kind === 'failed' ? W.readFailed : status?.kind === 'minute' || status?.kind === 'down' ? status.line : ''}
-            {readings === 'ok' && line !== 'capped' && status?.kind !== 'reading' && <> · <button type="button" onClick={actions.readNow} className="font-semibold text-[#002C4B] underline">{W.readNow}</button></>}
+            {readings === 'ok' && line !== 'capped' && status?.kind !== 'reading' && <> · <button type="button" onClick={actions.readNow} className="font-semibold text-[#002C4B] underline pointer-coarse:min-h-11">{W.readNow}</button></>}
           </span>
         </div>
         {(status?.kind === 'failed' || status?.kind === 'minute') && (status.inRow ?? 0) >= 2 && (
@@ -183,13 +183,13 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
             <li key={n.id} className="rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-200">
               {editing?.id === n.id ? (
                 <span className="flex gap-2">
-                  <input aria-label="Edit the note" value={editing.text} onChange={e => setEditing({ id: n.id, text: e.target.value })} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm" />
-                  <button type="button" className="text-xs font-semibold" onClick={() => { actions.editNote(n.id, editing.text); setEditing(null); }}>Save</button>
+                  <input aria-label="Edit the note" value={editing.text} onChange={e => setEditing({ id: n.id, text: e.target.value })} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm pointer-coarse:min-h-11" />
+                  <button type="button" className="text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:px-3" onClick={() => { actions.editNote(n.id, editing.text); setEditing(null); }}>Save</button>
                 </span>
               ) : <>
                 <span className="text-slate-500">{clock(n.at, zone)} · {n.speaker ?? W.me}: </span>{n.text}{n.spoken && <span className="text-slate-500"> {W.spoken}</span>}
                 <span className="ml-2 text-xs text-[#002C4B]">
-                  <button type="button" className="hover:underline" onClick={() => setEditing({ id: n.id, text: n.text })}>Edit</button> · <button type="button" className="hover:underline" onClick={() => actions.removeNote(n.id)}>Remove</button>
+                  <button type="button" className="hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2" onClick={() => setEditing({ id: n.id, text: n.text })}>Edit</button> · <button type="button" className="hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2" onClick={() => actions.removeNote(n.id)}>Remove</button>
                 </span>
               </>}
             </li>
@@ -198,7 +198,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
       </section>
 
       <details className={cx(CARD, 'p-4')} data-testid="found">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900">{W.foundHeading(found.length)}</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900 pointer-coarse:py-3">{W.foundHeading(found.length)}</summary>
         <ul className="mt-2 space-y-2">
           {found.map(f => (
             <li key={`${f.itemKey}@${f.noteId}`} className="text-sm">
@@ -206,7 +206,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
               <p className="text-slate-700">{W.wouldRecord(figureFromNote(f.itemKey, f.display, s.notes.find(n => n.id === f.noteId)?.text ?? ''))} <span className={cx('ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset', f.certainty === 'stated' ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-amber-50 text-amber-900 ring-amber-200')}>{f.certainty === 'stated' ? W.stated : W.inferred}</span></p>
               <p className="text-xs italic text-slate-500">{W.quoteAt(f.quote, timeOf(f.noteId))}</p>
               {checkWholeOf(f, s, { name: modelName, list, triage }) && <p className="text-xs text-amber-900" data-testid="check-whole">{W.wholeProcessLine}</p>}
-              <button type="button" className="text-xs font-semibold text-[#002C4B] hover:underline" onClick={() => actions.dismiss(f.itemKey, f.noteId)}>{W.notRight}</button>
+              <button type="button" className="text-xs font-semibold text-[#002C4B] hover:underline pointer-coarse:min-h-11" onClick={() => actions.dismiss(f.itemKey, f.noteId)}>{W.notRight}</button>
             </li>
           ))}
         </ul>
@@ -220,7 +220,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
               <p className="text-slate-900">{r.card.question}</p>
               {r.card.origin.kind === 'quote' && <p className="text-xs text-slate-600">{W.fromNote(timeOf(r.noteId), r.card.origin.quote.excerpt)}</p>}
               {r.holding ? <p className="text-xs text-slate-500">{W.holding}</p>
-                : <button type="button" className="text-xs font-semibold text-[#002C4B] hover:underline" onClick={() => actions.askNow(r.card.key)}>{W.askItNow}</button>}
+                : <button type="button" className="text-xs font-semibold text-[#002C4B] hover:underline pointer-coarse:min-h-11" onClick={() => actions.askNow(r.card.key)}>{W.askItNow}</button>}
             </li>
           ))}
         </ul>
