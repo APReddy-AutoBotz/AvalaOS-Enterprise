@@ -40,16 +40,15 @@ export const LIMIT_WORDS = {
   tooMuchText: `This file holds more text than one source can keep (about ${mb(READ_LIMITS.storedBytes)} once read). Split the file into smaller files and add each.`,
   encrypted: 'This file is protected with a password, so it cannot be read. Save a copy without the password and add that.',
   /** A Word, Excel or PowerPoint file protected with a password or encrypted by a sensitivity label (`protectedOffice`). */
-  protectedOffice: (app: 'Word' | 'Excel' | 'PowerPoint') => app === 'PowerPoint'
-    ? 'This PowerPoint file is protected with a password or a sensitivity label, and PowerPoint files are not read here. Save it as a PDF without the protection, if your organization allows it, and add the PDF.'
-    : `This ${app} file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.`,
+  protectedOffice: (app: 'Word' | 'Excel' | 'PowerPoint') =>
+    `This ${app} file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.`,
   tookTooLong: `Reading this file took longer than ${READ_LIMITS.readSeconds} seconds, so it was stopped. If it opens normally, save it again and add the new copy, or split it into smaller files.`,
 } as const;
 
 /** The kind of file named in `LIMIT_WORDS.damaged`, from the file's extension. */
 export function kindOf(extension: string): string {
   const kinds: Record<string, string> = {
-    docx: 'a Word document', xlsx: 'an Excel workbook', pdf: 'a PDF', vsdx: 'a Visio drawing', vsdm: 'a Visio drawing',
+    docx: 'a Word document', xlsx: 'an Excel workbook', pptx: 'a PowerPoint presentation', pptm: 'a PowerPoint presentation', pdf: 'a PDF', vsdx: 'a Visio drawing', vsdm: 'a Visio drawing',
     drawio: 'a draw.io diagram', bpmn: 'a BPMN diagram', xml: 'a diagram', vtt: 'a transcript', srt: 'a transcript',
   };
   return kinds[extension] ?? 'a document';

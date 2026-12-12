@@ -2,6 +2,7 @@
 import type { ParseResult, SourceFormat } from '../segment.ts';
 import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
 import { readDocx } from './docx.ts';
+import { parsePptx } from './pptx.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
@@ -82,6 +83,11 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
         if (!r.ok) return r.reason === 'not_visio' ? { status: 'unsupported', format: 'unknown', message: r.message } : { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
         return flowchartResult(r.graph, sourceId, 'vsdx');
       }
+      // A PowerPoint presentation (kept open for the owner): its slides in order, with their notes (parsers/pptx.ts).
+      if (e === 'pptx' || e === 'pptm') {
+        const r = await parsePptx(bytes, sourceId);
+        return r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
+      }
       if (e === 'docx' || e === 'docm' || e === '') {
         const r = await readDocx(bytes, sourceId);
         if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
@@ -98,6 +104,7 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     // a damaged Word or Excel file, never read as plain text and kept as a source of the wrong kind.
     if (e === 'docx' || e === 'docm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a Word document') };
     if (e === 'xlsx' || e === 'xlsm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('an Excel workbook') };
+    if (e === 'pptx' || e === 'pptm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a PowerPoint presentation') };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }

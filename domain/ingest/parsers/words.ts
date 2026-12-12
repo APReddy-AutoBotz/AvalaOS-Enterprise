@@ -2,6 +2,8 @@
 // every reader's lines, so each says what the file does not let Avala OS read, and none guesses (round 2 of 11 to 12
 // December 2026, second chat, block 1). A line names a count or a place, never the file's own words.
 
+/** 1, 2 and 3. */
+const list = (xs: number[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const n = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
 
 export const READER_WORDS = {
@@ -18,6 +20,11 @@ export const READER_WORDS = {
   notATranscriptNow: 'This file does not have the shape of a meeting transcript, so it was not read as one.',
   noWordReading: 'The reading of this file as a Word document could not be found, so it cannot be read as one again. Add the file again instead.',
   onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
+  // PowerPoint (kept open for the owner). Slides are named by their number, a place, never by their words.
+  hiddenSlides: (slides: number[]) => `${slides.length === 1 ? `Slide ${slides[0]} is hidden` : `Slides ${list(slides)} are hidden`} in the presentation, so ${slides.length === 1 ? 'it was' : 'they were'} not read.`,
+  slideCharts: (slides: number[]) => `The ${slides.length === 1 ? `chart or diagram on slide ${slides[0]} was` : `charts and diagrams on slides ${list(slides)} were`} not read: only their slide's text is in this source.`,
+  noSlides: 'This presentation has no slides.',
+  noSlideText: 'No text was found on the slides or in their notes.',
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,
   tooManyRows: (sheet: string, rows: number, read: number) => `Sheet "${sheet}" has ${n(rows, 'row', 'rows')} with values; the first ${read.toLocaleString('en-GB')} were read and the other ${(rows - read).toLocaleString('en-GB')} were not.`,
