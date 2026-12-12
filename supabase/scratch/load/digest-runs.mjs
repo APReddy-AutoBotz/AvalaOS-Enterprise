@@ -61,8 +61,9 @@ async function oneRun() {
 }
 
 function scenarios() {
-  const sh = (cmd, args, env = {}) => execFileSync(cmd, args, { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 });
-  const reset = () => { sh('dropdb', ['-q', '--if-exists', DB]); sh('createdb', ['-T', process.env.FROM || 'avala_load', DB]); };
+  // `quiet` drops what the command says on stderr (dropdb's notice that the copy is not there yet).
+  const sh = (cmd, args, env = {}, quiet = false) => execFileSync(cmd, args, { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', quiet ? 'ignore' : 'inherit'] });
+  const reset = () => { sh('dropdb', ['--if-exists', DB], {}, true); sh('createdb', ['-T', process.env.FROM || 'avala_load', DB]); };
   const names = () => new Map(psql('select string_agg(id::text, \',\' order by id) from public.workspaces').split(',').map((id, i) => [id, `W${i + 1}`]));
   const byNumber = (a, b) => +a.slice(1) - +b.slice(1);
   const withoutResume = () => psql('drop function public.needs_digest_run_note(uuid, boolean, uuid[]); drop function public.needs_digest_run_state()');
@@ -129,5 +130,5 @@ function scenarios() {
   run('run 3', cutInside, W);
   console.log(`  a person emailed twice for one workspace this morning: ${twice()}; emails: ${total()}`);
 
-  sh('dropdb', ['-q', '--if-exists', DB]);
+  sh('dropdb', ['--if-exists', DB], {}, true);
 }
