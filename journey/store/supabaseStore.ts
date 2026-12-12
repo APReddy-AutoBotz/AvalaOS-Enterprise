@@ -6,6 +6,7 @@ import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { monthStart, USAGE_PAGES, usageMorePages } from '../../domain/ai/usage.ts';
+import { readUseReport, reportFromThisMonth } from '../../domain/ai/useReport.ts';
 import { documentSettingsFrom, validateBranding } from '../../domain/docs/branding.ts';
 import { DEFAULT_SETTINGS, settingsFrom, validateSettings } from '../../domain/assess/settings.ts';
 // The real store: Supabase auth, row level security for reads, and the model RPCs for writes.
@@ -44,7 +45,7 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
-import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
+import { EXTRACTION_COLUMNS, EXTRACTION_USE_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
@@ -682,6 +683,33 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         budget: typeof a.budget === 'number' ? a.budget : null,
         used: typeof a.used === 'number' ? a.used : null,
       } : null;
+    },
+    async getAiUseReport(workspaceId, fromMonth) {
+      const { data, error } = await db.rpc('ai_use_report', { target_workspace: workspaceId, from_month: fromMonth });
+      // Until the migration ai_use_report is applied the database has no such function (PGRST202): this month is read
+      // row by row as "AI use this month" reads it, with the month's readings, and the page says so.
+      if (error?.code === 'PGRST202' || (error && /ai_use_report/.test(error.message ?? '') && /find|exist/i.test(error.message ?? ''))) {
+        const now = new Date();
+        const from = monthStart(now).toISOString();
+        const [usage, runs] = await Promise.all([
+          this.getAiUsage(workspaceId),
+          db.from('extraction_runs').select(EXTRACTION_USE_COLUMNS)
+            .eq('workspace_id', workspaceId).eq('kind', 'process').gte('created_at', from).limit(1000),
+        ]);
+        if (runs.error) fail(runs.error);
+        // Two links join a run to its process, so the names are read apart rather than embedded.
+        const ids = [...new Set((runs.data ?? []).map((r: any) => r.process_id as string))];
+        const named = ids.length ? await db.from('processes').select('id, name').in('id', ids) : { data: [], error: null };
+        if (named.error) fail(named.error);
+        const names = new Map((named.data ?? []).map((p: any) => [p.id as string, p.name as string]));
+        const readings = (runs.data ?? []).map((r: any) => ({ createdAt: r.created_at, processId: r.process_id, process: names.get(r.process_id) ?? 'A process no longer here',
+          status: r.status, inputTokens: Number(r.input_tokens) || 0, outputTokens: Number(r.output_tokens) || 0 }));
+        return reportFromThisMonth(usage.rows, readings, now, usage.partial);
+      }
+      if (error) fail(error);
+      const report = readUseReport(data);
+      if (!report) throw new StoreError(500, 'The AI use report could not be read.');
+      return report;
     },
     async getAiUsage(workspaceId) {
       // The server returns at most a set number of rows per request (1,000 by default) and says nothing when it
