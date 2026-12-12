@@ -39,21 +39,16 @@ import { approvalTarget, offersApproval, offersKeep } from '../../domain/docs/ap
 import { approvePrepared, longDate, prepareApproval, type PreparedApproval } from '../process/keepVersion.ts';
 import { ApproveDialog } from '../process/ApproveDialog.tsx';
 import { KEPT_ONLY_LINE, sourcesToRead } from '../process/keptSources.ts';
+import { lazyPart } from '../lazyPart.ts';
 
-// Four stages are files of their own, loaded when a stage is opened (domain/site/pageWeight.ts); the shell fetches
-// them while the browser is idle (warmPages in JourneyApp.tsx). Sources and the Process stage stay here: Ask Avala
-// and the first page use them.
-const STAGE_FILES = {
-  assessment: () => import('../process/AssessmentStage.tsx'),
-  documents: () => import('../process/DocumentsStage.tsx'),
-  flows: () => import('../process/FlowsStage.tsx'),
-  workItems: () => import('../process/WorkItemsStage.tsx'),
-};
-export const warmStages = () => { for (const load of Object.values(STAGE_FILES)) load().catch(() => {}); };
-const AssessmentStage = React.lazy(() => STAGE_FILES.assessment().then(m => ({ default: m.AssessmentStage })));
-const DocumentsStage = React.lazy(() => STAGE_FILES.documents().then(m => ({ default: m.DocumentsStage })));
-const FlowsStage = React.lazy(() => STAGE_FILES.flows().then(m => ({ default: m.FlowsStage })));
-const WorkItemsStage = React.lazy(() => STAGE_FILES.workItems().then(m => ({ default: m.WorkItemsStage })));
+// Four stages are files of their own, fetched when a stage is opened or once the first page has drawn (warmPages
+// in JourneyApp.tsx, domain/site/pageWeight.ts). Sources and the Process stage stay here: Ask Avala and the first
+// page use them.
+const AssessmentStage = lazyPart(() => import('../process/AssessmentStage.tsx'), 'AssessmentStage');
+const DocumentsStage = lazyPart(() => import('../process/DocumentsStage.tsx'), 'DocumentsStage');
+const FlowsStage = lazyPart(() => import('../process/FlowsStage.tsx'), 'FlowsStage');
+const WorkItemsStage = lazyPart(() => import('../process/WorkItemsStage.tsx'), 'WorkItemsStage');
+export const warmStages = () => { for (const s of [AssessmentStage, DocumentsStage, FlowsStage, WorkItemsStage]) void s.preload(); };
 
 const TONE = { neutral: 'neutral', draft: 'info', approved: 'ok', changed: 'warn' } as const;
 

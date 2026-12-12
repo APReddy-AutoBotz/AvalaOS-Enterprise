@@ -20,21 +20,16 @@ import { SidePanel } from './process/widgets.tsx';
 import { useDiscoveryAsked, useOpenDiscovery } from './process/openDiscovery.ts';
 import { discoveryTab, WORDS as DISCOVERY_WORDS } from '../domain/discovery/flow.ts';
 import { AskAvalaButton, AskMark, ErrorNote, messageOf, Spinner } from './ui.tsx';
+import { lazyPart } from './lazyPart.ts';
 
-// The panel's four tabs are files of their own, loaded when the panel first shows one (domain/site/pageWeight.ts);
-// once signed in they are fetched while the browser is idle (`warmAsk`, called by warmPages in JourneyApp.tsx).
-const PANEL_FILES = {
-  ask: () => import('./process/AskPanel.tsx'),
-  interview: () => import('./process/InterviewPanel.tsx'),
-  suggestions: () => import('./process/SuggestionsPanel.tsx'),
-  discovery: () => import('./process/DiscoveryPanel.tsx'),
-};
-export const warmAsk = () => { for (const load of Object.values(PANEL_FILES)) load().catch(() => {}); };
-const AskPanel = React.lazy(() => PANEL_FILES.ask().then(m => ({ default: m.AskPanel })));
-const InterviewPanel = React.lazy(() => PANEL_FILES.interview().then(m => ({ default: m.InterviewPanel })));
-const SuggestionsPanel = React.lazy(() => PANEL_FILES.suggestions().then(m => ({ default: m.SuggestionsPanel })));
-const DiscoveryPanel = React.lazy(() => PANEL_FILES.discovery().then(m => ({ default: m.DiscoveryPanel })));
-const DiscoveryDemo = React.lazy(() => PANEL_FILES.discovery().then(m => ({ default: m.DiscoveryDemo })));
+// The panel's four tabs are files of their own, fetched when the panel first shows one or once the first page has
+// drawn (`warmAsk`, called by warmPages in JourneyApp.tsx; domain/site/pageWeight.ts).
+const AskPanel = lazyPart(() => import('./process/AskPanel.tsx'), 'AskPanel');
+const InterviewPanel = lazyPart(() => import('./process/InterviewPanel.tsx'), 'InterviewPanel');
+const SuggestionsPanel = lazyPart(() => import('./process/SuggestionsPanel.tsx'), 'SuggestionsPanel');
+const DiscoveryPanel = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryPanel');
+const DiscoveryDemo = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryDemo');
+export const warmAsk = () => { for (const p of [AskPanel, InterviewPanel, SuggestionsPanel, DiscoveryPanel, DiscoveryDemo]) void p.preload(); };
 
 interface LoadedProcess { process: ProcessRow; model: ProcessModel | null; sources: SourceRow[]; working: { id: string; seq: number } | null }
 

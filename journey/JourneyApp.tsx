@@ -13,47 +13,34 @@ import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { SignInPage } from './pages/SignInPage.tsx';
 import { AccountMenu, WorkspaceSwitcher, type Workspaces } from './TopBar.tsx';
 import { AskAvala, warmAsk } from './AskAvala.tsx';
+import { lazyPart } from './lazyPart.ts';
 import { remember, remembered } from './workspaceChoice.ts';
 import { ErrorNote, messageOf, Spinner } from './ui.tsx';
 import { navFor } from '../domain/workspace/modules.ts';
 import { PARTS_CHANGED } from './pages/OrganizationParts.tsx';
 
 // What each page downloads (13 December 2026, domain/site/pageWeight.ts): every page after sign-in is its own
-// file, loaded when it is opened, so sign-in and the first page need only their own code. While one loads, the
-// spinner the product shows while it reads a workspace stands in. Once the first page has drawn, the others are
-// fetched while the browser is idle (`warmPages`), so moving between pages is as quick as before.
-const PAGE_FILES = {
-  work: () => import('./pages/MyWorkPage.tsx'),
-  processes: () => import('./pages/ProcessesPage.tsx'),
-  settings: () => import('./pages/SettingsPage.tsx'),
-  board: () => import('./pages/BoardPage.tsx'),
-  process: () => import('./pages/ProcessWorkspace.tsx'),
-  call: () => import('./process/CallPage.tsx'),
-  reset: () => import('./pages/ResetPasswordPage.tsx'),
-};
-const MyWorkPage = React.lazy(() => PAGE_FILES.work().then(m => ({ default: m.MyWorkPage })));
-const ProcessesPage = React.lazy(() => PAGE_FILES.processes().then(m => ({ default: m.ProcessesPage })));
-const FirstRun = React.lazy(() => PAGE_FILES.processes().then(m => ({ default: m.FirstRun })));
-const SettingsPage = React.lazy(() => PAGE_FILES.settings().then(m => ({ default: m.SettingsPage })));
-const BoardPage = React.lazy(() => PAGE_FILES.board().then(m => ({ default: m.BoardPage })));
-const ProcessWorkspace = React.lazy(() => PAGE_FILES.process().then(m => ({ default: m.ProcessWorkspace })));
-const CallPage = React.lazy(() => PAGE_FILES.call().then(m => ({ default: m.CallPage })));
-const ResetPasswordPage = React.lazy(() => PAGE_FILES.reset().then(m => ({ default: m.ResetPasswordPage })));
+// file, so sign-in and the first page need only their own code. While one is fetched, the spinner the product
+// shows while it reads a workspace stands in. Once the first page has drawn, the others are fetched straight away
+// (`warmPages`), so a page opened later draws at once, as before.
+const MyWorkPage = lazyPart(() => import('./pages/MyWorkPage.tsx'), 'MyWorkPage');
+const ProcessesPage = lazyPart(() => import('./pages/ProcessesPage.tsx'), 'ProcessesPage');
+const FirstRun = lazyPart(() => import('./pages/ProcessesPage.tsx'), 'FirstRun');
+const SettingsPage = lazyPart(() => import('./pages/SettingsPage.tsx'), 'SettingsPage');
+const BoardPage = lazyPart(() => import('./pages/BoardPage.tsx'), 'BoardPage');
+const ProcessWorkspace = lazyPart(() => import('./pages/ProcessWorkspace.tsx'), 'ProcessWorkspace');
+const CallPage = lazyPart(() => import('./process/CallPage.tsx'), 'CallPage');
+const ResetPasswordPage = lazyPart(() => import('./pages/ResetPasswordPage.tsx'), 'ResetPasswordPage');
 
 let warmed = false;
-/** Fetches every page's file once the browser is idle, after the first page has drawn; a failure is left for the
- * page itself to meet when it is opened. */
+/** Fetches every page's file, the process stages' and Ask Avala's tabs, once; a failure is left for the part
+ * itself to meet when it is opened. */
 function warmPages() {
   if (warmed) return;
   warmed = true;
-  const go = () => {
-    for (const load of Object.values(PAGE_FILES)) load().catch(() => {});
-    PAGE_FILES.process().then(m => m.warmStages()).catch(() => {});
-    warmAsk();
-  };
-  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-  if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 4000 });
-  else setTimeout(go, 1500);
+  for (const part of [MyWorkPage, ProcessesPage, FirstRun, SettingsPage, BoardPage, ProcessWorkspace, CallPage, ResetPasswordPage]) void part.preload();
+  void import('./pages/ProcessWorkspace.tsx').then(m => m.warmStages(), () => {});
+  warmAsk();
 }
 
 // A provider (Google, Microsoft) that could not sign the person in sends them back with the reason in
@@ -179,7 +166,7 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
       afterSignIn.current = null;
     }
   }, [me, nav]);
-  // Signed in (or in the demo): the other pages' files are fetched once the browser is idle.
+  // Signed in (or in the demo): once the first page has drawn, the other pages' files are fetched.
   React.useEffect(() => { if (me) warmPages(); }, [me]);
 
   if (me === undefined) return <Spinner />;

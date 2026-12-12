@@ -1,6 +1,6 @@
 // What each page downloads, measured in the browser (13 December 2026; the build's own report is
-// domain/site/pageWeight.ts): for each screen, opened afresh, the code and styles fetched until it has drawn, and
-// after the browser has been idle. It reports and never fails on weight. It fails only when a heavy reader is
+// domain/site/pageWeight.ts): for each screen, opened afresh, the code and styles fetched by the time its first
+// heading shows, and once the other pages' files have come. It reports and never fails on weight. It fails only when a heavy reader is
 // fetched before it is used: the map editor before a flow is edited, the Word export before a Word file is
 // downloaded, pdf.js (nothing in the demo reads a PDF) and the section editor before a section is edited.
 import fs from 'node:fs';
@@ -56,12 +56,13 @@ test('each screen: what it fetches to open and once idle; no heavy reader before
     const got = watch(page);
     await page.goto(s.path);
     await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
-    await page.waitForLoadState('networkidle');
+    // What it fetched by the time its first heading shows; the other pages' files come straight after
+    // (warmPages in journey/JourneyApp.tsx).
     const toOpen = [...got];
-    // The pages after sign-in are fetched once the browser is idle (warmPages in journey/JourneyApp.tsx).
-    await page.waitForTimeout(5_000);
     await page.waitForLoadState('networkidle');
-    rows.push(`${s.name}: ${kb(toOpen)} kB in ${toOpen.length} files to open; ${kb(got)} kB in ${got.length} files once idle`);
+    await page.waitForTimeout(3_000);
+    await page.waitForLoadState('networkidle');
+    rows.push(`${s.name}: ${kb(toOpen)} kB in ${toOpen.length} files by its first heading; ${kb(got)} kB in ${got.length} files once the rest is fetched`);
     for (const r of readersIn(got)) early.push(`${s.name}: ${r} was fetched without being used`);
     await context.close();
   }
