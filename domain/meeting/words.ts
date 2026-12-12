@@ -253,6 +253,8 @@ export const CALL_WORDS = {
   transcriptPartly: (read: number, total: number, why: string) => `Read against ${read} of ${total} questions; the other ${total - read} were not read. ${why.trim().replace(/\.?$/, '.')}`,
   transcriptRemove: 'Remove the transcript',
   transcriptKeptAs: (title: string) => `The transcript is kept as a source when you save, "${title}". An answer found in it quotes the passage it came from.`,
+  /** History's lead for what a call answered from the meeting's transcript (block 3 of 12 December 2026's second pass). */
+  historyTranscript: 'Answered from the meeting\'s transcript',
   quoteInTranscript: (excerpt: string, at: string) => `'${excerpt}' · the transcript${at ? ` at ${at}` : ''}`,
   transcriptNotOne: 'This file does not read as a meeting transcript: its lines carry no times or speakers. Add the transcript as Teams, Zoom or Meet save it: .vtt, .srt, .txt or Word.',
   transcriptWrongKind: 'Add a transcript file (.vtt, .srt or .txt) or a Word file saved from Teams.',
@@ -273,12 +275,30 @@ export const CALL_WORDS = {
  * only, never in the notes' title, which repeats on every "From …" line and in the documents' source lists, and which a
  * reading's merge sends to the AI.
  */
-export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string } = {}): string {
-  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}`;
+export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string; asked?: string; transcript?: string } = {}): string {
+  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}${about.asked ? `. ${ASKED_WITHOUT_NOTES} "${about.asked}"` : ''}${about.transcript ? `. ${TRANSCRIPT_KEPT_AS} ${about.transcript}` : ''}`;
+}
+/**
+ * An "Ask only" call keeps no notes, so History's line names the call itself (its title as a call's notes would be
+ * titled, `callTitle`), and the meeting's transcript by its key when one was kept (third chat, block 3 of the review
+ * of 12 December 2026's second pass: #460 found such a call missing from the evidence pack's "Calls").
+ */
+export const ASKED_WITHOUT_NOTES = 'Asked without notes:';
+export const TRANSCRIPT_KEPT_AS = 'Transcript kept as';
+/** The call's own title, for a call that kept no notes: who saved it, its day, its start and end. */
+export function callTitle(by: string, when: { day: string; start: string; end: string }): string {
+  return `Call${by ? ` by ${by}` : ''}, ${when.day}, ${when.start} to ${when.end}`;
+}
+/** `callTitle` read back, as `readCallNotesTitle` reads a notes title. */
+export function readCallTitle(title: string): { by: string | null; day: string; start: string; end: string } | null {
+  const m = /^Call(?: by (.+))?, (\d{1,2} [A-Za-z]+ \d{4}), (\d{2}:\d{2}) to (\d{2}:\d{2})$/.exec(title);
+  return m ? { by: m[1] ?? null, day: m[2]!, start: m[3]!, end: m[4]! } : null;
 }
 
 /** What `callSummary` wrote, read back from History's line (the evidence pack's "Calls", readiness plan 3.3). */
-export interface CallLine { date: string; facts: string | null; answers: number; kept: number; left: number; wanted: number; notes: string | null }
+export interface CallLine { date: string; facts: string | null; answers: number; kept: number; left: number; wanted: number; notes: string | null;
+  /** A call that kept no notes: its own title (`callTitle`). */ asked?: string;
+  /** The key the meeting's transcript was kept under. */ transcript?: string }
 
 /**
  * Reads History's line for a call's Save back into what `callSummary` wrote. Since #323 the questions answered may
@@ -287,9 +307,11 @@ export interface CallLine { date: string; facts: string | null; answers: number;
  * line cut inside the title (History keeps 500 characters).
  */
 export function readCallSummary(line: string): CallLine | null {
-  const m = /^Call of (.+?)(?: \((.+)\))?: (\d+) answers?, (\d+) questions? kept open, (\d+) left with someone(?:, (\d+) changes? you want kept)?(?:\. Notes kept as "([\s\S]*?)"(?= · |$))?(?= · |$)/.exec(line);
+  // A quoted title runs to the first quote mark followed by what can follow it: the transcript's key, " · " or the end.
+  const end = '(?=\\. Transcript kept as | · |$)';
+  const m = new RegExp(`^Call of (.+?)(?: \\((.+)\\))?: (\\d+) answers?, (\\d+) questions? kept open, (\\d+) left with someone(?:, (\\d+) changes? you want kept)?(?:\\. Notes kept as "([\\s\\S]*?)"${end})?(?:\\. Asked without notes: "([\\s\\S]*?)"${end})?(?:\\. Transcript kept as (call-\\d+))?(?= · |$)`).exec(line);
   if (!m) return null;
-  return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null };
+  return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null, ...(m[8] ? { asked: m[8] } : {}), ...(m[9] ? { transcript: m[9] } : {}) };
 }
 
 /**

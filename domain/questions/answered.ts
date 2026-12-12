@@ -80,7 +80,7 @@ export function historyLine(summary: string, questions: readonly string[], how?:
   const lead = HOW_HISTORY[how ?? 'none'];
   const s = summary.trim();
   const generic = /^Answered(:| \d+ questions?\b)/.test(s);
-  if (!generic && questions.every(q => s.includes(q))) return s;
+  if (!generic && (s.includes(' · Answered ') || questions.every(q => s.includes(q)))) return fit(s); // a line that already says how (a call's, with its transcript) is kept
   // One question with the screens' "Answered: …": only the first word changes, so what follows ("role added") stays.
   if (questions.length === 1 && s.startsWith('Answered: ')) return fit(`${lead}${s.slice('Answered'.length)}`);
   const key = /\(((?:ans|own|call)-\d+)\)$/.exec(s)?.[1];

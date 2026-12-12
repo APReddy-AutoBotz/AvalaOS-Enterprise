@@ -15,14 +15,15 @@ import { personsWords } from '../ai/keepFromAi.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, mergeCalls, newCall, readCall, unfinishedLine, type CallState, type CallTranscript } from './kept.ts';
 import { answerKey, markAsked, nextQuestion, panelLine, readingDue, skipQuestion, prepareEnd, endQuestions, READING_LIMITS } from './panel.ts';
-import { buildReview } from './review.ts';
+import { buildReview, callEdit, transcriptTail } from './review.ts';
+import { answeredIn, historyLine, HOW_HISTORY } from '../questions/answered.ts';
 import { saveCall, type TranscriptSource } from './save.ts';
 import { callMeasure } from './measure.ts';
 import {
   afterSaveCall, applyTranscript, askOnlyOpening, dropTranscript, prepareTranscript, transcriptAnswered, transcriptEstimate, transcriptFromFile,
   transcriptLines, transcriptText, TRANSCRIPT_LIMITS,
 } from './transcript.ts';
-import { CALL_WORDS as W, clock, day } from './words.ts';
+import { CALL_WORDS as W, callSummary, callTitle, clock, day, readCallSummary } from './words.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
 const at = (min: number) => new Date(Date.UTC(2026, 11, 12, 9, min)).toISOString();
@@ -300,4 +301,66 @@ test('the call\'s measure counts an Ask only call apart, and the transcript in n
   const plain = callMeasure(newCall({ processId: 'p-1', at: at(0), attendees: [], minutes: 30 }), { review, ticked: new Set(), saved: false, provider: null, at: at(30) });
   assert.equal(plain.call.askOnly, false);
   assert.equal(plain.transcript, null);
+});
+
+// ------------------------------------- History's line for a call asked without notes (block 3 of 12 December 2026's second pass)
+
+test('History\'s line for an Ask only call names the call and its transcript, and says the answer came from the transcript, not from call notes', async () => {
+  const x = askOnlyCall();
+  const t = taken(transcriptFromFile(file(), vtt(), at(31)));
+  let s: CallState = { ...x.s, transcript: t };
+  const prep = prepareTranscript(s, { model: x.m, list: x.list, triage: x.t })!;
+  const b0 = prep.batches[0]!;
+  const qi = b0.items.findIndex(i => i.question.startsWith('Made up for Avala OS: question'));
+  const qid = [...b0.ids.entries()].find(([, k]) => k === b0.items[qi]!.key)![0];
+  s = applyTranscript(s, prep, [{ data: { answers: [{ questionId: qid, value: 'Two percent or five thousand rupees.', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'the tolerance we follow is the policy one' }] }, usage: null }], { model: x.m, at: at(32) });
+  const ctx = { model: x.m, list: x.list, triage: x.t, timeZone: 'UTC' };
+  const review = buildReview(s, ctx);
+  let summary = '';
+  let after = x.m;
+  const r = await saveCall({ s, review, choice: { ticked: new Set(review.answers.filter(a => a.ticked).map(a => a.id)) }, ctx, takenKeys: ['call-1'], keptKey: null, by: { id: 'u-1', name: 'Made-up Analyst' }, endedAt: at(30), at: at(33), date: '12 December 2026' },
+    { addSource: async () => { throw new Error('no notes'); }, addTranscript: async () => undefined, apply: async (op, line) => { summary = line; after = op(x.m).model; return { model: after }; } });
+  assert.ok(r.ok);
+  const read = readCallSummary(summary)!;
+  assert.equal(read.asked, callTitle('Made-up Analyst', { day: '12 December 2026', start: '09:00', end: '09:30' }));
+  assert.equal(read.transcript, 'call-2');
+  assert.equal(read.notes, null);
+  const question = b0.items[qi]!.question;
+  assert.ok(summary.endsWith(` · ${W.historyTranscript}: ${question}`), summary);
+  assert.ok(!summary.includes(HOW_HISTORY.call));
+  // The screens' History line keeps it as it is.
+  assert.equal(historyLine(summary, answeredIn(x.m, after), 'call'), summary);
+});
+
+test('a call\'s answers from its notes and from the transcript are named each under their own words; with none from the transcript, the line is as before', () => {
+  const q = gold.openQuestions.filter(o => o.status === 'open');
+  const before = gold;
+  const after = { ...gold, openQuestions: gold.openQuestions.map(o => (o.id === q[0]!.id ? { ...o, status: 'answered' as const, answer: 'A (from ans-1: "a")' } : o.id === q[1]!.id ? { ...o, status: 'answered' as const, answer: 'B (from call-2: "b")' } : o)) };
+  assert.equal(transcriptTail(before, after, 'call-2'), `${HOW_HISTORY.call}: ${q[0]!.question} · ${W.historyTranscript}: ${q[1]!.question}`);
+  assert.equal(transcriptTail(before, after, 'call-3'), null, 'nothing from this transcript');
+  assert.equal(transcriptTail(before, after, undefined), null);
+  // A line with no transcript answer is completed by History as it always was.
+  const plain = callSummary('12 December 2026', { answers: 1, kept: 0, left: 0 }, { notes: 'Call notes, 12 December 2026, 09:00 to 09:30' });
+  assert.equal(historyLine(plain, [q[0]!.question], 'call'), `${plain} · ${HOW_HISTORY.call}: ${q[0]!.question}`);
+});
+
+test('a transcript added once the call is saved names no call of its own', async () => {
+  const x = askOnlyCall();
+  const saved = afterSaveCall({ ...x.s, askOnly: undefined }, at(40));
+  const t = taken(transcriptFromFile(file(), vtt(), at(41)));
+  const withT = { ...saved, transcript: t };
+  const ctx = { model: x.m, list: x.list, triage: x.t, timeZone: 'UTC' };
+  const review = buildReview(withT, ctx);
+  const edit = callEdit(withT, review, { ticked: new Set() }, { ...ctx, source: null, transcriptKey: 'call-2', date: '12 December 2026' });
+  assert.equal(readCallSummary(edit.summary)!.asked, undefined);
+  assert.equal(readCallSummary(edit.summary)!.transcript, 'call-2');
+});
+
+test('more than three answered from the transcript: History names three and counts the rest, and keeps the call\'s own words', () => {
+  const q = gold.openQuestions.filter(o => o.status === 'open').slice(0, 5);
+  const after = { ...gold, openQuestions: gold.openQuestions.map(o => (q.some(x => x.id === o.id) ? { ...o, status: 'answered' as const, answer: `X (from call-2: "x")` } : o)) };
+  const tail = transcriptTail(gold, after, 'call-2')!;
+  assert.equal(tail, `${W.historyTranscript}: ${q.slice(0, 3).map(x => x.question).join('; ')} and 2 more`);
+  const line = `${callSummary('12 December 2026', { answers: 5, kept: 0, left: 0 }, { asked: 'Call, 12 December 2026, 09:00 to 09:30', transcript: 'call-2' })} · ${tail}`;
+  assert.equal(historyLine(line, q.map(x => x.question), 'call'), line, 'not followed by "Answered from call notes"');
 });
