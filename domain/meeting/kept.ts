@@ -16,6 +16,7 @@ import { mergeShown, readShown, type Shown } from './measure.ts';
 export const CALL_KEY_PREFIX = 'avala:call:';
 export const callKey = (processId: string): string => `${CALL_KEY_PREFIX}${processId}`;
 
+/** The notes' limits; `chars` is for each 30 minutes of the call (`notesLimitsFor`). */
 export const CALL_LIMITS = { chars: 20_000, notes: 300, noteChars: 2_000 } as const;
 /** After this many days an unfinished call says how old it is, and continuing it builds its list again. */
 export const STALE_DAYS = 7;
@@ -247,6 +248,16 @@ function mergedReadThrough(a: CallState, b: CallState, notes: CallNote[]): Recor
 const tidy = (s: string) => s.replace(/\r/g, '').replace(/\n\s*\n+/g, '\n').trim();
 const total = (notes: CallNote[]) => notes.reduce((t, n) => t + n.text.length, 0);
 
+/**
+ * The notes' limits for a call of this length (readiness plan 5.2): 20,000 characters for each 30 minutes, so 30,000
+ * at 45 and 40,000 at 60, as the cap scales (`capFor`); 300 notes and 2,000 characters a note at every length. A
+ * length the call does not offer is read as 30 minutes.
+ */
+export function notesLimitsFor(minutes: number): { chars: number; notes: number; noteChars: number } {
+  const m = (CALL_LENGTHS as readonly number[]).includes(minutes) ? minutes : 30;
+  return { chars: Math.round((CALL_LIMITS.chars * m) / 30), notes: CALL_LIMITS.notes, noteChars: CALL_LIMITS.noteChars };
+}
+
 /** From this share of the notes' room, the panel says how much is left (readiness plan 5.1, owner, 6 December 2026). */
 export const NEARLY_FULL = 0.8;
 
@@ -256,17 +267,19 @@ export const NEARLY_FULL = 0.8;
  */
 export function notesRoom(s: CallState): { chars: number; notes: number } | null {
   const used = total(s.notes);
-  if (used < CALL_LIMITS.chars * NEARLY_FULL && s.notes.length < CALL_LIMITS.notes * NEARLY_FULL) return null;
-  return { chars: Math.max(0, CALL_LIMITS.chars - used), notes: Math.max(0, CALL_LIMITS.notes - s.notes.length) };
+  const l = notesLimitsFor(s.minutes);
+  if (used < l.chars * NEARLY_FULL && s.notes.length < l.notes * NEARLY_FULL) return null;
+  return { chars: Math.max(0, l.chars - used), notes: Math.max(0, l.notes - s.notes.length) };
 }
 
 export type NoteRefusal = 'empty' | 'full';
 
-/** Adds a note at the end; refused when it is empty, or the call is at 300 notes or 20,000 characters. */
+/** Adds a note at the end; refused when it is empty, or the call is at 300 notes or its characters (`notesLimitsFor`). */
 export function addNote(s: CallState, n: { id: string; at: string; text: string; speaker?: string; spoken?: boolean }): CallState | NoteRefusal {
   const text = tidy(n.text).slice(0, CALL_LIMITS.noteChars);
   if (!text) return 'empty';
-  if (s.notes.length >= CALL_LIMITS.notes || total(s.notes) + text.length > CALL_LIMITS.chars) return 'full';
+  const l = notesLimitsFor(s.minutes);
+  if (s.notes.length >= l.notes || total(s.notes) + text.length > l.chars) return 'full';
   const note: CallNote = { id: n.id, at: n.at, text, ...(n.speaker?.trim() ? { speaker: n.speaker.trim().slice(0, 120) } : {}), ...(n.spoken ? { spoken: true } : {}) };
   return { ...s, notes: [...s.notes, note], changedAt: n.at };
 }
@@ -280,7 +293,7 @@ export function editNote(s: CallState, id: string, text: string, at: string): Ca
   if (!t) return 'empty';
   const was = s.notes.find(n => n.id === id);
   if (!was) return s;
-  if (total(s.notes) - was.text.length + t.length > CALL_LIMITS.chars) return 'full';
+  if (total(s.notes) - was.text.length + t.length > notesLimitsFor(s.minutes).chars) return 'full';
   // Every question read past the note is read again from it.
   const i = s.notes.findIndex(n => n.id === id);
   const readThrough = Object.fromEntries(Object.entries(s.readThrough).map(([k, v]) => [k, Math.min(v, i)]));

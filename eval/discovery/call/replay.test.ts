@@ -231,9 +231,9 @@ test('a replayed call records each suggestion\'s readings, the crowding of the r
 
 test('notes past the call\'s limit are not kept, and counted', async () => {
   const made = (i: number) => `${MADE_UP.trim()} note ${i}: ${'the made-up clerk files a made-up claim. '.repeat(24)}`.slice(0, 1000);
-  const c: CallCase = { id: 'L1', process: 'Made-up claims', model: DRAFTS.D1!(), attendees: [{ kind: 'business' }], passages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, text: made(i + 1) })) };
+  const c: CallCase = { id: 'L1', process: 'Made-up claims', model: DRAFTS.D1!(), attendees: [{ kind: 'business' }], passages: Array.from({ length: 50 }, (_, i) => ({ n: i + 1, text: made(i + 1) })) };
   const r = await replayCall(c, recorded({}), { judge: false });
-  assert.equal(r.notesNotKept, 10, '20,000 characters hold twenty notes of 1,000');
+  assert.equal(r.notesNotKept, 10, 'the replay\'s calls are 60 minutes long, and 40,000 characters hold forty notes of 1,000');
   assert.equal(r.judged, 'none');
 });
 
