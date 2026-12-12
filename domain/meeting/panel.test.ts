@@ -439,12 +439,12 @@ test('C3a: an answer found only by inference keeps the question suggested, to co
   assert.equal(CALL_WORDS.toConfirmLine('Buyer', 'The buyer does it', '14:09'), 'Your notes suggest "Buyer", but do not say it outright: "The buyer does it" · your note at 14:09.');
 });
 
-test('C3a: with no reading possible (the allowance used up, or no AI), the list\'s order and its line; never silent', () => {
+test('C3a: with no reading possible (the allowance used up, no AI, or the workspace keeping notes away from the AI), the list\'s order and its line; never silent', () => {
   let s = note(note(note(start(), 'n1', 1, 'Invoices arrive by email.'), 'n2', 1, 'They are scanned.'), 'n3', 1, 'Nobody checks.');
   ({ s } = readIt(s, at(1, 20)));
   s = askTwelve(s, 2);
   assert.equal(nextQuestion(s, list13, t, at(3)), null, 'with readings, it waits for the 13th to be read');
-  for (const r of ['allowance', 'noAi'] as const) {
+  for (const r of ['allowance', 'noAi', 'kept'] as const) {
     assert.equal(panelLine(s, list13, t, at(3), r), r);
     assert.equal(answerKey(nextQuestion(s, list13, t, at(3), r)!.card, t), MATCH, 'the list\'s next question');
   }

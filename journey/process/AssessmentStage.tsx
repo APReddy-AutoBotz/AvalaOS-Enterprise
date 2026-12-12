@@ -43,6 +43,7 @@ import { useOpenGaps, type GapsMode } from './openGaps.ts';
 import { assessmentLine } from '../../domain/questions/result.ts';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '../../domain/docs/branding.ts';
 import { APPROACH_TONE, CONFIDENCE_LABEL, HUMAN_LABEL, RANK_LABEL, ScoreBar, pct, range, stepLabel } from './assessmentShared.tsx';
+import { sourcesToRead } from './keptSources.ts';
 
 const APPROACHES = Object.keys(APPROACH_LABEL) as Approach[];
 
@@ -118,7 +119,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
     try {
       const steps = orderedSteps(editor.model);
       setReading(`Reading the sources for ${steps.length} steps…`);
-      const loaded = await Promise.all(sources.filter(s => !s.archived).map(async s => ({ key: s.key, segments: await store.getSourceSegments(s.id) })));
+      // A person's own words are left out when the workspace keeps them from the AI; the documents are read (#383).
+      const loaded = await Promise.all((await sourcesToRead(store, workspaceId, sources.filter(s => !s.archived))).map(async s => ({ key: s.key, segments: await store.getSourceSegments(s.id) })));
       const groups = batches(steps, 5);
       // The process-level facts (change expected, remote desktop) are read in parallel, from the passages that mention them.
       const profile = profileSegments(editor.model, loaded);

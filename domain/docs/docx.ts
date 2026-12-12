@@ -8,6 +8,7 @@ import {
 } from 'docx';
 import { docShort, type Block, type Cell, type DocTree } from './tree.ts';
 import { imageSize } from './branding.ts';
+import { wordScale } from './figureSlices.ts';
 import { richParas } from './edits.ts';
 
 function logoRun(dataUrl: string | null | undefined, height: number): ImageRun | null {
@@ -81,6 +82,14 @@ function block(b: Block, s: DocxStyle): (Paragraph | Table)[] {
       children: p.runs.map(r => new TextRun({ text: r.text, bold: r.bold || p.kind === 'heading', italics: r.italic })),
     }));
     case 'figure': {
+      // A map taller than a page: its slices one after another, each at the scale that fits the page's width.
+      if (b.pngs?.length) {
+        const scale = wordScale(b.width);
+        return [caption(b.caption, s), ...b.pngs.map((p, i) => {
+          const bin = atob(p.png.slice(p.png.indexOf(',') + 1));
+          return new Paragraph({ spacing: { after: i === b.pngs!.length - 1 ? 160 : 0 }, children: [new ImageRun({ type: 'png', data: Uint8Array.from(bin, c => c.charCodeAt(0)), transformation: { width: Math.round(b.width * scale), height: Math.round(p.height * scale) } })] });
+        })];
+      }
       const size = b.png ? imageSize(b.png) : null;
       if (!b.png || !size) return [caption(b.caption, s), new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: 'The map is shown in the app and in the BPMN export.', italics: true, color: GREY })] })];
       const bin = atob(b.png.slice(b.png.indexOf(',') + 1));
