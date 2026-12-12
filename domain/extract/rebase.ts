@@ -308,6 +308,13 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     if (current.meta.brief) next.meta.brief = { ...(next.meta.brief ?? {}), ...clone(current.meta.brief) };
     // And what a person kept as wanted in future, in a discovery session (package B): a reading never brings it.
     if (current.meta.wanted?.length) next.meta.wanted = clone(current.meta.wanted);
+    // And what a person said of the process as a whole on the Assessment stage's inputs, which a process with no step
+    // shows: the change expected and the answers for a typical step (found by the walk of everything said before a first
+    // reading, 12 December 2026). A reading brings none today; if one ever does, a person's answers win.
+    if (current.meta.profile) {
+      const read = next.meta.profile ?? {}, mine = clone(current.meta.profile);
+      next.meta.profile = { ...read, ...mine, ...(read.typical || mine.typical ? { typical: { ...(read.typical ?? {}), ...(mine.typical ?? {}) } } : {}) };
+    }
     return checked(next);
   }
   let next = clone(current);

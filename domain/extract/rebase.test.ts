@@ -279,3 +279,22 @@ test('a reading that differs from a value a person confirmed with nothing quoted
   const withQuote = applyChanges(quoted, gold(), defaults(proposeChanges(quoted, gold())));
   assert.equal(withQuote.conflicts.filter(k => k.target.kind === 'meta' && k.target.field === 'owner').length, 1);
 });
+
+// Found by the same walk: the Assessment stage's inputs are there for a process with no step, and the first reading
+// dropped what a person answered there for the process as a whole.
+test('the first reading keeps the change expected and the answers for a typical step', async () => {
+  const { setProfileFact, setTypicalTrait } = await import('../processModel/patch.ts');
+  let before = setProfileFact(empty('Invoices'), { fact: 'processChange', value: 'minor' }).model;
+  before = setProfileFact(before, { fact: 'systemChange', value: 'major' }).model;
+  before = setTypicalTrait(before, { trait: 'judgment', value: false }).model;
+  assert.equal(proposeChanges(before, gold()).first, true);
+  const next = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.deepEqual(next.meta.profile, before.meta.profile);
+  // A reading's own profile, if one ever comes, keeps what the person did not answer.
+  const read = gold();
+  read.meta.profile = { typical: { rulesComplete: { value: true, status: 'stated', sources: read.steps[0]!.sources.slice(0, 1) } } };
+  const both = applyChanges(before, read, defaults(proposeChanges(before, read)));
+  assert.equal(both.meta.profile?.typical?.judgment?.value, false);
+  assert.equal(both.meta.profile?.typical?.rulesComplete?.value, true);
+  assert.equal(both.meta.profile?.processChange?.value, 'minor');
+});
