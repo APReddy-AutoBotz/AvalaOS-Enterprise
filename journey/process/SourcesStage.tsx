@@ -374,7 +374,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
                       <span>
                         <Tag tone={c.kind === 'conflict' ? 'warn' : c.kind === 'remove' ? 'danger' : 'neutral'} className="mr-1.5">{KIND_LABEL[c.kind]}</Tag>
                         <span className="font-medium text-slate-900">{c.label}</span>
-                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} Ticking records the difference as a conflict; your value stays.` : c.detail}</span>}
+                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} ${c.asks ? 'Ticking keeps your value and asks which is right.' : 'Ticking records the difference as a conflict; your value stays.'}` : c.detail}</span>}
                       </span>
                     </label>
                   </li>

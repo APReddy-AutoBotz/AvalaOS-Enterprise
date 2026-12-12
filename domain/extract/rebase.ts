@@ -32,6 +32,11 @@ export interface ProposedChange {
   label: string;
   detail: string;
   defaultSelected: boolean;
+  /**
+   * A conflict whose confirmed value quotes nothing (a person's word in The brief or "Tell us in your own words"):
+   * ticked, it keeps the value and asks which is right, since a conflict quotes both sides.
+   */
+  asks?: true;
 }
 
 export interface ChangeSet {
@@ -249,7 +254,7 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
       if (!diffs.length) { unchanged++; continue; }
       const detail = diffs.map(f => changeText(f, c[f], mapped[f], showField)).join('; ');
       if (c.status === 'user-confirmed') {
-        changes.push({ id: `conflict:${k.element}:${cid}`, kind: 'conflict', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail: `You confirmed this; the sources now say otherwise. ${detail}`, defaultSelected: true });
+        changes.push({ id: `conflict:${k.element}:${cid}`, kind: 'conflict', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail: `You confirmed this; the sources now say otherwise. ${detail}`, defaultSelected: true, ...(c.sources?.length ? {} : { asks: true as const }) });
       } else {
         changes.push({ id: `update:${k.element}:${cid}`, kind: 'update', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail, defaultSelected: true });
       }
@@ -263,7 +268,7 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
   for (const f of ['objective', 'owner'] as const) {
     const c = current.meta[f], e = extracted.meta[f];
     if (e.value === null || norm(String(c.value ?? '')) === norm(String(e.value))) continue;
-    if (c.status === 'user-confirmed') changes.push({ id: `conflict:meta:${f}`, kind: 'conflict', element: 'meta', currentId: f, label: `Process ${f}`, detail: `You confirmed "${show(c.value)}"; the sources say "${show(e.value)}".`, defaultSelected: true });
+    if (c.status === 'user-confirmed') changes.push({ id: `conflict:meta:${f}`, kind: 'conflict', element: 'meta', currentId: f, label: `Process ${f}`, detail: `You confirmed "${show(c.value)}"; the sources say "${show(e.value)}".`, defaultSelected: true, ...(c.sources.length ? {} : { asks: true as const }) });
     else changes.push({ id: `update:meta:${f}`, kind: 'update', element: 'meta', currentId: f, label: `Process ${f}`, detail: `${show(c.value)} → ${show(e.value)}`, defaultSelected: true });
   }
   // Questions and conflicts from the extraction that are new.
@@ -303,6 +308,13 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     if (current.meta.brief) next.meta.brief = { ...(next.meta.brief ?? {}), ...clone(current.meta.brief) };
     // And what a person kept as wanted in future, in a discovery session (package B): a reading never brings it.
     if (current.meta.wanted?.length) next.meta.wanted = clone(current.meta.wanted);
+    // And what a person said of the process as a whole on the Assessment stage's inputs, which a process with no step
+    // shows: the change expected and the answers for a typical step (found by the walk of everything said before a first
+    // reading, 12 December 2026). A reading brings none today; if one ever does, a person's answers win.
+    if (current.meta.profile) {
+      const read = next.meta.profile ?? {}, mine = clone(current.meta.profile);
+      next.meta.profile = { ...read, ...mine, ...(read.typical || mine.typical ? { typical: { ...(read.typical ?? {}), ...(mine.typical ?? {}) } } : {}) };
+    }
     return checked(next);
   }
   let next = clone(current);
@@ -385,7 +397,23 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     if (k.target.id) { const id = map.get(k.target.id); if (!id) continue; k.target.id = id; }
     next.conflicts.push({ ...k, id: newId(next, 'k') });
   }
-  for (const k of conflicts) next.conflicts.push({ ...k, id: newId(next, 'k') });
+  for (const k of conflicts) {
+    const [mine, read] = k.values;
+    if (mine!.sources.length) { next.conflicts.push({ ...k, id: newId(next, 'k') }); continue; }
+    // A value a person confirmed with nothing quoted (The brief, the applications typed in "Tell us in your own words")
+    // cannot stand in a conflict, which quotes both sides: the model was refused as invalid, and with it the whole
+    // reading (found by the walk of everything said before a first reading, 12 December 2026). The value stays, and the
+    // difference is asked as a question, as Discovery asks an answer against such a value (`answerAgainstConfirmed`).
+    const label = k.summary.replace(/: confirmed value differs from the sources$/, '');
+    const question = `${label}: you confirmed "${mine!.value}"; the sources say "${read!.value}". Which is right?`.slice(0, 400);
+    const sameTarget = (t: ElementTarget) => t.kind === k.target.kind && t.id === k.target.id && t.field === k.target.field;
+    if (next.openQuestions.some(q => q.status === 'open' && sameTarget(q.target) && q.question === question)) continue;
+    const quote = read!.sources[0];
+    next.openQuestions.push({
+      id: newId(next, 'q'), target: k.target, question, whyItMatters: 'A value a person confirmed is never overwritten by a reading.', owner: null, status: 'open',
+      ...(quote ? { raisedBy: { excerpt: quote.excerpt, sourceId: quote.sourceId, ...(quote.locator ? { locator: quote.locator } : {}) } } : {}),
+    });
+  }
 
   // 5. Agreeing matches gain the new sources without asking.
   for (const k of KINDS) {
