@@ -29,7 +29,7 @@ export interface CueNotes { together: number }
 /** A cue's words as one passage per person: several voices, or lines that each begin with a dash. */
 function perPerson(body: string, voiced: boolean): { speaker?: string; text: string }[] | null {
   if (voiced) {
-    const voices = [...body.matchAll(/<v(?:\.[\w.]+)?\s+([^>]+)>([\s\S]*?)(?=<v[\s.]|$)/g)];
+    const voices = [...body.matchAll(/<v(?:\.[\w.]+)?\s+([^<>]+)>([\s\S]*?)(?=<v[\s.]|$)/g)];
     if (voices.length < 2) return null;
     return voices.map(v => ({ speaker: v[1].trim(), text: clean(v[2]) })).filter(v => v.text);
   }
@@ -42,7 +42,7 @@ function perPerson(body: string, voiced: boolean): { speaker?: string; text: str
 /** A line that starts with a dash marking a new voice: a dash, at most one space, then not a digit or a sign of money. */
 export const VOICE_DASH = /^-\s?[^\s\d.,$€£₹¥+-]/u;
 
-const clean = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ').trim();
+const clean = (s: string) => s.replace(/<[^<>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ').trim();
 
 function splitSpeaker(text: string): { speaker?: string; text: string } {
   const m = SPEAKER_PREFIX.exec(text);
@@ -59,16 +59,16 @@ export function parseVtt(text: string, sourceId: string, notes?: CueNotes): Inge
     const start = clock(TIMING.exec(ls[t])![1]);
     let body = ls.slice(t + 1).join('\n');
     const voiced = /<v[\s.]/.test(body);
-    const people = perPerson(voiced ? body : body.replace(/<[^>]+>/g, ''), voiced);
+    const people = perPerson(voiced ? body : body.replace(/<[^<>]+>/g, ''), voiced);
     if (people) {
       if (notes) notes.together++;
       for (const said of people) b.add('cue', said.text, said.speaker ? { timestamp: start, speaker: said.speaker } : { timestamp: start });
       continue;
     }
     let speaker: string | undefined;
-    const voice = /<v(?:\.[\w.]+)?\s+([^>]+)>/.exec(body);
+    const voice = /<v(?:\.[\w.]+)?\s+([^<>]+)>/.exec(body);
     if (voice) speaker = voice[1].trim();
-    body = body.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ');
+    body = body.replace(/<[^<>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ');
     if (!speaker) ({ speaker, text: body } = splitSpeaker(body));
     const locator: SourceLocator = { timestamp: start };
     if (speaker) locator.speaker = speaker;
@@ -84,13 +84,13 @@ export function parseSrt(text: string, sourceId: string, notes?: CueNotes): Inge
     const t = ls.findIndex(l => TIMING.test(l));
     if (t < 0) continue;
     const start = clock(TIMING.exec(ls[t])![1]);
-    const people = perPerson(ls.slice(t + 1).map(l => l.replace(/<[^>]+>/g, '')).join('\n'), false);
+    const people = perPerson(ls.slice(t + 1).map(l => l.replace(/<[^<>]+>/g, '')).join('\n'), false);
     if (people) {
       if (notes) notes.together++;
       for (const said of people) b.add('cue', said.text, said.speaker ? { timestamp: start, speaker: said.speaker } : { timestamp: start });
       continue;
     }
-    const body = ls.slice(t + 1).join(' ').replace(/<[^>]+>/g, '');
+    const body = ls.slice(t + 1).join(' ').replace(/<[^<>]+>/g, '');
     const { speaker, text: said } = splitSpeaker(body);
     const locator: SourceLocator = { timestamp: start };
     if (speaker) locator.speaker = speaker;

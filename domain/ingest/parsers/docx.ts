@@ -17,7 +17,7 @@ interface Level { start: number; fmt: string; text: string }
 /** Visible text of a paragraph or cell fragment. */
 function runText(xml: string): string {
   let out = '';
-  const re = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>|<w:cr\/>|<w:noBreakHyphen\/>/g;
+  const re = /<w:t(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>|<w:cr\/>|<w:noBreakHyphen\/>/g;
   for (const m of xml.matchAll(re)) {
     if (m[1] !== undefined) out += xmlUnescape(m[1]);
     else if (m[0] === '<w:tab/>') out += '\t';
@@ -30,7 +30,7 @@ function runText(xml: string): string {
 function parseStyles(xml: string | null): Map<string, StyleInfo> {
   const styles = new Map<string, StyleInfo>();
   if (!xml) return styles;
-  for (const m of xml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+  for (const m of xml.matchAll(/<w:style\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:style>/g)) {
     const id = attr(m[1], 'styleId');
     if (!id) continue;
     const body = m[2];
@@ -52,9 +52,9 @@ function parseNumbering(xml: string | null) {
   const abstract = new Map<string, Map<number, Level>>();
   const nums = new Map<string, { abstractId: string; startOverride: Map<number, number> }>();
   if (!xml) return { abstract, nums };
-  for (const m of xml.matchAll(/<w:abstractNum\b([^>]*)>([\s\S]*?)<\/w:abstractNum>/g)) {
+  for (const m of xml.matchAll(/<w:abstractNum\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:abstractNum>/g)) {
     const levels = new Map<number, Level>();
-    for (const l of m[2].matchAll(/<w:lvl\b([^>]*)>([\s\S]*?)<\/w:lvl>/g)) {
+    for (const l of m[2].matchAll(/<w:lvl\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:lvl>/g)) {
       const ilvl = Number(attr(l[1], 'ilvl'));
       const start = Number(attr(/<w:start\b[^>]*>/.exec(l[2])?.[0] ?? '', 'val') ?? 1);
       const fmt = attr(/<w:numFmt\b[^>]*>/.exec(l[2])?.[0] ?? '', 'val') ?? 'decimal';
@@ -63,9 +63,9 @@ function parseNumbering(xml: string | null) {
     }
     abstract.set(attr(m[1], 'abstractNumId') ?? '', levels);
   }
-  for (const m of xml.matchAll(/<w:num\b([^>]*)>([\s\S]*?)<\/w:num>/g)) {
+  for (const m of xml.matchAll(/<w:num\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:num>/g)) {
     const startOverride = new Map<number, number>();
-    for (const o of m[2].matchAll(/<w:lvlOverride\b([^>]*)>([\s\S]*?)<\/w:lvlOverride>/g)) {
+    for (const o of m[2].matchAll(/<w:lvlOverride\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:lvlOverride>/g)) {
       const s = /<w:startOverride\b[^>]*>/.exec(o[2]);
       if (s) startOverride.set(Number(attr(o[1], 'ilvl')), Number(attr(s[0], 'val')));
     }
