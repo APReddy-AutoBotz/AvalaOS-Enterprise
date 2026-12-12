@@ -72,7 +72,9 @@ function Body({ data, workspace }: { data: Loaded; workspace: Workspace }) {
 
       <div>
         <h3 className="text-sm font-semibold text-slate-900">People and their roles</h3>
-        <table className="mt-2 w-full text-left text-sm" data-testid="access-review-people">
+        {/* Wide on a phone: the table scrolls inside its own box, so the page never scrolls sideways (phone.spec.ts). */}
+        <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-left text-sm" data-testid="access-review-people">
           <thead className="text-xs text-slate-500">
             <tr><th className="py-1 font-medium">Person</th><th className="py-1 font-medium">Workspace</th><th className="py-1 font-medium">Role</th><th className="py-1 font-medium">Member since</th><th className="py-1 font-medium">Invitation</th></tr>
           </thead>
@@ -88,6 +90,7 @@ function Body({ data, workspace }: { data: Loaded; workspace: Workspace }) {
             )))}
           </tbody>
         </table>
+        </div>
         <p className="mt-1 text-xs text-slate-500">"No invitation recorded" is said of someone who set up the organization, or whose invitation is older than the audit trail keeps (its last 200 lines).</p>
       </div>
 
