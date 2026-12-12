@@ -10,6 +10,8 @@ import { signInAndCreateProcess } from './helpers.ts';
 import { FINANCE, readingFor } from '../../eval/journeys/journeys.ts';
 import { parseFile } from '../../domain/ingest/parsers/index.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
+import { triage } from '../../domain/questions/triage.ts';
+import { planQuestions } from '../../domain/questions/firstList.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 
@@ -22,11 +24,16 @@ const flat = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 const apiScore = (m: ProcessModel, stepId: string) => assessProcess(m).steps.find(r => r.stepId === stepId)!.scores.find(x => x.approach === 'api')!.score;
 const POST = reading.steps.find(s => s.id === 's-post')!.name;
 const SAP_QUESTION = 'Which SAP S/4HANA interfaces can the automation use? 3 are not confirmed.';
+// Discovery asks an application's interfaces in words and reads the answer (the AI stood in for here): one finding per
+// interface the words settle, by its number in the question.
+const SAP_INTERFACES = planQuestions(triage(reading, assessProcess(reading)), reading).now.find(i => i.target.kind === 'system' && i.target.id === 'sys-sap')!.interfaces!;
+const SAID = 'Made-up answer: the SAP basis team has released all three for us: the supplier invoice API, the goods receipt API and attaching the PDF to the SAP record.';
 
 test('finance, from a Teams transcript and an SOP to the board: each stage shows what the one before it gave', async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, {
-    extraction: [reading], discoveryQuestions: [{ questions: [], wanted: [] }], answerFromNotes: [{ answers: [] }],
+    extraction: [reading], discoveryQuestions: [{ questions: [], wanted: [] }],
+    answerFromNotes: [{ answers: SAP_INTERFACES.map(x => ({ questionId: `@${SAP_QUESTION.split('?')[0]}?`, value: 'confirmed', interface: String(x.index), certainty: 'stated', segmentId: 'n:1', excerpt: SAID })) }],
   });
   await signInAndCreateProcess(page);
 
@@ -65,7 +72,7 @@ test('finance, from a Teams transcript and an SOP to the board: each stage shows
   const postRow = rows.filter({ hasText: POST });
   await expect(postRow).toContainText(String(apiScore(reading, 's-post')));
 
-  // Discovery: the SAP interfaces question, answered; the working draft records it.
+  // Discovery: the SAP interfaces question, answered in words; the working draft records all three as confirmed.
   await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
   const panel = page.getByTestId('ask-panel');
   await panel.getByRole('tab', { name: 'Discovery' }).click();
@@ -81,15 +88,16 @@ test('finance, from a Teams transcript and an SOP to the board: each stage shows
     await expect(question).not.toHaveText(q);
   }
   await expect(question).toHaveText(SAP_QUESTION);
-  const statuses = card.getByRole('combobox', { name: /^Status of / });
-  await expect(statuses).toHaveCount(3);
-  for (let i = 0; i < 3; i++) await statuses.nth(i).selectOption('confirmed');
-  await expect(card.getByTestId('ways-record')).toBeVisible();
+  expect(SAP_INTERFACES).toHaveLength(3);
+  await card.getByLabel('Or answer in your own words').fill(SAID);
+  await card.getByRole('button', { name: 'Read my answer' }).click();
+  await expect(card).toContainText('This will record');
   await card.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(question).not.toHaveText(SAP_QUESTION);
   await expect.poll(async () => (await working(page)).systems.find(s => s.id === 'sys-sap')!.access.filter(a => a.method === 'api' && a.access !== 'confirmed').length).toBe(0);
   const answered = await working(page);
   await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 
   // The assessment follows the answer, as the domain says it does.
   await stage(page, 'Assessment');
