@@ -12,7 +12,9 @@ export const NAME_LINE_CLOSED = 'avala:name-line-closed';
 
 /** Keys whose name starts with one of these are removed at sign-out. */
 // A call kept on the device (package C, `avala:call:{process}`) is removed too: the person is asked first when one is not finished.
-export const SIGN_OUT_FORGETS = ['avala:source-look:', 'avala:dismissed:', 'avala:map-shape:', 'avala.journey.workspace', 'avala:call:', 'avala:answers:', NAME_LINE_CLOSED] as const;
+// So is a Discovery session's measure (`avala:discovery-measure:{process}`, #425): numbers and fingerprints, no words,
+// but it says which processes the person worked on (the twenty-second release's own commit).
+export const SIGN_OUT_FORGETS = ['avala:source-look:', 'avala:dismissed:', 'avala:map-shape:', 'avala.journey.workspace', 'avala:call:', 'avala:answers:', 'avala:discovery-measure:', NAME_LINE_CLOSED] as const;
 
 /** The keys among those the browser holds that sign-out removes. */
 export function keysToForget(keys: readonly string[]): string[] {
