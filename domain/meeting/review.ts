@@ -20,7 +20,8 @@ import type { BriefItem } from './briefing.ts';
 import type { CallNote, CallState, Found, Raised } from './kept.ts';
 import { answerKey, itemFor } from './panel.ts';
 import { transcriptLines } from './transcript.ts';
-import { CALL_NOTES_KIND, callFacts, callNotesTitle, callSummary, clock, day } from './words.ts';
+import { CALL_NOTES_KIND, CALL_WORDS, callFacts, callNotesTitle, callSummary, callTitle, clock, day } from './words.ts';
+import { HOW_HISTORY } from '../questions/answered.ts';
 
 export { CALL_NOTES_KIND };
 
@@ -56,6 +57,31 @@ export function callNotesSource(s: CallState, a: { takenKeys: readonly string[];
   // A name, never an email address (review chat, 28 November 2026): the title then names no one.
   const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
   return { key, title: callNotesTitle(by, when), kind: CALL_NOTES_KIND, segments, byteSize: new TextEncoder().encode(segments.map(x => x.text).join('\n')).length };
+}
+
+/**
+ * The call's own title, for History's line when it kept no notes (an "Ask only" call): who saved it, its day, its
+ * start and end, as its notes would have been titled (`callTitle`).
+ */
+export function callOwnTitle(s: CallState, a: { by?: string; endedAt: string; timeZone?: string }): string {
+  const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
+  return callTitle(by, { day: day(s.startedAt, a.timeZone), start: clock(s.startedAt, a.timeZone), end: clock(a.endedAt, a.timeZone) });
+}
+
+/**
+ * How History names what a call answered when some of it came from the meeting's transcript: those under their own
+ * lead, the rest under the call notes' (block 3 of the review of 12 December 2026's second pass: #460 found every
+ * answer said "Answered from call notes"). Null when nothing came from the transcript, so such a line is as before.
+ */
+export function transcriptTail(before: ProcessModel, after: ProcessModel, transcriptKey: string | undefined): string | null {
+  if (!transcriptKey) return null;
+  const was = new Map(before.openQuestions.map(q => [q.id, q]));
+  const now = after.openQuestions.filter(q => q.status === 'answered' && (was.get(q.id)?.status !== 'answered' || was.get(q.id)?.answer !== q.answer));
+  const fromTranscript = now.filter(q => (q.answer ?? '').includes(`(from ${transcriptKey}: "`));
+  if (!fromTranscript.length) return null;
+  const rest = now.filter(q => !fromTranscript.includes(q));
+  const named = (qs: typeof now) => qs.slice(0, 3).map(q => q.question).join('; ') + (qs.length > 3 ? ` and ${qs.length - 3} more` : '');
+  return [...(rest.length ? [`${HOW_HISTORY.call}: ${named(rest)}`] : []), `${CALL_WORDS.historyTranscript}: ${named(fromTranscript)}`].join(' · ');
 }
 
 // ---------------------------------------------------------------- what the review lists
@@ -311,6 +337,8 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
   source: NotesSource | null;
   /** The key the meeting's transcript is kept under, when the call has one: an answer found in it cites it. */
   transcriptKey?: string;
+  /** The call's own title, when it kept no notes (`callOwnTitle`): History's line names the call by it. */
+  asked?: string;
   date: string; /** Who saves, for a choice that keeps who chose. */ by?: { id: string | null; name: string }; at?: string;
 }): CallEdit {
   const m = ctx.model;
@@ -395,5 +423,10 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
   const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
-  return { op, summary: callSummary(ctx.date, counts, { ...(ctx.source ? { notes: ctx.source.title } : {}), facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
+  const line = callSummary(ctx.date, counts, {
+    ...(ctx.source ? { notes: ctx.source.title } : {}), facts: callFacts(s.minutes, s.attendees.map(x => x.kind)),
+    ...(!ctx.source && ctx.asked ? { asked: ctx.asked } : {}), ...(ctx.transcriptKey ? { transcript: ctx.transcriptKey } : {}),
+  });
+  const tail = ctx.transcriptKey && ops.length ? transcriptTail(m, op(m).model, ctx.transcriptKey) : null;
+  return { op, summary: tail ? `${line} · ${tail}` : line, counts };
 }
