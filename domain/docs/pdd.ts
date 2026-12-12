@@ -9,7 +9,7 @@ import { buildingSystem, existingSystems, processWords } from '../plan/intended.
 import { robotsBlocked } from '../assess/scoring.ts';
 import { flowMermaid, flowPicture, modeFromScore } from '../flowchart/svg.ts';
 import { shapeInEffect } from '../flowchart/shape.ts';
-import { controlOf, decidedIn, ACCESS_TEXT, accessSummary, factCell, HUMAN_POINT, known, metricCell, metricText, MODE_LABEL, modeOf, names, sourceList, stepNumber, type DocInput } from './common.ts';
+import { controlOf, decidedIn, disagreements, ACCESS_TEXT, accessSummary, factCell, HUMAN_POINT, known, metricCell, metricText, MODE_LABEL, modeOf, names, sourceList, stepNumber, type DocInput } from './common.ts';
 import { asksQuestion, whatFollows } from '../plan/purpose.ts';
 import { decidedSentence } from '../assess/decided.ts';
 import { NOT_RECORDED_WHO } from '../assess/decisions.ts';
@@ -168,6 +168,7 @@ export function buildPdd(input: DocInput): DocTree {
   b.section('6', 'Open gaps and deferred items', 1);
   for (const q of m.openQuestions.filter(q => q.status === 'open')) b.note(q.question, q.target);
   for (const g of openGapsOf(m)) b.note(g.label, g.target);
+  for (const d of disagreements(m)) b.note(d.text, d.target);
   b.table('Open gaps', ['#', 'Question', 'Raised in'], b.openItems.map((o, i) => [String(i + 1), o.text, o.section ?? '']), 'No open gaps.');
 
   return {
@@ -285,6 +286,7 @@ function buildPddAsIs(input: DocInput): DocTree {
   // Only what is asked of this process: a question that serves an assessment is not listed (it stays on the record).
   for (const q of m.openQuestions.filter(q => q.status === 'open' && asksQuestion(m, q))) b.note(q.question, q.target);
   for (const g of openGapsOf(m)) if (asksQuestion(m, { target: g.target, question: g.label })) b.note(g.label, g.target);
+  for (const d of disagreements(m)) b.note(d.text, d.target);
   b.table('Open gaps', ['#', 'Question', 'Raised in'], b.openItems.map((o, i) => [String(i + 1), o.text, o.section ?? '']), 'No open gaps.');
 
   return { type: 'pdd', title: 'Process Definition Document', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: b.openItems };

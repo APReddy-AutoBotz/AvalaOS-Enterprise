@@ -8,7 +8,7 @@ import { QUADRANT } from '../assess/priority.ts';
 import { DocBuilder, missing, type DocTree } from './tree.ts';
 import { buildingSystem, existingSystems, processWords } from '../plan/intended.ts';
 import { businessRequirementRows } from './frd.ts';
-import { controlOf, decidedIn, known, metricCell, sourceList, type DocInput } from './common.ts';
+import { controlOf, decidedIn, disagreements, known, metricCell, sourceList, type DocInput } from './common.ts';
 import { decidedLine, decidedSentence } from '../assess/decided.ts';
 
 const hrs = (n: number) => Math.round(n).toLocaleString('en');
@@ -103,6 +103,7 @@ export function buildBrd(input: DocInput): DocTree {
   b.section('12', 'Open questions', 1);
   for (const q of m.openQuestions.filter(q => q.status === 'open')) b.note(q.question, q.target);
   for (const g of openGapsOf(m)) b.note(g.label, g.target);
+  for (const d of disagreements(m)) b.note(d.text, d.target);
   b.table('Open questions', ['#', 'Question', 'Raised in'], b.openItems.map((o, i) => [String(i + 1), o.text, o.section ?? '']), 'No open questions.');
 
   return {

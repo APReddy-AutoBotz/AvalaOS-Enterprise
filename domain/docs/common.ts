@@ -98,3 +98,11 @@ export function modeOf(input: DocInput, step: Step): { score: StepScore | undefi
   const eff = effectiveApproach(score, input.decisions);
   return { score, approach: eff.approach, overridden: Boolean(eff.override), by: eff.override ? whoChose(eff.override, input.names) : null, why: eff.override ? `Overridden: ${eff.override.rationale}` : score.reason };
 }
+
+/**
+ * Where the sources disagree and no person has said which is right, as the open items the PDD and the BRD list with
+ * their gaps. Before, an unresolved conflict was in no document at all: the PDD and the BRD showed one of the values
+ * as if the sources agreed (found by the walk "nothing a person confirmed is missing", 13 December 2026).
+ */
+export const disagreements = (m: ProcessModel): { text: string; target: ProcessModel['conflicts'][number]['target'] }[] =>
+  m.conflicts.filter(c => !c.resolution).map(c => ({ text: `The sources disagree: ${c.summary.replace(/\.?\s*$/, '.')} Which is right?`, target: c.target }));
