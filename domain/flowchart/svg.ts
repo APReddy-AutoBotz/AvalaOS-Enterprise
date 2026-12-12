@@ -77,7 +77,15 @@ function ranks(graph: FlowGraph): { rank: Map<string, number>; back: Set<string>
  * person checks the result, and a legend. Without recorded flows, the steps are placed in their order
  * with no arrows, and the picture says the flow is not recorded. Roles with no step get no column.
  */
-export interface Route { id: string; points: [number, number][]; label: { x: number; y: number } | null }
+export interface Route {
+  id: string; points: [number, number][];
+  /**
+   * Where the path's label starts. `end`: the label ends there (it is drawn to its left), in at most `chars`
+   * characters a line and `lines` lines, the rest whole on hover: a path that skips rows labelled under its own turn,
+   * clear of the other path's label (third chat, block 2 of the review of 12 December 2026's second pass).
+   */
+  label: { x: number; y: number; end?: true; chars?: number; lines?: number } | null;
+}
 export interface VerticalLayout {
   graph: FlowGraph;
   laneIds: string[];
@@ -104,6 +112,8 @@ export interface LayoutOptions { shape?: MapShape; across?: boolean }
 // same layout is turned on its side: rows become columns, so the gap along the flow is wider, for the
 // labels on paths.
 const SIMPLE_TASK_H = 70, SIMPLE_ROW = 104, ACROSS_STEP = 230, ACROSS_CROSS = 104;
+/** About how wide a character of a path's label is (10 pixels, semi-bold). */
+const LABEL_CHAR = 6;
 
 /**
  * The layout shared by the maps and the BPMN editor: rows by the place in the flow and a route for
@@ -181,6 +191,24 @@ export function verticalLayout(model: ProcessModel, opts: LayoutOptions = {}): V
         const gc = (ca.c === cb.c ? cb.c : Math.min(ca.c, cb.c)) - crossHalf - 5;
         pts = [[ca.c, a1], [ca.c, am], [gc, am], [gc, a2 - 12], [cb.c, a2 - 12], [cb.c, a2]];
         label = across ? [gc - 5, am + 6] : [gc + 4, am + 12];
+        // Down the page, its label sits in the gutter and runs right. A label long enough to reach the drop from the
+        // same shape ran across it and across the other path's label ("Yes" under a decision): such a label now ends
+        // just left of the drop, under its own turn, wrapped to the room there and to the lines that fit before the
+        // next shape below; the rest is whole on hover. A shorter one stays where it was, so its map is unchanged.
+        const reaches = e.label && gc + 4 + Math.max(...wrap(e.label, 20, 3).map(l => l.length)) * LABEL_CHAR > ca.c - 4;
+        if (!across && reaches && e.label) {
+          const right = ca.c - 6, left = gc + 4;
+          const chars = Math.floor((right - left) / LABEL_CHAR);
+          const below = graph.nodes.filter(n => { const f = flowCentre(n), h = flowHalf(n); return f.a > ca.a && f.c + h.c > left && f.c - h.c < right; })
+            .map(n => flowCentre(n).a - flowHalf(n).a);
+          const first = am + 12, room = Math.min(a2 - 12, ...below) - 3;
+          const lines = Math.min(3, Math.floor((room - first) / 11) + 1);
+          if (chars >= 6 && lines >= 1) {
+            const [lx, ly] = place(right, first);
+            routes.push({ id: e.id, points: pts.map(([c, a]) => place(c, a)), label: { x: lx, y: ly, end: true, chars, lines } });
+            continue;
+          }
+        }
       } else {
         pts = ca.c === cb.c ? [[ca.c, a1], [cb.c, a2]] : [[ca.c, a1], [ca.c, am], [cb.c, am], [cb.c, a2]];
         // The label sits on the last leg, beside the shape it leads to, so two labels from one decision never meet.
@@ -292,9 +320,9 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
     out.push(`<path d="${d}" fill="none" stroke="#334155" stroke-width="1.3"${dash} marker-end="url(#arrow)"/>`);
     // A path's label in full, on up to three lines (owner's process, 16 November 2026: one line cut 15 labels).
     if (e.label && r.label) {
-      const ll = wrap(e.label, 20, 3);
+      const ll = wrap(e.label, r.label.chars ?? 20, r.label.lines ?? 3);
       const ly = L.across ? r.label.y - (ll.length - 1) * 11 : r.label.y;
-      out.push(`<text x="${r.label.x}" y="${ly}" font-size="10" font-weight="600" fill="#334155"><title>${esc(e.label)}</title>${ll.map((l, i) => `<tspan x="${r.label!.x}" dy="${i ? 11 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
+      out.push(`<text x="${r.label.x}" y="${ly}"${r.label.end ? ' text-anchor="end"' : ''} font-size="10" font-weight="600" fill="#334155"><title>${esc(e.label)}</title>${ll.map((l, i) => `<tspan x="${r.label!.x}" dy="${i ? 11 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
     }
   }
   // A label beside a circle or a diamond is kept clear of the next shape in its row (round 2 of 11 to 12 December
