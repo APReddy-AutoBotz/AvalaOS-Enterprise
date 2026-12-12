@@ -39,6 +39,10 @@ export const LIMIT_WORDS = {
   tooManyPassages: (count: number) => `This file gives ${n(count)} passages; a source holds at most ${n(READ_LIMITS.storedPassages)}. Split the file into smaller files and add each.`,
   tooMuchText: `This file holds more text than one source can keep (about ${mb(READ_LIMITS.storedBytes)} once read). Split the file into smaller files and add each.`,
   encrypted: 'This file is protected with a password, so it cannot be read. Save a copy without the password and add that.',
+  /** A Word, Excel or PowerPoint file protected with a password or encrypted by a sensitivity label (`protectedOffice`). */
+  protectedOffice: (app: 'Word' | 'Excel' | 'PowerPoint') => app === 'PowerPoint'
+    ? 'This PowerPoint file is protected with a password or a sensitivity label, and PowerPoint files are not read here. Save it as a PDF without the protection, if your organization allows it, and add the PDF.'
+    : `This ${app} file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.`,
   tookTooLong: `Reading this file took longer than ${READ_LIMITS.readSeconds} seconds, so it was stopped. If it opens normally, save it again and add the new copy, or split it into smaller files.`,
 } as const;
 
@@ -83,3 +87,25 @@ export function storedSize(value: unknown, stop = Infinity): number {
   walk(value);
   return total;
 }
+
+/**
+ * A Word, Excel or PowerPoint file protected with a password, or encrypted by a sensitivity label: Office keeps such a
+ * file in the old container format (it starts D0 CF 11 E0), though it is named .docx, .xlsx or .pptx, with the document
+ * inside a stream named "EncryptedPackage" (found by the review chat, 12 December 2026: it was told it is an old .doc or
+ * .xls). Returns the application, or null for anything else, an old .doc or .xls renamed included.
+ */
+export function protectedOffice(extension: string, bytes: Uint8Array): 'Word' | 'Excel' | 'PowerPoint' | null {
+  const app = ({ docx: 'Word', docm: 'Word', xlsx: 'Excel', xlsm: 'Excel', pptx: 'PowerPoint', pptm: 'PowerPoint' } as const)[extension as 'docx'];
+  if (!app || bytes.length < 8 || bytes[0] !== 0xd0 || bytes[1] !== 0xcf || bytes[2] !== 0x11 || bytes[3] !== 0xe0) return null;
+  return holds(bytes, ENCRYPTED_PACKAGE) ? app : null;
+}
+
+/** "EncryptedPackage" as the container's directory writes a stream's name: UTF-16, low byte first. */
+const ENCRYPTED_PACKAGE = new Uint8Array([...'EncryptedPackage'].flatMap(c => [c.charCodeAt(0), 0]));
+const holds = (bytes: Uint8Array, part: Uint8Array) => {
+  outer: for (let i = bytes.indexOf(part[0]!); i !== -1 && i <= bytes.length - part.length; i = bytes.indexOf(part[0]!, i + 1)) {
+    for (let j = 1; j < part.length; j++) if (bytes[i + j] !== part[j]) continue outer;
+    return true;
+  }
+  return false;
+};

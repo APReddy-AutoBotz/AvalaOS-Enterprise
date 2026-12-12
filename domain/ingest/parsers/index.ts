@@ -5,7 +5,7 @@ import { readDocx } from './docx.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
-import { kindOf, LIMIT_WORDS, limitLine, READ_LIMITS, ReadLimitError, storedSize } from '../limits.ts';
+import { kindOf, LIMIT_WORDS, limitLine, protectedOffice, READ_LIMITS, ReadLimitError, storedSize } from '../limits.ts';
 import { checkXml } from '../xmlShape.ts';
 import { READER_WORDS } from './words.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
@@ -64,6 +64,10 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
     // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
     if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
+    // A .docx, .xlsx or .pptx protected with a password or a sensitivity label shares the old Office signature: say so,
+    // not "save it as .docx" (it already is). An old .doc or .xls, renamed or not, keeps the old format's line.
+    const locked = protectedOffice(e, bytes);
+    if (locked) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.protectedOffice(locked) };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
       return { status: 'unsupported', format: 'unknown', message: 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.' };
     }

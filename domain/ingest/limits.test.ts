@@ -105,3 +105,29 @@ test('a .docx or .xlsx with no ZIP inside is told what a damaged one is told, in
     }
   }
 });
+
+// The review chat's finding (12 December 2026): a Word, Excel or PowerPoint file protected with a password, or encrypted
+// by a sensitivity label, is an old-format container named .docx, .xlsx or .pptx. It was told to save itself as .docx.
+test('a .docx, .xlsx or .pptx protected with a password or a label gets its own line; an old .doc or .xls keeps the old line', async () => {
+  const OLD = 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.';
+  const container = (streams: string[]) => {
+    // The container's signature, a made-up body, and its directory's stream names as Office writes them (UTF-16).
+    const head = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    const names = streams.flatMap(n => [...n].flatMap(c => [c.charCodeAt(0), 0]).concat(new Array(64 - n.length * 2).fill(0)));
+    return new Uint8Array([...head, ...new Array(1024).fill(0x2e), ...names, ...new Array(512).fill(0)]);
+  };
+  const locked = container(['Root Entry', 'EncryptedPackage', 'EncryptionInfo', '\u0006DataSpaces']);
+  const oldWord = container(['Root Entry', 'WordDocument', '1Table']);
+  const read = async (name: string, bytes: Uint8Array) => {
+    const r = await parseFile({ name, bytes, sourceId: 'doc-1' });
+    return [r.status, (r as { message?: string }).message];
+  };
+  for (const [e, app] of [['docx', 'Word'], ['docm', 'Word'], ['xlsx', 'Excel'], ['xlsm', 'Excel'], ['pptx', 'PowerPoint']] as const) {
+    assert.deepEqual(await read(`made-up.${e}`, locked), ['unsupported', LIMIT_WORDS.protectedOffice(app)], e);
+  }
+  assert.equal(LIMIT_WORDS.protectedOffice('Word'), 'This Word file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.');
+  assert.equal(LIMIT_WORDS.protectedOffice('PowerPoint'), 'This PowerPoint file is protected with a password or a sensitivity label, and PowerPoint files are not read here. Save it as a PDF without the protection, if your organization allows it, and add the PDF.');
+  // An old .doc or .xls, named so or renamed .docx, keeps the old format's line; so does a protected one named .doc.
+  for (const name of ['made-up.doc', 'made-up.xls', 'made-up.docx', 'made-up.xlsx']) assert.deepEqual(await read(name, oldWord), ['unsupported', OLD], name);
+  assert.deepEqual(await read('made-up.doc', locked), ['unsupported', OLD]);
+});
