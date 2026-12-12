@@ -137,6 +137,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
+  // The draft this call opened on was approved by someone else while the call ran: said after Save.
+  const [approvedMeanwhile, setApprovedMeanwhile] = React.useState(false);
   // The "Call measure" as saved, for its download after Save (numbers only, domain/meeting/measure.ts).
   const [savedMeasure, setSavedMeasure] = React.useState<CallMeasure | null>(null);
   const savedStart = React.useRef<string | null>(null);
@@ -298,9 +300,14 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     setBusy(true); setError(null);
     const rctx = { model, list, triage, timeZone: ZONE, recordNow };
     try {
+      // The keys taken now, read at each press, not when the call opened: another call on this process, or answers from
+      // notes, may have taken the next one meanwhile, and the notes' source would be refused on every press (overnight
+      // plan of 13 December 2026, block 1). The keys read when the call opened count too.
+      const keysNow = await store.listSources(processId).catch(() => []);
+      const takenKeys = [...new Set([...data.sources.map(x => x.key), ...keysNow.map(x => x.key)])];
       // The notes are kept as a source first, then the one edit (domain/meeting/save.ts); a retry reuses that source.
       const r = await saveCall({
-        s, review: buildReview(s, rctx), choice, ctx: rctx, takenKeys: data.sources.map(x => x.key), keptKey: savedKey,
+        s, review: buildReview(s, rctx), choice, ctx: rctx, takenKeys, keptKey: savedKey,
         by: { id: me.id, name: data.myName }, endedAt: s.endedAt ?? nowIso(), at: nowIso(), date: day(s.startedAt, ZONE),
       }, {
         addSource: async src => { await store.addSource(processId, { key: src.key, title: src.title, fileName: src.fileName ?? '', format: 'txt', kind: src.kind, segments: src.segments, inferred: false, warnings: [], byteSize: src.byteSize }); },
@@ -318,6 +325,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       forgetCall(processId); latest.current = null; setCallState(null);
       setResult(meetingResult(r.before, r.after));
       setRecorded(r.counts);
+      const opened = data.working?.id;
+      if (opened) setApprovedMeanwhile(await store.listRevisions(processId).then(rs => rs.some(x => x.id === opened && x.state !== 'working')).catch(() => false));
       setView('saved');
     } finally { setBusy(false); }
   };
@@ -392,6 +401,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         <p className="text-sm text-slate-700">{W.stillOpen}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{result.left.map(g => <li key={g.owner}>{g.label}: {g.items.length}</li>)}</ul>
       </>}
+      {approvedMeanwhile && <p className="text-sm text-amber-900" data-testid="approved-meanwhile">{W.approvedMeanwhile}</p>}
       <div className="flex flex-wrap gap-2 pt-2">
         <Button variant="secondary" onClick={onOpenFiles}>{W.sendFiles}</Button>
         <Button variant="secondary" onClick={onReadIntoDraft}>{W.readIntoDraft}</Button>
