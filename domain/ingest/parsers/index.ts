@@ -115,7 +115,9 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     // An email saved as a file (kept open for the owner): the message and the thread it quotes (parsers/eml.ts).
     if (e === 'eml') {
       const r = parseEml(bytes, sourceId);
-      return r.ok ? { status: 'ok', format: 'eml', segments: r.segments, warnings: r.warnings } : { status: r.status, format: r.status === 'empty' ? 'eml' : 'unknown', message: r.message };
+      if (r.ok) return { status: 'ok', format: 'eml', segments: r.segments, warnings: r.warnings };
+      const refused = r as Extract<typeof r, { ok: false }>;
+      return { status: refused.status, format: refused.status === 'empty' ? 'eml' : 'unknown', message: refused.message };
     }
     const text = new TextDecoder('utf-8').decode(bytes);
     if (text.includes('\u0000')) return { status: 'unsupported', format: 'unknown', message: 'This looks like a binary file, not text.' };
