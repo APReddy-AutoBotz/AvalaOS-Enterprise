@@ -93,7 +93,8 @@ export type HeavyState = { name: string; usedWhen: string; chunks: string[]; gzi
  * (none, when it is loaded only when used). A reader not in the build (#517 not taken) is left out. */
 export function heavyStates(chunkList: BuiltChunk[], pages: PageWeight[]): HeavyState[] {
   return HEAVY.flatMap(h => {
-    const mine = chunkList.filter(c => Object.keys(c.modules).some(id => h.packages.includes(packageOf(id) ?? '')));
+    // A module asked for as an address only (`…?url`, pdf.js's worker) carries the address, not the reader.
+    const mine = chunkList.filter(c => Object.keys(c.modules).some(id => !id.includes('?') && h.packages.includes(packageOf(id) ?? '')));
     if (!mine.length) return [];
     const files = mine.map(c => c.fileName);
     return [{

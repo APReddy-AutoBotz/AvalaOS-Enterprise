@@ -1,7 +1,6 @@
 // The process journey: sign in, pick a process, work through its stages.
 // Owns the paths /signin, /processes and /process/:id/:stage; everything else is the earlier app.
 import { setJourneyBase } from './process/openCall.ts';
-import { CallPage } from './process/CallPage.tsx';
 import { DEMO_POINTER } from '../domain/site/demo.ts';
 import { DEMO_BASE } from '../domain/site/pages.ts';
 import { teardownBase } from '../domain/site/teardowns.ts';
@@ -12,18 +11,49 @@ import { createJourneyStore } from './store/index.ts';
 import { redirectError, withoutRedirectError } from '../domain/auth/providers.ts';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { SignInPage } from './pages/SignInPage.tsx';
-import { BoardPage } from './pages/BoardPage.tsx';
-import { FirstRun, ProcessesPage } from './pages/ProcessesPage.tsx';
-import { SettingsPage } from './pages/SettingsPage.tsx';
 import { AccountMenu, WorkspaceSwitcher, type Workspaces } from './TopBar.tsx';
 import { AskAvala } from './AskAvala.tsx';
 import { remember, remembered } from './workspaceChoice.ts';
-import { MyWorkPage } from './pages/MyWorkPage.tsx';
-import { ProcessWorkspace } from './pages/ProcessWorkspace.tsx';
-import { ResetPasswordPage } from './pages/ResetPasswordPage.tsx';
 import { ErrorNote, messageOf, Spinner } from './ui.tsx';
 import { navFor } from '../domain/workspace/modules.ts';
 import { PARTS_CHANGED } from './pages/OrganizationParts.tsx';
+
+// What each page downloads (13 December 2026, domain/site/pageWeight.ts): every page after sign-in is its own
+// file, loaded when it is opened, so sign-in and the first page need only their own code. While one loads, the
+// spinner the product shows while it reads a workspace stands in. Once the first page has drawn, the others are
+// fetched while the browser is idle (`warmPages`), so moving between pages is as quick as before.
+const PAGE_FILES = {
+  work: () => import('./pages/MyWorkPage.tsx'),
+  processes: () => import('./pages/ProcessesPage.tsx'),
+  settings: () => import('./pages/SettingsPage.tsx'),
+  board: () => import('./pages/BoardPage.tsx'),
+  process: () => import('./pages/ProcessWorkspace.tsx'),
+  call: () => import('./process/CallPage.tsx'),
+  reset: () => import('./pages/ResetPasswordPage.tsx'),
+};
+const MyWorkPage = React.lazy(() => PAGE_FILES.work().then(m => ({ default: m.MyWorkPage })));
+const ProcessesPage = React.lazy(() => PAGE_FILES.processes().then(m => ({ default: m.ProcessesPage })));
+const FirstRun = React.lazy(() => PAGE_FILES.processes().then(m => ({ default: m.FirstRun })));
+const SettingsPage = React.lazy(() => PAGE_FILES.settings().then(m => ({ default: m.SettingsPage })));
+const BoardPage = React.lazy(() => PAGE_FILES.board().then(m => ({ default: m.BoardPage })));
+const ProcessWorkspace = React.lazy(() => PAGE_FILES.process().then(m => ({ default: m.ProcessWorkspace })));
+const CallPage = React.lazy(() => PAGE_FILES.call().then(m => ({ default: m.CallPage })));
+const ResetPasswordPage = React.lazy(() => PAGE_FILES.reset().then(m => ({ default: m.ResetPasswordPage })));
+
+let warmed = false;
+/** Fetches every page's file once the browser is idle, after the first page has drawn; a failure is left for the
+ * page itself to meet when it is opened. */
+function warmPages() {
+  if (warmed) return;
+  warmed = true;
+  const go = () => {
+    for (const load of Object.values(PAGE_FILES)) load().catch(() => {});
+    PAGE_FILES.process().then(m => m.warmStages()).catch(() => {});
+  };
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+  if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1500);
+}
 
 // A provider (Google, Microsoft) that could not sign the person in sends them back with the reason in
 // the address. Read it before the store's client starts, then take it out of the address.
@@ -148,12 +178,14 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
       afterSignIn.current = null;
     }
   }, [me, nav]);
+  // Signed in (or in the demo): the other pages' files are fetched once the browser is idle.
+  React.useEffect(() => { if (me) warmPages(); }, [me]);
 
   if (me === undefined) return <Spinner />;
   // The call page (package C) is a window of its own, without the top bar: the analyst shares another window.
   if (me && nav.route.page === 'call') {
     const id = nav.route.processId;
-    return <div className="min-h-screen bg-slate-50 text-slate-900"><CallPage store={store} processId={id} me={me} stageHref={stage => nav.href({ page: 'process', processId: id, stage })} /></div>;
+    return <div className="min-h-screen bg-slate-50 text-slate-900"><React.Suspense fallback={<Spinner />}><CallPage store={store} processId={id} me={me} stageHref={stage => nav.href({ page: 'process', processId: id, stage })} /></React.Suspense></div>;
   }
 
   const signedIn = Boolean(me) && nav.route.page !== 'signin';
@@ -230,6 +262,7 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
         </div>
       )}
       <main className={`mx-auto px-6 py-8 ${wide ? 'max-w-[120rem]' : 'max-w-7xl'}`}>
+        <React.Suspense fallback={<Spinner />}>
         {!me || nav.route.page === 'signin' ? <SignInPage store={store} initialError={signInRedirectError} /> :
           nav.route.page === 'reset-password' ? <ResetPasswordPage store={store} nav={nav} /> :
           !list ? (listError ? <ErrorNote message={listError} /> : <Spinner />) :
@@ -239,6 +272,7 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
           nav.route.page === 'settings' ? <React.Fragment key={ws.current.id}><SettingsPage store={store} nav={nav} workspace={ws.current} section={nav.route.section} base={base} /></React.Fragment> :
           nav.route.page === 'board' ? <React.Fragment key={ws.current.id}><BoardPage store={store} nav={nav} ws={ws} projectId={nav.route.projectId} itemId={nav.route.itemId} /></React.Fragment> :
           nav.route.page === 'process' ? <React.Fragment key={nav.route.processId}><ProcessWorkspace store={store} nav={nav} processId={nav.route.processId} stage={nav.route.stage} onWorkspace={ws.show} /></React.Fragment> : null}
+        </React.Suspense>
       </main>
     </div>
   );

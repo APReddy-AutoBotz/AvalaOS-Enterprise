@@ -28,10 +28,6 @@ import { useImpactContext } from '../process/ImpactNote.tsx';
 import type { AppList } from '../process/ApplicationOffer.tsx';
 import type { Application } from '../../domain/workspace/applications.ts';
 import { SourcesStage } from '../process/SourcesStage.tsx';
-import { AssessmentStage } from '../process/AssessmentStage.tsx';
-import { FlowsStage } from '../process/FlowsStage.tsx';
-import { WorkItemsStage } from '../process/WorkItemsStage.tsx';
-import { DocumentsStage } from '../process/DocumentsStage.tsx';
 import { ChooserContext, SourceContext, type Chooser } from '../process/widgets.tsx';
 import { quoteInContext } from '../../domain/workspace/sources.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
@@ -43,6 +39,21 @@ import { approvalTarget, offersApproval, offersKeep } from '../../domain/docs/ap
 import { approvePrepared, longDate, prepareApproval, type PreparedApproval } from '../process/keepVersion.ts';
 import { ApproveDialog } from '../process/ApproveDialog.tsx';
 import { KEPT_ONLY_LINE, sourcesToRead } from '../process/keptSources.ts';
+
+// Four stages are files of their own, loaded when a stage is opened (domain/site/pageWeight.ts); the shell fetches
+// them while the browser is idle (warmPages in JourneyApp.tsx). Sources and the Process stage stay here: Ask Avala
+// and the first page use them.
+const STAGE_FILES = {
+  assessment: () => import('../process/AssessmentStage.tsx'),
+  documents: () => import('../process/DocumentsStage.tsx'),
+  flows: () => import('../process/FlowsStage.tsx'),
+  workItems: () => import('../process/WorkItemsStage.tsx'),
+};
+export const warmStages = () => { for (const load of Object.values(STAGE_FILES)) load().catch(() => {}); };
+const AssessmentStage = React.lazy(() => STAGE_FILES.assessment().then(m => ({ default: m.AssessmentStage })));
+const DocumentsStage = React.lazy(() => STAGE_FILES.documents().then(m => ({ default: m.DocumentsStage })));
+const FlowsStage = React.lazy(() => STAGE_FILES.flows().then(m => ({ default: m.FlowsStage })));
+const WorkItemsStage = React.lazy(() => STAGE_FILES.workItems().then(m => ({ default: m.WorkItemsStage })));
 
 const TONE = { neutral: 'neutral', draft: 'info', approved: 'ok', changed: 'warn' } as const;
 
@@ -296,7 +307,7 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
       <section aria-label={STAGES.find(s => s.id === stage)!.label} className="mt-6" data-testid="stage-panel">
         {stageOff && purposeOff ? <EmptyState title="Documented as it is" action={<Button variant="secondary" onClick={() => nav.go({ page: 'process', processId: process.id, stage: 'process' })}>Open the brief</Button>}><span data-testid="purpose-off">{purposeOff}</span></EmptyState> :
          stageOff ? <EmptyState title="Not switched on">{offMessage(shownStages.length ? stage : 'processes', workspace?.organizationName ?? '')}</EmptyState> :
-        <SourceContext.Provider value={sourceCtx}><ChooserContext.Provider value={chooser}>
+        <SourceContext.Provider value={sourceCtx}><ChooserContext.Provider value={chooser}><React.Suspense fallback={<Spinner />}>
         {stage === 'sources'
           ? <SourcesStage store={store} processId={process.id} workspaceId={process.workspaceId} canEdit={canEdit} me={me} processName={process.name} hasSteps={hasSteps} asksInMind={whatFollows(model).asksInMind} onModelChanged={load} onSourcesChanged={loadSources} goToProcess={() => nav.go({ page: 'process', processId: process.id, stage: 'process' })} />
           : stage === 'assessment' && model && current
@@ -312,7 +323,7 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
           : stage === 'process' && model
           ? <ProcessStage store={store} processId={process.id} workspaceId={process.workspaceId} model={model} working={working ? { id: working.id, seq: working.seq } : null} canEdit={canEdit} me={me} onSaved={load} processName={process.name} askPurpose={offersPurpose(workspace?.modules)} />
           : <StagePanel stage={stage} model={model} canEdit={canEdit} busy={busy} onStart={() => act(() => store.startDraft(process.id))} onGo={id => nav.go({ page: 'process', processId: process.id, stage: id })} />}
-        </ChooserContext.Provider></SourceContext.Provider>}
+        </React.Suspense></ChooserContext.Provider></SourceContext.Provider>}
       </section>
 
       {approving && <ApproveDialog prepared={approving} busy={busy} error={approveError} reason={reason} onReason={setReason}

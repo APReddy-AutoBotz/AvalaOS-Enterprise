@@ -14,7 +14,7 @@ const build = (journeyImportsPdf = false) => [
   chunk('vendor-react.js', { bytes: 190 * 1024, gzip: 60 * 1024, modules: { '/x/node_modules/react-dom/index.js': 190 * 1024 } }),
   chunk('Home.js', { facade: 'journey/home/HomePage.tsx', bytes: 30 * 1024, gzip: 10 * 1024, modules: { '/x/journey/home/HomePage.tsx': 30 * 1024 } }),
   chunk('Journey.js', { facade: 'journey/JourneyApp.tsx', imports: journeyImportsPdf ? ['pdf.js'] : [], dynamicImports: ['pdf.js', 'Bpmn.js'], bytes: 1400 * 1024, gzip: 420 * 1024,
-    modules: { '/x/journey/process/DocumentsStage.tsx': 300 * 1024, '/x/domain/docs/pdd.ts': 200 * 1024, '/x/domain/docs/brd.ts': 100 * 1024, '/x/node_modules/@supabase/auth-js/x.js': 50 * 1024 } }),
+    modules: { '/x/node_modules/pdfjs-dist/build/pdf.worker.min.mjs?url': 80, '/x/journey/process/DocumentsStage.tsx': 300 * 1024, '/x/domain/docs/pdd.ts': 200 * 1024, '/x/domain/docs/brd.ts': 100 * 1024, '/x/node_modules/@supabase/auth-js/x.js': 50 * 1024 } }),
   chunk('Demo.js', { facade: 'journey/demo/DemoApp.tsx', imports: ['Journey.js'], bytes: 2048, gzip: 1024 }),
   chunk('pdf.js', { facade: 'node_modules/pdfjs-dist/build/pdf.mjs', bytes: 427 * 1024, gzip: 127 * 1024, modules: { '/x/node_modules/pdfjs-dist/build/pdf.mjs': 427 * 1024 } }),
   chunk('Bpmn.js', { facade: 'journey/process/BpmnCanvas.tsx', css: ['Bpmn.css'], bytes: 577 * 1024, gzip: 166 * 1024, modules: { '/x/node_modules/bpmn-js/lib/Modeler.js': 400 * 1024, '/x/node_modules/diagram-js/lib/x.js': 177 * 1024 } }),
@@ -43,6 +43,8 @@ test('a heavy reader reached only by import() is loaded only when used; one a pa
   assert.deepEqual(bad.warnings.filter(w => w.startsWith('The PDF')), [
     'The PDF reader (pdf.js) is loaded with The demo, The product (sign-in and every screen after it), not only when a PDF is added on Sources.',
   ]);
+  // The product's own chunk holds pdf.js's worker only as an address (`?url`): that is not the reader.
+  assert.ok(!ok.lines.some(l => l.includes('LOADED WITH')));
   // A reader not in the build (the scan reader, #517 not taken) is not listed.
   assert.equal(heavyStates(build(), pageWeights(build(), assets)).some(h => h.name.startsWith('The scan reader')), false);
 });
@@ -57,7 +59,7 @@ test('over the soft budget, the report says so and gives a warning; it never thr
 
 test('the largest parts of a chunk: a package, or a folder of ours two levels deep', () => {
   const j = build().find(c => c.fileName === 'Journey.js')!;
-  assert.deepEqual(largestParts(j), [['domain/docs', 300 * 1024], ['journey/process', 300 * 1024], ['@supabase/auth-js', 50 * 1024]]);
+  assert.deepEqual(largestParts(j), [['domain/docs', 300 * 1024], ['journey/process', 300 * 1024], ['@supabase/auth-js', 50 * 1024], ['pdfjs-dist', 80]]);
   assert.equal(packageOf('/a/node_modules/@tiptap/core/dist/index.js'), '@tiptap/core');
   assert.equal(packageOf('/a/node_modules/docx/build/index.mjs'), 'docx');
   assert.equal(packageOf('/a/domain/docs/pdd.ts'), null);
