@@ -81,8 +81,12 @@ test('the privacy notice lists what the browser keeps, what signing out removes,
   // "Your name" (#279): whether the line asking you to set your name was closed (key avala:name-line-closed), removed at sign-out.
   assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, the notes of a call'));
   // Readiness 1.2 (6 December 2026): the words typed into "Answer several from notes" are kept until saved or discarded, and go at sign-out.
-  assert.ok(text.includes('and answers typed into "Answer several from notes" until you save or discard them.'));
+  assert.ok(text.includes('answers typed into "Answer several from notes" until you save or discard them,'));
   assert.ok(keysToForget(['avala:answers:p1']).length === 1, 'signing out removes them, as the paragraph says');
+  // Discovery's measure (#425, avala:discovery-measure:{process}): numbers and fingerprints, no words, and gone at sign-out
+  // (the twenty-second release's own commit). Leaving it out of the paragraph or of SIGN_OUT_FORGETS fails here.
+  assert.ok(text.includes('and, for a Discovery session, the numbers that measure how it went (counts and times, never its words).'));
+  assert.ok(keysToForget(['avala:discovery-measure:p1']).length === 1, 'signing out removes it, as the paragraph says');
   assert.ok(keysToForget([NAME_LINE_CLOSED]).includes(NAME_LINE_CLOSED), 'signing out removes it, as the paragraph says');
   assert.ok(!text.includes('keeps two things'));
   assert.match(text, /except how you like lists and maps shown in general; with a call's notes not saved yet, it asks first\. The demo has no sign-in/);
