@@ -245,3 +245,37 @@ test('the not-ticked line counts both kinds, and says nothing when every questio
   assert.equal(notTickedLine({ changes: [c(QUESTION_DETAIL['offer-whole']), c(QUESTION_DETAIL['offer-element'])] }),
     '1 new question about the process as a whole and 1 new question about something already asked about are not ticked: tick the ones to keep.');
 });
+
+// Found by the walk of everything said before a first reading (12 December 2026, `beforeFirstReading.test.ts`): a value a
+// person confirmed with nothing quoted (the owner changed in The brief, an application typed in "Tell us in your own
+// words") was put in a conflict with no quote on its side, so the model was refused as invalid and the whole reading
+// with it. The value stays, and the difference is asked.
+test('a reading that differs from a value a person confirmed with nothing quoted keeps the value and asks which is right', () => {
+  const owner = 'Made-up Head of Payables';
+  const before = updateFact(empty('Invoices'), { target: { kind: 'meta', field: 'owner' }, value: owner }).model;
+  const set = proposeChanges(before, gold());
+  const change = set.changes.find(c => c.id === 'conflict:meta:owner')!;
+  assert.equal(change.asks, true);
+  const next = applyChanges(before, gold(), defaults(set));
+  assert.equal(validateModel(next).valid, true);
+  assert.equal(next.meta.owner.value, owner);
+  assert.equal(next.conflicts.filter(k => k.target.kind === 'meta' && k.target.field === 'owner').length, 0);
+  const asked = next.openQuestions.filter(q => q.target.kind === 'meta' && q.target.field === 'owner' && q.question.includes(owner));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!.question, /^Process owner: you confirmed "Made-up Head of Payables"; the sources say "Meera Iyer, Manager - Accounts Payable"\. Which is right\?$/);
+  assert.ok(asked[0]!.raisedBy?.excerpt, 'the question quotes what the sources say');
+  // Reading the same sources again asks it once only.
+  const again = applyChanges(next, gold(), defaults(proposeChanges(next, gold())));
+  assert.equal(again.openQuestions.filter(q => q.question === asked[0]!.question).length, 1);
+  // An application typed by name, which the reading names with another kind, the same.
+  let typed = empty('Invoices');
+  for (const op of ownWordsEdits({ doneToday: '', inMind: [], apps: ['SAP S/4HANA'] })) typed = op(typed).model;
+  const read = applyChanges(typed, gold(), defaults(proposeChanges(typed, gold())));
+  assert.equal(validateModel(read).valid, true);
+  assert.equal(read.systems.filter(s => s.name === 'SAP S/4HANA').length, 1);
+  // A confirmed value that quotes its source still makes a conflict, as before.
+  const quoted = gold();
+  quoted.meta.owner = { value: owner, status: 'user-confirmed', sources: gold().meta.owner.sources };
+  const withQuote = applyChanges(quoted, gold(), defaults(proposeChanges(quoted, gold())));
+  assert.equal(withQuote.conflicts.filter(k => k.target.kind === 'meta' && k.target.field === 'owner').length, 1);
+});
