@@ -9,6 +9,7 @@ import { attr, openZip, xmlUnescape } from '../zip.ts';
 import { leadingSection, SegmentBuilder, type IngestSegment } from '../segment.ts';
 import type { SourceLocator } from '../../processModel/types.ts';
 import { READER_WORDS } from './words.ts';
+import { wordTurns } from './wordTranscript.ts';
 
 interface StyleInfo { name: string; basedOn?: string; numId?: string; ilvl?: number; outline?: number }
 interface Level { start: number; fmt: string; text: string }
@@ -291,5 +292,8 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
 
   readBlocks(/<w:body>([\s\S]*)<\/w:body>/.exec(doc)?.[1] ?? doc);
   if (pictures && b.segments.length) warnings.push(READER_WORDS.pictures(pictures));
+  // A file with the shape of a meeting transcript is still read as a Word document; the line offers the person the
+  // reading as a transcript (wordTranscript.ts). Nothing is read as one without their press.
+  if (wordTurns(b.segments)) warnings.unshift(READER_WORDS.looksLikeTranscript);
   return { segments: b.segments, warnings, pictures };
 }

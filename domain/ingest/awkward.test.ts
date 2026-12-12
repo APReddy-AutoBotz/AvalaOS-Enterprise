@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { CASES } from '../../eval/corpus/cases.ts';
 import { parseFile } from './parsers/index.ts';
 import { READER_WORDS } from './parsers/words.ts';
 import { columnsOf, fieldLine, type Placed } from './parsers/pdf.ts';
@@ -345,8 +346,8 @@ test('the lines a person sees are plain: no file’s words, no internal names, e
   assert.equal(W.pageWithoutText([2, 3, 4, 5, 6, 7, 8]).startsWith('Pages 2, 3, 4, 5, 6, 7 and 1 more have'), true);
 });
 
-// The extraction check reads the made-up sample with these readers itself (journey-extract's eval cases), so the
-// sample's passages must not move. Each source's passages, as JSON, by SHA-256; a change here is a change to every
+// The extraction check reads the made-up cases with these readers itself (journey-extract's eval cases), so their
+// passages must not move. Each source's passages, as JSON, by SHA-256; a change here is a change to every
 // stored reading of the sample: update the fingerprint only with the review chat's yes.
 const SAMPLE = [
   ['ap-invoice/01-discovery-call-2026-10-06.vtt', '8ebea4010728fb3dc3d755d71bc15dbd349e96e10ecf1145ef006e9e96b1a9a2'],
@@ -362,7 +363,11 @@ const SAMPLE = [
   ['refunds/03-refunds-review-call-2026-11-24.txt', '01049a2a8700039804211fd498ae5f81bcd2424f05b5ab2388988d2def5caac2'],
 ] as const;
 
-test('the made-up sample’s sources are cut into the same passages as before', async () => {
+test('the made-up cases’ sources are cut into the same passages as before', async () => {
+  // Every text and Word source of every case (ap-invoice, badge-tool, onboarding, refunds) has its fingerprint here.
+  const listed = new Set<string>();
+  for (const c of Object.values(CASES)) for (const s of c.sources) if (/\.(docx|vtt|srt|txt|md)$/.test(s.file)) listed.add(`${c.dir}/${s.file.replace(/^sources\//, '')}`);
+  assert.deepEqual([...listed].sort(), SAMPLE.map(([f]) => f).sort(), 'a new text or Word source in a case gets its fingerprint here');
   for (const [file, sha] of SAMPLE) {
     const bytes = new Uint8Array(readFileSync(new URL(`../../eval/corpus/${file.replace('/', '/sources/')}`, import.meta.url)));
     const res = await parseFile({ name: file.split('/')[1], bytes, sourceId: 's' });

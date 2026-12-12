@@ -11,6 +11,10 @@ export const READER_WORDS = {
   notes: (count: number) => `${n(count, 'footnote or endnote', 'footnotes and endnotes')} ${count === 1 ? 'was' : 'were'} not read.`,
   headersFooters: 'The page headers and footers were not read.',
   pictures: (count: number) => `${n(count, 'picture', 'pictures')} in the document ${count === 1 ? 'was' : 'were'} not read: what ${count === 1 ? 'it shows is' : 'they show is'} not in this source.`,
+  looksLikeTranscript: 'This looks like a meeting transcript, with a name and a time above each turn. It was read as a Word document.',
+  readAsTranscript: (turns: number) => `Read as a meeting transcript, as asked: ${n(turns, 'turn', 'turns')}, each with its speaker and time.`,
+  notATranscriptNow: 'This file does not have the shape of a meeting transcript, so it was not read as one.',
+  noWordReading: 'The reading of this file as a Word document could not be found, so it cannot be read as one again. Add the file again instead.',
   onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,

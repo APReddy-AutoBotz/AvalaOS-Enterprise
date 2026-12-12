@@ -18,6 +18,9 @@ import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { readAsDocument, readAsTranscript } from './readAs.ts';
+import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
+import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
 import { InlineText } from './widgets.tsx';
 import { StartInOwnWords } from './StartInOwnWords.tsx';
 import { StartFromTypical } from './StartFromTypical.tsx';
@@ -136,6 +139,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 
   if (!sources) return error ? <ErrorNote message={error} /> : <p className="p-6 text-sm text-slate-500">Loading sources…</p>;
 
+  // The other reading of a Word file, at the person's press: added as a source, the one shown archived (readAs.ts).
+  const readAs = async (row: SourceRow, how: typeof readAsTranscript) => {
+    setError(null);
+    try {
+      const refused = await how(store, processId, row, sources ?? []);
+      if (refused) setError(refused);
+      await load();
+      onSourcesChanged();
+    } catch (e) { setError(troubleWords(e)); }
+  };
+
   return (
     <div className="space-y-6">
       <ErrorNote message={error} />
@@ -205,7 +219,19 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                   {/* On a phone the passages and the date go under the name, not in columns. */}
                   <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{s.segmentCount} passages<span className="mx-1.5 text-slate-300" aria-hidden>|</span>added {ago(s.createdAt)}</p>
                   {s.inferred && <p className="mt-1 text-xs text-slate-600">Everything this source supports is marked Inferred until a person confirms it.</p>}
-                  {s.warnings.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {/* A Word file shaped like a meeting transcript is read as a Word document; the person decides (readAs.ts). */}
+                  {offersTranscript(s) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
+                      <span>{READER_WORDS.looksLikeTranscript}</span>
+                      {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4"
+                        onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                    </p>
+                  )}
+                  {chosenTranscript(s) && canEdit && (
+                    <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900" data-testid="read-as-document"
+                      onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                  )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
