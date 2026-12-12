@@ -3,7 +3,7 @@
 // are the process's own assessment (domain/assess/portfolio.ts); nothing here is typed in.
 import { coverageNotice } from '../domain/assess/coverage.ts';
 import React from 'react';
-import type { ProcessCard } from '../domain/assess/portfolio.ts';
+import { hoursFigure, type ProcessCard } from '../domain/assess/portfolio.ts';
 import { APPROACH_LABEL } from '../domain/assess/scoring.ts';
 import { namedOn, type Duty, type ProcessFacts } from '../domain/work/home.ts';
 import { initials } from '../domain/workitems/board.ts';
@@ -13,9 +13,9 @@ import { STATUS_TONE, type LoadedFacts } from './processFacts.ts';
 export const DUTY: Record<Duty, string> = { analyst: 'Analyst', architect: 'Architect', approver: 'Approver' };
 export const hrs = (n: number) => Math.round(n).toLocaleString('en');
 export const approachText = (c: ProcessCard) => (c.lead ? APPROACH_LABEL[c.lead] : 'Keep with people for now');
-export const hoursText = (c: ProcessCard) => (c.hours === null ? 'Not known yet' : `${c.exact ? '' : 'Up to '}${hrs(c.hours)}`);
+export const hoursText = (c: ProcessCard) => hoursFigure(c) ?? 'Not known yet';
 /** One line for a compact row: "Rule-based RPA · up to 20,900 hours a year". */
-export const cardLine = (c: ProcessCard) => `${approachText(c)} · ${c.hours === null ? 'hours not known yet' : `${c.exact ? '' : 'up to '}${hrs(c.hours)} hours a year`}`;
+export const cardLine = (c: ProcessCard) => `${approachText(c)} · ${c.hours === null ? 'hours not known yet' : `${hoursFigure(c)!.replace(/^Up to /, 'up to ')} hours a year`}`;
 
 export const Tile = ({ value, label, className }: { value: React.ReactNode; label: string; className?: string }) => (
   <div className={cx('min-w-0 rounded-xl bg-slate-50 px-4 py-3', className)}>
