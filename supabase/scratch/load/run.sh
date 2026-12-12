@@ -6,6 +6,7 @@
 #
 #   supabase/scratch/load/run.sh               build, fill, time; prints one line per read
 #   OUT=reads.tsv supabase/scratch/load/run.sh also write the lines (tab-separated) there
+#   KEEP=1 supabase/scratch/load/run.sh        keep the filled database avala_load afterwards (digest-runs.mjs)
 #
 # Exit 0 when every step ran; 2 when the build, the fill or the reads failed.
 set -uo pipefail
@@ -62,5 +63,6 @@ lines=$(psql_q -d "$db" -f "$here/reads.sql" 2>&1) || { echo "The reads failed:"
 printf '%s\n' "$lines" | awk -F '\t' 'NR == 1 { next } {
   kb = $9 / 1024; printf "   %-18s %-30s %5d requests %9.2f ms %10.0f kB  %s\n", $1, $3, $5, $6, kb, ($10 == "" ? "" : "whole: " $10) }'
 
-dropdb --if-exists "$db" >/dev/null 2>&1
+# KEEP=1 keeps the filled database for digest-runs.mjs.
+[ -n "${KEEP:-}" ] || dropdb --if-exists "$db" >/dev/null 2>&1
 exit 0
