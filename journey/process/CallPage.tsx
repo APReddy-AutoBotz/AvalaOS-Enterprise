@@ -303,8 +303,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       // The keys taken now, read at each press, not when the call opened: another call on this process, or answers from
       // notes, may have taken the next one meanwhile, and the notes' source would be refused on every press (overnight
       // plan of 13 December 2026, block 1). The keys read when the call opened count too.
-      const now = await store.listSources(processId).catch(() => []);
-      const takenKeys = [...new Set([...data.sources.map(x => x.key), ...now.map(x => x.key)])];
+      const keysNow = await store.listSources(processId).catch(() => []);
+      const takenKeys = [...new Set([...data.sources.map(x => x.key), ...keysNow.map(x => x.key)])];
       // The notes are kept as a source first, then the one edit (domain/meeting/save.ts); a retry reuses that source.
       const r = await saveCall({
         s, review: buildReview(s, rctx), choice, ctx: rctx, takenKeys, keptKey: savedKey,
