@@ -9,7 +9,7 @@ test('changes saved in Settings show in the audit trail', async ({ page }) => {
   await page.goto('/settings/applications');
   await page.getByRole('button', { name: 'Add an application' }).click();
   const form = page.getByRole('form', { name: 'New application' });
-  await form.getByLabel('Name').fill('Made-up ERP');
+  await form.getByLabel('Name', { exact: true }).fill('Made-up ERP');
   await form.getByRole('button', { name: 'Add application' }).click();
   await expect(page.getByRole('form', { name: 'New application' })).toHaveCount(0);
 
