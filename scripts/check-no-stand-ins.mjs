@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MARKS = ['__avalaStandIns', '__avalaStandInLog', 'The stand-in answers only what a person said', '__avalaTrouble', '__avalaAllowance'];
+const MARKS = ['__avalaStandIns', '__avalaStandInLog', 'The stand-in answers only what a person said', '__avalaTrouble', '__avalaAllowance', '__avalaStandInSent'];
 const dir = process.argv[2] ?? 'dist';
 if (!existsSync(dir)) { console.error(`No folder ${dir}: run the build first.`); process.exit(1); }
 const files = [];

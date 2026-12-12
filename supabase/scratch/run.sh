@@ -8,6 +8,8 @@
 #   supabase/scratch/run.sh            build, then run every test
 #   supabase/scratch/run.sh name ...   build, then run only these tests (file names without .sql)
 #   SHAPE_OUT=shape.txt supabase/scratch/run.sh   also write the built database's shape (shape.sql) there
+#   BUILD_ONLY=1 supabase/scratch/run.sh           build only: the database avala_scratch is left in place, with
+#                                                  its shape written to SHAPE_OUT if given (the restore rehearsal)
 #
 # Exit 0 when the build passes and every test that can run passes; 1 when a test fails; 2 when the build fails.
 set -uo pipefail
@@ -76,6 +78,15 @@ for file in "$root"/supabase/migrations/*.sql; do
   applied=$((applied + 1))
 done
 echo "   $applied migrations applied"
+
+if [ "${BUILD_ONLY:-}" = "1" ]; then
+  if [ -n "${SHAPE_OUT:-}" ]; then
+    psql -X -At -v ON_ERROR_STOP=1 -d "$base" -f "$here/shape.sql" > "$SHAPE_OUT" || { echo "Could not read the shape." >&2; exit 2; }
+    echo "== The shape: $(wc -l < "$SHAPE_OUT") lines in $SHAPE_OUT"
+  fi
+  echo "== Built only: $base is left in place"
+  exit 0
+fi
 
 # The built database becomes a template, so each test starts from the same state and nothing one test leaves
 # behind can reach another.
