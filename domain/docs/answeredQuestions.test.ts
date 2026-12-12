@@ -5,7 +5,7 @@ import type { ProcessModel } from '../processModel/types.ts';
 import { closeQuestions, deferQuestion } from '../processModel/patch.ts';
 import { answeredHow, stampAnswered } from '../questions/answered.ts';
 import { DocBuilder, type DocTree } from './tree.ts';
-import { answerParts, answeredRows, HOW_WORDS, questionsAnsweredSection } from './answeredQuestions.ts';
+import { answerParts, answeredRows, HOW_TRANSCRIPT, HOW_WORDS, howWords, questionsAnsweredSection } from './answeredQuestions.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
 const PRIYA = 'u-priya';
@@ -72,4 +72,19 @@ test('never an email address, whatever the record holds', () => {
   m.openQuestions.find(q => q.answeredBy === PRIYA)!.answeredBy = 'priya@example.com';
   const named = answeredRows(m, { ...ctx, person: (id) => ({ text: id && !id.includes('@') ? id : 'Not recorded', missing: !id || id.includes('@') }) });
   assert.ok(!JSON.stringify(named).includes('@'));
+});
+
+test('an answer a call read from the meeting\'s transcript says so, not "call notes" (block 2 of 12 December 2026)', () => {
+  const [a] = open(gold);
+  const q = gold.openQuestions.find(x => x.id === a)!.question;
+  const m = stampAnswered(answeredHow(x => closeQuestions(x, { questionIds: [a!], answer: 'Within two working days (from call-2: "buyers answer within two working days")' }), 'call'), { by: PRIYA, at: '2026-12-12T09:30:00.000Z' })(gold).model;
+  const r = answeredRows(m, { ...ctx, source: (key: string) => (key === 'call-2' ? 'Made-up meeting transcript' : null) });
+  const row = r.answered.find(x => x[0]!.text === q)!.map(c => c.text);
+  assert.deepEqual(row, [q, 'Within two working days', 'Priya Nair', '2026-12-12', HOW_TRANSCRIPT, '“buyers answer within two working days” (Made-up meeting transcript, call-2)']);
+  // Only a call's answer from a transcript: its notes, another source, or a transcript confirmed elsewhere keep their words.
+  assert.equal(howWords('call', 'ans-3'), HOW_WORDS.call);
+  assert.equal(howWords('call', null), HOW_WORDS.call);
+  assert.equal(howWords('found', 'call-2'), HOW_WORDS.found);
+  assert.equal(howWords('source', 'call-2'), HOW_WORDS.source);
+  assert.equal(howWords('call', 'doc-call-2'), HOW_WORDS.call);
 });
