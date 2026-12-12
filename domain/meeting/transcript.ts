@@ -178,11 +178,13 @@ export function afterSaveCall(saved: CallState, at: string): CallState {
 export const transcriptKey = (t: CallTranscript, taken: readonly string[]): string => sourceKey(t.format, taken);
 
 /**
- * The review's opening line for an "Ask only" call, or a transcript added after Save: what to do when there is
- * nothing to tick yet, or that the transcript answered nothing among the questions read. Null: the usual line.
+ * The review's opening line for an "Ask only" call, or a transcript added after Save. Until a transcript is added, it
+ * asks for one, whatever else the review lists (no answer can come without it); then the usual line, or that the
+ * transcript answered nothing among the questions read, or was not read. Null: a call with notes keeps its own line.
  */
 export function askOnlyOpening(s: Pick<CallState, 'askOnly' | 'afterSave' | 'transcript'>, nothing: boolean): string | null {
   if (!s.askOnly && !s.afterSave) return null;
+  if (!s.transcript) return s.afterSave ? W.afterSaveHelp : W.reviewAskOnly;
   if (!nothing) return W.reviewLine;
-  return s.transcript?.readings ? W.transcriptNothing : s.afterSave ? W.afterSaveHelp : W.reviewAskOnly;
+  return s.transcript.readings ? W.transcriptNothing : W.transcriptNotReadNothing;
 }

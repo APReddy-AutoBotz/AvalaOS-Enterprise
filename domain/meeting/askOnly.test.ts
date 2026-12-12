@@ -230,7 +230,7 @@ test('Save of an Ask only call: the transcript first, under its own key, then on
   assert.equal(kept[0]!.segments[1]!.locator.speaker, 'Ravi Kumar');
   fail = false;
   const second = await saveCall({ ...args, keptTranscript: first.transcriptKey }, writes);
-  if (!second.ok) throw new Error(second.error);
+  if (!second.ok) throw new Error((second as { error: string }).error);
   assert.equal(kept.length, 1, 'the retry keeps the transcript once');
   assert.equal(second.counts.answers, 1);
   assert.deepEqual(errorsOf(validateModel(second.after)), []);
@@ -272,6 +272,8 @@ test('a transcript added once the call is saved: the call as saved with what Sav
   assert.equal(askOnlyOpening(withT, true), W.transcriptNothing);
   assert.equal(askOnlyOpening(withT, false), W.reviewLine);
   assert.equal(askOnlyOpening({ askOnly: true }, true), W.reviewAskOnly);
+  assert.equal(askOnlyOpening({ askOnly: true }, false), W.reviewAskOnly, 'until a transcript is added, it asks for one, whatever else is listed');
+  assert.equal(askOnlyOpening({ askOnly: true, transcript: t }, true), W.transcriptNotReadNothing, 'added and not read: never "did not answer"');
   assert.equal(askOnlyOpening({}, true), null, 'a call with notes keeps its own opening');
   const ctx = { model: x.m, list: x.list, triage: x.t, timeZone: 'UTC' };
   const notes: unknown[] = [];

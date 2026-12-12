@@ -245,6 +245,7 @@ export const CALL_WORDS = {
   transcriptRead: (read: number, found: number) => `Read against ${read} ${read === 1 ? 'question' : 'questions'}: ${found} answered in it.`,
   transcriptReadOther: (n: number, tokens: number | null) => `Read the other ${n} ${n === 1 ? 'question' : 'questions'}${tokens ? ` (about ${tokens.toLocaleString('en-GB')} tokens)` : ''}`,
   transcriptNothing: 'Nothing to tick: the transcript did not answer the questions read. Save keeps the transcript and what was asked and left with someone.',
+  transcriptNotReadNothing: 'Nothing to tick: the transcript was not read for answers. Save keeps it, and what was asked and left with someone.',
   transcriptKept: 'The transcript was not read for answers: this workspace keeps notes away from the AI. Save keeps it with the process\'s sources, where a reading of the sources reads it, as it reads every uploaded file.',
   transcriptNoAi: 'The demo does not read the transcript: that needs the AI, which the demo does not call. Save keeps it with the process\'s sources.',
   transcriptAllowance: (month: string) => `This workspace has used its AI allowance for the month, so the transcript cannot be read until it starts again on 1 ${month}. Save keeps it with the process's sources.`,
