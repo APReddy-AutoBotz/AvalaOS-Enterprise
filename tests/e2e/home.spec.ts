@@ -143,7 +143,6 @@ test('homepage: the ways to start and the AI providers come from the product\'s 
   await expect(page.locator('#trust')).toContainText('Your content, in one file');
   // The requirements conversation, under Ask Avala, in place of "It asks the open questions".
   await expect(page.locator('#ask')).toContainText('It runs the requirements conversation');
-  await expect(page.locator('#ask')).toContainText('Nothing is written until you press Save.');
   // Live with the seventh release (17 November 2026): a process can be documented without the assessment, or with the approach already decided.
   await expect(page.locator('#start')).toContainText('Document a process as it is, with no assessment');
   await expect(page.locator('#start')).toContainText('Technology already chosen? The documents follow it.');
@@ -161,7 +160,7 @@ test('homepage: the ways to start and the AI providers come from the product\'s 
   await expect(page.getByText('Nothing is invented')).toHaveCount(0);
   // Ask Avala is described as it works: a person confirms, nothing is written on its own.
   await expect(page.getByRole('heading', { name: 'Ask Avala, and check its answer' })).toBeVisible();
-  await expect(page.locator('#ask')).toContainText('nothing is written until you press Save');
+  await expect(page.locator('#ask')).toContainText('Nothing is written until you press Save.');
   // The five words read as five words, not one.
   await expect(page.getByText('Assess. Validate. Assemble. Launch. Audit.')).toBeVisible();
   await expect(page.getByText('Built by a practitioner.')).toBeVisible();
