@@ -1,4 +1,4 @@
-// What a person took out stays out (the owner's decision on #480, 12 December 2026, built by the second chat). A step
+// What a person took out stays out (built by the second chat at the owner's request on #480's advice, 12 December 2026; whether it goes in is his to say). A step
 // deleted on the Process stage is noted as taken out; a later reading that still finds it offers it unticked with
 // when it was taken out; as ticked by default it stays out; ticked, it comes back and the note goes. The reading is
 // the sample's hand-checked model (the browser tests' stand-in).

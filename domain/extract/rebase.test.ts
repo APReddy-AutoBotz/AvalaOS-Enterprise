@@ -317,7 +317,7 @@ test('a person\'s answer that an API does one step\'s work keeps the APIs the so
   assert.ok(apis(read).every(a => a.access === 'confirmed_absent' && a.status === 'user-confirmed'));
 });
 
-// What a person took out stays out (the owner's decision on #480, 12 December 2026): the process keeps a note of it,
+// What a person took out stays out (built at the owner's request on #480's advice, 12 December 2026; whether it goes in is his to say): the process keeps a note of it,
 // a later reading offers it unticked with when it was taken out, and ticking it brings it back and clears the note.
 test('what a person took out is offered unticked by a later reading; ticked, it comes back and its note goes', async () => {
   const { takeOut, addStep } = await import('../processModel/patch.ts');

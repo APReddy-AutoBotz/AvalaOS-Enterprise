@@ -341,9 +341,9 @@ function takeOutElement(m: ProcessModel, kind: 'role' | 'system' | 'rule' | 'exc
 /**
  * A person takes a step, role, application, rule, exception or data object out of the process (the Process stage's
  * Delete), as `removeStep` and `removeElement` do, and the process keeps a note of it: its kind, its name, who by id and
- * when (`meta.takenOut`). A later reading that still finds it offers it unticked (decided by the owner, 12 December
- * 2026, on the second chat's advice in #480). The removals a reading proposes use `removeStep` and `removeElement`,
- * which keep no note.
+ * when (`meta.takenOut`). A later reading that still finds it offers it unticked. Built at the owner's request
+ * (12 December 2026) on the second chat's advice in #480; whether it goes in is still his to say. The removals a
+ * reading proposes use `removeStep` and `removeElement`, which keep no note.
  */
 export function takeOut(model: ProcessModel, args: { kind: TakenOut['kind']; id: string; byId: string | null; at: string }): OpResult {
   const { kind, id } = args;
