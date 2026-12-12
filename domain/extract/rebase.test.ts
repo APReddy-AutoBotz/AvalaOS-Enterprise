@@ -24,6 +24,19 @@ test('the first extraction into an empty model is taken whole, keeping the proce
   assert.deepEqual({ ...next, meta: { ...next.meta, name: gold().meta.name } }, gold());
 });
 
+// Found by the journey test of 12 December 2026 (eval/journeys, tests/e2e/journey-decided.spec.ts): a process added
+// as "already decided" holds the approach and its reason before any reading; the first reading kept "decided" and
+// dropped the approach, so the model was refused as invalid and the process could not be started from its sources.
+test('the first reading keeps an approach already decided, with its reason and who decided', async () => {
+  const { decideApproach } = await import('../processModel/patch.ts');
+  const before = decideApproach(empty('Invoices'), { approach: 'rpa', reason: 'One RPA platform for every process', by: 'u-1', at: '2026-12-12T10:00:00.000Z' }).model;
+  const next = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.equal(validateModel(next).valid, true);
+  assert.deepEqual(next.meta.purpose, before.meta.purpose);
+  assert.deepEqual(next.meta.decidedApproach, before.meta.decidedApproach);
+  assert.equal(next.steps.length, gold().steps.length);
+});
+
 // Found while planning package B (23 November 2026): "Tell us in your own words" writes whether the work is
 // done today and what the team has in mind into the brief before the first reading; with no application
 // typed the model is still empty, and the first reading used to replace the brief with nothing.
