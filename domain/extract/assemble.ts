@@ -328,8 +328,11 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     metrics.push(m);
   }
 
-  // Conflicts: two or more distinct stated values, never resolved here.
+  // Conflicts: two or more distinct stated values, never resolved here. One whose values cannot be told apart is not a
+  // conflict, but the sources still disagree: it is asked as a question below, so the disagreement does not vanish now
+  // that the facts merge no longer also asks it (plan claude/plan-fewer-questions-11-dec.md).
   const conflicts: Conflict[] = [];
+  const unseen: string[] = [];
   for (const k of facts.conflicts) {
     const ms = membersOf(k.members, ['rule', 'metric', 'interface', 'step', 'exception']);
     const values = new Map<string, SourceRef[]>();
@@ -340,7 +343,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
             : c.ref.excerpt;
       values.set(v, [...(values.get(v) ?? []), c.ref]);
     }
-    if (values.size < 2) { dropped.push(`conflict "${k.summary}": fewer than two distinct values`); continue; }
+    if (values.size < 2) { dropped.push(`conflict "${k.summary}": fewer than two distinct values, asked as a question`); unseen.push(k.summary); continue; }
     let target: ElementTarget = { kind: 'meta' };
     const ruleId = ms.map(c => ruleOfCandidate.get(c.id)).find(Boolean);
     const metricId = ms.map(c => metricOfCandidate.get(c.id)).find(Boolean);
@@ -372,6 +375,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     questions.push({ id: nextId('q'), target, question: question.trim(), whyItMatters: whyItMatters.trim(), owner: null, status: 'open' });
   };
   for (const q of facts.questions) addQuestion({ kind: 'meta' }, q.question, q.whyItMatters);
+  for (const summary of unseen) addQuestion({ kind: 'meta' }, disagreementQuestion(summary), DISAGREEMENT_WHY);
   for (const s of systems) {
     for (const a of s.access) {
       if (a.access !== 'unknown' && a.access !== 'reported') continue;
@@ -393,6 +397,10 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
   return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated } };
 }
+
+/** A disagreement the reading named but could not show as two values side by side, asked as a question. */
+export const disagreementQuestion = (summary: string) => `Which is right? ${summary.trim().replace(/[.\s]+$/, '')}.`;
+export const DISAGREEMENT_WHY = 'The sources disagree here, but the reading could not quote the two values side by side, so a person must say which holds.';
 
 /** An element supported only by sources read from images is "inferred", not "stated". */
 export function downgradeInferred(model: ProcessModel, inferredSources: Set<string>): void {

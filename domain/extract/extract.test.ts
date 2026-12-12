@@ -6,7 +6,7 @@ import { listingKinds } from './factsParts.ts';
 import { FACTS_TASKS } from './tasks.ts';
 import { parseProviderReply } from '../ai/providers.ts';
 import fs from 'node:fs';
-import { assembleModel, cautiousAccess, type MergeFactsOutput } from './assemble.ts';
+import { assembleModel, cautiousAccess, DISAGREEMENT_WHY, disagreementQuestion, type MergeFactsOutput } from './assemble.ts';
 import type { TaskDefinition } from '../ai/gateway.ts';
 import { buildCandidates, factsListing, flowListing } from './candidates.ts';
 import { validateModel } from '../processModel/validate.ts';
@@ -165,7 +165,10 @@ test('conflicts keep every stated value with its source and are not resolved', a
   const vol = model.conflicts.find(k => k.target.kind === 'metric')!;
   assert.deepEqual(vol.values.map(v => v.value), ['8500 invoices/month (FY average)', '9000 to 10000 invoices/month (recent months)']);
   assert.ok(model.conflicts.every(k => k.resolution === null));
-  assert.ok(report.dropped.some(d => d.includes('Not really a conflict')));
+  assert.ok(report.dropped.some(d => d.includes('Not really a conflict') && d.includes('asked as a question')));
+  // A disagreement the reading could not show as two values is not lost: it is asked, once, on the process.
+  const asked = model.openQuestions.filter(q => q.question === disagreementQuestion('Not really a conflict.'));
+  assert.deepEqual(asked.map(q => [q.target.kind, q.whyItMatters]), [['meta', DISAGREEMENT_WHY]]);
   const metric = model.meta.metrics[0];
   assert.deepEqual([metric.range, metric.sources.length], [[9000, 10000], 2]);
 });
@@ -396,6 +399,8 @@ test('a question is stored once only when it is the same question; the one left 
     'What is the volume and handling time for price variance cases?',
     'How many PO invoices arrive each month?',
     'Who owns this process?',
+    // The fake's conflict with one value, asked as a question (plan claude/plan-fewer-questions-11-dec.md).
+    'Which is right? Not really a conflict.',
   ]);
   assert.deepEqual(report.repeated, [
     { question: 'Each month, how many non-PO invoices arrive?', keptAs: 'How many non-PO invoices arrive each month?' },

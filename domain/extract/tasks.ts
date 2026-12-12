@@ -114,17 +114,33 @@ const FACTS_SCHEMA: Record<FactsKind, unknown> = {
 };
 const GROUPED: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'metrics'];
 
+/**
+ * The questions paragraph (plan claude/plan-fewer-questions-11-dec.md, block 4 of 12 to 13 December 2026): each thing
+ * asked once, candidates from different sources about the same thing joined, one question for every path that lacks a
+ * volume or a handling time, and, in the answer that also lists the conflicts, no disagreement asked again. No number:
+ * a process with more real unknowns would lose some, chosen by the answer's own guess at their importance.
+ */
+export const QUESTIONS_LINE = (withConflicts: boolean) => [
+  'questions: what someone would still need to know to assess and automate this process.',
+  'Ask each thing once: candidates from different sources that ask about the same thing are one question, with all their ids in "members".',
+  'Take every "unknowns" candidate, then add what is missing: volumes or handling times (one question naming every path that lacks them), unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases.',
+  ...(withConflicts ? ['A disagreement listed under conflicts is not also a question.'] : []),
+  'One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).',
+].join(' ');
+
 function factsInstructions(kinds: readonly FactsKind[]): string {
   const grouped = kinds.filter(k => GROUPED.includes(k));
+  // "each once" (plan claude/plan-fewer-questions-11-dec.md): since the reading split the answer that writes the
+  // questions no longer opens with "Merge duplicates", and wrote 20 to 30 questions on the sample, against 16 to 22.
   const finds = [kinds.includes('conflicts') && 'find disagreements', kinds.includes('questions') && 'find what is still unknown'].filter(Boolean).join(' and ');
-  const lines = [`You receive numbered candidates extracted from several sources about one business process. ${grouped.length ? 'Merge duplicates.' : `${finds[0].toUpperCase()}${finds.slice(1)}.`}`, ''];
+  const lines = [`You receive numbered candidates extracted from several sources about one business process. ${grouped.length ? 'Merge duplicates.' : `${finds[0].toUpperCase()}${finds.slice(1)}${kinds.includes('questions') ? ', each once' : ''}.`}`, ''];
   if (grouped.length) {
     lines.push(`${grouped.join(', ')}: group candidates that state the same thing; list their ids in "members". Keep different things apart.${
       grouped.includes('metrics') ? ' For metrics, "chosen" is the member whose value best represents the group.' : ''}${
       grouped.includes('interfaces') ? ' For interfaces, keep the most cautious access status among the members unless a member clearly states a newer confirmation.' : ''}`);
   }
   if (kinds.includes('conflicts')) lines.push('conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary naming both values and the candidate ids that disagree. Do not pick a winner.');
-  if (kinds.includes('questions')) lines.push('questions: what someone would still need to know to assess and automate this process: every "unknowns" candidate, plus missing volumes or handling times for a path, unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).');
+  if (kinds.includes('questions')) lines.push(QUESTIONS_LINE(kinds.includes('conflicts')));
   lines.push('Use only the candidate ids given.');
   return lines.join('\n');
 }
