@@ -71,3 +71,22 @@ export function fieldLine(k: keyof WorkItemEdit, v: unknown, names: ItemNames): 
   return `${Label}: ${text}`;
 }
 
+/**
+ * The board read again when its page comes back into view (review of the late evening of 12 December 2026): the
+ * newly read cards, in their order, except that the item the person has open stays exactly as it is (its panel and
+ * whatever is typed in it are not moved; a later save of it is checked by its stamp), and an item already read whole
+ * stays whole while its stamp has not moved. An open item someone else deleted meanwhile stays too, at the end, until
+ * its panel is closed. Returns the items and the ids held whole.
+ */
+export function refreshed(current: readonly WorkItem[], cards: readonly WorkItem[], whole: ReadonlySet<string>, open: string | null): { items: WorkItem[]; whole: Set<string> } {
+  const had = new Map(current.map(i => [i.id, i]));
+  const keep = new Set<string>();
+  const items = cards.map(c => {
+    const was = had.get(c.id);
+    if (was && (c.id === open || (whole.has(c.id) && (was.updatedAt ?? null) === (c.updatedAt ?? null)))) { if (whole.has(c.id)) keep.add(c.id); return was; }
+    return c;
+  });
+  const gone = open ? had.get(open) : undefined;
+  if (gone && !cards.some(c => c.id === open)) { items.push(gone); if (whole.has(gone.id)) keep.add(gone.id); }
+  return { items, whole: keep };
+}

@@ -45,3 +45,18 @@ test('the same field changed by both: named, with what it reads now and what was
   assert.equal(fieldLine('estimateHours', 3, names), 'Estimate: 3 h');
 });
 
+test('the board read again: new cards in their order; the open item untouched; whole items kept while unchanged', async () => {
+  const { refreshed } = await import('./meanwhile.ts');
+  const a = { ...item, id: 'a', updatedAt: 't1' } as WorkItem, b = { ...item, id: 'b', updatedAt: 't1' } as WorkItem, c = { ...item, id: 'c', updatedAt: 't1' } as WorkItem;
+  const card = (x: WorkItem, at: string, more: Partial<WorkItem> = {}) => ({ ...x, description: '', acceptance: [], updatedAt: at, ...more }) as WorkItem;
+  const fresh = [card(b, 't2', { status: 'done' }), card(a, 't2', { title: 'Theirs' }), card(c, 't1'), card({ ...item, id: 'd' } as WorkItem, 't1')];
+  const r = refreshed([a, b, c], fresh, new Set(['a', 'b', 'c']), 'a');
+  assert.deepEqual(r.items.map(i => i.id), ['b', 'a', 'c', 'd'], 'the new order, with a new item');
+  assert.equal(r.items[1], a, 'the open item is exactly as it was');
+  assert.equal(r.items[0]!.status, 'done', 'a moved card is taken as read');
+  assert.equal(r.items[2], c, 'an unchanged whole item stays whole');
+  assert.deepEqual([...r.whole].sort(), ['a', 'c']);
+  const gone = refreshed([a, b], [card(b, 't1')], new Set(['a']), 'a');
+  assert.deepEqual(gone.items.map(i => i.id), ['b', 'a'], 'the open item, deleted meanwhile, stays until its panel closes');
+  assert.deepEqual(refreshed([a, b], [card(b, 't1')], new Set(), null).items.map(i => i.id), ['b'], 'a deleted item goes');
+});

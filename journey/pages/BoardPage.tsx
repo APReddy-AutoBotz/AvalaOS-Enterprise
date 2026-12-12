@@ -20,7 +20,7 @@ import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
-import { changedMeanwhile, changedMeanwhileLine, fieldLine, onlyChanged, sameFieldChanged, type ItemNames } from '../../domain/workitems/meanwhile.ts';
+import { changedMeanwhile, changedMeanwhileLine, fieldLine, onlyChanged, refreshed, sameFieldChanged, type ItemNames } from '../../domain/workitems/meanwhile.ts';
 
 const MAIN: WorkStatus[] = ['todo', 'in_progress', 'in_review', 'testing', 'ready_for_release', 'done'];
 const TRACK = 'grid grid-cols-[repeat(6,minmax(13.5rem,1fr))] gap-[3px]';
@@ -95,6 +95,27 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       // What the cards show of requirements, for the whole workspace in one read (round 3 of 11 to 12 December 2026).
       if (list.some(i => i.processId)) setReqs(await store.listRequirementCodes(ws.current.id));
     }).catch(e => setError(troubleOf(e)));
+  }, [store, project]);
+
+  // The board is read again when its page comes back into view (review of the late evening of 12 December 2026), so
+  // another person's moves show without a reload. The item open in its panel is not touched, nor is anything typed;
+  // nothing is read while a card is being dragged; the sprints are not read while a sprint's dialog is open.
+  const now = React.useRef({ items, whole, itemId, dragging, sprintsOpen, completing, importing });
+  now.current = { items, whole, itemId, dragging, sprintsOpen, completing, importing };
+  React.useEffect(() => {
+    if (!project) return;
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || now.current.dragging || !now.current.items) return;
+      store.listBoardCards(project.id).then(list => {
+        const at = now.current;
+        if (!at.items || at.dragging) return;
+        const r = refreshed(at.items, list, at.whole, at.itemId ?? null);
+        setItems(r.items); setWhole(r.whole);
+      }).catch(() => { /* the board stays as it was; the next save says what it must */ });
+      if (!now.current.sprintsOpen && !now.current.completing && !now.current.importing) store.listSprints(project.id).then(setSprints).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
   }, [store, project]);
 
   // An item's panel reads the item whole when it opens: the cards hold no description and no criteria.
