@@ -5,6 +5,7 @@
 //
 // Keep each line true to the code it names. When that code changes, change the line in the same pull request.
 import type { StageId } from '../workspace/route.ts';
+import { KEEP_SWITCH } from '../ai/keepSwitch.ts';
 
 export interface PlatformFact { id: string; stage: StageId; text: string }
 export const PLATFORM_LABEL = 'How Avala OS works';
@@ -72,6 +73,12 @@ export const PLATFORM_FACTS: PlatformFact[] = [
   fact('content-download', 'process', 'an admin downloads all of a workspace\'s content as one file in Settings, under Content, with Download the content: each process with its sources\' text, its record and every approved version, its documents, requirements, work proposals and review comments; each board with its items, comments and history; and the people by name and role. Members\' and invited people\'s email addresses are left out (members are named instead), and so are AI keys and any other secret.'),
   // domain/ai/keyTest.ts (mayTestKey, keyStateLine); journey/pages Settings → AI; journey-ai refuses the test to anyone else.
   fact('test-key', 'process', 'in Settings, under AI, only an admin of the workspace can test its own AI key, with Test this key: one small request on the key that says whether it worked. The line under the key says when it was last used and last tested, and how the test went.'),
+  // The twenty-second release (round 2 of 12 to 13 December 2026, second chat, block 0). The switch's two sentences are
+  // the owner's, approved word for word on 12 December 2026 (domain/ai/keepSwitch.ts), taken from there unchanged.
+  fact('keep-from-ai', 'process', `in Settings, under AI, an admin of a workspace can switch on "${KEEP_SWITCH.title}". ${KEEP_SWITCH.what} ${KEEP_SWITCH.stillWorks} Where the AI would read such words, the screen says in one line that this workspace does not let the AI read them, and people choose or type the answer and save it themselves. Only an admin of the workspace can switch it, and the line under it says who switched it last and when.`),
+  fact('read-as-transcript', 'sources', 'a Word file that looks like a meeting transcript, with a name and a time above each turn as Teams saves one, is added on the Sources stage as a Word document, with "Read it as one" under it. Pressing it adds the same file read turn by turn, each turn with its speaker and time, as a source of its own, and archives the Word reading; "Read it as a Word document again" goes back the same way. Nothing is read as a transcript without that press, and nothing is deleted.'),
+  fact('source-lines', 'sources', 'under each source, the Sources stage names what the file did not let Avala OS read, such as comments, page headers and footers, pictures, hidden sheets, formulas with no saved result, a page with no text that can be selected, or passages that name no speaker. Nothing a file does not say is guessed. A file protected with a password, a Word file of pictures only and a scanned PDF are not added, and the stage says why and what to do.'),
+  fact('discovery-measure', 'process', 'in Discovery, under "Where discovery stands" and once a session is finished, "Download this session\'s measure" downloads a file of numbers only, to measure how the session went: the cards shown and how each ended, the questions noticing raised, the wishes noticed and kept, the answers corrected and the AI use. It holds no word anyone typed or said, no name, no question and no source.'),
   // domain/workitems/board.ts; journey/pages/BoardPage.tsx.
   fact('board', 'work-items', 'work items already on the Delivery board are never changed for you. When a requirement linked to an item changes, the item shows "Upstream changed" with the wording before and after.'),
 ];
