@@ -2,9 +2,13 @@
 // every reader's lines, so each says what the file does not let Avala OS read, and none guesses (round 2 of 11 to 12
 // December 2026, second chat, block 1). A line names a count or a place, never the file's own words.
 
+/** 1, 2 and 3. */
+const list = (xs: number[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const n = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
 
 export const READER_WORDS = {
+  // Any Office file that is not one inside (no ZIP at all). The same words as a damaged file's line (`LIMIT_WORDS.damaged`).
+  notWhole: (kind: string) => `This file is damaged or cut short, so it could not be read as ${kind}. If it opens normally, save it again and add the new copy.`,
   // Word
   trackedChanges: 'This document has tracked changes that are not accepted yet. It was read as if they were accepted: inserted and moved text is read, deleted text is not.',
   comments: (count: number) => `${n(count, 'comment', 'comments')} in the margin ${count === 1 ? 'was' : 'were'} not read.`,
@@ -16,6 +20,22 @@ export const READER_WORDS = {
   notATranscriptNow: 'This file does not have the shape of a meeting transcript, so it was not read as one.',
   noWordReading: 'The reading of this file as a Word document could not be found, so it cannot be read as one again. Add the file again instead.',
   onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
+  // PowerPoint (kept open for the owner). Slides are named by their number, a place, never by their words.
+  hiddenSlides: (slides: number[]) => `${slides.length === 1 ? `Slide ${slides[0]} is hidden` : `Slides ${list(slides)} are hidden`} in the presentation, so ${slides.length === 1 ? 'it was' : 'they were'} not read.`,
+  slideCharts: (slides: number[]) => `The ${slides.length === 1 ? `chart or diagram on slide ${slides[0]} was` : `charts and diagrams on slides ${list(slides)} were`} not read: only their slide's text is in this source.`,
+  noSlides: 'This presentation has no slides.',
+  noSlideText: 'No text was found on the slides or in their notes.',
+  // Email (.eml; kept open for the owner). A line names attachments by their file names, so the person can add each.
+  notAnEmail: 'This file does not look like an email message, so it was not read. Save the email from your mail program as a .eml file and add that.',
+  encryptedEmail: 'This email is encrypted, so it cannot be read. Save a copy that is not encrypted, if your organization allows it, and add that copy.',
+  encryptedPart: 'Part of this email is encrypted, so that part was not read.',
+  emailTooDeep: 'This email has far more parts, or parts inside parts, than a mail program writes, so it was not read. Save it again from your mail program and add the new copy.',
+  threadCut: (read: number) => `Only the latest ${read.toLocaleString('en-GB')} ${read === 1 ? 'message' : 'messages'} of this thread ${read === 1 ? 'was' : 'were'} read; the earlier ones it quotes were not. Add an earlier email of the thread as its own source to read them.`,
+  noEmailText: 'No text was found in the email.',
+  outlookMsg: 'Outlook\'s own email files (.msg) are not read. Save the email as a .eml file instead, if your mail program can, and add that.',
+  htmlOnly: 'This email has no plain-text version, so its formatted version was read as text: tables and pictures may read differently.',
+  thread: (count: number) => `Read as a thread of ${count} messages, oldest first. Each passage says which message it is from, its date and the sender's name when the email gives them; email addresses are not kept with the passages.`,
+  attachments: (names: string[]) => `${names.length === 1 ? 'The attachment' : `The ${names.length} attachments`} ${names.slice(0, 5).map(x => `"${x}"`).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} ${names.length === 1 ? 'was' : 'were'} not read. Add ${names.length === 1 ? 'it' : 'each'} as ${names.length === 1 ? 'its' : 'their'} own source to read ${names.length === 1 ? 'it' : 'them'}.`,
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,
   tooManyRows: (sheet: string, rows: number, read: number) => `Sheet "${sheet}" has ${n(rows, 'row', 'rows')} with values; the first ${read.toLocaleString('en-GB')} were read and the other ${(rows - read).toLocaleString('en-GB')} were not.`,
