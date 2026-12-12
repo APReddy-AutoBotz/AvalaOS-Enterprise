@@ -51,6 +51,8 @@ test('the real engine starts from the site\'s own files, under the policy, and r
   await expect(note).toHaveCount(1, { timeout: 180_000 });
   // The engine ran: whatever it made of the picture, it did not fail to start.
   await expect(note).not.toContainText(READER_WORDS.scanFailedWhole);
+  // What it made of the fixture (a picture of a flowchart), for the report: CI's log carries it.
+  console.log(`Real engine on scanned.pdf: ${await note.textContent()}; files fetched: ${fetched.join(', ')}`);
   expect(fetched.some(p => p.startsWith('/ocr/core/')), fetched.join(', ')).toBe(true);
   expect(fetched).toContain('/ocr/lang/eng.traineddata.gz');
   // Nothing left the site to be read: every request the page made for it was to the site itself.

@@ -64,8 +64,9 @@ function editorReport(): Plugin {
 // Scanned pages are read on the person's device (journey/process/scanReader.ts; plan-scanned-pages-13-dec.md, choice B,
 // kept open for the owner). Tesseract's worker, its engine (WebAssembly) and the English data are written into the built
 // site under /ocr, so nothing is fetched from another site (the content security policy allows the site's own files
-// only). The build fails if a file is missing, and prints each file's size: what a browser downloads the first time it
-// reads a scan, then keeps.
+// only). Only the engine's LSTM builds are written, since the reader asks for the LSTM engine alone (OEM 1); the browser
+// takes the one its processor suits. The build fails if a file is missing, and prints each file's size: what a browser
+// downloads the first time it reads a scan.
 function ocrFiles(): Plugin {
   const find = (...candidates: string[]) => candidates.map(c => path.resolve(__dirname, 'node_modules', c)).find(c => fs.existsSync(c));
   return {
@@ -78,7 +79,7 @@ function ocrFiles(): Plugin {
       const worker = tess && path.join(tess, 'dist', 'worker.min.js');
       if (!worker || !fs.existsSync(worker) || !core || !lang) throw new Error(`The files for reading scans are missing: worker ${worker ?? 'not found'}, engine ${core ?? 'not found'}, English data ${lang ?? 'not found'}. Run npm ci.`);
       const files: [string, string][] = [['ocr/worker.min.js', worker], ['ocr/lang/eng.traineddata.gz', lang],
-        ...fs.readdirSync(core).filter(f => /^tesseract-core.*\.(js|wasm)$/.test(f)).map((f): [string, string] => [`ocr/core/${f}`, path.join(core, f)])];
+        ...fs.readdirSync(core).filter(f => /^tesseract-core.*-lstm\.(js|wasm|wasm\.js)$/.test(f)).map((f): [string, string] => [`ocr/core/${f}`, path.join(core, f)])];
       for (const [to, from] of files) {
         const source = fs.readFileSync(from);
         this.emitFile({ type: 'asset', fileName: to, source });
