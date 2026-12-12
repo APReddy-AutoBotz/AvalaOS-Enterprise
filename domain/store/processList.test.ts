@@ -105,7 +105,8 @@ function tables() {
   const processes = Array.from({ length: 30 }, (_, i) => ({ id: pid(i), workspace_id: ws, name: `Made-up process ${i}`, description: '', updated_at: t(5000 - i), analyst_id: uid(i % 4), architect_id: null, approver_id: uid(1), archived_at: null }));
   const process_model_revisions = processes.flatMap((p, i) => [
     ...(i % 5 === 4 ? [] : [{ id: rid(i, 1), process_id: p.id, rev_no: 1, state: i % 3 === 0 ? 'approved' : 'superseded', edit_seq: 3, model_hash: `h${i}`, based_on: null, created_at: t(i), updated_at: t(i + 1), approved_at: t(i + 1), approved_by: uid(1), model: model(i) }]),
-    ...(i % 5 === 4 || i % 3 === 0 ? [] : [{ id: rid(i, 2), process_id: p.id, rev_no: 2, state: 'working', edit_seq: 7, model_hash: null, based_on: rid(i, 1), created_at: t(i + 2), updated_at: t(i + 3), approved_at: null, approved_by: null, model: { ...model(i), steps: gold.steps } }]),
+    // A working draft's hash as the server writes it with each edit; one in seven has none (written before hashes were).
+    ...(i % 5 === 4 || i % 3 === 0 ? [] : [{ id: rid(i, 2), process_id: p.id, rev_no: 2, state: 'working', edit_seq: 7, model_hash: i % 7 === 1 ? null : `w${i}`, based_on: rid(i, 1), created_at: t(i + 2), updated_at: t(i + 3), approved_at: null, approved_by: null, model: { ...model(i), steps: gold.steps } }]),
   ]);
   const work_item_proposals = processes.flatMap((p, i) => Array.from({ length: i % 4 }, (_, k) => ({ process_id: p.id, derivation_key: `k-${k}`, item_type: 'story', parent_key: null, title: `Made-up ${k}`, description: '', acceptance_criteria: [], step_ids: [], requirement_codes: [], state: ['proposed', 'selected', 'edited', 'rejected'][k % 4], rejected_reason: null, user_edited: false, sort_order: k, confirmed_work_item_id: null, base_hash: null, updated_at: t(k) })));
   const assessments = processes.filter((_, i) => i % 2 === 0).map((p, i) => ({ process_id: p.id, overrides: [], model_revision_id: null, updated_at: t(i) }));
@@ -118,6 +119,7 @@ function tables() {
     const last = revs[0];
     return { id: p.id, facts: {
       revisions: revs.map(({ model: _m, process_id: _p, ...r }) => r), model: cur?.model ?? null, latest_model: last && last.id !== cur?.id ? last.model : null,
+      model_revision: cur?.id ?? null, latest_revision: last && last.id !== cur?.id ? last.id : null, model_kept: false, latest_kept: false,
       proposal_states: work_item_proposals.filter(w => w.process_id === p.id).sort((a, b) => a.sort_order - b.sort_order).map(w => w.state),
       assessment: assessments.find(a => a.process_id === p.id) ? { overrides: assessments.find(a => a.process_id === p.id)!.overrides } : null,
       look: process_source_looks.find(l => l.process_id === p.id) ?? null,
@@ -131,13 +133,20 @@ function tables() {
 function recordingFetch(data: Record<string, Row[]>) {
   const requests: string[] = [];
   const urls: URL[] = [];
-  const fetch = (async (input: string | URL | Request) => {
+  const bodies: Record<string, unknown>[] = [];
+  /** The bytes of each answer, by what was read. */
+  const bytes: { table: string; n: number }[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     const table = url.pathname.split('/').pop()!;
     requests.push(table);
     urls.push(url);
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
+    bodies.push(body);
     if (url.pathname.includes('/rpc/') && !data[table]) return new Response(JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
     let rows = [...(data[table] ?? [])];
+    // The one read leaves out a model the browser holds with the same hash, as process_list_facts does.
+    if (table === 'process_list_facts') rows = rows.map(r => ({ ...r, facts: heldOut(r.facts as Row, (body.kept ?? {}) as Record<string, string>) }));
     for (const [k, v] of url.searchParams) {
       if (['select', 'order', 'offset', 'limit'].includes(k)) continue;
       if (v.startsWith('eq.')) rows = rows.filter(r => String(r[k]) === v.slice(3));
@@ -151,9 +160,21 @@ function recordingFetch(data: Record<string, Row[]>) {
     rows = rows.slice(offset, offset + limit);
     const select = url.searchParams.get('select');
     if (select && select !== '*') { const cols = select.split(','); rows = rows.map(r => Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]]))); }
-    return new Response(JSON.stringify(rows), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const text = JSON.stringify(rows);
+    bytes.push({ table, n: Buffer.byteLength(text) });
+    return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof globalThis.fetch;
-  return { fetch, requests, urls };
+  return { fetch, requests, urls, bodies, bytes };
+}
+
+/** A row of the one read with the models the browser holds left out, as the database function leaves them out. */
+function heldOut(facts: Row, kept: Record<string, string>): Row {
+  const hash = (id: unknown) => ((facts.revisions as Row[]).find(r => r.id === id)?.model_hash ?? null) as string | null;
+  const same = (id: unknown) => typeof id === 'string' && hash(id) !== null && kept[id] === hash(id);
+  const out = { ...facts };
+  if (same(facts.model_revision)) { out.model = null; out.model_kept = true; }
+  if (facts.latest_revision && same(facts.latest_revision)) { out.latest_model = null; out.latest_kept = true; }
+  return out;
 }
 
 test('the Supabase store against a recording stand-in: the same cards in one read, the requests before and after', async (t) => {
@@ -187,4 +208,57 @@ test('the Supabase store against a recording stand-in: the same cards in one rea
   const plain = create('http://made-up.invalid', 'made-up-publishable-key', { fetch: old.fetch });
   assert.equal(await plain.listProcessFacts(ws), null);
   assert.equal(await s.loadWorkspaceFacts(plain, ws, processes), null);
+});
+
+test('the Supabase store against a recording stand-in: models kept by their hash are not downloaded again, and the cards are the same', async (t) => {
+  const s = await screens();
+  let create: typeof import('../../journey/store/supabaseStore.ts').createSupabaseStore;
+  try { ({ createSupabaseStore: create } = await import('../../journey/store/supabaseStore.ts')); } catch { t.skip('the Supabase client library is not installed here'); return; }
+  if (!s) { t.skip('React is not installed here'); return; }
+  const { ws, data } = tables();
+  const net = recordingFetch(data);
+  const store = create('http://made-up.invalid', 'made-up-publishable-key', { fetch: net.fetch });
+  const processes = await store.listProcesses(ws);
+  const oneByOne = await Promise.all(processes.map(p => s.loadProcessFacts(store, p)));
+  const facts = () => net.bytes.filter(b => b.table === 'process_list_facts');
+  const read = async () => { const n = facts().length; const r = await s.loadWorkspaceFacts(store, ws, processes); return { r, bytes: facts().slice(n).reduce((a, b) => a + b.n, 0), body: net.bodies.filter((_, i) => net.requests[i] === 'process_list_facts').at(-1)! }; };
+
+  const first = await read();
+  // Nothing held yet: the call is the same as before this change.
+  assert.equal(first.body.kept, undefined);
+  const second = await read();
+  assert.equal(JSON.stringify(first.r), JSON.stringify(oneByOne), 'the first read: the same cards as one at a time');
+  assert.equal(JSON.stringify(second.r), JSON.stringify(oneByOne), 'the second read, with the models held: the same cards, byte for byte');
+  // Every model with a hash is held and named; one with no hash is not.
+  const hashed = (data.process_model_revisions as Row[]).filter(r => r.model_hash !== null).map(r => r.id as string);
+  const named = Object.keys(second.body.kept as Record<string, string>);
+  assert.ok(named.length >= 15 && named.every(id => hashed.includes(id)), `${named.length} models held`);
+  t.diagnostic(`bytes of the one read, first and second: ${JSON.stringify([first.bytes, second.bytes])}`);
+  assert.ok(second.bytes < first.bytes / 3, 'the models are not downloaded again');
+
+  // A model changed meanwhile: its new text comes, and only its process's card changes, to what reading it alone gives.
+  const revs = data.process_model_revisions as Row[];
+  const changed = revs.find(r => r.state === 'working' && r.model_hash !== null)!;
+  changed.model = { ...(changed.model as ProcessModel), steps: (changed.model as ProcessModel).steps.slice(0, 2) };
+  changed.model_hash = 'changed';
+  const f = (data.process_list_facts as Row[]).find(r => r.id === changed.process_id)!.facts as Row;
+  f.model = changed.model;
+  (f.revisions as Row[]).find(r => r.id === changed.id)!.model_hash = 'changed';
+  const third = await read();
+  const alone = await Promise.all(processes.map(p => s.loadProcessFacts(store, p)));
+  assert.equal(JSON.stringify(third.r), JSON.stringify(alone), 'after a change: the same cards as one at a time');
+  const at = processes.findIndex(p => p.id === changed.process_id);
+  assert.notEqual(JSON.stringify(third.r[at]), JSON.stringify(first.r[at]), 'the changed process\'s card changed');
+  assert.ok(third.bytes > second.bytes, 'the changed model was downloaded');
+
+  // A model left out that this page does not hold (never expected): that process is read alone, and its card is right.
+  const fresh = create('http://made-up.invalid', 'made-up-publishable-key', { fetch: net.fetch });
+  const bogus = (data.process_list_facts as Row[]).find(r => (r.facts as Row).model_revision && (r.facts as Row).model)!;
+  const saved = { ...(bogus.facts as Row) };
+  bogus.facts = { ...saved, model: null, model_kept: true };
+  const before = net.requests.length;
+  const lone = await s.loadWorkspaceFacts(fresh, ws, processes);
+  bogus.facts = saved;
+  assert.equal(JSON.stringify(lone), JSON.stringify(alone), 'a model that cannot be put back: that process read alone');
+  assert.ok(net.requests.slice(before).includes('process_model_revisions'), 'and it was read alone');
 });
