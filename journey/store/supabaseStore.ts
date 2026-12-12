@@ -590,7 +590,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       let missing = false;
       let rows: any[];
       try {
-        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId }).select('id, facts').order('id').range(from, to), e => {
+        // A function returning rows answers a list, as a table does; supabase-js types an rpc's answer as one row or a list.
+        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
           if ((e as { code?: string } | null)?.code === 'PGRST202') { missing = true; throw e; }
           return fail(e as Parameters<typeof fail>[0]);
         }, PROCESS_FACTS_PAGE);
