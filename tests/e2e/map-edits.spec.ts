@@ -68,7 +68,8 @@ test('every kind of map edit: undone on the canvas, then saved and found in the 
     const paper = named('Paper invoice?');
     modeling.updateLabel(paper, 'Made-up: is it on paper?');
     // A path relabelled, and one taken out.
-    const labelled = reg.filter((e: any) => e.type === 'bpmn:SequenceFlow' && e.source === paper && e.businessObject.name)[0];
+    // The "No" path, from "Paper invoice?" to "Log invoice".
+    const labelled = reg.filter((e: any) => e.type === 'bpmn:SequenceFlow' && e.source === paper && e.target === log)[0];
     modeling.updateLabel(labelled, 'Made-up: on paper');
     const out = reg.filter((e: any) => e.type === 'bpmn:SequenceFlow' && e.source === log && e.target !== added)[0];
     const outTarget = out.target.businessObject.name;
@@ -78,7 +79,8 @@ test('every kind of map edit: undone on the canvas, then saved and found in the 
     // A lane renamed; the start renamed.
     modeling.updateLabel(lane('Buyer (Procurement)'), 'Made-up: Purchasing');
     modeling.updateLabel(named('Invoice sent by vendor'), 'Made-up: invoice arrives');
-    // A step taken out.
+    // A step taken out. The editor joins its neighbours, here "Paper invoice?" and "Log invoice", which were already
+    // joined: two paths between them, saved as one (#520).
     const goneName = 'Scan paper invoice';
     modeling.removeElements([named(goneName)]);
     return { commands: m.get('commandStack')._stack.length - before, outTarget, goneName };
@@ -105,7 +107,8 @@ test('every kind of map edit: undone on the canvas, then saved and found in the 
     'Rename the start "Invoice sent by vendor" to "Made-up: invoice arrives"',
     `Remove the step "${made.goneName}"`,
   ]) await expect(changes).toContainText(line);
-  await expect(changes).toContainText(/Label the flow from "Paper invoice\?" to ".+" "Made-up: on paper"/);
+  await expect(changes).toContainText('Label the flow from "Paper invoice?" to "Log invoice" "Made-up: on paper"');
+  await expect(changes).toContainText('Two paths are drawn from "Paper invoice?" to "Log invoice": they are saved as one, labelled "Made-up: on paper".');
   await changes.getByRole('button', { name: /^Save \d+ changes$/ }).click();
   await expect(page.getByTestId('flows-stage')).toContainText(/Saved \d+ changes to the process\./);
 
