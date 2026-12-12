@@ -123,7 +123,12 @@ export function pageWeightReport(chunkList: BuiltChunk[], assets: BuiltAsset[]):
   const pages = pageWeights(chunkList, assets);
   const heavy = heavyStates(chunkList, pages);
   const lines = ['What each page downloads to open (code and styles; fonts and pictures load as drawn):'];
-  for (const p of pages) lines.push(`  ${p.name}: ${kb(p.gzip)} gzipped (${kb(p.bytes)}), budget ${p.budgetKb} kB${p.over ? ': OVER' : ''}; ${p.files.length} files`);
+  const sizeOf = new Map<string, number>([...chunkList.map(c => [c.fileName, c.gzip] as const), ...assets.map(a => [a.fileName, a.gzip] as const)]);
+  for (const p of pages) {
+    lines.push(`  ${p.name}: ${kb(p.gzip)} gzipped (${kb(p.bytes)}), budget ${p.budgetKb} kB${p.over ? ': OVER' : ''}; ${p.files.length} files`);
+    // For a page past 200 kB, its files, largest first, so the next cut is easy to find.
+    if (p.gzip > 200 * 1024) lines.push(`    ${[...p.files].sort((a, b) => (sizeOf.get(b) ?? 0) - (sizeOf.get(a) ?? 0)).map(f => `${f.replace(/^assets\//, '')} ${kb(sizeOf.get(f) ?? 0)}`).join(', ')}`);
+  }
   lines.push('The heavy readers, loaded only when used:');
   for (const h of heavy) lines.push(`  ${h.name}: ${kb(h.gzip)} gzipped in ${h.chunks.length} file(s); ${h.inPage.length ? `LOADED WITH ${h.inPage.join(', ')}` : `only when ${h.usedWhen}`}`);
   const big = [...chunkList].sort((a, b) => b.bytes - a.bytes).filter(c => c.bytes > 200 * 1024);

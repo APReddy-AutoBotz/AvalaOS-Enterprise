@@ -12,7 +12,7 @@ import { redirectError, withoutRedirectError } from '../domain/auth/providers.ts
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { SignInPage } from './pages/SignInPage.tsx';
 import { AccountMenu, WorkspaceSwitcher, type Workspaces } from './TopBar.tsx';
-import { AskAvala } from './AskAvala.tsx';
+import { AskAvala, warmAsk } from './AskAvala.tsx';
 import { remember, remembered } from './workspaceChoice.ts';
 import { ErrorNote, messageOf, Spinner } from './ui.tsx';
 import { navFor } from '../domain/workspace/modules.ts';
@@ -49,6 +49,7 @@ function warmPages() {
   const go = () => {
     for (const load of Object.values(PAGE_FILES)) load().catch(() => {});
     PAGE_FILES.process().then(m => m.warmStages()).catch(() => {});
+    warmAsk();
   };
   const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
   if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 4000 });
