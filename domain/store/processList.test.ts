@@ -74,7 +74,7 @@ test('the cards are the same, byte for byte, read in one and one process at a ti
   const sample = (await store.listProcesses(ws.id)).find(p => p.id !== made.id)!;
   await store.saveProposals(made.id, (await store.listProposals(sample.id)).slice(0, 3).map((x, i) => ({ ...x, state: i === 2 ? 'rejected' : 'selected' })));
   await store.addSectionComment(made.id, { docType: 'pdd', sectionKey: 'made-up', sectionTitle: 'Made-up section', body: 'Made up for Avala OS.' });
-  await store.saveSourceLook(made.id, ws.id, { look: { sources: 'made-up', questions: [] } as never, dismissed: ['made-up'] }, null);
+  await store.saveSourceLook(made.id, ws.id, { look: { sources: 'made-up', looked: ['made-up-question'], found: [], questions: 1, passages: 2, tokens: 300, calls: 1 }, dismissed: ['made-up'] }, null);
   await store.createProcess(ws.id, 'Made-up process with nothing yet');
   const processes = await store.listProcesses(ws.id);
   const versions = await s.versionRows(store, ws.id);
@@ -109,7 +109,8 @@ function tables() {
   ]);
   const work_item_proposals = processes.flatMap((p, i) => Array.from({ length: i % 4 }, (_, k) => ({ process_id: p.id, derivation_key: `k-${k}`, item_type: 'story', parent_key: null, title: `Made-up ${k}`, description: '', acceptance_criteria: [], step_ids: [], requirement_codes: [], state: ['proposed', 'selected', 'edited', 'rejected'][k % 4], rejected_reason: null, user_edited: false, sort_order: k, confirmed_work_item_id: null, base_hash: null, updated_at: t(k) })));
   const assessments = processes.filter((_, i) => i % 2 === 0).map((p, i) => ({ process_id: p.id, overrides: [], model_revision_id: null, updated_at: t(i) }));
-  const process_source_looks = processes.filter((_, i) => i % 3 === 1).map(p => ({ process_id: p.id, look: { sources: 'made-up', questions: [] }, dismissed: ['made-up'], version: 2 }));
+  // A look as the browser keeps it (SourceLook in domain/assistant/sourceLook.ts), with nothing found.
+  const process_source_looks = processes.filter((_, i) => i % 3 === 1).map(p => ({ process_id: p.id, look: { sources: 'made-up', looked: ['made-up-question'], found: [], questions: 1, passages: 2, tokens: 300, calls: 1 }, dismissed: ['made-up'], version: 2 }));
   const document_comments = processes.flatMap((p, i) => Array.from({ length: i % 3 }, (_, c) => ({ id: `00000000-0000-4000-8000-6${String(i * 10 + c).padStart(11, '0')}`, process_id: p.id, doc_type: 'pdd', section_key: `s-${c}`, section_title: `Made-up ${c}`, author_id: uid(c), body: 'Made up.', created_at: t(100 + i * 10 + c), edited_at: null, resolved_at: c === 1 ? t(200) : null, resolved_by: c === 1 ? uid(1) : null })));
   const process_list_facts = processes.map(p => {
     const revs = process_model_revisions.filter(r => r.process_id === p.id).sort((a, b) => b.rev_no - a.rev_no);
