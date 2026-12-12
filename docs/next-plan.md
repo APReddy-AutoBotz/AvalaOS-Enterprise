@@ -12,6 +12,15 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 12 December 2026 (round 3 of the same night): the first chat, nothing merged or released that night** (`claude/review-round-2-and-round-3-12-dec.md`; report under "Round 3" in `claude/overnight-first-chat-12-dec.md`).
+- **#437:** its test now holds every owner-rights function to the two-step rule by name. It found and fixed one that leaked a draft without the code. The owner's questions now include whose two-step sign-in an admin may remove.
+- **#440, the weekday email one workspace at a time:** the load check's finding 2, built and in `next` since 12 December 2026. Migration not applied, function not deployed. A second schedule call the same morning stays advice.
+
+**Update, 12 December 2026 (round 2 of the same night): the first chat, nothing merged or released that night** (`claude/review-and-overnight-round-2-12-dec.md`; report under "Round 2" in `claude/overnight-first-chat-12-dec.md`).
+- **#429:** a preview of #421 for the owner's own try with his phone. Close it after the try.
+- **#431, the database under load (in `next`):** fine at a real size; the screens' number of requests and the weekday email's single answer for every organization are what to fix, the email first, before many organizations sign up (built as #440, now in `next`). Each is advice, with its numbers, in the report.
+- **#437, two-step sign-in can be required:** built as files on #421's branch, migration not applied. It waits for the owner's decision (whether, who may switch it, the words), then a trial and the merge after #421.
+
 **Update, 12 December 2026 (night of 11 to 12 December): the first chat's blocks, nothing merged or released** (`claude/overnight-plan-11-dec.md`; report `claude/overnight-first-chat-12-dec.md` in the owner's project). Two pull requests into `next`, both green:
 - **#421, two-step sign-in with an authenticator app,** offered to everyone and forced on nobody (Settings → You; the code step at sign-in). Not tried with a real app against the real Supabase: the owner's, on a preview. Enforcement (an organization's setting and the database rule over every table) is pull requests 2 and 3 of `claude/plan-two-step-sign-in-11-dec.md`, when a customer asks.
 - **#424, the restore rehearsal** (a workflow run by hand): proven on a made-up backup and two damaged ones; its first run on a real nightly backup waits for the owner's yes. What it still does not prove: a restore into Supabase itself (`claude/runbook-restore-from-backup-10-dec.md`).
