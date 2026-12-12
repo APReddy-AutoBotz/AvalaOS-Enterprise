@@ -11,7 +11,7 @@ import type { SharedLook } from '../../domain/assistant/sharedLook.ts';
 import { sharedFrom } from '../processFacts.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import { assessProcess } from '../../domain/assess/process.ts';
-import { buildPortfolio, type Portfolio as PortfolioData, type PortfolioRow } from '../../domain/assess/portfolio.ts';
+import { buildPortfolio, hoursFigure, type Portfolio as PortfolioData, type PortfolioRow } from '../../domain/assess/portfolio.ts';
 import { QUADRANT, type Quadrant } from '../../domain/assess/priority.ts';
 import type { AssessmentSettings } from '../../domain/assess/settings.ts';
 import { APPROACH_LABEL } from '../../domain/assess/scoring.ts';
@@ -48,7 +48,7 @@ function Chart({ rows, settings }: { rows: PortfolioRow[]; settings: AssessmentS
         <text x={W - R} y={H - 12} textAnchor="end" className="fill-slate-500 text-[11px]">Harder to build →</text>
         {plotted.map(r => (
           <g key={r.id} transform={`translate(${x(r.ease!)}, ${y(r.hours!)})`}>
-            <title>{`${r.name}: ${r.exact ? '' : 'up to '}${hrs(r.hours!)} hours a year, ease ${r.ease}`}</title>
+            <title>{`${r.name}: ${hoursFigure(r)!.replace(/^Up to /, 'up to ')} hours a year, ease ${r.ease}`}</title>
             <circle r={12} className={r.exact ? 'fill-[#002C4B]' : 'fill-white stroke-[#002C4B]'} strokeWidth={2} strokeDasharray={r.exact ? undefined : '3 2'} />
             <text textAnchor="middle" y={4} className={cx('text-[11px] font-semibold', r.exact ? 'fill-white' : 'fill-[#002C4B]')}>{r.rank}</text>
           </g>
@@ -163,7 +163,7 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
                 <td className="px-4 py-3 text-slate-700">{r.lead ? APPROACH_LABEL[r.lead] : 'Keep with people for now'}</td>
                 <td className="px-4 py-3 tabular-nums text-slate-700">{Math.round(r.fit * 100)}%</td>
                 <td className="px-4 py-3 tabular-nums text-slate-700">{r.ease ?? '–'}</td>
-                <td className="px-4 py-3 tabular-nums text-slate-700">{r.hours === null ? <span className="text-slate-500">Not known</span> : `${r.exact ? '' : 'Up to '}${hrs(r.hours)}`}</td>
+                <td className="px-4 py-3 tabular-nums text-slate-700">{r.hours === null ? <span className="text-slate-500">Not known</span> : hoursFigure(r)}</td>
                 <td className="px-4 py-3 tabular-nums text-slate-700" data-testid="portfolio-payback">{r.payback ? months(r.payback) : <span className="text-slate-500">No costs</span>}</td>
                 <td className="px-4 py-3">{r.quadrant ? <span className={cx('whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', QUAD_TONE[r.quadrant])}>{QUADRANT[r.quadrant].label}</span> : <span className="text-xs text-slate-500">{r.possible.length > 0 && r.possible.length < 4 ? r.possible.map(q => QUADRANT[q].label).join(' or ') : 'Not placed yet'}</span>}</td>
                 <td className="px-4 py-3"><span className={cx('whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', READY[r.readiness][1])}>{READY[r.readiness][0]}</span></td>
