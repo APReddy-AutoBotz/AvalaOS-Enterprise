@@ -55,6 +55,8 @@ export function notesSegments(model: ProcessModel, items: TriageItem[], notes: s
     if (it.kind === 'role') lines.push(`Roles: ${model.roles.map(r => r.name).join('; ') || 'none recorded'}`);
     if (it.kind === 'system') lines.push(`Systems: ${model.systems.map(s => s.name).join('; ') || 'none recorded'}`);
     if (it.kind === 'access' || it.kind === 'ways') lines.push(...(it.interfaces ?? []).map(x => `Interface ${x.index}: ${x.label}`));
+    // A fact to pick lists its answers, so a finding can name one; the task's instructions do not change.
+    if (it.kind === 'choice' && it.choices?.length) lines.push(`Choices: ${it.choices.map(([, label]) => label).join('; ')}`);
     return { id: `q:${id}`, text: lines.join('\n') };
   });
   const paras = notes.split(/\n\s*\n|\n(?=\s*[-*•\d]+[.)]?\s)/).map(p => p.trim()).filter(Boolean);
@@ -104,6 +106,13 @@ export function proposalsFrom(model: ProcessModel, items: TriageItem[], ids: Map
       const statuses = { ...(prev?.answer.statuses ?? Object.fromEntries(item.interfaces!.map(x => [x.index, x.access]))), [idx]: v as AccessStatus };
       const display = item.interfaces!.filter(x => statuses[x.index] !== x.access).map(x => `${x.label.split(' (')[0]}: ${ACCESS_WORDS[statuses[x.index]]}`).join('; ');
       out.set(item.key, { ...base, quote: prev ? `${prev.quote} … ${f.excerpt}` : f.excerpt, display, answer: { statuses, text: '' } });
+    } else if (item.kind === 'choice') {
+      // A fact to pick is recorded only as one of its answers, named by its words or its value; anything else is not
+      // an answer to it. Before, the words were proposed as text, which a choice cannot record: shown ticked and never
+      // saved (found by the walk from an answer to the documents, 13 December 2026).
+      const hit = (item.choices ?? []).find(([value, label]) => norm(label) === norm(v) || norm(value) === norm(v));
+      if (!hit || out.has(item.key)) continue;
+      out.set(item.key, { ...base, display: hit[1], answer: { pick: hit[0] } });
     } else {
       if (!v || out.has(item.key)) continue;
       out.set(item.key, { ...base, display: v, answer: { text: v } });
