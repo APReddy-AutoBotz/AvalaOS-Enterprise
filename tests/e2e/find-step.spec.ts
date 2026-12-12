@@ -65,10 +65,14 @@ test('find a step on a long map: by name, by number and not at all; the map brou
   await find.getByLabel(W.label).fill('75');
   await find.getByLabel(W.label).press('Enter');
   await expect(page.getByTestId('find-shown')).toHaveText(W.shown(75, seventyFifth.name));
-  // And as the line under the map writes it: "Step 75:" finds that step alone.
+  await expect(page.getByTestId('found-step')).toBeInViewport();
+  await outlinesStep(page, 'simple', seventyFifth.id);
+  // And as the line under the map writes it: "Step 75:" finds that step alone. Typing brings the box back into view,
+  // so the step is picked again with Enter, which brings the map back to it.
   await find.getByLabel(W.label).fill('Step 75:');
   await expect(results.getByRole('button')).toHaveCount(1);
   await expect(results.getByRole('button')).toContainText(seventyFifth.name);
+  await find.getByLabel(W.label).press('Enter');
   await expect(page.getByTestId('found-step')).toBeInViewport();
   await outlinesStep(page, 'simple', seventyFifth.id);
 
