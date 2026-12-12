@@ -87,6 +87,8 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
   const [shapeBusy, setShapeBusy] = React.useState(false);
   // The step found on the map (FindStep), outlined on whichever map is shown.
   const [found, setFound] = React.useState<string | null>(null);
+  const [pick, setPick] = React.useState(0);
+  const onFound = (id: string | null) => { setFound(id); if (id) setPick(n => n + 1); };
   const shape = React.useMemo(() => shapeInEffect(model, visit ? { map: { shape: visit, by: '', at: '' } } : decisions), [model, decisions, visit]);
   const runsAcross = shape.shape === 'simple' && across;
   const chooseShape = async (next: MapShape, over?: DecisionsRefusal) => {
@@ -200,12 +202,12 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         </div>
         <figure className="rounded-xl border border-slate-200 bg-white p-4" data-testid="flow-map" data-shape={shape.shape}>
           <figcaption className="mb-2 text-sm text-slate-600">{!future ? `How the work ${words.intended ? 'is meant to go' : 'flows today'}, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.` : words.intended ? 'The intended process: nothing of it is done today. Each step is coloured by how it would be done, from the assessment; change the flow itself under Edit the intended flow.' : view === 'tobe' ? 'Each step coloured by how it will be done, from the assessment. Change the flow itself on the As-Is map.' : `How the work flows today, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.`}</figcaption>
-          <FindStep model={model} picture={pic} found={found} onFound={setFound} />
+          <FindStep model={model} picture={pic} found={found} onFound={onFound} />
           <div className={cx('mt-2', runsAcross ? 'overflow-x-auto' : full ? 'max-h-[75vh] overflow-auto' : '[&_svg]:h-auto [&_svg]:max-w-full')}>
             {/* The picture in a box of its own size, so the outline of a step found is placed in its proportions. */}
             <div className="relative inline-block max-w-full align-top [&_svg]:block" style={runsAcross || full ? { maxWidth: 'none' } : undefined}>
               <div dangerouslySetInnerHTML={{ __html: pic.svg }} />
-              <FoundOutline picture={pic} found={found} />
+              <FoundOutline picture={pic} found={found} pick={pick} />
             </div>
           </div>
         </figure>

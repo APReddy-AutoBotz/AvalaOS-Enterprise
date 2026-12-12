@@ -88,6 +88,8 @@ test('find a step on a long map: by name, by number and not at all; the map brou
   // On swimlanes the step is outlined where that map draws it.
   await page.getByTestId('map-shape').getByRole('button', { name: 'Swimlanes' }).click();
   await expect(map).toHaveAttribute('data-shape', 'swimlanes');
+  // The shape is saved for everyone; once that is done, picking the same step again brings it into view on this map.
+  await expect(page.getByTestId('map-shape').getByRole('button', { name: 'Swimlanes' })).toBeEnabled();
   await results.getByRole('button').first().click();
   await expect(page.getByTestId('found-step')).toBeInViewport();
   await outlinesStep(page, 'swimlanes', target.id);

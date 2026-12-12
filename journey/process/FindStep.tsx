@@ -45,10 +45,11 @@ export function FindStep({ model, picture, found, onFound }: { model: ProcessMod
 }
 
 /** The outline over the step found, placed in the picture's own proportions, and brought into view when it changes. */
-export function FoundOutline({ picture, found }: { picture: FlowPicture; found: string | null }) {
+/** `pick` counts the picks, so picking the same step again brings it into view again (the page may have moved). */
+export function FoundOutline({ picture, found, pick = 0 }: { picture: FlowPicture; found: string | null; pick?: number }) {
   const ref = React.useRef<HTMLSpanElement>(null);
   const p = found ? picture.places.find(x => x.id === found) : undefined;
-  React.useEffect(() => { if (p) ref.current?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' }); }, [p]);
+  React.useEffect(() => { if (p) ref.current?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' }); }, [p, pick]);
   if (!p) return null;
   const pad = 6;
   return (
