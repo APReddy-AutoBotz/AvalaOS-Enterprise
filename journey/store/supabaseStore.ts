@@ -48,6 +48,8 @@ import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
+import type { ProcessListRow } from '../../domain/store/processList.ts';
+import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
@@ -107,6 +109,26 @@ const toRevision = (r: Record<string, any>): RevisionRow => ({
   id: r.id, revNo: r.rev_no ?? r.revNo, state: r.state, seq: Number(r.edit_seq ?? r.seq ?? 0), modelHash: r.model_hash ?? r.modelHash ?? null,
   basedOn: r.based_on ?? r.basedOn ?? null, createdAt: r.created_at ?? r.createdAt, updatedAt: r.updated_at ?? r.updatedAt ?? null, approvedAt: r.approved_at ?? r.approvedAt ?? null, approvedBy: r.approved_by ?? r.approvedBy ?? null,
 });
+/** Processes a page of `process_list_facts` asks for: each brings its current model, so a page stays a few megabytes. */
+const PROCESS_FACTS_PAGE = 50;
+/** One process's row of `process_list_facts`, read as the store's own reads read each part (block 2 of 12 to 13 December 2026). */
+const processListFrom = (f: ProcessListRow): ProcessListRead => {
+  const revisions = (f.revisions ?? []).map(toRevision);
+  const look = f.look;
+  return {
+    revisions, model: f.model ?? null, latestModel: f.latest_model ?? (revisions.length ? f.model ?? null : null),
+    proposalStates: (f.proposal_states ?? []).map(x => (x === 'edited' ? 'proposed' : x) as ProcessListRead['proposalStates'][number]),
+    decisions: decisionsFromEntries(f.assessment?.overrides),
+    // As getSourceLook reads its row.
+    look: look ? {
+      look: look.look && typeof look.look === 'object' && typeof (look.look as any).sources === 'string' ? look.look as any : null,
+      dismissed: Array.isArray(look.dismissed) ? look.dismissed.filter((k: unknown): k is string => typeof k === 'string') : [], version: Number(look.version),
+    } : null,
+    comments: (f.comments ?? []).map(sectionCommentFrom),
+    sources: (f.sources ?? []).map(x => ({ key: x.source_key, createdAt: x.created_at })),
+    firstEdits: (f.first_edits ?? []).map(e => ({ origin: e.origin, summary: e.summary, createdAt: e.createdAt })),
+  };
+};
 const toProcess = (p: Record<string, any>): ProcessRow => ({ id: p.id, workspaceId: p.workspace_id, name: p.name, description: p.description ?? '', updatedAt: p.updated_at, analystId: p.analyst_id ?? null, architectId: p.architect_id ?? null, approverId: p.approver_id ?? null });
 const toSource = (r: Record<string, any>): SourceRow => ({
   id: r.id, key: r.source_key, title: r.title, fileName: r.file_name ?? '', format: r.format, kind: r.kind ?? '', inferred: Boolean(r.inferred),
@@ -561,6 +583,20 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       const rows = await allPages<any>((from, to) => db.from('requirements').select('process_id, code, statement, state').eq('workspace_id', workspaceId).order('process_id').order('sort_order').order('id').range(from, to));
       const by = groupBy(rows, r => r.process_id as string);
       return Object.fromEntries(Object.entries(by).map(([p, rs]) => [p, rs.map(r => ({ code: r.code, statement: r.statement, state: r.state }))]));
+    },
+    async listProcessFacts(workspaceId) {
+      // Not there until the migration process_list_facts is applied: the database answers that it has no such function
+      // (PGRST202), and the lists read each process as before.
+      let missing = false;
+      let rows: any[];
+      try {
+        // A function returning rows answers a list, as a table does; supabase-js types an rpc's answer as one row or a list.
+        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
+          if ((e as { code?: string } | null)?.code === 'PGRST202') { missing = true; throw e; }
+          return fail(e as Parameters<typeof fail>[0]);
+        }, PROCESS_FACTS_PAGE);
+      } catch (e) { if (missing) return null; throw e; }
+      return new Map(rows.map((r): [string, ProcessListRead] => [r.id as string, processListFrom(r.facts as ProcessListRow)]));
     },
     async listProjects(workspaceId) {
       const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');

@@ -35,6 +35,8 @@ import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type 
 import { reasonProblem } from '../../domain/docs/versions.ts';
 import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
+import type { ProcessListRead } from './types.ts';
+import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
 import type { StandIn } from './standIns.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
@@ -1109,6 +1111,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listProcessFacts(workspaceId) {
+      requireMe();
+      // What each of the store's own reads gives, cut to what the lists use, as process_list_facts does on the server.
+      const out = new Map<string, ProcessListRead>();
+      for (const p of await this.listProcesses(workspaceId)) {
+        const revisions = await this.listRevisions(p.id);
+        const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
+        const history = await this.history(p.id);
+        out.set(p.id, {
+          revisions, model: current ? await this.getModel(current.id) : null, latestModel: revisions[0] ? await this.getModel(revisions[0].id) : null,
+          proposalStates: (await this.listProposals(p.id)).map(x => x.state), decisions: await this.getAssessmentDecisions(p.id),
+          look: await this.getSourceLook(p.id), comments: await this.listSectionComments(p.id),
+          sources: (await this.listSources(p.id)).map(x => ({ key: x.key, createdAt: x.createdAt })),
+          firstEdits: firstEdits(history.edits as HistoryEdit[]),
+        });
+      }
+      return out;
     },
     async listRequirementCodes(workspaceId) {
       requireMe();
