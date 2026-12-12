@@ -9,6 +9,7 @@ import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
 import { applyEnd, applyEndNotice, applyReading, endKeys, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
+import { KEPT_FROM_AI } from '../../domain/ai/keepFromAi.ts';
 import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
@@ -92,6 +93,7 @@ export function downloadKeptCalls(): void {
 
 /** What a failed call says about readings for the rest of the call: the month's allowance used up stops them. */
 export function readingsAfter(e: unknown): Readings | null {
+  if (e instanceof StoreError && e.code === KEPT_FROM_AI) return 'kept'; // switched on during the call: no more readings
   return e instanceof StoreError && e.code === 'BUDGET_EXCEEDED' ? 'allowance' : null;
 }
 

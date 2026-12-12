@@ -81,8 +81,12 @@ test('the privacy notice lists what the browser keeps, what signing out removes,
   // "Your name" (#279): whether the line asking you to set your name was closed (key avala:name-line-closed), removed at sign-out.
   assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, the notes of a call'));
   // Readiness 1.2 (6 December 2026): the words typed into "Answer several from notes" are kept until saved or discarded, and go at sign-out.
-  assert.ok(text.includes('and answers typed into "Answer several from notes" until you save or discard them.'));
+  assert.ok(text.includes('answers typed into "Answer several from notes" until you save or discard them,'));
   assert.ok(keysToForget(['avala:answers:p1']).length === 1, 'signing out removes them, as the paragraph says');
+  // Discovery's measure (#425, avala:discovery-measure:{process}): numbers and fingerprints, no words, and gone at sign-out
+  // (the twenty-second release's own commit). Leaving it out of the paragraph or of SIGN_OUT_FORGETS fails here.
+  assert.ok(text.includes('and, for a Discovery session, the numbers that measure how it went (counts and times, never its words).'));
+  assert.ok(keysToForget(['avala:discovery-measure:p1']).length === 1, 'signing out removes it, as the paragraph says');
   assert.ok(keysToForget([NAME_LINE_CLOSED]).includes(NAME_LINE_CLOSED), 'signing out removes it, as the paragraph says');
   assert.ok(!text.includes('keeps two things'));
   assert.match(text, /except how you like lists and maps shown in general; with a call's notes not saved yet, it asks first\. The demo has no sign-in/);
@@ -125,4 +129,13 @@ test('the privacy page says Sentry gets error reports from the website and the s
   assert.ok(text.includes('Sentry: reports of errors in the website and in our server functions, so we can fix them.'));
   assert.ok(text.includes('our server functions send only the kind of error and where it happened'));
   assert.ok(text.includes('It does not include what you typed, your workspace or your account.'));
+});
+
+// The twenty-second release's own commit: the switch that keeps what people type, say or note away from the AI (#417).
+test('the privacy page says a workspace can keep what people type, say or note from the AI, and what is still read', () => {
+  const text = pageText(TRUST.privacy);
+  assert.ok(text.includes('A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls.'));
+  assert.ok(text.includes('The documents it uploads are still read, and so is the process record its people have saved.'));
+  // Dated by the own commit of the release that carries the switch.
+  assert.ok(UPDATED.privacy !== null && Date.parse(UPDATED.privacy) >= Date.parse('12 December 2026'), String(UPDATED.privacy));
 });

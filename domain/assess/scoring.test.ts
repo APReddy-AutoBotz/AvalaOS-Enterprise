@@ -247,6 +247,9 @@ test('hours come from volume, effort and share; AI steps count as a range; money
   assert.deepEqual(r.money, { computable: false, reason: 'No cost rate has been entered.' });
   const priced = assessProcess(m, { rate: { amount: 2, currency: 'EUR', enteredBy: 'ap@example.com' } });
   assert.equal(priced.money.value!.currency, 'EUR');
+  // A rate saved with an address (as the Assessment stage did until 11 December 2026) names no one; a name is shown.
+  assert.equal(priced.money.note, 'At EUR 2 an hour.');
+  assert.equal(assessProcess(m, { rate: { amount: 2, currency: 'EUR', enteredBy: 'Asha Rao' } }).money.note, 'At EUR 2 an hour, entered by Asha Rao.');
   assert.deepEqual(assessProcess(build([rpaStep()])).hours, { computable: false, reason: 'The process volume is not known.' });
   assert.deepEqual(yearlyVolume(build([], { volume: 100, unit: 'cases/week' })), { computable: true, value: [5200, 5200] });
   assert.equal(yearlyVolume(build([], { volume: 20, unit: 'cases' })).computable, false);

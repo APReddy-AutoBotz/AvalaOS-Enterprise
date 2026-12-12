@@ -56,6 +56,35 @@ test('an admin connects an Azure OpenAI key, sees only its last four characters,
   await expect(ai.getByTestId('ai-provider-state')).toContainText('within a monthly allowance');
 });
 
+// Review chat, 11 December 2026: after "Test this key" the line under the key reads the test's result at once, in the
+// product's date with the 24-hour clock and its zone, and a refused key says "refused", as Ask Avala does.
+test('a test of the key shows its result at once, with the date, the 24-hour time and the zone', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__avalaStandIns = {};
+    (window as any).__avalaKeyTest = { ok: false };
+  });
+  await signInAndCreateProcess(page);
+  await page.goto('/settings/ai');
+  const ai = page.getByTestId('ai-provider');
+  await ai.getByLabel('Provider').selectOption({ label: 'OpenAI' });
+  await ai.getByLabel('Model').fill('gpt-5.5');
+  await ai.getByLabel('API key').fill(OPENAI_KEY);
+  await ai.getByRole('button', { name: 'Save' }).click();
+  const state = ai.getByTestId('ai-provider-key-state');
+  await expect(state).toHaveText('Not used yet. Not tested yet.');
+
+  await ai.getByRole('button', { name: 'Test this key' }).click();
+  await expect(ai.getByRole('alert')).toHaveText('The AI provider refused the key.');
+  await expect(state).toHaveText(/^Not used yet\. Tested \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} \(UTC([+-]\d{1,2}(:\d{2})?)?\): it did not work\.$/);
+  await expect(state).not.toContainText(/AM|PM/);
+
+  // The same page, the key now working: the line follows without a reload.
+  await page.evaluate(() => { (window as any).__avalaKeyTest = { ok: true }; });
+  await ai.getByRole('button', { name: 'Test this key' }).click();
+  await expect(ai.getByRole('status')).toContainText('The key works with gpt-5.5.');
+  await expect(state).toHaveText(/: it worked\.$/);
+});
+
 // Assembled at run time so the secret-hygiene scan never sees a key-shaped literal.
 const ANTHROPIC_KEY = ['sk', 'ant', 'api03', '0123456789abcdefghijklmnopqrstuvwxyzQW88'].join('-');
 
@@ -147,7 +176,7 @@ test('the platform owner sees when the platform AI key was last refused, and no 
   await signInAndCreateProcess(page);
   await page.goto('/settings/ai');
   const line = page.getByTestId('ai-usage').getByTestId('ai-usage-key-trouble');
-  await expect(line).toContainText('The platform AI key was last refused at 6 Dec 2026');
+  await expect(line).toContainText(/The platform AI key was last refused on 6 December 2026 at \d{2}:\d{2} \(UTC([+-]\d{1,2}(:\d{2})?)?\)\./);
   await expect(line).toContainText('People see "AI is unavailable for now" until a call on it works again.');
 });
 
@@ -162,8 +191,8 @@ test('once the platform key works again, the platform owner still sees when it l
   await page.goto('/settings/ai');
   const usage = page.getByTestId('ai-usage');
   const line = usage.getByTestId('ai-usage-key-trouble-mended');
-  await expect(line).toContainText('The platform AI key last failed at 9 Dec 2026');
-  await expect(line).toContainText(': refused for credit or quota. Calls on it have worked again since 10 Dec 2026');
+  await expect(line).toContainText(/The platform AI key last failed on 9 December 2026 at \d{2}:\d{2} \(UTC([+-]\d{1,2}(:\d{2})?)?\): /);
+  await expect(line).toContainText(/: refused for credit or quota\. Calls on it have worked again since 10 December 2026 at \d{2}:\d{2} \(UTC/);
   await expect(usage.getByTestId('ai-usage-key-trouble')).toHaveCount(0);
 });
 
@@ -210,4 +239,43 @@ test('the platform owner sees what each provider has passed; a viewer and the de
   await page.goto('/demo/settings/ai');
   await expect(page.getByTestId('ai-provider')).toBeVisible();
   await expect(page.getByTestId('provider-measures')).toHaveCount(0);
+});
+
+// "Test this key" is for admins only (S5; first chat, round 2 of 11 December 2026, block 3). journey-ai refuses
+// anyone else too (domain/ai/keyTest.ts and its test). The role is set in the in-browser store, as roles.spec.ts does.
+const MEMORY = 'avala.journey.memory.v1';
+const setRole = (page: import('@playwright/test').Page, role: 'admin' | 'editor' | 'viewer') => page.evaluate(({ MEMORY, role }) => {
+  const s = JSON.parse(localStorage.getItem(MEMORY)!);
+  s.workspaces[0].role = role;
+  localStorage.setItem(MEMORY, JSON.stringify(s));
+}, { MEMORY, role });
+
+test('only an admin is offered "Test this key"; an editor and a viewer are told an admin can test it', async ({ page }) => {
+  await signInAndCreateProcess(page);
+  await page.goto('/settings/ai');
+  const ai = page.getByTestId('ai-provider');
+  await ai.getByLabel('Provider').selectOption({ label: 'OpenAI' });
+  await ai.getByLabel('Model').fill('gpt-5.5');
+  await ai.getByLabel('API key').fill(OPENAI_KEY);
+  await ai.getByRole('button', { name: 'Save' }).click();
+  await expect(ai.getByTestId('ai-provider-state')).toContainText('OpenAI key ending ZZ77');
+  await expect(ai.getByRole('button', { name: 'Test this key' })).toBeVisible();
+  await expect(ai.getByTestId('ai-provider-test-admins')).toHaveCount(0);
+
+  for (const role of ['editor', 'viewer'] as const) {
+    await setRole(page, role);
+    await page.goto('/settings/ai');
+    await expect(ai.getByTestId('ai-provider-state')).toContainText('OpenAI key ending ZZ77');
+    await expect(ai.getByRole('button', { name: 'Test this key' })).toHaveCount(0);
+    await expect(ai.getByTestId('ai-provider-test-admins')).toHaveText('An admin of this workspace can test the key.');
+  }
+
+  await page.setViewportSize({ width: 380, height: 800 });
+  await expect(ai.getByTestId('ai-provider-test-admins')).toBeVisible();
+  const result = await new AxeBuilder({ page }).include('[data-testid="ai-provider"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
+
+  await setRole(page, 'admin');
+  await page.goto('/settings/ai');
+  await expect(ai.getByRole('button', { name: 'Test this key' })).toBeVisible();
 });

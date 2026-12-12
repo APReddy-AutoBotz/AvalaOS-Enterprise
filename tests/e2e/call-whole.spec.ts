@@ -196,9 +196,9 @@ test('60 minutes on the invoice sample: a question left with someone and a wish 
   const { block } = await saveAndOpenCalls(page, call, processUrl, '1 left with someone');
   await expect(row(block, /Planned, and who took part/)).toContainText('60 minutes planned, with Process owner or SME and Finance or controls');
   await expect(row(block, /Recorded at Save/)).toContainText('1 left with someone, 1 change wanted kept');
-  // As the pack is built today: a question left with someone is tied to a call only by an answer's time, and this
-  // call recorded no answer, so the row says it cannot be told (CALLS_WORDS.notTold). Reported for the owner.
-  await expect(row(block, /Left with someone on this call/)).toContainText('Cannot be told from the record');
+  // Since block 2 of 10 December 2026 the question keeps how it was left ("call"), so with one call it is this call's,
+  // though the call answered nothing to tie it by time (before, the row said it could not be told).
+  await expect(row(block, /Left with someone on this call/)).toHaveText(/as the record stands\s*1$/);
 });
 
 test('30 minutes on onboarding: a task\'s owner given for the process\'s is listed unticked; Save records nothing but the facts', async ({ page, context }) => {
