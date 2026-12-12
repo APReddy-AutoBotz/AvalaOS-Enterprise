@@ -188,7 +188,8 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
 
   // The Processes page, as cards.
   await page.goto('/processes');
-  await expect(page.getByTestId('processes-summary')).toHaveText(`${urls.size} processes, ${assessed.length} assessed.`);
+  // The summary goes on with the hours across the assessed processes, when known.
+  await expect(page.getByTestId('processes-summary')).toHaveText(new RegExp(`^${urls.size} processes, ${assessed.length} assessed\\.`));
   const cardFigures: Record<string, { approach: string; hours: string; fit: string }> = {};
   for (const [name, s] of says) {
     const card = page.getByTestId('process-card').filter({ has: page.getByRole('link', { name, exact: true }) });
@@ -245,7 +246,7 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
   const showAllNeeds = needs.getByRole('button', { name: /^Show all \d+ processes$/ });
   if (await showAllNeeds.count()) await showAllNeeds.click();
   for (const [name, s] of says) {
-    const group = needs.locator(':scope > ul > li').filter({ has: page.getByRole('link', { name, exact: true }) });
+    const group = needs.locator('xpath=./ul/li').filter({ has: page.getByRole('link', { name, exact: true }) });
     const texts = (await group.count()) ? await group.locator('ul > li span.block.text-sm').allTextContents() : [];
     const want: Record<string, number> = {};
     for (const k of ['noSources', 'now', 'found', 'items'] as const) if (s.open[k]) want[k] = s.open[k]!;
