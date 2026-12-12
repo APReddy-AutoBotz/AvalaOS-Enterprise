@@ -51,7 +51,9 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   await expect(page.getByText(/From five files/)).toHaveCount(0);
   // The first letters of the five stages spell the name. They are amber in the list of stages, where they line
   // up, and nowhere else: the sentence above it is plain (owner, 17 November 2026).
-  await expect(page.locator('#tour')).toContainText('to the board: Assess, Validate, Assemble, Launch, Audit. Watch');
+  await expect(page.locator('#tour')).toContainText('to the board: Assess, Validate, Assemble, Launch, Audit.');
+  // Under it, which files it reads (owner's words, 12 December 2026), as the Sources page accepts them.
+  await expect(page.locator('#tour')).toContainText('Reads Word, Excel and PDF files, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
   const initials = page.getByRole('list', { name: 'The five stages' }).locator('[data-initial]');
   await expect(initials).toHaveText(['A', 'V', 'A', 'L', 'A']);
   for (let i = 0; i < 5; i++) await expect(initials.nth(i)).toHaveCSS('color', 'rgb(242, 178, 30)');
@@ -136,6 +138,11 @@ test('homepage: the ways to start and the AI providers come from the product\'s 
   await expect(page).toHaveURL(/#trust$/);
   await expect(page.getByRole('heading', { name: 'What your security team will ask' })).toBeVisible();
   await expect(page.locator('#trust')).toContainText('Inside your own cloud, on request');
+  // The three answers a security team asks that the page lacked until the twenty-second release (owner's words, 12 December 2026).
+  await expect(page.locator('#trust')).toContainText('Numbers held back, words kept back if you choose');
+  await expect(page.locator('#trust')).toContainText('Your content, in one file');
+  // The requirements conversation, under Ask Avala, in place of "It asks the open questions".
+  await expect(page.locator('#ask')).toContainText('It runs the requirements conversation');
   // Live with the seventh release (17 November 2026): a process can be documented without the assessment, or with the approach already decided.
   await expect(page.locator('#start')).toContainText('Document a process as it is, with no assessment');
   await expect(page.locator('#start')).toContainText('Technology already chosen? The documents follow it.');
@@ -153,7 +160,7 @@ test('homepage: the ways to start and the AI providers come from the product\'s 
   await expect(page.getByText('Nothing is invented')).toHaveCount(0);
   // Ask Avala is described as it works: a person confirms, nothing is written on its own.
   await expect(page.getByRole('heading', { name: 'Ask Avala, and check its answer' })).toBeVisible();
-  await expect(page.locator('#ask')).toContainText('nothing is written until you press Save');
+  await expect(page.locator('#ask')).toContainText('Nothing is written until you press Save.');
   // The five words read as five words, not one.
   await expect(page.getByText('Assess. Validate. Assemble. Launch. Audit.')).toBeVisible();
   await expect(page.getByText('Built by a practitioner.')).toBeVisible();

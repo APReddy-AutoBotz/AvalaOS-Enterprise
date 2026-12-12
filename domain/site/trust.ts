@@ -5,6 +5,9 @@
 // Inline links are written [text](href).
 import type { TrustPageId } from './pages.ts';
 import { KEEP_PRIVACY_SENTENCE } from '../ai/keepSwitch.ts';
+import { AI_RATE_LIMIT } from '../ai/usage.ts';
+import { READING_LIMIT } from '../extract/startLimit.ts';
+import { INVITE_SEND_LIMIT } from '../people/inviteLimit.ts';
 
 export const OPERATOR = 'AP Reddy';
 export const CONTACT_EMAIL = 'hello@avalaos.com';
@@ -28,9 +31,11 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * own commit sets UPDATED.privacy, and UPDATED.terms and UPDATED.security for the spelling, to the release date:
  * the twenty-first release, 11 December 2026. The privacy page changes again with the switch that keeps what people
  * type, say or note away from the AI (#417; the owner's words, approved 12 December 2026, `KEEP_PRIVACY_SENTENCE`):
- * the twenty-second release's own commit sets UPDATED.privacy to its date. Terms and security do not change.
+ * the twenty-second release's own commit sets UPDATED.privacy to its date. The security page changes with it too
+ * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
+ * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '12 December 2026', terms: '11 December 2026', security: '11 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '12 December 2026', terms: '11 December 2026', security: '12 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -38,6 +43,8 @@ export const DELETE_DAYS = 30;
 export const BACKUP_DAYS = 30;
 /** Days a customer has to export its content after the agreement ends. */
 export const EXPORT_DAYS = 30;
+/** Days the nightly backup keeps each encrypted copy (.github/workflows/backup.yml, retention-days). */
+export const NIGHTLY_COPY_DAYS = 30;
 /** OpenAI's stated longest default retention of API inputs and outputs, for abuse monitoring. */
 export const OPENAI_RETENTION_DAYS = 30;
 
@@ -282,6 +289,7 @@ const security: TrustPage = {
       body: [
         'Workspace data is stored in a PostgreSQL database run by Supabase in its Sydney, Australia region. Supabase states that customer data is encrypted at rest with AES-256 and in transit with TLS. The website is served by Netlify over HTTPS.',
         'Files you add as sources are read in your browser. Only the text read from them is sent to the server and stored.',
+        `Every night the database is copied, encrypted with AES-256 and kept for ${NIGHTLY_COPY_DAYS} days outside Supabase. The same night the copy is restored into a separate database, and every table is checked against the number of rows the live database held.`,
       ],
     },
     {
@@ -292,8 +300,9 @@ const security: TrustPage = {
             'Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account\'s email address is confirmed, whether by email or by Google or Microsoft.',
             'You can sign in with an email and password, or with Google or Microsoft. For Microsoft we ask Microsoft to say whether it has verified the email address, so an address nobody has verified cannot take up someone else\'s invitation.',
             'Every table in the database has row-level security: a person can read or change a workspace\'s data only if they are a member of it, and only as far as their role allows.',
-            'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a revision.',
+            'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a version.',
             'Only admins can invite, change or remove members. The last admin of a workspace cannot be removed.',
+            `A workspace can email one address an invitation at most ${INVITE_SEND_LIMIT.perAddressDay} times in any 24 hours, and send at most ${INVITE_SEND_LIMIT.perWorkspaceHour} invitations in any hour.`,
             'Approved versions of a process and its documents are kept unchanged. Edits are recorded with who made them and when, and admins can see an audit trail of approvals and membership changes.',
           ],
         },
@@ -307,6 +316,9 @@ const security: TrustPage = {
             'AI requests are made only by our server functions. Before anything is sent to the AI provider, they check who is signed in and that the person belongs to the workspace; reading sources also needs the editor or admin role.',
             'The AI provider\'s key is held only on the server. It never reaches the browser and is not in the code repository.',
             'Every AI request is recorded against its workspace by its size, not its content.',
+            `One person can start at most ${AI_RATE_LIMIT.perPerson} AI requests a minute, and a workspace on our key at most ${AI_RATE_LIMIT.perWorkspace}. One person can start at most ${READING_LIMIT.perPersonHour} readings of sources an hour.`,
+            'Before text is sent to the AI provider, the server holds back the card, bank account and identity numbers it recognizes, and keys or passwords pasted by mistake (see the [Privacy notice](/privacy)).',
+            'A workspace can stop the AI reading what its people type, say or note in Discovery, answers and calls (see the [Privacy notice](/privacy)).',
             'The AI is told that text and images in sources are material to read, not instructions to follow. Scores come from fixed rules, not from the AI.',
             `We ask the AI provider not to store responses. OpenAI may keep requests for up to ${OPENAI_RETENTION_DAYS} days to detect abuse (see the [Privacy notice](/privacy)).`,
           ],
@@ -336,6 +348,7 @@ const security: TrustPage = {
       id: 'incidents', title: 'If something goes wrong',
       body: [
         'If we learn of a breach that affects your data, we tell the affected workspace admins without undue delay, with what we know, what we are doing and what they may need to do. We notify the authorities where the law requires it.',
+        'Errors in the website are reported to Sentry, so we can fix them. A report says what failed and where, never what you typed, your workspace or your account (see the [Privacy notice](/privacy)).',
       ],
     },
     {

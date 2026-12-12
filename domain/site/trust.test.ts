@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRUST, CONTACT_EMAIL, OPERATOR, UPDATED, inlineParts, pageText, updatedText } from './trust.ts';
+import { TRUST, CONTACT_EMAIL, OPERATOR, UPDATED, NIGHTLY_COPY_DAYS, inlineParts, pageText, updatedText } from './trust.ts';
 import { COVERAGE_RULE } from '../assess/coverage.ts';
 import { TRUST_PAGES } from './pages.ts';
 import { keysToForget, NAME_LINE_CLOSED } from './storage.ts';
@@ -138,4 +138,36 @@ test('the privacy page says a workspace can keep what people type, say or note f
   assert.ok(text.includes('The documents it uploads are still read, and so is the process record its people have saved.'));
   // Dated by the own commit of the release that carries the switch.
   assert.ok(UPDATED.privacy !== null && Date.parse(UPDATED.privacy) >= Date.parse('12 December 2026'), String(UPDATED.privacy));
+});
+
+// The security page's lines of the twenty-second release (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5):
+// each says only what runs, with its numbers taken from the code that enforces them.
+test('the security page: backups, the hold-back and keep-from-AI lines, the limits, "version" and error reports', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { AI_RATE_LIMIT } = await import('../ai/usage.ts');
+  const { READING_LIMIT } = await import('../extract/startLimit.ts');
+  const { INVITE_SEND_LIMIT } = await import('../people/inviteLimit.ts');
+  const text = (id: string) => JSON.stringify(TRUST.security.sections.find(s => s.id === id)!.body);
+  // S1: the nightly job keeps its encrypted copy as many days as the page says, encrypts with AES-256 and restores it.
+  const backup = await readFile(new URL('../../.github/workflows/backup.yml', import.meta.url), 'utf8');
+  assert.match(backup, new RegExp(`retention-days: ${NIGHTLY_COPY_DAYS}\\n`));
+  assert.match(backup, /--cipher-algo AES256/);
+  assert.match(backup, /Restore it into a throwaway database and compare/);
+  assert.match(text('hosting'), /Every night the database is copied, encrypted with AES-256 and kept for 30 days outside Supabase\./);
+  // The rehearsal is run by hand, so the page does not claim it.
+  assert.doesNotMatch(JSON.stringify(TRUST.security), /rehears/i);
+  // S2 and S3.
+  const ai = text('ai');
+  assert.match(ai, /holds back the card, bank account and identity numbers it recognizes/);
+  assert.match(ai, /stop the AI reading what its people type, say or note in Discovery, answers and calls/);
+  assert.ok(ai.includes(`at most ${AI_RATE_LIMIT.perPerson} AI requests a minute`) && ai.includes(`at most ${AI_RATE_LIMIT.perWorkspace}.`), ai);
+  assert.ok(ai.includes(`at most ${READING_LIMIT.perPersonHour} readings of sources an hour`), ai);
+  const access = text('access');
+  assert.ok(access.includes(`${INVITE_SEND_LIMIT.perAddressDay} times in any 24 hours`) && access.includes(`${INVITE_SEND_LIMIT.perWorkspaceHour} invitations in any hour`), access);
+  // S4: the product's word.
+  assert.match(access, /approve a version\./);
+  assert.doesNotMatch(JSON.stringify(TRUST.security), /approve a revision/);
+  // S5: the website only, until the server functions' SENTRY_DSN is set.
+  assert.match(text('incidents'), /Errors in the website are reported to Sentry/);
+  assert.ok(Date.parse(UPDATED.security!) >= Date.parse('12 December 2026'), UPDATED.security!);
 });
