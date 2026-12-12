@@ -25,6 +25,14 @@ export const READ_LIMITS = {
   /** The longest a reading may wait on work it hands to the browser (unpacking, pdf.js): a reading that has not ended
    *  by then is stopped. The readers' own work is linear in the file's size, so only that work can stall. */
   readSeconds: 90,
+  /** An email's parts inside parts, and its parts in all (`parsers/eml.ts`): a mail program writes a few levels and a few
+   *  dozen parts; a forwarded email inside a forwarded email a few more. */
+  mimeDepth: 40,
+  mimeParts: 2000,
+  /** The messages of one email thread read as passages; the rest of a longer chain is not read. */
+  threadMessages: 200,
+  /** The characters read while finding a thread's messages, all messages together (a chain quoted thousands deep). */
+  threadWork: 40_000_000,
 } as const;
 
 const mb = (bytes: number) => `${Math.round(bytes / MB)} MB`;
@@ -48,7 +56,7 @@ export const LIMIT_WORDS = {
 /** The kind of file named in `LIMIT_WORDS.damaged`, from the file's extension. */
 export function kindOf(extension: string): string {
   const kinds: Record<string, string> = {
-    docx: 'a Word document', xlsx: 'an Excel workbook', pptx: 'a PowerPoint presentation', pptm: 'a PowerPoint presentation', pdf: 'a PDF', vsdx: 'a Visio drawing', vsdm: 'a Visio drawing',
+    docx: 'a Word document', xlsx: 'an Excel workbook', pptx: 'a PowerPoint presentation', pptm: 'a PowerPoint presentation', eml: 'an email', pdf: 'a PDF', vsdx: 'a Visio drawing', vsdm: 'a Visio drawing',
     drawio: 'a draw.io diagram', bpmn: 'a BPMN diagram', xml: 'a diagram', vtt: 'a transcript', srt: 'a transcript',
   };
   return kinds[extension] ?? 'a document';

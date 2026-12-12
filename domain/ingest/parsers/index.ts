@@ -3,6 +3,7 @@ import type { ParseResult, SourceFormat } from '../segment.ts';
 import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
 import { readDocx } from './docx.ts';
 import { parsePptx } from './pptx.ts';
+import { parseEml } from './eml.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
@@ -109,6 +110,11 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
 
+    // An email saved as a file (kept open for the owner): the message and the thread it quotes (parsers/eml.ts).
+    if (e === 'eml') {
+      const r = parseEml(bytes, sourceId);
+      return r.ok ? { status: 'ok', format: 'eml', segments: r.segments, warnings: r.warnings } : { status: r.status, format: r.status === 'empty' ? 'eml' : 'unknown', message: r.message };
+    }
     const text = new TextDecoder('utf-8').decode(bytes);
     if (text.includes('\u0000')) return { status: 'unsupported', format: 'unknown', message: 'This looks like a binary file, not text.' };
     if (e === 'drawio' || e === 'bpmn' || (e === 'xml' && /<mxfile\b|<mxGraphModel\b|<(\w+:)?definitions\b/.test(text))) {
