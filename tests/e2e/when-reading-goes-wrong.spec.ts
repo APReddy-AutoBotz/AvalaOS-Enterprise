@@ -124,8 +124,13 @@ test('the month\'s allowance used up: nothing read, nothing started, the sources
 test('the workspace\'s own key refused: the sentence names Settings → AI, an admin replaces the key there, and the next reading starts the process', async ({ page }) => {
   test.setTimeout(180_000);
   const refused = plainFailure({ key: 'passes' }, 'KEY_REFUSED', RUN, 'workspace openai HTTP 401');
-  await withStandIns(page, { extraction: [{ failedWith: refused }, gold] });
-  await page.addInitScript(() => { (window as unknown as { __avalaKeyTest: unknown }).__avalaKeyTest = { ok: false }; });
+  // Each page load starts the stand-in afresh, and this journey goes to Settings and back: the reading fails until the
+  // key has been replaced and works after it (the mark is kept for the tab only).
+  await page.addInitScript(({ refused, gold }) => {
+    const replaced = sessionStorage.getItem('made-up-key-replaced') === 'yes';
+    (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = { extraction: [replaced ? gold : { failedWith: refused }] };
+    (window as unknown as { __avalaKeyTest: unknown }).__avalaKeyTest = { ok: replaced };
+  }, { refused, gold });
   await signInAndCreateProcess(page);
   const processUrl = page.url().replace(/\/sources$/, '');
   // The workspace runs on its own key (made up).
@@ -160,7 +165,10 @@ test('the workspace\'s own key refused: the sentence names Settings → AI, an a
   await ai.getByLabel('API key').fill(NEW_KEY);
   await ai.getByRole('button', { name: 'Save' }).click();
   await expect(ai.getByTestId('ai-provider-state')).toContainText('OpenAI key ending BB22');
-  await page.evaluate(() => { (window as unknown as { __avalaKeyTest: unknown }).__avalaKeyTest = { ok: true }; });
+  await page.evaluate(() => {
+    sessionStorage.setItem('made-up-key-replaced', 'yes');
+    (window as unknown as { __avalaKeyTest: unknown }).__avalaKeyTest = { ok: true };
+  });
   await ai.getByRole('button', { name: 'Test this key' }).click();
   await expect(ai.getByRole('status')).toContainText('The key works with gpt-5.5.');
 
