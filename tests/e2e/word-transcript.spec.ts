@@ -47,3 +47,22 @@ test('a Word file that looks like a transcript is read as one only when the pers
   await page.reload();
   await expect(page.getByTestId('source-row').filter({ hasText: 'made-up-teams-transcript.docx' })).toHaveCount(3);
 });
+
+test('one press at a time: a double click on either button reads the file once', async ({ page }) => {
+  await signInAndCreateProcess(page);
+  await page.getByLabel('Upload source files').setInputFiles([
+    file('made-up-double.docx', docx({ body: p('Asha Rao   0:03') + p('We check the PO.') + p('Ben Kumar   0:10') + p('And the receipt.') + p('Asha Rao   0:20') + p('Then we post it.') })),
+  ]);
+  await expect(page.getByTestId('upload-note')).toHaveCount(1, { timeout: 20_000 });
+  const rows = page.getByTestId('source-row');
+  const inUse = rows.filter({ hasText: 'made-up-double.docx' }).filter({ hasNotText: 'archived' });
+  // Both clicks land before the page redraws; the second does nothing.
+  await inUse.getByRole('button', { name: 'Read it as one' }).dblclick();
+  await expect(inUse).toContainText(READER_WORDS.readAsTranscript(3));
+  await expect(rows.filter({ hasText: 'made-up-double.docx' })).toHaveCount(2);
+  await inUse.getByTestId('read-as-document').dblclick();
+  await expect(inUse.getByTestId('looks-like-transcript')).toContainText(READER_WORDS.looksLikeTranscript);
+  await expect(rows.filter({ hasText: 'made-up-double.docx' })).toHaveCount(3);
+  await page.reload();
+  await expect(page.getByTestId('source-row').filter({ hasText: 'made-up-double.docx' })).toHaveCount(3, { timeout: 10_000 });
+});

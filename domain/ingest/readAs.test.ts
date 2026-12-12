@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { parseFile } from './parsers/index.ts';
 import { READER_WORDS } from './parsers/words.ts';
 import { docx, p } from './fixtures/awkward/build.ts';
-import { readAsDocument, readAsTranscript } from '../../journey/process/readAs.ts';
+import { pressOnce, readAsDocument, readAsTranscript } from '../../journey/process/readAs.ts';
 import type { IngestSegment } from './segment.ts';
 import type { JourneyStore, NewSource, SourceRow } from '../../journey/store/types.ts';
 
@@ -59,4 +59,24 @@ test('a press that cannot be done says why and changes nothing', async () => {
   const two = standIn([t], {});
   assert.equal(await readAsDocument(two.store, 'p1', t, [t]), READER_WORDS.noWordReading);
   assert.deepEqual(two.calls, []);
+});
+
+test('one press at a time: a second press while the first works does nothing, and the buttons are told to wait', async () => {
+  const held = { current: false };
+  const busy: boolean[] = [];
+  let release!: () => void;
+  let runs = 0;
+  const work = () => new Promise<void>(res => { runs++; release = res; });
+  const first = pressOnce(held, b => busy.push(b), work);
+  // A double click, and the other button, while the first press is still working.
+  assert.equal(await pressOnce(held, b => busy.push(b), work), false);
+  assert.equal(await pressOnce(held, b => busy.push(b), work), false);
+  assert.deepEqual([runs, busy], [1, [true]], 'only the first press runs; the buttons are disabled');
+  release();
+  assert.equal(await first, true);
+  assert.deepEqual(busy, [true, false], 'enabled again when it ends');
+  // After it ends, a press works again; a press that fails still lets the buttons go.
+  assert.equal(await pressOnce(held, () => {}, async () => {}), true);
+  await assert.rejects(pressOnce(held, () => {}, async () => { throw new Error('made up'); }));
+  assert.equal(held.current, false);
 });
