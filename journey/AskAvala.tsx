@@ -161,10 +161,31 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     const { plan } = questionPlan(proc.process.id, proc.model!, undefined, look, dismissed);
     return plan.now.length + plan.found.length;
   }, [proc, look, dismissed]);
+  // The tab an arrow key reached takes the focus once the panel is drawn again (Discovery's tab draws a panel of its own).
+  const tabFocus = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    const at = tabFocus.current;
+    if (at === null) return;
+    tabFocus.current = null;
+    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[at]?.focus();
+  });
+  const views: readonly ('ask' | 'interview' | 'suggestions' | 'discovery')[] = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] : ['ask', 'interview', 'suggestions'];
+  // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
+  // still reaches each of them (second pass of 12 December 2026, the second chat's screens by keyboard).
+  const onTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = views.indexOf(view);
+    const to = e.key === 'ArrowRight' ? (at + 1) % views.length : e.key === 'ArrowLeft' ? (at - 1 + views.length) % views.length : e.key === 'Home' ? 0 : e.key === 'End' ? views.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setStart(null);
+    setView(views[to]!);
+    tabFocus.current = to;
+    (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to])?.focus();
+  };
   const tabs = proc && (
-    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200">
+    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200" onKeyDown={onTabKey}>
       {/* A viewer gets no Discovery tab (plan, decision 3); on a process with no steps the panel says who can start it. */}
-      {(disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] as const : ['ask', 'interview', 'suggestions'] as const).map(v => (
+      {views.map(v => (
         <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => { setStart(null); setView(v); }}
           className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === v ? 'border-[#E69F00] text-[#002C4B]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           {v === 'ask' ? 'Ask' : v === 'interview' ? `Questions${openCount ? ` (${openCount})` : ''}` : v === 'suggestions' ? 'Suggestions' : 'Discovery'}
