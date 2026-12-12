@@ -760,7 +760,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!m) throw new StoreError(404, 'That person is not in this workspace');
       if (leavesNoAdmin(p.members.map(x => ({ userId: x.userId, access: x.role })), userId, null)) throw new StoreError(400, 'a workspace needs at least one admin');
       p.members = p.members.filter(x => x.userId !== userId);
-      for (const i of state.workItems ?? []) if (i.ownerId === userId) i.ownerId = null;
+      // Only this workspace's work, as the server's remove_member does: a person removed from one workspace keeps the
+      // items they own in another (found by the organization's journey, 12 December 2026).
+      const boards = new Set((state.projects ?? []).filter(x => x.workspaceId === workspaceId).map(x => x.id));
+      for (const i of state.workItems ?? []) if (i.ownerId === userId && boards.has(i.projectId)) i.ownerId = null;
       for (const pr of state.processes) if (pr.workspaceId === workspaceId) { if (pr.analystId === userId) pr.analystId = null; if (pr.architectId === userId) pr.architectId = null; if (pr.approverId === userId) pr.approverId = null; }
       p.audit.unshift({ id: uuid(), at: now(), kind: 'removed', actor: nameOf(), subject: m.name, detail: '' });
       save();
