@@ -669,6 +669,9 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   const [goOn, setGoOn] = React.useState(false);
   const queue = goOn ? all : parts.now;
   const waits = goOn ? 0 : parts.canWait.length;
+  // The offer shows once the first part is asked: answered, left with someone or set aside, or every card of it skipped
+  // once (a person who skips round the first part is offered the rest too, not sent round again without it).
+  const offerWait = waits > 0 && (parts.now.length === 0 || parts.now.every(c => skipped.includes(c.key)));
   // The closing line counts the cards this screen asks, as "Question 1 of N" does.
   const summary = sessionSummary(model, assessment, saved, later.length, queue);
   const [showSummary, setShowSummary] = React.useState(false);
@@ -688,13 +691,14 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
     <>
       <p className="sr-only" aria-live="polite" data-testid="discovery-announce">{announce}</p>
       {notice && <Notice text={notice} />}
+      {offerWait && card && !showSummary && <CanWait line={canWaitLine(model, waits)} onGoOn={() => setGoOn(true)} />}
       {card && !showSummary ? (
         <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} focusOnShow={card.key !== firstKey.current} n={place} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
         <>
-          {waits > 0 && !showSummary && <CanWait line={canWaitLine(model, waits)} onGoOn={() => setGoOn(true)} />}
+          {offerWait && !showSummary && <CanWait line={canWaitLine(model, waits)} onGoOn={() => setGoOn(true)} />}
           <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} onMeasure={onMeasure} />
         </>
       )}

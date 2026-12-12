@@ -46,15 +46,25 @@ test('the invoice sample: the first part asked, then "6 more questions can wait"
   const question = card.getByTestId('discovery-question');
   const canWait = discovery.getByTestId('discovery-can-wait');
   await expect(question).toBeVisible({ timeout: 20_000 });
-  // Every card of the first part left with someone; none of the six that can wait is asked meanwhile.
+  // Every card of the first part answered: the first choice saved where the card offers one, otherwise left with a
+  // named person (as whole-sessions.spec.ts works through a session). None of the six that can wait is asked meanwhile.
   const asked: string[] = [];
   for (let i = 0; i < 40 && await card.isVisible(); i++) {
     const q = (await question.textContent())!;
     expect(WAITING).not.toContain(q);
     asked.push(q);
-    await card.getByRole('button', { name: 'Not known, ask someone' }).click();
-    await card.getByLabel('Who would know?').fill('Rahul in AP');
-    await card.getByRole('button', { name: 'Leave it with them' }).click();
+    const radios = card.getByRole('radio');
+    const save = card.getByRole('button', { name: 'Save', exact: true });
+    let chose = false;
+    if (await radios.count()) {
+      await radios.first().check();
+      if (await save.isVisible() && await save.isEnabled()) { await save.click(); chose = true; }
+    }
+    if (!chose) {
+      await card.getByRole('button', { name: 'Not known, ask someone' }).click();
+      await card.getByLabel('Who would know?').fill('Rahul in AP');
+      await card.getByRole('button', { name: 'Leave it with them' }).click();
+    }
     await expect.poll(async () => !(await card.isVisible()) || (await question.textContent()) !== q, { timeout: 20_000 }).toBe(true);
   }
   expect(asked.length).toBeGreaterThanOrEqual(10);
@@ -73,6 +83,32 @@ test('the invoice sample: the first part asked, then "6 more questions can wait"
     if (i < WAITING.length - 1) await expect(question).not.toHaveText(q);
   }
   expect([...later].sort()).toEqual([...WAITING].sort());
+});
+
+test('the invoice sample: skipped round the first part once, the six that can wait are offered beside the card', async ({ page }) => {
+  test.setTimeout(180_000);
+  const discovery = await discoveryOn(page, gold);
+  const card = discovery.getByTestId('discovery-card');
+  const question = card.getByTestId('discovery-question');
+  const canWait = discovery.getByTestId('discovery-can-wait');
+  await expect(question).toBeVisible({ timeout: 20_000 });
+  const seen: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    const q = (await question.textContent())!;
+    if (seen.includes(q)) break;
+    await expect(canWait).toHaveCount(0);
+    seen.push(q);
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(question).not.toHaveText(q);
+  }
+  expect(seen.some(q => WAITING.includes(q))).toBe(false);
+  const words = canWaitLine(gold, WAITING.length);
+  await expect(canWait).toBeVisible();
+  await expect(card).toBeVisible();
+  await canWait.getByRole('button', { name: words.button }).click();
+  // The six come first now, then the skipped first part again.
+  await expect(canWait).toHaveCount(0);
+  expect(WAITING).toContain((await question.textContent())!);
 });
 
 test('400 open questions: Discovery counts the first part, not 450', async ({ page }) => {
