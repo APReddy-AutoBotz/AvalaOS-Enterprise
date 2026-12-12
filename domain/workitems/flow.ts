@@ -129,9 +129,13 @@ export function burndown(sprint: Sprint, flows: ItemFlow[], now: string): Burndo
   return { kind: 'drawn', points, endsOn, ideal: endsOn && endsOn >= firstDay ? { from: points[0].inSprint, to: endsOn } : null, notRead: flows.length - read.length };
 }
 
-/** Days as a person reads them: "0.4 days", "1 day", "3.5 days". */
+/**
+ * Days as a person reads them: "0.4 days", "1 day", "3.5 days". Under a twentieth of a day (about an hour) it says
+ * "less than 0.1 days", never "0 days" (found by the Board's journey test: work done within minutes read "0 days").
+ */
 export function daysText(days: number): string {
   const r = Math.round(days * 10) / 10;
+  if (r === 0 && days > 0) return 'less than 0.1 days';
   return `${r} ${r === 1 ? 'day' : 'days'}`;
 }
 
