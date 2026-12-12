@@ -1,6 +1,8 @@
 // draw.io / diagrams.net files: plain or compressed diagrams, swimlanes (including nested pools),
 // shapes by style, and connectors with their own or child labels.
-import { attr, xmlUnescape } from '../ingest/zip.ts';
+import { attr, inflateRaw as unpack, xmlUnescape } from '../ingest/zip.ts';
+import { READ_LIMITS, ReadLimitError } from '../ingest/limits.ts';
+import { checkXml } from '../ingest/xmlShape.ts';
 import { classifyEvents, tidy, type FlowGraph, type FlowNode } from './graph.ts';
 
 interface Cell { at: number; id: string; value: string; style: string; parent: string; vertex: boolean; edge: boolean; source?: string; target?: string }
@@ -23,19 +25,30 @@ export function labelText(value: string, html = true): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-async function inflateRaw(bytes: Uint8Array): Promise<string> {
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Response(stream).text();
+/** A compressed page unpacked, at most `READ_LIMITS.diagramBytes` (a few kilobytes can unpack to gigabytes), then
+ *  URI-decoded and checked whole; a page that does not decode is damaged. */
+async function unpackPage(content: string): Promise<string> {
+  let bin: Uint8Array;
+  try { bin = Uint8Array.from(atob(content.replace(/\s+/g, '')), c => c.charCodeAt(0)); } catch { throw new ReadLimitError('damaged'); }
+  let text: string;
+  try {
+    const bytes = await unpack(bin, READ_LIMITS.diagramBytes, READ_LIMITS.diagramBytes);
+    text = decodeURIComponent(new TextDecoder().decode(bytes));
+  } catch (err) {
+    if (err instanceof ReadLimitError) throw err;
+    throw new ReadLimitError('damaged');
+  }
+  checkXml(text);
+  return text;
 }
 
 /** The mxGraphModel of the first page; compressed pages are base64 + deflate + URI-encoded. */
 async function firstModel(xml: string, warnings: string[]): Promise<string> {
-  const diagrams = [...xml.matchAll(/<diagram\b[^>]*>([\s\S]*?)<\/diagram>/g)];
+  const diagrams = [...xml.matchAll(/<diagram\b[^>]*(?<!\/)>([\s\S]*?)<\/diagram>/g)];
   if (diagrams.length > 1) warnings.push(`The file has ${diagrams.length} pages; only the first was read.`);
   const content = diagrams.length ? diagrams[0][1].trim() : xml;
   if (content.startsWith('<') || content.includes('<mxGraphModel')) return content;
-  const bin = Uint8Array.from(atob(content), c => c.charCodeAt(0));
-  return decodeURIComponent(await inflateRaw(bin));
+  return unpackPage(content);
 }
 
 export async function parseDrawio(xml: string): Promise<FlowGraph> {
