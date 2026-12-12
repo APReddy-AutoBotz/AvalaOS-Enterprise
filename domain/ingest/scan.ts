@@ -14,6 +14,8 @@ export interface RecognizedPage { page: number; paragraphs: string[]; words: Rec
 /** What reads scanned pages: the browser's (pdf.js draws the page, Tesseract recognises it), or a test's stand-in. */
 export interface ScanReader {
   readPages(bytes: Uint8Array, pages: number[]): Promise<RecognizedPage[]>;
+  /** Pictures inside Word and PowerPoint files (domain/ingest/pictures.ts); `page` in each answer is the picture's id. */
+  readPictures?(pictures: { id: number; bytes: Uint8Array; type: string }[]): Promise<RecognizedPage[]>;
 }
 
 export const SCAN = {
