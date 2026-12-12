@@ -169,11 +169,11 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     tabFocus.current = null;
     document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[at]?.focus();
   });
-  const views = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] as const : ['ask', 'interview', 'suggestions'] as const;
+  const views: readonly ('ask' | 'interview' | 'suggestions' | 'discovery')[] = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] : ['ask', 'interview', 'suggestions'];
   // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
   // still reaches each of them (second pass of 12 December 2026, the second chat's screens by keyboard).
   const onTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const at = views.indexOf(view as (typeof views)[number]);
+    const at = views.indexOf(view);
     const to = e.key === 'ArrowRight' ? (at + 1) % views.length : e.key === 'ArrowLeft' ? (at - 1 + views.length) % views.length : e.key === 'Home' ? 0 : e.key === 'End' ? views.length - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
