@@ -236,8 +236,10 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
   // My work: the processes, and what needs you on each.
   await page.goto('/work');
   const mine = page.getByTestId('my-processes');
-  const showAll = mine.getByRole('button', { name: /^Show all \d+$/ });
-  if (await showAll.count()) await showAll.click();
+  // Past six processes My work shows the first six: once its count is in, every one is opened. (Asked once at once,
+  // the button was not there yet.)
+  await expect(mine.locator('h2 + span')).toHaveText(String(urls.size));
+  await mine.getByRole('button', { name: `Show all ${urls.size}` }).click();
   for (const [name, s] of says) {
     const item = mine.locator('li').filter({ has: page.getByRole('link', { name, exact: true }) });
     await expect(item.getByTestId('status-pill'), `${name}: status on My work`).toHaveText(s.status);
@@ -249,7 +251,8 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
 
   const needs = page.getByTestId('needs-you');
   const showAllNeeds = needs.getByRole('button', { name: /^Show all \d+ processes$/ });
-  if (await showAllNeeds.count()) await showAllNeeds.click();
+  // Every one of the eight has something that needs a person, so the groups go past six too.
+  await showAllNeeds.click();
   for (const [name, s] of says) {
     const group = needs.locator('xpath=./ul/li').filter({ has: page.getByRole('link', { name, exact: true }) });
     const texts = (await group.count()) ? await group.locator('ul > li span.block.text-sm').allTextContents() : [];
@@ -265,7 +268,7 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
   for (const label of opens) {
     const name = [...says.keys()].find(n => label.endsWith(`, ${n}`))!;
     await page.goto('/work');
-    if (await showAllNeeds.count()) await showAllNeeds.click();
+    await showAllNeeds.click();
     await needs.getByRole('button', { name: label, exact: true }).click();
     const id = urls.get(name)!.split('/').pop()!;
     await expect(page).toHaveURL(new RegExp(`/process/${id}/[a-z-]+`));
