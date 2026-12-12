@@ -229,11 +229,13 @@ test('the board: edits and moves by each at once are kept or the second is told,
   expect((await stored('Made-up story 2')).status).toBe('done');
   expect((await stored('Made-up story 3')).status).toBe('testing');
 
-  // 3. One field of one item, changed by both. The analyst moves story 4 to Done; Ravi, from what his page read,
-  //    moves it to In review. His is not written: he sees what it reads now and what was his, and saves his over it.
+  // 3. One field of one item, changed by both. Ravi has story 4 open (an item is read whole when its panel opens, so
+  //    it is open before the analyst's move); the analyst moves it to Done; Ravi, from what his panel read, moves it to
+  //    In review. His is not written: he sees what it reads now and what was his, and saves his over it.
+  await open(ravi, 'Made-up story 4');
   await move(page, 'Made-up story 4', 'Done'); await close(page);
   await heard('Made-up story 4', x => x.status === 'done');
-  await move(ravi, 'Made-up story 4', 'In review');
+  await panel(ravi).getByLabel('Status').selectOption({ label: 'In review' });
   const both = panel(ravi).getByTestId('save-conflict');
   await expect(both).toContainText(TROUBLE_WORDS.changed);
   await expect(both.getByTestId('theirs')).toHaveText('Status: Done');
