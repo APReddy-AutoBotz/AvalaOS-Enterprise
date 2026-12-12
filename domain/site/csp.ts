@@ -37,12 +37,12 @@ export function cspDirectives(sites: CspSites = {}): CspDirective[] {
   const connect = ["'self'", secureOrigin(sites.supabaseUrl), secureOrigin(sites.sentryDsn), secureOrigin(UMAMI.endpoint)].filter((v): v is string => Boolean(v));
   return [
     { name: 'default-src', values: ["'self'"], why: 'Anything not named below comes only from the site itself (frames, media, manifests).' },
-    { name: 'script-src', values: ["'self'"], why: 'Scripts only from the site: index.html has no inline script, and no built file uses eval.' },
+    { name: 'script-src', values: ["'self'", "'wasm-unsafe-eval'"], why: "Scripts only from the site: index.html has no inline script, and no built file uses eval. 'wasm-unsafe-eval' lets the scan reader's engine (WebAssembly, a file of the site) start; it allows no JavaScript eval (kept open for the owner: plan-scanned-pages-13-dec.md)." },
     { name: 'style-src', values: ["'self'", "'unsafe-inline'"], why: 'The homepage, the print styles of Documents and the assessment report, and Tiptap add <style> elements.' },
     { name: 'img-src', values: ["'self'", 'data:', 'blob:'], why: 'A document logo is kept as data; the flow editor and the PDF reader carry data pictures; the maps are drawn to PNG for Word through a blob.' },
     { name: 'font-src', values: ["'self'", 'data:'], why: 'Inter and Outfit are files of the site; the flow editor (bpmn-js) carries its icon font as data.' },
     { name: 'connect-src', values: [...new Set(connect)], why: 'The site, the Supabase project (data, sign-in, server functions), Sentry (errors), Umami (visit counts).' },
-    { name: 'worker-src', values: ["'self'"], why: "The PDF reader's worker is a file of the site." },
+    { name: 'worker-src', values: ["'self'"], why: "The PDF reader's worker and the scan reader's worker are files of the site." },
     { name: 'object-src', values: ["'none'"], why: 'No plugins.' },
     { name: 'base-uri', values: ["'self'"], why: 'No page may change where its relative addresses point.' },
     { name: 'form-action', values: ["'self'"], why: 'No form is sent anywhere but the site.' },

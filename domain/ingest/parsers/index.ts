@@ -10,6 +10,8 @@ import { ZipError } from '../zip.ts';
 import { kindOf, LIMIT_WORDS, limitLine, protectedOffice, READ_LIMITS, ReadLimitError, storedSize } from '../limits.ts';
 import { checkXml } from '../xmlShape.ts';
 import { READER_WORDS } from './words.ts';
+import { PENDING_SCAN, readScanned, type ScanReader } from '../scan.ts';
+import { PENDING_PICTURES, readPictures } from '../pictures.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
 import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
@@ -20,6 +22,9 @@ export const MAX_FILE_BYTES = READ_LIMITS.fileBytes;
 export interface ParseOptions {
   /** pdf.js, needed only for PDF files. */
   pdfjs?: PdfJs | (() => Promise<PdfJs>);
+  /** What reads a PDF's scanned pages on this device (journey/process/scanReader.ts, or a test's stand-in). Without it a
+   *  scanned PDF is refused and a page with no text is named, as before. */
+  scan?: ScanReader;
 }
 
 const ext = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
@@ -34,7 +39,13 @@ function textFormat(name: string, text: string): SourceFormat {
 }
 
 export async function parseFile(file: { name: string; bytes: Uint8Array; sourceId: string }, opts: ParseOptions = {}): Promise<ParseResult> {
-  const r = await withinTime(readFile(file, opts), READ_LIMITS.readSeconds * 1000);
+  let r = await withinTime(readFile(file, opts), READ_LIMITS.readSeconds * 1000);
+  // Scanned pages are read after the reading, with their own time (a few seconds a page): `domain/ingest/scan.ts`.
+  const pending = PENDING_SCAN.get(r);
+  if (pending && opts.scan) r = await readScanned(r, pending, file.bytes, file.sourceId, opts.scan);
+  // Pictures inside a Word or PowerPoint file, read on this device too: domain/ingest/pictures.ts.
+  const pictures = PENDING_PICTURES.get(r);
+  if (pictures && opts.scan?.readPictures) { const scan = opts.scan; r = await readPictures(r, pictures, file.sourceId, { readPictures: x => scan.readPictures!(x) }); }
   if (r.status !== 'ok') return r;
   // A reading the database would refuse is refused here, in plain words (`READ_LIMITS.storedPassages`, `storedBytes`).
   if (r.segments.length > READ_LIMITS.storedPassages) return { status: 'unsupported', format: r.format, message: LIMIT_WORDS.tooManyPassages(r.segments.length) };
@@ -60,8 +71,15 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       if (!opts.pdfjs) return { status: 'error', format: 'pdf', message: 'PDF reading is not available here.' };
       const pdfjs = typeof opts.pdfjs === 'function' ? await opts.pdfjs() : opts.pdfjs;
       const r = await parsePdf(bytes, sourceId, pdfjs);
-      if (r.needsOcr) return { status: 'needs_ocr', format: 'pdf', message: 'This PDF has little or no selectable text (it looks scanned). Run OCR on it, or upload the original document.' };
-      return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
+      if (r.needsOcr) {
+        const out: ParseResult = { status: 'needs_ocr', format: 'pdf', message: 'This PDF has little or no selectable text (it looks scanned). Run OCR on it, or upload the original document.' };
+        PENDING_SCAN.set(out, { pages: Array.from({ length: r.pages }, (_, k) => k + 1), replaceAll: true });
+        return out;
+      }
+      if (!r.segments.length) return { status: 'empty', format: 'pdf', message: 'No text was found.' };
+      const out: ParseResult = { status: 'ok', format: 'pdf', segments: r.segments, warnings: r.warnings };
+      if (r.noText.length) PENDING_SCAN.set(out, { pages: r.noText, replaceAll: false });
+      return out;
     }
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
     // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
@@ -88,13 +106,17 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       }
       // A PowerPoint presentation (kept open for the owner): its slides in order, with their notes (parsers/pptx.ts).
       if (e === 'pptx' || e === 'pptm') {
-        const r = await parsePptx(bytes, sourceId);
-        return r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
+        const r = await parsePptx(bytes, sourceId, { pictures: Boolean(opts.scan?.readPictures) });
+        const out: ParseResult = r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
+        if (r.found?.length) PENDING_PICTURES.set(out, { pictures: r.found, format: 'pptx' });
+        return out;
       }
       if (e === 'docx' || e === 'docm' || e === '') {
-        const r = await readDocx(bytes, sourceId);
-        if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
-        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        const r = await readDocx(bytes, sourceId, { pictures: Boolean(opts.scan?.readPictures) });
+        const out: ParseResult = !r.segments.length && r.pictures ? { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures }
+          : r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        if (r.found?.length) PENDING_PICTURES.set(out, { pictures: r.found, format: 'docx' });
+        return out;
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
