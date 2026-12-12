@@ -19,6 +19,7 @@ import { figureNeeds, figureText, unitFrom, type TimeUnit } from './figures.ts';
 import type { BriefItem } from './briefing.ts';
 import type { CallNote, CallState, Found, Raised } from './kept.ts';
 import { answerKey, itemFor } from './panel.ts';
+import { transcriptLines } from './transcript.ts';
 import { CALL_NOTES_KIND, callFacts, callNotesTitle, callSummary, clock, day } from './words.ts';
 
 export { CALL_NOTES_KIND };
@@ -29,6 +30,18 @@ export interface NotesSource { key: string; title: string; kind: typeof CALL_NOT
 
 /** Where a note is in the notes source: its time on the analyst's clock, who said it, and its order. */
 const locatorOf = (n: CallNote, i: number, timeZone?: string): SourceLocator => ({ timestamp: clock(n.at, timeZone), ...(n.speaker ? { speaker: n.speaker } : {}), lineStart: i + 1 });
+
+/**
+ * A line an answer may quote: one of the notes (its time on the analyst's clock) or one of the meeting's transcript
+ * (its own time as the file gives it; block 1 of 12 to 13 December 2026), with its place in its source.
+ */
+interface QuotedLine { text: string; time: string; transcript: boolean; locator: SourceLocator }
+function linesOf(s: CallState, timeZone?: string): Map<string, QuotedLine> {
+  const m = new Map<string, QuotedLine>();
+  s.notes.forEach((n, i) => m.set(n.id, { text: n.text, time: clock(n.at, timeZone), transcript: false, locator: locatorOf(n, i, timeZone) }));
+  for (const l of transcriptLines(s.transcript)) m.set(l.id, { text: l.text, time: l.label, transcript: true, locator: l.locator });
+  return m;
+}
 
 /**
  * The notes as a source: one passage per note, its text the note as typed (on one line), its place the time and who
@@ -83,6 +96,8 @@ export interface ReviewAnswer {
   certainty: Found['certainty'];
   /** Ticked when the notes state it; not when it is inferred, nor a figure whose period or unit is not said. */
   ticked: boolean;
+  /** Its quote is from the meeting's transcript, not the notes: `time` is the transcript's own. */
+  transcript?: true;
   /** What Save records, in words: a figure with its unit or period ("40 minutes"), else the value as found. */
   record: string;
   /**
@@ -115,6 +130,8 @@ export interface ReviewAnswer {
  */
 export interface ReviewChoose {
   id: string; key: string; question: string; quote: string; noteId: string; time: string;
+  /** Its quote is from the meeting's transcript. */
+  transcript?: true;
   /** The answers to pick from; empty when the answer is an input's own field. */
   choices: [string, string][];
   /** One of the assessment's inputs (a change expected, an API, a fact, a figure per step): answered with the Inputs view's field. */
@@ -190,6 +207,7 @@ export function checkWholeOf(f: Pick<Found, 'itemKey' | 'quote'>, s: CallState, 
 
 export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const note = (id: string) => s.notes.find(n => n.id === id);
+  const lines = linesOf(s, ctx.timeZone);
   const answers: ReviewAnswer[] = [];
   const choose: ReviewChoose[] = [];
   // What should change, as quotes of their notes: an answer quoted from inside one is held back (as Discovery holds back
@@ -197,12 +215,13 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const wantedQuotes = s.wanted.map(w => ({ sourceId: w.noteId, excerpt: w.excerpt }));
   const heldBack = (f: { noteId: string; quote: string }) => holdsBackWanted(ctx.model) && insideWanted({ sourceId: f.noteId, excerpt: f.quote }, wantedQuotes);
   for (const f of s.found) {
-    const n = note(f.noteId);
+    const n = lines.get(f.noteId);
     if (!n) continue;
+    const fromTranscript = n.transcript ? { transcript: true as const } : {};
     const ch = chooseOf(f.itemKey, ctx);
     if (ch) {
       const field = 'field' in ch.card ? (ch.card as InputCard).field : undefined;
-      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false, heldBack: heldBack(f) });
+      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: n.time, ...fromTranscript, choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false, heldBack: heldBack(f) });
       continue;
     }
     const o = originOf(f.itemKey, s, ctx);
@@ -213,7 +232,7 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     const since = o.kind === 'item' ? answeredSinceOf(o.item, ctx.model, ctx.recordNow) : null;
     const out = o.kind === 'item' ? answerAgainstConfirmed(ctx.model, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: DRAFT_REF(f.quote) }, write: x => ({ model: x, patch: [] }) }) : null;
     answers.push({
-      id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), certainty: f.certainty,
+      id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: n.time, ...fromTranscript, certainty: f.certainty,
       ticked: f.certainty === 'stated' && !needs && !held && !whole && since === null, ...(since !== null ? { answeredSince: since } : {}), heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
       input: o.kind === 'input', line: out?.line ?? null, needsPeriod: needs === 'period', needsUnit: needs === 'unit',
     });
@@ -287,19 +306,28 @@ export interface CallEdit { op: Op; summary: string; counts: CallCounts }
  * the Inputs view's own operation; a question raised from the notes recorded with the words that raised it;
  * questions kept open added with them; questions left with someone deferred to that name.
  */
-export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: ReviewContext & { source: NotesSource; date: string; /** Who saves, for a choice that keeps who chose. */ by?: { id: string | null; name: string }; at?: string }): CallEdit {
+export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: ReviewContext & {
+  /** The notes as kept; null when the call has none (an "Ask only" call, or a transcript added after Save). */
+  source: NotesSource | null;
+  /** The key the meeting's transcript is kept under, when the call has one: an answer found in it cites it. */
+  transcriptKey?: string;
+  date: string; /** Who saves, for a choice that keeps who chose. */ by?: { id: string | null; name: string }; at?: string;
+}): CallEdit {
   const m = ctx.model;
-  const key = ctx.source.key;
+  const key = ctx.source?.key ?? '';
+  const lines = linesOf(s, ctx.timeZone);
+  // The source a quoted line is kept in: the transcript's, or the notes'.
+  const keyOf = (noteId: string) => (lines.get(noteId)?.transcript && ctx.transcriptKey ? ctx.transcriptKey : key);
   const ref = (noteId: string, excerpt: string): SourceRef => {
-    const i = s.notes.findIndex(n => n.id === noteId);
-    return { sourceId: key, excerpt: flat(excerpt), locator: i >= 0 ? locatorOf(s.notes[i]!, i, ctx.timeZone) : {} };
+    const l = lines.get(noteId);
+    return { sourceId: keyOf(noteId), excerpt: flat(excerpt), locator: l ? l.locator : {} };
   };
   const raisedBy = (r: Raised): RaisedBy | undefined => {
     if (r.card.origin.kind !== 'quote') return undefined;
     const q = ref(r.noteId, r.card.origin.quote.excerpt);
     return { excerpt: q.excerpt, sourceId: key, locator: q.locator };
   };
-  const note = (excerpt: string) => `from ${key}: "${flat(excerpt).slice(0, 160)}"`;
+  const note = (excerpt: string, noteId?: string) => `from ${noteId ? keyOf(noteId) : key}: "${flat(excerpt).slice(0, 160)}"`;
   const ops: Op[] = [];
   const counts: CallCounts = { answers: 0, kept: 0, left: 0, wanted: 0 };
 
@@ -309,18 +337,18 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     if (!f || !o) continue;
     let op: Op | null = null;
     if (o.kind === 'input' && o.card) {
-      const text = s.notes.find(n => n.id === f.noteId)?.text ?? '';
+      const text = lines.get(f.noteId)?.text ?? '';
       const period = choice.periods?.[a.key] ?? periodFrom(text) ?? undefined;
       const unit = choice.units?.[a.key] ?? unitFrom(text) ?? undefined;
       // A time is kept only with its unit: without it the Inputs view's operation would record minutes.
       if (a.needsUnit && !unit) continue;
       op = inputEdit(o.card as InputCard, { number: Number(f.display), ...(period ? { period } : {}), ...(unit ? { unit } : {}) });
     } else if (o.kind === 'raised' && o.raised) {
-      op = record(o.item, `${f.display} (${note(f.quote)})`, 'answered', raisedBy(o.raised));
+      op = record(o.item, `${f.display} (${note(f.quote, f.noteId)})`, 'answered', raisedBy(o.raised));
     } else if (o.kind === 'own') {
-      op = record(o.item, `${f.display} (${note(f.quote)})`);
+      op = record(o.item, `${f.display} (${note(f.quote, f.noteId)})`);
     } else {
-      const built = buildAnswer(o.item, m, f.answer, note(f.quote));
+      const built = buildAnswer(o.item, m, f.answer, note(f.quote, f.noteId));
       if (built) op = answerAgainstConfirmed(m, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: ref(f.noteId, f.quote) }, write: built.op }).op;
     }
     if (op) { ops.push(op); counts.answers++; }
@@ -367,5 +395,5 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
   const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
-  return { op, summary: callSummary(ctx.date, counts, { notes: ctx.source.title, facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
+  return { op, summary: callSummary(ctx.date, counts, { ...(ctx.source ? { notes: ctx.source.title } : {}), facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
 }

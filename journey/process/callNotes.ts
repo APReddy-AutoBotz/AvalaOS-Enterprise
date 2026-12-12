@@ -11,6 +11,7 @@ import { applyEnd, applyEndNotice, applyReading, endKeys, prepareEnd, prepareEnd
 import type { Readings } from '../../domain/meeting/panel.ts';
 import { KEPT_FROM_AI } from '../../domain/ai/keepFromAi.ts';
 import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
+import { applyTranscript, prepareTranscript } from '../../domain/meeting/transcript.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
 
@@ -153,4 +154,23 @@ export async function runRest(store: JourneyStore, workspaceId: string, s: CallS
   for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
   const call = { ...applyEnd(s, prep, results, { model: ctx.model, at: ctx.at }), endedAt: s.endedAt ?? ctx.at };
   return { call, read: prep.read, left: prep.total - prep.read, endFailed: { failed: results.filter(r => r === 'failed').length, of: results.length }, keys: endKeys(prep) };
+}
+
+/**
+ * The meeting's transcript read against the questions (block 1 of 12 to 13 December 2026): the questions asked in the
+ * call, then the other open ones, at most 60 a press, one request of 30 at a time with the whole transcript, through
+ * the existing `answerFromNotes`. Null when there is nothing left to read. `failed` counts the requests that failed.
+ */
+export async function runTranscript(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; read: number; /** The questions this press set out to read. */ asked: number; total: number; failed: { failed: number; of: number } } | null> {
+  const prep = prepareTranscript(s, ctx);
+  if (!prep) return null;
+  const results: CallResult[] = [];
+  for (const b of prep.batches) {
+    const r = await run(store, workspaceId, answerFromNotes.id, b.segments, onError);
+    results.push(r);
+    // A failed request stops the press: the next would most likely fail the same way (as "Answer several" does).
+    if (r === 'failed') break;
+  }
+  const read = prep.batches.slice(0, results.length).filter((_, i) => results[i] !== 'failed').reduce((n, b) => n + b.items.length, 0);
+  return { call: applyTranscript(s, prep, results, ctx), read, asked: prep.read, total: prep.total, failed: { failed: results.filter(r => r === 'failed').length, of: results.length } };
 }

@@ -37,21 +37,24 @@ test('what the words promise is what the call page does: no reading and no micro
  */
 test('every caller: each place the call screens reach the AI is listed and is behind the setting', () => {
   const dir = new URL('../../journey/process/', import.meta.url);
-  const callFiles = readdirSync(dir).filter(f => /^Call.*\.tsx$|^callNotes\.ts$/.test(f));
+  const callFiles = readdirSync(dir).filter(f => /^Call.*\.tsx$|^AskOnlyPanel\.tsx$|^callNotes\.ts$/.test(f));
   const text = (f: string) => readFileSync(new URL(f, dir), 'utf8');
   // The store's AI is reached in one place only.
   const direct = callFiles.flatMap(f => [...text(f).matchAll(/\b(?:store|s)\.(runAiTask|transcribe)\(/g)].map(m => `${f}:${m[1]}`));
   assert.deepEqual(direct, ['callNotes.ts:runAiTask']);
   // Who uses the readings and the microphone, across the journey.
   const page = text('CallPage.tsx');
-  const uses = [...page.matchAll(/\b(runReading|runEnd|runRest|voiceProps)\(/g)].map(m => m[1]);
-  assert.deepEqual(uses, ['runReading', 'runEnd', 'runRest', 'voiceProps']);
-  const others = readdirSync(dir).filter(f => f !== 'CallPage.tsx' && f !== 'callNotes.ts' && /\.(tsx?|ts)$/.test(f) && /\b(runReading|runEnd|runRest)\(/.test(text(f)));
+  const uses = [...page.matchAll(/\b(runReading|runEnd|runRest|runTranscript|voiceProps)\(/g)].map(m => m[1]);
+  assert.deepEqual(uses, ['runReading', 'runEnd', 'runRest', 'runTranscript', 'voiceProps']);
+  const others = readdirSync(dir).filter(f => f !== 'CallPage.tsx' && f !== 'callNotes.ts' && /\.(tsx?|ts)$/.test(f) && /\b(runReading|runEnd|runRest|runTranscript)\(/.test(text(f)));
   assert.deepEqual(others, [], 'nothing else runs the call\'s readings');
   // Each is behind the setting: the guard just before it in the same function.
   const before = (name: string, n: number) => { const i = page.indexOf(`${name}(`); return page.slice(Math.max(0, i - n), i); };
   assert.match(before('runReading', 1200), /readings !== 'ok' \|\| kept === null\) return;/);
-  assert.match(before('runEnd', 400), /if \(readings === 'ok' && kept === false\) \{/);
+  assert.match(before('runEnd', 400), /if \(!s\.askOnly && readings === 'ok' && kept === false\) \{/);
+  // The meeting's transcript (block 1 of 12 to 13 December 2026): read only while readings may run and the setting is off.
+  assert.match(before('runTranscript', 600), /if \(!s\?\.transcript \|\| !canRead\) return;/);
+  assert.match(page, /const canRead = readings === 'ok' && kept === false;/);
   assert.match(before('runRest', 400), /readings !== 'ok' \|\| kept !== false\) return;/);
   assert.match(before('voiceProps', 80), /readings === 'kept' \? \{\} : $/);
   // And the setting is read as the readings read it: a failed read counts as on.
