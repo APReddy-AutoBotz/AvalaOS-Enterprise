@@ -65,13 +65,14 @@ for (const open of [80, 400]) {
     expect(await timed(`${open} open, Questions tab`, () => tab.click(), () => expect(tab).toHaveAttribute('aria-selected', 'true'))).toBeLessThan(LIMIT.questionsTab);
     await expect(tab).toHaveText(`Questions (${FIRST_LIST.cap})`);
 
-    // Discovery: one card at a time, every open question in the count; Skip moves on.
+    // Discovery: one card at a time; the questions that can wait until sign-off are not in the count until the person
+    // goes on with them (Discovery at size, tests/e2e/discovery-at-size.spec.ts); Skip moves on.
     await panel.getByRole('tab', { name: 'Discovery' }).click();
     const card = panel.getByTestId('discovery-card');
     const heading = card.locator('p').first();
     expect(await timed(`${open} open, Discovery's first card`, async () => {}, () => expect(heading).toHaveText(/^Question 1 of \d+/, { timeout: 20_000 }))).toBeLessThan(LIMIT.discovery);
     const of = Number((await heading.textContent())!.match(/^Question 1 of (\d+)/)![1]);
-    expect(of).toBeGreaterThan(open);
+    expect(of).toBeLessThan(open);
     test.info().annotations.push({ type: 'seen', description: `${open} open: Discovery says "Question 1 of ${of}"` });
     expect(await timed(`${open} open, Skip`, () => card.getByRole('button', { name: 'Skip' }).click(), () => expect(heading).toHaveText(new RegExp(`^Question 2 of ${of}`)))).toBeLessThan(LIMIT.skip);
     await page.screenshot({ path: `test-results/screens/questions-size-${open}-discovery.jpg`, type: 'jpeg', quality: 70 });

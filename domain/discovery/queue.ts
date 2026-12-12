@@ -6,6 +6,8 @@
 import type { ProcessModel } from '../processModel/types.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { contentWords, groupLabel, triage, type Triage, type TriageItem } from '../questions/triage.ts';
+import { planQuestions } from '../questions/firstList.ts';
+import { purposeOf } from '../plan/purpose.ts';
 import { whyItMatters } from '../questions/interview.ts';
 import { NO_WAY_IN, NO_WAY_IN_LABEL, WAYS } from '../questions/ways.ts';
 import { makeCard, type Card, type CardGroup, type CardOrigin } from './card.ts';
@@ -170,6 +172,31 @@ export function discoveryQueue(i: QueueInput): Card[] {
   const ordered = unique.map((c, n) => ({ c, n })).sort((a, b) => GROUP_RANK[a.c.group] - GROUP_RANK[b.c.group] || a.n - b.n).map(x => x.c);
   const skipped = i.skipped ?? [];
   return [...ordered.filter(c => !skipped.includes(c.key)), ...skipped.map(k => ordered.find(c => c.key === k)).filter((c): c is Card => Boolean(c))];
+}
+
+/**
+ * Discovery at size (review of 12 December 2026, from #455: on a process with 400 open questions Discovery asked all
+ * 450, one card at a time). The session asks first what only people can tell us (the first list, `planQuestions`) and
+ * everything that could change the recommendation, with the shape of the process, its conflicts, what was said and the
+ * inputs, as before; the rest (questions for sign-off that are not on the first list) can wait. Once the first part is
+ * asked, the screen says how many can wait and offers to go on (`canWaitLine`). Nothing is closed or dropped: a
+ * question that can wait is still in Closing the gaps and the documents, and the call briefing still takes them all.
+ */
+export interface QueueParts { now: Card[]; canWait: Card[] }
+
+export function queueParts(queue: readonly Card[], m: ProcessModel, t: Triage): QueueParts {
+  const first = new Set(planQuestions(t, m).now.map(i => i.key));
+  const waits = (c: Card) => c.group === 'signoff' && !(c.itemKey && first.has(c.itemKey));
+  return { now: queue.filter(c => !waits(c)), canWait: queue.filter(waits) };
+}
+
+/** What the screen says once the first part is asked, and its button (words proposed for the owner). */
+export function canWaitLine(m: ProcessModel, n: number): { line: string; button: string } {
+  const first = purposeOf(m) === 'as_is'
+    ? 'Asked first: what only your people can tell us, and the shape of the process.'
+    : 'Asked first: what only your people can tell us, and what could change the recommendation.';
+  const rest = n === 1 ? '1 more question can wait until sign-off.' : `${n.toLocaleString('en-GB')} more questions can wait until sign-off.`;
+  return { line: `${first} ${rest} You can go on with ${n === 1 ? 'it' : 'them'} now, or send ${n === 1 ? 'it' : 'them'} to the people who know.`, button: n === 1 ? 'Go on with the one that can wait' : `Go on with the ${n.toLocaleString('en-GB')} that can wait` };
 }
 
 /**
