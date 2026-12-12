@@ -251,9 +251,12 @@ function readFacts(model: ProcessModel, step: Step, common: Set<string>): StepFa
     // What the sources say the API cannot do, by the same strict rule; a person's yes wins over it.
     const absent = said === 'yes' ? null : absentFor(system, step);
     if (absent) return { system, state: 'absent' as const, method: absent.entry, ruledOut: { by: 'sources' as const, operation: absent.operation } };
-    const covered = list.find(a => a.access === 'confirmed' && apiCovers(a, step));
+    // Of the confirmed entries, one the sources state comes first: a person's confirmation keeps the passages of what
+    // the sources said before it (for example "not activated in our Gateway"), which must not be quoted for it.
+    const confirmedFirst = (ok: (a: AccessMethod) => boolean) => list.find(a => ok(a) && !byPerson(a)) ?? list.find(ok);
+    const covered = confirmedFirst(a => a.access === 'confirmed' && apiCovers(a, step));
     if (covered) return { system, state: 'covered' as const, method: covered };
-    const confirmed = list.find(a => a.access === 'confirmed');
+    const confirmed = confirmedFirst(a => a.access === 'confirmed');
     const answered = apiAnswered(model, system, step);
     const narrowed = !answered && list.some(a => a.access === 'confirmed' && looseCovers(a, step, common));
     if (confirmed) return { system, state: 'confirmed_other' as const, method: confirmed, ...(narrowed ? { narrowed: true } : {}), ...(answered ? { answered: true } : {}) };
@@ -290,19 +293,27 @@ function factor(id: string, label: string, weight: number, value: number, text: 
   return { id, label, weight, value, points: weight * value, known: isKnown ?? Boolean(fact), text, ...(fact ? { status: fact.status } : {}), sources: fact?.sources ?? [] };
 }
 
+/**
+ * An interface a person confirmed (#451's finding, review of 12 December 2026): its record keeps the passages the reading
+ * quoted for it, which may say it was not switched on. The line says a person confirmed it, and quotes none of them.
+ */
+const byPerson = (a: AccessMethod | undefined): boolean => Boolean(a && a.access === 'confirmed' && a.status === 'user-confirmed');
+
 function interfaceFactor(f: StepFacts, weight: number, assumeConfirmed: boolean): FactorScore {
   if (!f.apis.length) return factor('interface', 'A confirmed API for this work', weight, 0, 'No system to integrate with', null, true);
   if (assumeConfirmed) return factor('interface', 'A confirmed API for this work', weight, 1, 'Assuming the API is confirmed', null, true);
   const value = f.apis.reduce((t, a) => t + VALUES.interfacePerSystem[a.state], 0) / f.apis.length;
-  const by = (s: ApiState) => f.apis.filter(a => a.state === s).map(a => a.system);
+  const by = (s: ApiState, person?: boolean) => f.apis.filter(a => a.state === s && (person === undefined || byPerson(a.method) === person)).map(a => a.system);
   const parts: string[] = [];
-  if (by('covered').length) parts.push(`${names(by('covered'))} has a confirmed API covering this work`);
-  if (by('confirmed_other').length) parts.push(`${names(by('confirmed_other'))} has a confirmed API, but it is not known to cover this work`);
+  if (by('covered', false).length) parts.push(`${names(by('covered', false))} has a confirmed API covering this work`);
+  if (by('covered', true).length) parts.push(`${names(by('covered', true))} has an API covering this work, confirmed by a person`);
+  if (by('confirmed_other', false).length) parts.push(`${names(by('confirmed_other', false))} has a confirmed API, but it is not known to cover this work`);
+  if (by('confirmed_other', true).length) parts.push(`${names(by('confirmed_other', true))} has an API confirmed by a person, but it is not known to cover this work`);
   if (by('reported').length) parts.push(`an API is reported for ${names(by('reported'))} but not confirmed`);
   if (by('unknown').length) parts.push(`no API is confirmed for ${names(by('unknown'))}`);
   parts.push(...absentWords(f.apis));
   const text = parts.join('; ').replace(/^./, c => c.toUpperCase());
-  const sources = f.apis.flatMap(a => a.method?.sources ?? []);
+  const sources = f.apis.flatMap(a => (byPerson(a.method) ? [] : a.method?.sources ?? []));
   return { id: 'interface', label: 'A confirmed API for this work', weight, value, points: weight * value, known: f.apis.every(a => a.state === 'covered' || a.state === 'absent'), text, sources };
 }
 
