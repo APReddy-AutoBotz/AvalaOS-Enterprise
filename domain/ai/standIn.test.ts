@@ -77,3 +77,9 @@ test('a recording or a reading\'s start can stand for the server refusing with i
   assert.equal(standInFailure({ steps: [] }), null);
   assert.equal(standInFailure({ standInError: { status: 'x' } }), null);
 });
+
+test('Ask Avala\'s tasks are answered with their passages, which carry their source since #383', () => {
+  const segs = [{ id: 's:1', text: 'A passage', sourceId: 'sop' }, { id: 'question', text: 'Who approves?' }];
+  for (const task of ['askProcess', 'askWorkspace', 'askBoard']) assert.equal(standInRefusal({ [task]: [{}] }, task, segs), null, task);
+  assert.match(standInRefusal({ answerFromNotes: [{}] }, 'answerFromNotes', segs)!, /not passages of sop/);
+});

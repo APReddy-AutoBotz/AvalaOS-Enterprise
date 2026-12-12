@@ -15,7 +15,7 @@ import { FieldInput } from './InputField.tsx';
 const PERIODS: [string, string][] = [['day', 'a day'], ['week', 'a week'], ['month', 'a month'], ['quarter', 'a quarter'], ['year', 'a year']];
 const UNITS: [TimeUnit, string][] = [['minutes', 'minutes'], ['hours', 'hours']];
 
-export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, endRead = 'read', endDown = null, rest = null, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
+export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, endRead = 'read', endDown = null, kept = false, askedOnly = [], rest = null, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
   review: Review;
   /** The record, for the names of the steps an input's field lists. */
   model: ProcessModel;
@@ -28,6 +28,10 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   endRead?: EndRead;
   /** The usual words when the end reading failed because the AI is unavailable. */
   endDown?: string | null;
+  /** The workspace keeps notes away from the AI (night of 11 to 12 December 2026, block 1): nothing was read, by choice. */
+  kept?: boolean;
+  /** With `kept`: the questions asked in the call that no other list names (`askedNotListed`), shown read-only. */
+  askedOnly?: { key: string; question: string }[];
   /** Past 60 questions (readiness plan 5.4): how many were not read, about what reading them takes, and whether the cap leaves room. */
   rest?: { left: number; tokens: number | null; room: boolean; onRead: () => void } | null;
   /** The store has no AI, which is only the demo: the line when there is nothing to tick says why. */
@@ -58,8 +62,8 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   // After End and review, focus starts on the review's heading (readiness plan 7.4).
   const heading = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { heading.current?.focus(); }, []);
-  const nothing = [review.answers, review.choose, review.keepOpen, review.own, review.leftWith, review.wanted].every(x => x.length === 0);
-  const opening = reviewOpening(nothing, endRead, noAi, limited !== null);
+  const nothing = [review.answers, review.choose, review.keepOpen, review.own, review.leftWith, review.wanted].every(x => x.length === 0) && askedOnly.length === 0;
+  const opening = reviewOpening(nothing, endRead, noAi, limited !== null, kept);
 
   return (
     <div className="space-y-5" data-testid="call-review">
@@ -154,6 +158,13 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
         </section>
       )}
 
+      {askedOnly.length > 0 && (
+        <section className={cx(CARD, 'p-5')} data-testid="review-asked">
+          <h2 className="text-sm font-semibold text-slate-900">{W.askedInCallHeading(askedOnly.length)}</h2>
+          <p className="mt-1 text-xs text-slate-600">{W.askedHelp}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-800">{askedOnly.map(a => <li key={a.key}>{a.question}</li>)}</ul>
+        </section>
+      )}
       {review.leftWith.length > 0 && (
         <section className={cx(CARD, 'p-5')} data-testid="review-left">
           <h2 className="text-sm font-semibold text-slate-900">{W.leftWithHeading(review.leftWith.length)}</h2>

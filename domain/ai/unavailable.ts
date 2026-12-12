@@ -10,11 +10,14 @@
 //   workspace's key, WORKSPACE_KEY_MISSING, NOT_CONFIGURED): an admin has to act first;
 // - the month's allowance used up (BUDGET_EXCEEDED): not before next month;
 // - the minute's limit (RATE_LIMITED): trying again after the wait the line names works;
+// - the workspace keeps Discovery answers and notes away from the AI (KEPT_FROM_AI, night 2, item 9; awaits the
+//   owner's decision): trying again cannot work while the setting is on; typing and choosing do;
 // - anything else: trying again may work.
 
 import { PLATFORM_UNAVAILABLE } from './refused.ts';
+import { KEPT_FROM_AI, KEPT_FROM_AI_WORDS } from './keepFromAi.ts';
 
-export type AiFailureKind = 'platform' | 'key' | 'allowance' | 'minute' | 'other';
+export type AiFailureKind = 'platform' | 'key' | 'allowance' | 'minute' | 'kept' | 'other';
 
 const KEY_CODES = new Set(['KEY_REFUSED', 'KEY_NO_CREDIT', 'WORKSPACE_KEY_MISSING', 'NOT_CONFIGURED']);
 
@@ -22,6 +25,7 @@ const KEY_CODES = new Set(['KEY_REFUSED', 'KEY_NO_CREDIT', 'WORKSPACE_KEY_MISSIN
 export function aiFailureKind(code: string | undefined, message = ''): AiFailureKind {
   if (code === 'BUDGET_EXCEEDED') return 'allowance';
   if (code === 'RATE_LIMITED') return 'minute';
+  if (code === KEPT_FROM_AI || message.includes(KEPT_FROM_AI_WORDS)) return 'kept';
   if (code && KEY_CODES.has(code)) return message.includes(PLATFORM_UNAVAILABLE) ? 'platform' : 'key';
   // A reading's stored sentence carries no code: its words say whether it was a key (domain/extract/failure.ts).
   if (message.includes(PLATFORM_UNAVAILABLE)) return 'platform';

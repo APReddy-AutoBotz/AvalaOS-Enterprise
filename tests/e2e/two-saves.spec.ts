@@ -128,11 +128,12 @@ test('Work items: an item changed by someone else first is not written over; min
   await expect(conflict).toHaveCount(0);
   await expect(items.getByTestId('proposal').filter({ hasText: 'My made-up title' })).toHaveCount(1);
 
-  // The other window's "Select all" names stamps that have moved on: nothing of it is saved.
+  // The other window's "Select all" names stamps that have moved on: refused before anything is written (the stamps
+  // are checked first), and the line claims no more than "not saved in full", which holds on the live database too.
   await other.getByTestId('work-items').getByRole('button', { name: 'Select all' }).click();
   const second = other.getByTestId('save-conflict');
   await expect(second).toContainText(TROUBLE_WORDS.changed);
-  await expect(second).toContainText('Nothing of this change was saved.');
+  await expect(second).toContainText('This change was not saved in full');
   await second.getByRole('button', { name: 'Take theirs' }).click();
   await expect(other.getByTestId('work-items').getByTestId('proposal').filter({ hasText: 'My made-up title' })).toHaveCount(1);
   const stored = await page.evaluate(KEY => Object.values(JSON.parse(localStorage.getItem(KEY)!).proposals as Record<string, { state: string }[]>)[0]!.filter(p => p.state === 'selected').length, KEY);

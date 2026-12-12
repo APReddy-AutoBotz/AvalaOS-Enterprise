@@ -238,6 +238,17 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
   return { answers, choose, keepOpen, own, leftWith, wanted, shape };
 }
 
+/**
+ * The questions asked in the call that the review lists nowhere else (night of 11 to 12 December 2026, block 1): when
+ * the notes were not read (the workspace keeps them away from the AI), "Asked" is all the call recorded about them, so
+ * the review names them, read-only. `asked` is the panel's own list (`askedList`); one already under "keep open" or
+ * "left with someone" is not named twice.
+ */
+export function askedNotListed(review: Pick<Review, 'keepOpen' | 'own' | 'leftWith'>, asked: readonly { key: string; question: string }[]): { key: string; question: string }[] {
+  const shown = new Set([...review.keepOpen, ...review.own, ...review.leftWith].map(x => x.key));
+  return asked.filter(a => !shown.has(a.key));
+}
+
 const cardAnswerKey = (cardKey: string, s: CallState, ctx: { list: BriefItem[]; triage: Triage }) => {
   const c = ctx.list.find(x => x.card.key === cardKey)?.card ?? s.raised.find(r => r.card.key === cardKey)?.card;
   return c ? answerKey(c, ctx.triage) : cardKey;

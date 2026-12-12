@@ -54,7 +54,7 @@ test('a decision with labelled paths; a shape from another stencil, a note, thei
   assert.deepEqual(graphSignature(g), expected(DECISION, { 1: 'start', 2: 'task', 3: 'gateway', 4: 'task', 5: 'subprocess', 6: 'end' }));
   assert.deepEqual(g.edges.filter(e => e.from === '3').map(e => e.label), ['Yes', 'No']);
   assert.deepEqual(g.warnings, [
-    VISIO_WORDS.pages(2),
+    VISIO_WORDS.pages(2, 'Page-1'),
     'Left out: "Visitor register", a Visio "Database" shape, which is not a flowchart step.',
     'Left out: "Note: made up for Avala OS", text or a shape from no flowchart stencil.',
     'Left out: the connector "Read", which joins a shape that was left out.',
