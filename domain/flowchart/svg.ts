@@ -38,7 +38,16 @@ function wrap(text: string, width: number, maxLines: number): string[] {
   return lines;
 }
 
-export interface FlowPicture { svg: string; width: number; height: number; drawnFlows: number; steps: number }
+export interface FlowPicture {
+  svg: string; width: number; height: number; drawnFlows: number; steps: number;
+  /**
+   * Where each step's box lies on the picture, with the number the map gives it, for finding a step on screen
+   * (find.ts). Never written into the picture, so a kept document's map is unchanged.
+   */
+  places: StepPlace[];
+}
+/** A step's box on the picture, in the picture's own units, and its number on the map (0 when it has none). */
+export interface StepPlace { id: string; no: number; x: number; y: number; w: number; h: number }
 
 // Top-to-bottom layout: one column per role, steps in rows by their place in the flow. It fits a
 // portrait page and a normal screen width, however long the process is.
@@ -262,6 +271,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
   const shift = simple && width > mapW ? Math.round((width - mapW) / 2) : 0;
 
   const out: string[] = [];
+  const places: StepPlace[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Segoe UI, Calibri, Arial, sans-serif" role="img" aria-label="${esc(opts.title ?? model.meta.name)}">`);
   out.push('<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>');
   out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
@@ -354,6 +364,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
         out.push(`<g data-role="${role.handover ? 'handover' : 'same'}"><title>${esc(role.title)}</title><text x="${c.x}" y="${ry + 12}" text-anchor="middle" font-size="9" font-weight="${role.handover ? 700 : 400}" fill="${role.handover ? '#0F172A' : '#475569'}">${esc(wrap(role.name, 28, 1)[0] ?? '')}</text></g>`);
       }
       const no = order.findIndex(s => s.id === n.id) + 1;
+      places.push({ id: n.id, no, x: bx + shift, y: by, w: TASK_W, h: th });
       if (no) out.push(`<text x="${bx + 6}" y="${by + 12}" font-size="9" font-weight="700" fill="${st.stroke}">${no}</text>`);
       if (m?.check) out.push(`<circle cx="${bx + TASK_W - 8}" cy="${by + 8}" r="5" fill="#F59E0B" stroke="#ffffff"><title>A person checks the result</title></circle>`);
     }
@@ -380,7 +391,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
     }
   }
   out.push('</svg>');
-  return { svg: out.join(''), width, height, drawnFlows: drawn, steps: model.steps.length };
+  return { svg: out.join(''), width, height, drawnFlows: drawn, steps: model.steps.length, places };
 }
 
 /** A read-only Mermaid text of the same map, for Markdown and wikis. A simple flow has no lanes; each step names its role. */
