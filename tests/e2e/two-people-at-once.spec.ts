@@ -157,7 +157,8 @@ test('Flows and Work items: the map\'s shape chosen by both, and work items chan
   await expect(ravi.getByTestId('work-items').getByTestId('proposal').filter({ hasText: 'Made-up item, by Ravi' })).toHaveCount(1);
   const titles = () => shared(page, s => (Object.values(s.proposals) as { title: string }[][])[0]!.map(x => x.title));
   expect(await titles()).toEqual(expect.arrayContaining(['Made-up item, by the analyst', 'Made-up item, by Ravi']));
-  await ravi.getByTestId('work-items').getByLabel(`Select ${first}`, { exact: true }).check();
+  // A click, not check(): the selection is refused, so the box does not stay ticked.
+  await ravi.getByTestId('work-items').getByLabel(`Select ${first}`, { exact: true }).click();
   const item = ravi.getByTestId('save-conflict');
   await expect(item).toContainText(TROUBLE_WORDS.changed);
   await expect(item.getByTestId('theirs')).toContainText('Made-up item, by the analyst');
