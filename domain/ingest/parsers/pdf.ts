@@ -100,7 +100,7 @@ export function fieldLine(w: Widget): { name: string; text: string | null } | nu
 /** Fewer characters than this per page on average means the pages are images. */
 export const MIN_CHARS_PER_PAGE = 40;
 
-export async function parsePdf(bytes: Uint8Array, sourceId: string, pdfjs: PdfJs): Promise<{ segments: IngestSegment[]; needsOcr: boolean; pages: number; warnings: string[] }> {
+export async function parsePdf(bytes: Uint8Array, sourceId: string, pdfjs: PdfJs): Promise<{ segments: IngestSegment[]; needsOcr: boolean; pages: number; warnings: string[]; /** Pages with no text and no field: a scan, or blank. */ noText: number[] }> {
   const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 });
   const doc = await task.promise;
   const b = new SegmentBuilder(sourceId);
@@ -195,7 +195,7 @@ export async function parsePdf(bytes: Uint8Array, sourceId: string, pdfjs: PdfJs
     if (inColumns.length) warnings.push(READER_WORDS.twoColumns(inColumns));
     if (noText.length && noText.length < pages) warnings.push(READER_WORDS.pageWithoutText(noText));
     if (filled || empty) warnings.push(READER_WORDS.formFields(filled, empty));
-    return { segments: b.segments, needsOcr: pages > 0 && chars / pages < MIN_CHARS_PER_PAGE && filled === 0, pages, warnings };
+    return { segments: b.segments, needsOcr: pages > 0 && chars / pages < MIN_CHARS_PER_PAGE && filled === 0, pages, warnings, noText };
   } finally {
     await task.destroy();
   }

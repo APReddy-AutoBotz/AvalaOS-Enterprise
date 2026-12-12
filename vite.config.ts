@@ -61,6 +61,33 @@ function editorReport(): Plugin {
   };
 }
 
+// Scanned pages are read on the person's device (journey/process/scanReader.ts; plan-scanned-pages-13-dec.md, choice B,
+// kept open for the owner). Tesseract's worker, its engine (WebAssembly) and the English data are written into the built
+// site under /ocr, so nothing is fetched from another site (the content security policy allows the site's own files
+// only). The build fails if a file is missing, and prints each file's size: what a browser downloads the first time it
+// reads a scan, then keeps.
+function ocrFiles(): Plugin {
+  const find = (...candidates: string[]) => candidates.map(c => path.resolve(__dirname, 'node_modules', c)).find(c => fs.existsSync(c));
+  return {
+    name: 'avala-ocr-files',
+    apply: 'build',
+    generateBundle() {
+      const tess = find('tesseract.js');
+      const core = find('tesseract.js-core', 'tesseract.js/node_modules/tesseract.js-core');
+      const lang = find('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz');
+      const worker = tess && path.join(tess, 'dist', 'worker.min.js');
+      if (!worker || !fs.existsSync(worker) || !core || !lang) throw new Error(`The files for reading scans are missing: worker ${worker ?? 'not found'}, engine ${core ?? 'not found'}, English data ${lang ?? 'not found'}. Run npm ci.`);
+      const files: [string, string][] = [['ocr/worker.min.js', worker], ['ocr/lang/eng.traineddata.gz', lang],
+        ...fs.readdirSync(core).filter(f => /^tesseract-core.*\.(js|wasm)$/.test(f)).map((f): [string, string] => [`ocr/core/${f}`, path.join(core, f)])];
+      for (const [to, from] of files) {
+        const source = fs.readFileSync(from);
+        this.emitFile({ type: 'asset', fileName: to, source });
+        console.log(`Scan reading file ${to}: ${source.length} bytes`);
+      }
+    },
+  };
+}
+
 // The site's one build: index.html is the entry; the journey, the homepage and the demo are reached from it.
 
 export default defineConfig(({ mode }) => {
@@ -77,7 +104,7 @@ export default defineConfig(({ mode }) => {
       allowedHosts: ['avalaos.com'],
       headers: { [CSP_HEADER]: cspReports ? `${policy}; report-uri ${CSP_REPORT_PATH}` : policy },
     },
-    plugins: [react(), policyHeaders(policy), policyReports(), editorReport()],
+    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), ocrFiles()],
     // The build of Avala OS a kept version records beside its inputs (package 14): Netlify's commit, else "local".
     // Not a secret. It lets the Documents page say a release changed the text only when the inputs prove it.
     // The browser tests' stand-in for AI tasks (journey/store/standIns.ts) is built in only for the test build,
