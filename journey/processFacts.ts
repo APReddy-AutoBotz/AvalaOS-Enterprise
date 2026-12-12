@@ -1,14 +1,18 @@
 // The facts of one process that My work and the Processes page show: where it stands, who is named on
 // it, what is open, and what its assessment says. Read through the store; what they mean is decided in
 // domain/work/home.ts and domain/assess.
-import type { JourneyStore, ProcessRow, VersionStateRow } from './store/types.ts';
+import type { JourneyStore, ProcessListRead, ProcessRow, RevisionRow, VersionStateRow } from './store/types.ts';
+import type { ProcessModel } from '../domain/processModel/types.ts';
+import type { Decisions } from '../domain/assess/decisions.ts';
+import type { SharedLook } from '../domain/assistant/sharedLook.ts';
+import type { SectionComment } from '../domain/docs/review.ts';
 import type { ProcessFacts } from '../domain/work/home.ts';
 import { revisionStatus } from '../domain/workspace/route.ts';
 import { versionTag } from '../domain/docs/versions.ts';
 import { assessProcess } from '../domain/assess/process.ts';
 import { processCard, type ProcessCard } from '../domain/assess/portfolio.ts';
 import type { AssessmentSettings } from '../domain/assess/settings.ts';
-import { sharedLookOf } from './process/sourceLook.ts';
+import { localLookOf, sharedLookOf } from './process/sourceLook.ts';
 import { firstListCounts } from '../domain/questions/counts.ts';
 import { DECIDED_LIST_LINE, purposeOf, whatFollows } from '../domain/plan/purpose.ts';
 import { APPROACH_LABEL } from '../domain/assess/scoring.ts';
@@ -31,6 +35,26 @@ export const STATUS_TONE = { neutral: 'neutral', draft: 'info', approved: 'ok', 
  */
 export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, settings?: AssessmentSettings, version?: VersionStateRow | null): Promise<LoadedFacts> {
   const revisions = await store.listRevisions(p.id);
+  const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
+  // The look in the sources as the server shares it, so every page and the weekday email count the same.
+  const [model, proposals, decisions, shared, comments] = await Promise.all([current ? store.getModel(current.id) : Promise.resolve(null), store.listProposals(p.id), store.getAssessmentDecisions(p.id).catch(() => null), sharedLookOf(store, p.id), store.listSectionComments(p.id).catch(() => [])]);
+  return factsFrom(p, { revisions, model, proposalStates: proposals.map(x => x.state), decisions, shared, comments }, settings, version);
+}
+
+/** What one process's facts are made of: its reads, one at a time (`loadProcessFacts`) or in one (`loadWorkspaceFacts`). */
+export interface FactsRead {
+  revisions: RevisionRow[];
+  /** The working draft's model, else the latest approved one's. */
+  model: ProcessModel | null;
+  proposalStates: string[];
+  decisions: Decisions | null;
+  shared: SharedLook;
+  comments: SectionComment[];
+}
+
+/** One process's facts for a list, from its reads. */
+export function factsFrom(p: ProcessRow, read: FactsRead, settings?: AssessmentSettings, version?: VersionStateRow | null): LoadedFacts {
+  const { revisions, model, decisions, shared, comments } = read;
   // With a kept version (package 14) the list says what the process page's tag says.
   const v = version ?? null;
   const tag = v ? versionTag({ latest: v.latest, processChanged: v.processChanged, legacyRevision: v.approvedHasVersion ? null : v.approvedRevNo }) : null;
@@ -39,16 +63,13 @@ export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, setti
   // claude/glossary-10-dec.md: a person reads "version"; "revision" stays inside).
   const unnumbered = { label: byRevision.tone === 'approved' ? 'Approved' : byRevision.tone === 'changed' ? 'Approved · unapproved changes' : byRevision.label, tone: byRevision.tone };
   const status: { label: string; tone: typeof byRevision.tone } = v?.latest && tag ? { label: tag, tone: v.processChanged ? 'changed' : 'approved' } : tag ? { label: tag, tone: byRevision.tone } : unnumbered;
-  const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
-  // The look in the sources as the server shares it, so every page and the weekday email count the same.
-  const [model, proposals, decisions, shared, comments] = await Promise.all([current ? store.getModel(current.id) : Promise.resolve(null), store.listProposals(p.id), store.getAssessmentDecisions(p.id).catch(() => null), sharedLookOf(store, p.id), store.listSectionComments(p.id).catch(() => [])]);
   return {
     id: p.id, name: p.name, analystId: p.analystId ?? null, architectId: p.architectId ?? null, approverId: p.approverId ?? null,
     status: revisions.length === 0 ? 'none' : status.tone === 'approved' ? 'approved' : status.tone === 'changed' ? 'changed' : 'draft',
     openQuestions: model ? model.openQuestions.filter(q => q.status === 'open').length : 0,
     // The first list (part D): what only people can answer now, what the sources answer, what can wait.
     questions: firstListCounts(model, shared.look, shared.dismissed),
-    proposalsWaiting: proposals.filter(x => x.state === 'proposed' || x.state === 'selected').length,
+    proposalsWaiting: read.proposalStates.filter(x => x === 'proposed' || x === 'selected').length,
     // Open review comments, for the people named on the process (as the weekday email lists them).
     comments: comments.filter(c => !c.resolvedAt).map(c => ({ id: c.id, docType: c.docType, sectionKey: c.sectionKey, sectionTitle: c.sectionTitle, authorId: c.authorId, author: '', createdAt: c.createdAt })),
     statusLabel: status.label, statusTone: status.tone,
@@ -59,6 +80,26 @@ export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, setti
     ...(purposeOf(model) !== 'assess' ? { purpose: purposeOf(model) } : {}),
     ...(purposeOf(model) === 'decided' && model?.meta.decidedApproach ? { decidedLine: DECIDED_LIST_LINE(APPROACH_LABEL[model.meta.decidedApproach.approach]) } : {}),
   };
+}
+
+/** The look as `sharedLookOf` gives it: the server's, else this browser's own copy. */
+export const sharedFrom = (processId: string, stored: ProcessListRead['look']): SharedLook =>
+  (stored ? { look: stored.look, dismissed: stored.dismissed } : localLookOf(processId));
+
+/**
+ * Every process's facts for a list in one read (block 2 of 12 to 13 December 2026; #431's finding 1): the workspace's
+ * `listProcessFacts`, made into the same facts `loadProcessFacts` makes. Null when the one read is not there or fails:
+ * the list then reads each process as before. A process the one read does not hold (added meanwhile) is read alone.
+ */
+export async function loadWorkspaceFacts(store: JourneyStore, workspaceId: string, processes: readonly ProcessRow[], settings?: AssessmentSettings, versions?: Map<string, VersionStateRow>): Promise<LoadedFacts[] | null> {
+  let all: Map<string, ProcessListRead> | null;
+  try { all = await store.listProcessFacts(workspaceId); } catch { return null; }
+  if (!all) return null;
+  return Promise.all(processes.map(p => {
+    const r = all!.get(p.id);
+    if (!r) return loadProcessFacts(store, p, settings, versions?.get(p.id));
+    return factsFrom(p, { revisions: r.revisions, model: r.model, proposalStates: r.proposalStates, decisions: r.decisions, shared: sharedFrom(p.id, r.look), comments: r.comments }, settings, versions?.get(p.id));
+  }));
 }
 
 /** Where each process of a workspace stands with its approved versions, in one call; empty when it cannot be read. */

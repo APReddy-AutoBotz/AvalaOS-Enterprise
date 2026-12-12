@@ -4,7 +4,11 @@ import { durationText, effortOf, effortTotals, NOT_RECORDED, readyDocuments, typ
 import { deliveryPlan } from '../../domain/plan/delivery.ts';
 import { questionPlan, sharedLookOf } from '../process/sourceLook.ts';
 import React from 'react';
-import type { JourneyStore, ProcessRow } from '../store/types.ts';
+import type { JourneyStore, ProcessListRead, ProcessRow } from '../store/types.ts';
+import type { ProcessModel } from '../../domain/processModel/types.ts';
+import type { Decisions } from '../../domain/assess/decisions.ts';
+import type { SharedLook } from '../../domain/assistant/sharedLook.ts';
+import { sharedFrom } from '../processFacts.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { buildPortfolio, type Portfolio as PortfolioData, type PortfolioRow } from '../../domain/assess/portfolio.ts';
@@ -55,6 +59,37 @@ function Chart({ rows, settings }: { rows: PortfolioRow[]; settings: AssessmentS
   );
 }
 
+/** What one process's place in the Portfolio is made of: its reads, one at a time or in one (`listProcessFacts`). */
+interface PortfolioRead {
+  /** The latest revision's model, whatever its state. */
+  model: ProcessModel | null;
+  decisions: Decisions | null;
+  edits: { origin: string; summary: string; createdAt: string }[];
+  firstRevisionAt: string | null;
+  sources: { key: string; createdAt: string }[];
+  shared: SharedLook;
+}
+
+/** The one read's part the Portfolio uses (its first edits give the same effort as History's every edit, `firstEdits`). */
+const portfolioRead = (processId: string, r: ProcessListRead): PortfolioRead => ({
+  model: r.latestModel, decisions: r.decisions, edits: r.firstEdits, firstRevisionAt: r.revisions.map(x => x.createdAt).sort()[0] ?? null, sources: r.sources, shared: sharedFrom(processId, r.look),
+});
+
+/** One process's place in the Portfolio, from its reads; null with no model. */
+function portfolioItem(p: ProcessRow, settings: AssessmentSettings, r: PortfolioRead) {
+  const model = r.model;
+  if (!model) return null;
+  const decisions = r.decisions;
+  const assessment = assessProcess(model, { settings, decisions });
+  const qp = model.steps.length ? questionPlan(p.id, model, undefined, r.shared.look, r.shared.dismissed).plan : null;
+  const effort = effortOf({
+    sources: r.sources, edits: r.edits, firstRevisionAt: r.firstRevisionAt, model,
+    plan: qp ? { now: qp.now.length, found: qp.found.length, wait: qp.wait.length, deferred: qp.deferred.length } : undefined, documents: readyDocuments(deliveryPlan(model, assessment).docs),
+  });
+  // A process documented as it is has no place in the ranking; its effort still counts (domain/plan/purpose.ts).
+  return { id: p.id, name: p.name, assessment, rate: decisions?.rate ?? null, costs: decisions?.costs ?? null, effort, assessed: whatFollows(model).assessed, decided: whatFollows(model).purpose === 'decided' };
+}
+
 export function Portfolio({ store, nav, processes, workspaceId }: { store: JourneyStore; nav: Nav; processes: ProcessRow[]; workspaceId: string }) {
   const [data, setData] = React.useState<PortfolioData | null>(null);
   const [settings, setSettings] = React.useState<AssessmentSettings | null>(null);
@@ -66,22 +101,19 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
     let live = true;
     store.getSettings(workspaceId).then(async rec => {
     if (live) setSettings(rec.settings);
+    // Every process in one read where the database has it (block 2 of 12 to 13 December 2026), else one at a time.
+    const all = processes.length ? await store.listProcessFacts(workspaceId).catch(() => null) : null;
     return Promise.all(processes.map(async p => {
+      const one = all?.get(p.id);
+      if (one) return portfolioItem(p, rec.settings, portfolioRead(p.id, one));
       const rev = (await store.listRevisions(p.id))[0];
       const model = rev ? await store.getModel(rev.id) : null;
       if (!model) return null;
       const decisions = await store.getAssessmentDecisions(p.id).catch(() => null);
-      const assessment = assessProcess(model, { settings: rec.settings, decisions });
       // Effort so far (part H), from what is recorded for the process.
       const [history, sources] = await Promise.all([store.history(p.id).catch(() => ({ revisions: [], edits: [] })), store.listSources(p.id).catch(() => [])]);
       const shared = await sharedLookOf(store, p.id);
-      const qp = model.steps.length ? questionPlan(p.id, model, undefined, shared.look, shared.dismissed).plan : null;
-      const effort = effortOf({
-        sources: sources.map(s => ({ key: s.key, createdAt: s.createdAt })), edits: history.edits, firstRevisionAt: history.revisions.map(r => r.createdAt).sort()[0] ?? null, model,
-        plan: qp ? { now: qp.now.length, found: qp.found.length, wait: qp.wait.length, deferred: qp.deferred.length } : undefined, documents: readyDocuments(deliveryPlan(model, assessment).docs),
-      });
-      // A process documented as it is has no place in the ranking; its effort still counts (domain/plan/purpose.ts).
-      return { id: p.id, name: p.name, assessment, rate: decisions?.rate ?? null, costs: decisions?.costs ?? null, effort, assessed: whatFollows(model).assessed, decided: whatFollows(model).purpose === 'decided' };
+      return portfolioItem(p, rec.settings, { model, decisions, edits: history.edits, firstRevisionAt: history.revisions.map(r => r.createdAt).sort()[0] ?? null, sources: sources.map(s => ({ key: s.key, createdAt: s.createdAt })), shared });
     }));
     }).then(items => {
       const kept = items.filter((i): i is NonNullable<typeof i> => i !== null);

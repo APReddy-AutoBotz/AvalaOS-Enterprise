@@ -223,3 +223,6 @@ export function useAutoLook(store: JourneyStore, process: { id: string; workspac
     return () => { live = false; window.clearTimeout(t); window.clearTimeout(wake); };
   }, [store, pid, wid, model, canEdit, tick]);
 }
+
+/** This browser's own copy of a process's look, as `sharedLookOf` falls back to it when the server has none. */
+export const localLookOf = (processId: string): SharedLook => ({ look: current(processId), dismissed: readDismissed(processId) });
