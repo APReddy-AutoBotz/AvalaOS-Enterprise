@@ -17,6 +17,8 @@ import { checksWhole, WHOLE_PROCESS_LINE } from '../../domain/questions/wholePro
 import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, keptVoiceProps, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
@@ -146,6 +148,9 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   onSaved?: (before: ProcessModel) => void;
 }) {
   const voice = useVoice(ctx.store, ctx.workspaceId);
+  // The workspace keeps a person's words from the AI: Closing the gaps does not offer this then; wherever it is shown,
+  // it says so and reads nothing (night of 11 to 12 December 2026, block 1).
+  const keptOn = useKeptOn(ctx.store, ctx.workspaceId) === true;
   // Who saves, by name, for the title of the notes kept as a source (never an email address).
   const chooser = React.useContext(ChooserContext);
   // What is typed is kept on this device until it is saved or discarded (readiness 1.2); sign-out removes it.
@@ -204,10 +209,11 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     finally { setBusy(null); }
   };
 
+  if (keptOn) return <KeptLine line={KEPT_LINES.several} testId="kept-several" />;
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...keptVoiceProps(keptOn, voiceProps(voice, ctx.store, ctx.workspaceId))}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
