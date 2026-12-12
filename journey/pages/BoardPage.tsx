@@ -215,7 +215,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
                     ] as const).map(([label, slug, build, how]) => (
                       <div key={slug} className="rounded-lg bg-slate-50 p-3">
                         {/* The file holds every item whole: the cards hold no descriptions or criteria, so it reads them first. */}
-                        <Button variant="secondary" onClick={() => void store.listWorkItems(project.id).then(full => download(`${fileName(project.name)}-${slug}.csv`, build(full, id => members.find(m => m.userId === id)?.name ?? null))).catch(x => setError(troubleOf(x)))}>Download for {label} (CSV)</Button>
+                        <Button variant="secondary" onClick={() => void store.listWorkItems(project.id).then(full => download(`${fileName(project.name)}-${slug}.csv`, build(full, id => members.find(m => m.userId === id)?.name ?? null, id => sprints.find(x => x.id === id)?.name ?? null))).catch(x => setError(troubleOf(x)))}>Download for {label} (CSV)</Button>
                         <p className="mt-2 text-xs leading-5 text-slate-600">{how}</p>
                       </div>
                     ))}

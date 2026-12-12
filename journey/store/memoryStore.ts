@@ -961,7 +961,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
       for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; logChange(before, i); moved++; }
-      sprint.state = 'closed'; sprint.closedAt = now();
+      sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
     },
