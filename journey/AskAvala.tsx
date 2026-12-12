@@ -161,13 +161,16 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     const { plan } = questionPlan(proc.process.id, proc.model!, undefined, look, dismissed);
     return plan.now.length + plan.found.length;
   }, [proc, look, dismissed]);
-  // The tab an arrow key reached takes the focus once the panel is drawn again (Discovery's tab draws a panel of its own).
-  const tabFocus = React.useRef<number | null>(null);
+  // The tab an arrow key reached takes the focus once the panel is drawn with that tab open: each view draws a panel of
+  // its own, so the tabs are drawn anew. Only the drawing of that view takes it: an effect still waiting from the drawing
+  // before the key (React runs it just before the next drawing) would take it on the old tabs, which the next drawing
+  // removes, and the focus was lost (CI, 13 December 2026: "Questions" open but not focused).
+  const tabFocus = React.useRef<{ at: number; view: string } | null>(null);
   React.useEffect(() => {
-    const at = tabFocus.current;
-    if (at === null) return;
+    const want = tabFocus.current;
+    if (!want || want.view !== view) return;
     tabFocus.current = null;
-    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[at]?.focus();
+    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[want.at]?.focus();
   });
   const views: readonly ('ask' | 'interview' | 'suggestions' | 'discovery')[] = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] : ['ask', 'interview', 'suggestions'];
   // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
@@ -179,7 +182,8 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     e.preventDefault();
     setStart(null);
     setView(views[to]!);
-    tabFocus.current = to;
+    // The same view again draws nothing anew: its tab is focused here, and nothing waits for a drawing.
+    tabFocus.current = views[to] === view ? null : { at: to, view: views[to]! };
     (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to])?.focus();
   };
   const tabs = proc && (
