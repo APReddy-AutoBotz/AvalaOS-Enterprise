@@ -62,7 +62,7 @@ async function typedCall(m: ProcessModel, call: 1 | 2, people: Attendee[], taken
   const x = brief(m, people);
   let s = addNote(newCall({ processId: 'p-1', at: at(call, 0), attendees: people, minutes: 30 }), { id: 'n1', at: at(call, 2), text: 'The buyer does the three-way match, and when the buyer is away someone covers for them.', speaker: 'Priya' }) as CallState;
   const p = prepareReading(s, { model: m, list: x.list, triage: x.t, asked: [], timeZone: 'UTC' });
-  const canAnswer = x.t.items.some(i => i.key === MATCH && i.status !== 'closed') && p.answers?.ids && [...p.answers.ids.values()].includes(MATCH);
+  const canAnswer = Boolean(p.answers?.ids && [...p.answers.ids.values()].includes(MATCH));
   s = applyReading(s, p, {
     answers: canAnswer ? verified(answerFromNotes, p.answers!.segments, { answers: [{ questionId: qid(p, MATCH), value: 'Buyer (Procurement)', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'The buyer does the three-way match' }] }) : { data: { answers: [] }, usage: null },
     notice: p.notice ? verified(discoveryQuestions, p.notice.segments, { questions: [{ segmentId: 'n:1', excerpt: 'when the buyer is away someone covers for them', pattern: 'who_handles', about: '', question: 'Who covers for the buyer when they are away, and how do they know?', whyItMatters: 'Someone must do the match every day.' }], wanted: [] }) : { data: { questions: [], wanted: [] }, usage: null },
