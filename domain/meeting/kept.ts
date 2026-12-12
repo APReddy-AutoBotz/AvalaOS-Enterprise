@@ -10,6 +10,7 @@ import type { QOwner } from '../questions/triage.ts';
 import type { Card } from '../discovery/card.ts';
 import { NO_CALL_USE, type CallUse } from './limits.ts';
 import { CALL_WORDS, clock, day } from './words.ts';
+import { mergeShown, readShown, type Shown } from './measure.ts';
 
 /** The prefix of the key a call is kept under; sign-out removes every key with it. */
 export const CALL_KEY_PREFIX = 'avala:call:';
@@ -94,9 +95,17 @@ export interface CallState {
   followUpsInRow: number;
   /** A question raised from the notes that the analyst chose to ask now ("Ask it now"): the next suggestion. */
   pinned?: string;
+  /** The suggestions as the panel showed them, for the "Call measure" download (measure.ts); on this device only. */
+  shown?: Shown[];
   use: CallUse;
   /** When the list was built again for a call more than STALE_DAYS old. */
   rebuiltAt?: string;
+  /**
+   * When the analyst pressed "The meeting is over: I am finishing my notes", and the questions marked Asked by then
+   * (round 2 of 11 to 12 December 2026). Read by the call's measure only, to tell the notes typed while people talked
+   * from those finished after; nothing else reads it.
+   */
+  meetingOver?: { at: string; asked: string[] };
   endedAt?: string;
 }
 
@@ -156,9 +165,22 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     leftWith: objs(o.leftWith).filter(l => str(l.key) && str(l.name).trim()).map(l => ({ key: str(l.key), name: str(l.name).trim().slice(0, 120) })),
     dismissed: strs(o.dismissed), followUpsInRow: num(o.followUpsInRow) ? 1 : 0,
     ...(str(o.pinned) ? { pinned: str(o.pinned) } : {}),
+    ...(readShown(o.shown).length ? { shown: readShown(o.shown) } : {}),
     use: { tokens: num(use.tokens), calls: num(use.calls) },
-    ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}), ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
+    ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}),
+    ...(isObj(o.meetingOver) && isTime(o.meetingOver.at) ? { meetingOver: { at: str(o.meetingOver.at), asked: strs(o.meetingOver.asked) } } : {}),
+    ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
   };
+}
+
+/**
+ * The analyst says the meeting is over and they are finishing their notes: the time, and the questions marked Asked
+ * by then, are kept for the call's measure. Nothing else changes; a second press keeps the first.
+ */
+export function meetingIsOver(s: CallState, at: string): CallState {
+  if (s.meetingOver || s.endedAt) return s;
+  // `changedAt` is not moved, as for the measure's suggestions: a merge keeps the earliest press on its own.
+  return { ...s, meetingOver: { at, asked: [...s.asked] } };
 }
 
 // ---------------------------------------------------------------- two tabs
@@ -194,6 +216,11 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     asked: union(base.asked, other.asked), skipped: union(base.skipped, other.skipped), dismissed: union(base.dismissed, other.dismissed),
     leftWith: byKey([...base.leftWith, ...other.leftWith], l => l.key),
     use: { tokens: Math.max(base.use.tokens, other.use.tokens), calls: Math.max(base.use.calls, other.use.calls) },
+    // Both tabs' suggestions, joined (review chat, 9 December 2026): recording one never moves `changedAt`, so taking
+    // the newer tab's list alone dropped the other's.
+    ...(base.shown?.length || other.shown?.length ? { shown: mergeShown(base.shown ?? [], other.shown ?? []) } : {}),
+    // The meeting was over from the first tab that said so.
+    ...(base.meetingOver || other.meetingOver ? { meetingOver: [base.meetingOver, other.meetingOver].filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]! } : {}),
   };
 }
 

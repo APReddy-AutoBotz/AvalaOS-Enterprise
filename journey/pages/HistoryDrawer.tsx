@@ -5,7 +5,7 @@ import { PROCESS_MODEL_SCHEMA_VERSION } from '../../domain/processModel/types.ts
 import type { DraftChangeRow, EditRow, JourneyStore, RevisionRow, VersionRow } from '../store/types.ts';
 import { CHANGE_RECORD_HEADING, CHANGE_RECORD_SINCE, changeEntry, keptAsRevisionLine } from '../../domain/docs/changeRecord.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
-import { Button, ErrorNote, messageOf, Spinner, when } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf as messageOf, Spinner, when } from '../ui.tsx';
 
 const STATE_LABEL = { working: 'Working draft', approved: 'Approved', superseded: 'Superseded' } as const;
 const ORIGIN_LABEL: Record<string, string> = { user: 'Edited by a person', extraction: 'Extracted from sources', diagram: 'Edited in a flow diagram', import: 'Imported', system: 'System' };
@@ -18,6 +18,9 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose }: { stor
   const [changes, setChanges] = React.useState<ChangeView | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  // Focus goes back to what opened the drawer when it closes (overnight plan, round 2, item 5).
+  const opener = React.useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
+  React.useEffect(() => () => { (opener.current as HTMLElement | null)?.focus?.(); }, []);
 
   React.useEffect(() => {
     store.history(processId).then(setData).catch(e => setError(messageOf(e)));

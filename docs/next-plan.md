@@ -12,6 +12,131 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 12 December 2026 (round 3 of the same night): the first chat, nothing merged or released that night** (`claude/review-round-2-and-round-3-12-dec.md`; report under "Round 3" in `claude/overnight-first-chat-12-dec.md`).
+- **#437:** its test now holds every owner-rights function to the two-step rule by name. It found and fixed one that leaked a draft without the code. The owner's questions now include whose two-step sign-in an admin may remove.
+- **#440, the weekday email one workspace at a time:** the load check's finding 2, built and in `next` since 12 December 2026. Migration not applied, function not deployed. A second schedule call the same morning stays advice.
+
+**Update, 12 December 2026 (round 2 of the same night): the first chat, nothing merged or released that night** (`claude/review-and-overnight-round-2-12-dec.md`; report under "Round 2" in `claude/overnight-first-chat-12-dec.md`).
+- **#429:** a preview of #421 for the owner's own try with his phone. Close it after the try.
+- **#431, the database under load (in `next`):** fine at a real size; the screens' number of requests and the weekday email's single answer for every organization are what to fix, the email first, before many organizations sign up (built as #440, now in `next`). Each is advice, with its numbers, in the report.
+- **#437, two-step sign-in can be required:** built as files on #421's branch, migration not applied. It waits for the owner's decision (whether, who may switch it, the words), then a trial and the merge after #421.
+
+**Update, 12 December 2026 (night of 11 to 12 December): the first chat's blocks, nothing merged or released** (`claude/overnight-plan-11-dec.md`; report `claude/overnight-first-chat-12-dec.md` in the owner's project). Two pull requests into `next`, both green:
+- **#421, two-step sign-in with an authenticator app,** offered to everyone and forced on nobody (Settings → You; the code step at sign-in). Not tried with a real app against the real Supabase: the owner's, on a preview. Enforcement (an organization's setting and the database rule over every table) is pull requests 2 and 3 of `claude/plan-two-step-sign-in-11-dec.md`, when a customer asks.
+- **#424, the restore rehearsal** (a workflow run by hand): proven on a made-up backup and two damaged ones; its first run on a real nightly backup waits for the owner's yes. What it still does not prove: a restore into Supabase itself (`claude/runbook-restore-from-backup-10-dec.md`).
+- **The twenty-second release is planned** (`claude/twenty-second-release-plan-12-dec.md`): all five functions change; no own commit unless #417 or #421 is merged; the walk and the extraction check after it.
+
+**Update, 11 December 2026: the twenty-first release.** Pull request #403, merge commit `5b99524` on `main`, was merged on the owner's yes at 02:39 UTC (08:09 IST), from `next` at `4d5f6f8`, after the review chat's walk of preview 403 (`claude/twenty-first-release-walk-11-dec.md`). It carries the three builder chats' night of 9 to 10 December 2026:
+- **the platform's watch:** the platform AI key's last failure for its owner in Settings → AI, and every server function's unexpected error reported to Sentry, its kind and place only, within 3 seconds, once `SENTRY_DSN` is set;
+- **a limit on invitation emails,** which `journey-invite` checks through `invite_send_limit` (applied on 10 December 2026);
+- **plain words when things go wrong,** one rule on every screen (`domain/site/trouble.ts`), and the call and Discovery screens when the AI or the store fails;
+- **the roles table** with a browser test per role, accessibility and narrow windows;
+- **a failed reading says what it had read;**
+- **the evidence pack** gives the number of open questions the screens show (#382);
+- **the release's own commit (#388):** the privacy, terms and security pages dated 11 December 2026, the privacy page's Sentry sentence, and "organization" where a person still read "organisation".
+
+All five functions were redeployed from `main` (`journey-ai` 90, `journey-extract` 93, `journey-inquiry` 18, `journey-invite` 26, `journey-notify` 26). The way back is `claude/functions-before-twenty-first-release` at `df8b2cf`. **Still to do:** the owner sets `SENTRY_DSN`; an extraction check `ap-invoice`, on his yes. The release's notes: `claude/twenty-first-release-notes-11-dec.md` in the owner's project.
+
+**Merged into `next` after the release, for the next one:** #392 (database tests on a scratch database), #393 (Settings → Content), #406 ("Test this key" for admins only), #409 (the Board's burndown and cycle time), and the second and third chats' #389, #390, #394, #396, #397, #398, #400 and #404, with the notes #395, #399 and #402. The migrations `app_private_execute` (#391) and `workspace_key_leaves_vault` (#405) passed their rolled-back trials on the live database on 11 December 2026 (`claude/trials-391-405-11-dec.md`) and wait for the owner's yes to apply.
+
+**Update, 11 December 2026 (night of 10 to 11 December): the first chat's blocks, nothing merged or released** (`claude/overnight-plan-10-dec.md`; report `claude/overnight-first-chat-11-dec.md` in the owner's project). One pull request per block, each on `next` at `4e45b70`, each into `next`:
+- **#388, the twenty-first release's own commit:** the three trust pages dated 11 December 2026, the privacy page's Sentry sentence, and "organization" in the two places a person still read "organisation". The release pull request follows once it is merged (`claude/twenty-first-release-plan-10-dec.md`).
+- **#392, database tests on a scratch database:** the workflow "Database tests" builds a database from nothing on a Postgres inside the job (`supabase/scratch/`: stand-ins for Supabase's roles, `auth.users`, Vault, `pg_cron` and `pg_net`; the migrations run as a `postgres` that is not a superuser, as on Supabase) and runs every file in `supabase/tests/` on its own copy. It runs on a pull request that changes `supabase/**`, and by hand; it never reaches the live project. All 42 migrations apply and all 29 tests pass. The report reconciles the 45 live migration records with the 42 files: 16 match, 26 differ in version only (renames advised, not done), 3 live records were folded into the file before them.
+- **#393, Settings → Content:** an admin downloads the whole workspace as one JSON file (`domain/workspace/exportFile.ts`): every process with its sources' text, record, approved versions with their kept documents, documents as Markdown, requirements, proposals, review comments and history; every board with its items, comments and history; people by name and role. No email address, no secret, no walkthrough request, nothing of another workspace. The deletion steps are a runbook draft, `claude/runbook-deleting-a-workspace-11-dec.md`: deleting a workspace leaves its AI key in Vault, so the key is removed first.
+- **#391, the security read's leftovers:** the functions' log lines name a failure by our code, or its kind and place, never its text (`logReason`, S3). A migration file, not applied, closes `app_private.role_label` and `check_role` to signed-in people (S4); `labels_ok` and `aliases_ok` stay open, because table checks call them as the person saving. "Test this key" for admins only (S5) waits for the owner.
+- **Plans only:** a second Supabase project for previews and trials, two-step sign-in, an uptime check (`claude/plan-*-11-dec.md`).
+
+**Update, 10 December 2026: the twentieth release.** #328, #332, #334, #336, #337, #338 and #339 are live, with #329 (the nineteenth release's notes). Pull request #340, merge commit `df8b2cf` on `main`, was merged on the owner's yes at 01:27:04 UTC, from `next` at `2668a01`. That was after the review chat's walk of preview 340 (`claude/twentieth-release-walk-9-dec.md`, `claude/twentieth-release-walk-finished-10-dec.md`). It carries:
+- **"Calls" in the evidence pack (#328):** a block for each call whose notes were saved: when, who saved it, what was planned, the kinds of people on it (counted, never named), and the counts at Save;
+- **"When" in "Questions answered" (#332):** it gives the time in UTC, and the approval window says "See it in the evidence pack" for one answered question;
+- **"Download the call's measure" (#338):** numbers only;
+- **"Answer several from notes" (#339):** it reads at most 30 questions a request, in parts;
+- **the measures' sets, with no AI run:** the call replay's HR onboarding draft and owner cases (#334), the "several answers" set and the onboarding cases (#336, which holds #335);
+- **notes:** #337 and #329.
+
+Where a section below says "in review", "built", "in `next`" or "waits for the release" about these, read "released".
+- **No release commit and no migration:** no page's date changed, and nothing under `supabase/` changed.
+- **The functions:** no function's code changed, but "Deploy edge functions" redeployed all five from `df8b2cf` (run `48448483083`): `journey-ai` 89, `journey-extract` 92, `journey-inquiry` 17, `journey-invite` 25, `journey-notify` 25, each one up.
+- **The way back:** `claude/functions-before-twentieth-release` (at `084a48e`), for all five.
+- **CI on `df8b2cf` passed** (run `48448483097`). `main` and `next` hold the same code.
+- **Reload every open Avala OS tab after it.**
+
+**The walk of preview 340, finished on 10 December 2026** after credit was added to the platform key. In "Avala check", on made-up text:
+- the call panel reading the notes;
+- the review with a ticked answer and a choice to pick;
+- Save;
+- "Calls" and "Questions answered" in the evidence pack.
+
+"Answer several" in parts is covered by its browser test, as it needs more than 30 open questions.
+
+**Found on the walk, neither from this release:**
+1. A note saying nobody named the process's owner was offered as the owner's answer. A case for the call replay's set `owner` and for the interview and "several answers" sets.
+2. "Recorded at Save: 2 answers" beside "Answered on this call: 1", because a choice ("Done today") is not a question. For the evidence pack's counts.
+
+**Also on 10 December 2026, after the release:** the migration `invite_send_limit` (#357's, security read S1) was applied on the owner's yes, after a rolled-back trial on the live database passed all 5 groups of `supabase/tests/invite_send_limit.sql`.
+- It is recorded as `20261210020152`.
+- It adds `app_private.invite_sends` and `public.invite_send_admit`: three invitation emails a day per address, twenty an hour per workspace. Only an admin may call it; `anon` may not.
+- No live function calls it yet: `journey-invite` starts asking it once #357 is released.
+
+**Next, in order** (`claude/twentieth-release-plan-9-dec.md`):
+1. #333's runs and its early deploy, each on the owner's yes;
+2. #333's release;
+3. the content security policy (#330), alone.
+
+**Update, 10 December 2026 (night): the first chat's overnight work, nothing merged or released** (`claude/overnight-plan-9-dec.md`; report `claude/overnight-first-chat-10-dec.md` in the owner's project).
+- **#342, the platform's own watch, in review** (plan `claude/platform-watch-plan-10-dec.md`). On 9 December the platform's OpenAI key ran out of credit, and nobody was told.
+  - **What it does:** when the platform key is refused or out of credit, `journey-ai` and `journey-extract` send one event to the error monitor (Sentry), at most once per kind per clock hour, read from `ai_usage`. No person's text, workspace, person or key is sent.
+  - **It does nothing until the server's secret `SENTRY_DSN` is set.**
+  - **Settings → AI,** for the platform owner, still says for seven days after the key works again when it last failed and why.
+  - It changes `journey-ai` and `journey-extract` at a release. No database change.
+- **The weekday email's link for open questions** was already fixed by #252 (released 27 November 2026, the thirteenth release). `tests/e2e/email-questions-link.spec.ts` covers the "Assess" set-up. The line under "Small faults" below is closed.
+- **The next three releases, in order:**
+  1. the twentieth (#340, prepared);
+  2. the one that carries #333, after its runs;
+  3. the content security policy (#330), alone.
+
+  Every release redeploys all five server functions from `main`. Details in `claude/twentieth-release-plan-9-dec.md` and `claude/csp-enforce-plan-9-dec.md`.
+- **For the guide chat:** what a person sees differently in releases 16 to 20, in `claude/guide-notes-releases-16-to-20-10-dec.md`.
+- **Push to Jira and Azure DevOps:** a plan only, `claude/tracker-push-plan-10-dec.md`. Advice: still wait for a pilot that asks; then Jira Cloud first, a service account's token, and status read back by looking every few minutes.
+
+**Update, 10 December 2026 (night, round 2): the first chat's second list, nothing merged or released** (`claude/overnight-plan-round-2-9-dec.md`; report "Round 2" in `claude/overnight-first-chat-10-dec.md`). Each pull request stands on the one before.
+- **Merged into `next` on 10 December 2026 at 02:37 UTC as #368** (one squashed commit, `8fb5fb5`), which holds #342 and #354 to #366 below. Not released: they go out with the release that carries them.
+- **Item 0:** #345 merged into #342's branch; `journey-extract` keeps both imports.
+- **#354, server errors to the error monitor:**
+  - all five functions report an unexpected error (its kind and place only) to Sentry, once per kind and place an hour (`domain/site/serverErrors.ts`, `watchServer`);
+  - after the review of 10 December: a send gives up after about 3 seconds and answers the person (`withinTime`, `domain/site/withinTime.ts`, also on #342's look-up and send); an error's name is sent only when it reads as a class name, else "Unknown";
+  - nothing is sent until `SENTRY_DSN` is set;
+  - changes all five functions at a release.
+- **#357, the security read's fixes** (`claude/security-read-10-dec.md`, no High finding):
+  - a limit on invitation emails, 3 a day per address and 20 an hour per workspace (`domain/people/inviteLimit.ts`). Its migration was trialled rolled back on the live database (5 of 5 groups) and **applied on the owner's yes on 10 December 2026**, recorded as `20261210020152` (`supabase/migrations/20261210020152_invite_send_limit.sql`). `journey-invite` asks it from #357's release;
+  - plain words when an invitation email cannot be built;
+  - changes `journey-invite` at a release.
+- **#362, the roles, action by action:** the table is `claude/roles-by-action-10-dec.md`. No screen disagrees with the server. A browser test per role.
+- **#365, the first chat's screens when things go wrong:**
+  - one plain line each when the server cannot be reached, the session has ended, there is no access, or someone else changed it first (`domain/site/trouble.ts`, `troubleOf` in `journey/ui.tsx`);
+  - a board item's failed save shows inside its panel;
+  - the Supabase store tells "removed meanwhile" from "not allowed" (`refusedOrGone`);
+  - a test-build-only hook, `window.__avalaTrouble` (`journey/store/troubleForTests.ts`), kept out of the release by `scripts/check-no-stand-ins.mjs`.
+- **#366, accessibility and narrow windows:**
+  - axe and a 380-pixel check on every first-chat screen (`tests/e2e/reach.spec.ts`);
+  - the Board's five dialogs take focus, keep Tab inside and give it back (`useModalFocus`).
+- **#368, one word for each thing:**
+  - the glossary is `claude/glossary-10-dec.md`;
+  - the spelling the owner chose on 10 December 2026: "organization" and -ize, the international form, on every first-chat screen and the privacy, terms and security pages (their dates set by the release that carries it); stored fields such as `look.organisation` keep their names;
+  - "version" on the homepage, People and the approver's summary;
+  - a list whose versions cannot be read says "Approved", with no number.
+- **#377, Jira Cloud behind a switch that is off, awaiting the owner's decision** (`domain/workitems/tracker.ts`, `TRACKER_PUSH.on = false`):
+  - tested against a stand-in Jira only;
+  - its migration `20261210020000_tracker_links.sql` is a file only;
+  - no screen and no server function yet.
+- **The privacy page's Sentry line:** the owner's yes to the round 2 report's words; prepared on the branch `claude/release-commit-sentry-privacy` (on #368) for the own commit of the release that carries #354, which also sets the three pages' dates.
+- **Project docs, no pull request:**
+  - runbooks: the platform key, taking back a release, a migration gone wrong, restoring from backup, a person locked out;
+  - `claude/production-checklist-10-dec.md`, which replaces that of 18 November;
+  - `claude/enterprise-buyer-drafts-10-dec.md` (not published);
+  - `claude/user-guide-10-dec.md` (the guide up to the twentieth release, with the pictures to retake);
+  - `claude/packages-and-build-10-dec.md`: no advisory, nothing unused, so no removal pull request.
+
 **Update, 8 December 2026: the nineteenth release.** #313 to #316 and #320 to #324 are live (pull request #327, merge commit `084a48e` on `main`, merged by the review chat on the owner's yes at 15:53:40 UTC after its walk of preview 327, from `next` at `1a7e3d2`). It carries:
 - the hold-back rule (#313, `domain/ai/holdBack.ts`) and its doors in `journey-ai` and `journey-extract` (#314): card, bank account, identity and phone numbers, keys and passwords are held back before text goes to the AI provider, where recognised, and put back in the answer; names and email addresses are sent as typed;
 - the words (#315): the line under each box ending "…held back where recognised.", "Held back before sending: …" as a person types (counts only), and the privacy paragraph; and the same line under the call's notes box and Ask Avala's Ask and interview boxes (#320);
@@ -292,8 +417,8 @@ The map's single shape, the repeated look in the sources and the other small fau
 ### Small faults that need a change to the live server or database (ask first, one by one)
 
 - A failed extraction keeps no detail of what it had read.
-- Errors in the server functions are only in the Supabase logs, not in the error monitor.
-- The weekday email's link for open questions opens Documents (`domain/work/home.ts`, the stage of the questions need), which the "Assess" set-up does not have. Due before the first organisation on that set-up; `journey-notify` loads that file, so the fix changes the function at a release. Package 16 fixes My work's screen only (section 3g).
+- Errors in the server functions are only in the Supabase logs, not in the error monitor. A refused or out-of-credit platform key reaches the error monitor with #342 (in review, once `SENTRY_DSN` is set); every other error in a function is still in the logs only. Next step, advised: a catch around each function's handler that reports the error's kind and place, never its text, in its own pull request.
+- ~~The weekday email's link for open questions opens Documents, which the "Assess" set-up does not have.~~ Fixed by #252, released 27 November 2026 (the thirteenth release): the link carries `?gaps=all` and the page opens Closing the gaps where the process answers questions (`questionsLanding` in `domain/work/home.ts`); `tests/e2e/email-questions-link.spec.ts`.
 
 The weekday email's count, review comments in it and on My work, and the look in the sources shared by everyone are built (section 3b), in review.
 
@@ -301,7 +426,7 @@ The weekday email's count, review comments in it and on My work, and the look in
 
 | Feature | State |
 | --- | --- |
-| Push to Jira and Azure DevOps, with status coming back | Not built. The owner has not decided. Today: CSV export for both, CSV import from Jira. |
+| Push to Jira and Azure DevOps, with status coming back | Not built. The owner has not decided. Today: CSV export for both, CSV import from Jira. Plan only: `claude/tracker-push-plan-10-dec.md` (10 December 2026). |
 | Evidence pack for regulated clients | Built (section 3b, package 6), released. |
 | Documents without the assessment: "Document it as it is", and "how it will be built is already decided" | Built (section 3c, packages 8 and 9), released 17 November 2026. |
 | "Custom software" as an approach, with a solution design for an application | Not built. The owner decides later; larger than section 3c. |

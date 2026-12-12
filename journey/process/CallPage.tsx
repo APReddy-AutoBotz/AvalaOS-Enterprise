@@ -15,22 +15,25 @@ import { stagesForProcess } from '../../domain/plan/purpose.ts';
 import { GAPS_MARK, questionsLanding } from '../../domain/work/home.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
 import { buildBriefing } from '../../domain/meeting/briefing.ts';
-import { addNote, continueCall, editNote, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
-import { askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
-import { buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
+import { addNote, continueCall, editNote, meetingIsOver, mergeCalls, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
+import { askedList, askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
+import { askedNotListed, buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
 import { callAsked } from '../../domain/meeting/asked.ts';
 import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
-import { Button, CARD, cx, messageOf, Spinner } from '../ui.tsx';
+import { Button, CARD, cx, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { useModelEditor } from './useModelEditor.ts';
 import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { notMeasuredFor } from '../../domain/meeting/measured.ts';
+import { callMeasure, MEASURE_WORDS, measureFileName, measureJson, noteShown, type CallMeasure } from '../../domain/meeting/measure.ts';
 import { CallBriefing, type BriefingChoices } from './CallBriefing.tsx';
 import { CallPanel, type ReadStatus } from './CallPanel.tsx';
 import { CallReview } from './CallReview.tsx';
 import { useProcessChanged } from '../processChanged.ts';
-import { forgetCall, keepCall, loadCall, minuteLimitLine, readingsAfter, runEnd, runReading } from './callNotes.ts';
+import { aiDownAfter, aiDownWordsAfter, followOtherTab, forgetCall, keepCall, loadCall, withOtherTab, minuteLimitLine, readingsAfter, runEnd, runReading, runRest } from './callNotes.ts';
+import { restEstimate, roomForRest } from '../../domain/meeting/panel.ts';
+import { endReadOf, type EndRead } from '../../domain/meeting/readFailures.ts';
 
 const ZONE = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
 const nowIso = () => new Date().toISOString();
@@ -38,6 +41,15 @@ const nowIso = () => new Date().toISOString();
 interface Loaded {
   name: string; workspace: Workspace; model: ProcessModel; working: { id: string; seq: number } | null;
   sources: SourceRow[]; session: ReturnType<typeof readState> | null; myName: string;
+}
+
+/** The record as it stands now (the working draft, else the approved revision); null when it cannot be read. */
+async function readRecordNow(store: JourneyStore, processId: string): Promise<ProcessModel | null> {
+  try {
+    const revisions = await store.listRevisions(processId);
+    const current = revisions.find((r: RevisionRow) => r.state === 'working') ?? revisions.find((r: RevisionRow) => r.state === 'approved');
+    return current ? await store.getModel(current.id) : null;
+  } catch { return null; }
 }
 
 async function load(store: JourneyStore, processId: string, me: Me): Promise<Loaded | string> {
@@ -93,7 +105,18 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [call, setCallState] = React.useState<CallState | null>(() => loadCall(processId));
   const [view, setView] = React.useState<'unfinished' | 'briefing' | 'panel' | 'review' | 'saved'>(() => (loadCall(processId) ? 'unfinished' : 'briefing'));
   const [choices, setChoices] = React.useState<BriefingChoices>({ attendees: [], minutes: 30, arranged: { order: [], leftOut: [] }, own: [] });
-  const [readings, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
+  const [readingsAsRead, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
+  // Whether the workspace keeps notes away from the AI (domain/ai/keepFromAi.ts; night of 11 to 12 December 2026,
+  // block 1): read once for the page, a failed read counting as on, as the readings do (keptSources.ts). Until it is
+  // known, no reading starts. With it on, no reading is made, no microphone is offered, and the screens say why.
+  const [kept, setKept] = React.useState<boolean | null>(store.aiAvailable ? null : false);
+  React.useEffect(() => {
+    if (!store.aiAvailable) return;
+    let live = true;
+    store.getKeepFromAi(data.workspace.id).then(k => { if (live) setKept(k.on); }, () => { if (live) setKept(true); });
+    return () => { live = false; };
+  }, [store, data.workspace.id]);
+  const readings: Readings = kept ? 'kept' : readingsAsRead;
   const [status, setStatus] = React.useState<ReadStatus>(null);
   // Readings that failed in a row, and when the last good one ended (readiness plan 1.1); for this page only.
   const inRow = React.useRef(0);
@@ -104,9 +127,19 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [error, setError] = React.useState<string | null>(null);
   const [limited, setLimited] = React.useState<number | null>(null);
   const [noticeFailed, setNoticeFailed] = React.useState(false);
+  // How far the end reading read the notes, and the usual words when it failed because the AI is unavailable.
+  const [endRead, setEndRead] = React.useState<EndRead>('read');
+  const [endDown, setEndDown] = React.useState<string | null>(null);
+  // The record as it stands at End, read again (readiness plan 1.5): a question someone answered since is not ticked.
+  const [recordNow, setRecordNow] = React.useState<ProcessModel | null>(null);
+  // Past 60 questions (readiness plan 5.4): what the end reading read, so "Read the other N" reads the rest.
+  const [rest, setRest] = React.useState<{ keys: Set<string>; left: number; read: number; tokens: number } | null>(null);
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
+  // The "Call measure" as saved, for its download after Save (numbers only, domain/meeting/measure.ts).
+  const [savedMeasure, setSavedMeasure] = React.useState<CallMeasure | null>(null);
+  const savedStart = React.useRef<string | null>(null);
   const latest = React.useRef<CallState | null>(call);
   const reading = React.useRef(false);
 
@@ -118,6 +151,15 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     setCallState(next);
     keepCall(next);
   }, []);
+
+  // A call open in two tabs: the other tab's notes join this one as it keeps them (overnight plan, round 2).
+  React.useEffect(() => followOtherTab(processId, theirs => {
+    const cur = latest.current;
+    if (!cur || cur.startedAt !== theirs.startedAt || Date.parse(theirs.changedAt) <= Date.parse(cur.changedAt)) return;
+    const next = mergeCalls(cur, theirs);
+    latest.current = next;
+    setCallState(next);
+  }), [processId]);
 
   // The briefing, from the call's own choices once one is running, else from the briefing's.
   const using = call ? { attendees: call.attendees, minutes: call.minutes, arranged: call.arranged, own: call.own } : choices;
@@ -139,25 +181,28 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   // The minute readings: due when a note is added and a minute has passed, at once while the panel is checking.
   const read = React.useCallback(async (manual: boolean) => {
     const s = latest.current;
-    if (!s || reading.current || readings !== 'ok') return;
+    if (!s || reading.current || readings !== 'ok' || kept === null) return;
     const at = nowIso();
     if (!readingDue(s, at, manual, { list, triage })) return;
     reading.current = true;
     setStatus({ kind: 'reading' });
     let failed: unknown = null;
+    // The AI-unavailable words from whichever of the reading's calls met them (both meet the same key in use).
+    let downSeen: string | null = null;
     try {
       // The Discovery session is read again before each reading, so a question asked there in another tab counts.
       const session = await store.getDiscoverySession(processId).catch(() => null);
       const askedNow = session ? callAsked(model, readState(session.state)) : ctx.asked;
-      const apply = await runReading(store, data.workspace.id, s, { ...ctx, asked: askedNow, now: at, at: nowIso }, e => { failed = failed ?? e; });
+      const apply = await runReading(store, data.workspace.id, s, { ...ctx, asked: askedNow, now: at, at: nowIso }, e => { failed = failed ?? e; downSeen = downSeen ?? aiDownAfter(e); });
       setCall(apply);
       const stop = failed ? readingsAfter(failed) : null;
       if (stop) setReadings(stop);
       const minute = failed ? minuteLimitLine(failed) : null;
+      const down = minute ? null : downSeen;
       const at2 = nowIso();
       if (failed) inRow.current += 1; else { inRow.current = 0; lastGood.current = at2; }
       const row = { inRow: inRow.current, lastGood: lastGood.current };
-      setStatus(minute ? { kind: 'minute', line: minute, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
+      setStatus(minute ? { kind: 'minute', line: minute, ...row } : down ? { kind: 'down', line: down, ...row } : failed ? { kind: 'failed', ...row } : { kind: 'read', at: at2 });
     } finally { reading.current = false; }
   }, [store, data.workspace.id, readings, list, triage, ctx.asked, model, setCall]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -175,6 +220,13 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     return () => window.removeEventListener('beforeunload', warn);
   }, [view]);
 
+  const downloadMeasure = (m: CallMeasure, startedAt: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([measureJson(m)], { type: 'application/json;charset=utf-8' }));
+    a.download = measureFileName({ startedAt });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const download = () => {
     const s = latest.current;
     if (!s) return;
@@ -193,37 +245,64 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     latest.current = s; setCallState(s); keepCall(s); setView('panel');
   };
   const end = async () => {
-    const s = latest.current;
+    const s = latest.current ? withOtherTab(latest.current) : null;
     if (!s) return;
     setBusy(true); setError(null);
     try {
-      if (readings === 'ok') {
+      setRecordNow(await readRecordNow(store, processId));
+      if (readings === 'ok' && kept === false) {
         let failed: unknown = null;
-        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; });
+        let down: string | null = null;
+        const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
         latest.current = r.call; setCallState(r.call); keepCall(r.call);
         setLimited(r.total > r.read ? r.read : null);
+        setRest(r.total > r.read ? { keys: new Set(r.keys), left: r.total - r.read, read: r.read, tokens: Math.max(0, r.call.use.tokens - s.use.tokens) } : null);
         setNoticeFailed(r.noticeFailed);
+        setEndRead(endReadOf(r.endFailed));
+        setEndDown(down);
         const stop = failed ? readingsAfter(failed) : null;
         if (stop) setReadings(stop);
       } else {
+        // No reading could run: the month's allowance is used up, or the workspace keeps notes away from the AI (the
+        // demo, with no AI, has its own line).
+        setEndRead(endReadOf(null, readings !== 'noAi'));
+        setEndDown(null);
         const ended = { ...s, endedAt: nowIso(), changedAt: nowIso() };
         latest.current = ended; setCallState(ended); keepCall(ended);
       }
       setEnding(false); setView('review');
     } finally { setBusy(false); }
   };
-  const save = async (choice: SaveChoice) => {
+  const readRest = async () => {
     const s = latest.current;
+    if (!s || !rest || readings !== 'ok' || kept !== false) return;
+    setBusy(true); setError(null);
+    try {
+      let failed: unknown = null;
+      let down: string | null = null;
+      const r = await runRest(store, data.workspace.id, s, { model, list, triage, at: nowIso() }, rest.keys, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
+      latest.current = r.call; setCallState(r.call); keepCall(r.call);
+      const read = rest.read + r.read;
+      setLimited(r.left > 0 ? read : null);
+      setRest(r.left > 0 ? { keys: new Set([...rest.keys, ...r.keys]), left: r.left, read, tokens: rest.tokens + Math.max(0, r.call.use.tokens - s.use.tokens) } : null);
+      if (r.endFailed.failed) setEndRead('partly');
+      if (down) setEndDown(down);
+      const stop = failed ? readingsAfter(failed) : null;
+      if (stop) setReadings(stop);
+    } finally { setBusy(false); }
+  };
+  const save = async (choice: SaveChoice) => {
+    const s = latest.current ? withOtherTab(latest.current) : null;
     if (!s) return;
     setBusy(true); setError(null);
-    const rctx = { model, list, triage, timeZone: ZONE };
+    const rctx = { model, list, triage, timeZone: ZONE, recordNow };
     try {
       // The notes are kept as a source first, then the one edit (domain/meeting/save.ts); a retry reuses that source.
       const r = await saveCall({
         s, review: buildReview(s, rctx), choice, ctx: rctx, takenKeys: data.sources.map(x => x.key), keptKey: savedKey,
         by: { id: me.id, name: data.myName }, endedAt: s.endedAt ?? nowIso(), at: nowIso(), date: day(s.startedAt, ZONE),
       }, {
-        addSource: async src => { await store.addSource(processId, { key: src.key, title: src.title, fileName: '', format: 'txt', kind: src.kind, segments: src.segments, inferred: false, warnings: [], byteSize: src.byteSize }); },
+        addSource: async src => { await store.addSource(processId, { key: src.key, title: src.title, fileName: src.fileName ?? '', format: 'txt', kind: src.kind, segments: src.segments, inferred: false, warnings: [], byteSize: src.byteSize }); },
         apply: async (op, summary) => {
           // The record as saved: the editor's own state is not yet updated inside this handler.
           let after: ProcessModel | null = null;
@@ -233,6 +312,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       });
       if (r.key) setSavedKey(r.key);
       if (r.ok === false) { setError(r.error); return; }
+      savedStart.current = s.startedAt;
+      setSavedMeasure(callMeasure(s, { review: buildReview(s, rctx), ticked: choice.ticked, saved: true, provider, at: nowIso() }));
       forgetCall(processId); latest.current = null; setCallState(null);
       setResult(meetingResult(r.before, r.after));
       setRecorded(r.counts);
@@ -255,11 +336,11 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
     <CallPanel process={data.name} modelName={model.meta.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
-      voice={voiceProps(voice, store, data.workspace.id)}
+      voice={readings === 'kept' ? {} : voiceProps(voice, store, data.workspace.id)}
       actions={{
         addNote: (text, speaker, spoken) => {
           const s = latest.current!;
@@ -277,6 +358,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         readNow: () => void read(true),
         end: () => setEnding(true),
         download,
+        shown: sug => setCall(s => noteShown(s, sug, nowIso())),
+        meetingOver: () => setCall(s => meetingIsOver(s, nowIso())),
       }} />
     {ending && (
       <div role="dialog" aria-modal="true" aria-label={W.endCall} className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4">
@@ -292,10 +375,12 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   </>);
 
   if (view === 'review' && call) {
-    const review = buildReview(call, { model, list, triage, timeZone: ZONE });
+    const review = buildReview(call, { model, list, triage, timeZone: ZONE, recordNow });
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
-    const shown = error && editor.error ? `${error} ${editor.error}` : error;
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} />);
+    const shown = error && editor.error ? `${error} ${troubleOf(new Error(editor.error))}` : error;
+    const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
+    const askedOnly = readings === 'kept' ? askedNotListed(review, askedList(call, list, triage)) : [];
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} kept={readings === 'kept'} askedOnly={askedOnly} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
 
   return shell(
@@ -308,8 +393,10 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       <div className="flex flex-wrap gap-2 pt-2">
         <Button variant="secondary" onClick={onOpenFiles}>{W.sendFiles}</Button>
         <Button variant="secondary" onClick={onReadIntoDraft}>{W.readIntoDraft}</Button>
+        {savedMeasure && <Button variant="secondary" onClick={() => downloadMeasure(savedMeasure, savedStart.current ?? nowIso())} aria-describedby="call-measure-help" data-testid="download-measure">{MEASURE_WORDS.button}</Button>}
         <Button variant="ghost" onClick={() => window.close()}>{W.closeWindow}</Button>
       </div>
+      {savedMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
     </section>);
 }
 

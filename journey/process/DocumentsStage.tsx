@@ -12,12 +12,16 @@ import { buildBrd } from '../../domain/docs/brd.ts';
 import { buildPdd } from '../../domain/docs/pdd.ts';
 import { toMarkdown } from '../../domain/docs/markdown.ts';
 import { docShort, type Block, type Cell, type DocTree, type DocType } from '../../domain/docs/tree.ts';
+import { figureSlices, pictureScale } from '../../domain/docs/figureSlices.ts';
 import type { JourneyStore, RevisionRow, SourceRow } from '../store/types.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import { buildEvidence } from '../../domain/docs/evidence.ts';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { StatusBadge } from './widgets.tsx';
+import { SaveConflict } from './SaveConflict.tsx';
+import { CHANGED_MEANWHILE, THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
+import { StoreError } from '../store/types.ts';
 import { GapsAssistant } from './GapsAssistant.tsx';
 import { useOpenGaps, type GapsMode } from './openGaps.ts';
 import { useQuestionPlan } from './sourceLook.ts';
@@ -124,19 +128,31 @@ function BlockView({ b }: { b: Block; key?: React.Key }) {
   }
 }
 
-/** SVG maps drawn to PNG through a canvas, at twice their size, for the Word file. */
-async function svgToPng(svg: string, width: number, height: number): Promise<string> {
+/**
+ * SVG maps drawn to PNG through a canvas for the Word file, larger than the map for sharpness (`pictureScale`): one
+ * picture when the map fits a page, else one a page (`figureSlices`), so a big process's map is readable and never
+ * taller than a canvas can be.
+ */
+async function svgToPngs(svg: string, width: number, height: number): Promise<{ png: string; height: number }[]> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('The map could not be drawn.')); i.src = url; });
-    const canvas = Object.assign(document.createElement('canvas'), { width: width * 2, height: height * 2 });
-    const ctx = canvas.getContext('2d')!;
-    ctx.scale(2, 2); ctx.drawImage(img, 0, 0, width, height);
-    return canvas.toDataURL('image/png');
+    const slices = figureSlices({ svg, width, height });
+    const k = pictureScale(slices.length);
+    return slices.map(sl => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(width * k), height: Math.round(sl.height * k) });
+      const ctx = canvas.getContext('2d')!;
+      ctx.scale(k, k); ctx.drawImage(img, 0, sl.top, width, sl.height, 0, 0, width, sl.height);
+      return { png: canvas.toDataURL('image/png'), height: sl.height };
+    });
   } finally { URL.revokeObjectURL(url); }
 }
 async function withPngFigures(doc: DocTree): Promise<DocTree> {
-  const sections = await Promise.all(doc.sections.map(async s => ({ ...s, blocks: await Promise.all(s.blocks.map(async b => (b.kind === 'figure' ? { ...b, png: await svgToPng(b.svg, b.width, b.height).catch(() => undefined) } : b))) })));
+  const drawn = async (b: Extract<Block, { kind: 'figure' }>): Promise<Block> => {
+    const pngs = await svgToPngs(b.svg, b.width, b.height).catch(() => []);
+    return pngs.length === 1 ? { ...b, png: pngs[0]!.png } : pngs.length ? { ...b, pngs } : b;
+  };
+  const sections = await Promise.all(doc.sections.map(async s => ({ ...s, blocks: await Promise.all(s.blocks.map(b => (b.kind === 'figure' ? drawn(b) : b))) })));
   return { ...doc, sections };
 }
 
@@ -260,7 +276,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       const doc = buildEvidence({
         ...input, revNo: current?.revNo ?? 0,
         revisions: evidenceRecord.revisions.map(r => ({ revNo: r.revNo, state: r.state, createdAt: r.createdAt, approvedAt: r.approvedAt, approvedBy: r.approvedBy ?? null })),
-        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived })),
+        allSources: sources.map(s => ({ key: s.key, title: s.title, kind: FORMAT_LABEL[s.format] ?? '', createdAt: s.createdAt, passages: s.segmentCount, archived: s.archived, fileName: s.fileName })),
         proposals: evidenceRecord.proposals, boardStatus: evidenceRecord.boardStatus, testEdits, comments, history: evidenceRecord.history,
         names: Object.fromEntries(members.map(m => [m.userId, m.name])),
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.
@@ -351,21 +367,38 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   const [showChanges, setShowChanges] = React.useState(false);
   const review = built ? Object.values<SectionStatus>(built.status).filter(s => s.state === 'needs_review').length : 0;
 
-  const saveEdit = async (sectionKey: string, html: string, hash: string) => {
+  // Two people at once (block 1 of 10 December): a save names when the section's edit was last written, as read.
+  const readAtOf = (sectionKey: string) => edits.find(x => x.docType === type && x.sectionKey === sectionKey)?.updatedAt ?? null;
+  const [conflict, setConflict] = React.useState<{ sectionKey: string; html?: string; hash?: string; theirs: SectionEdit | null; removing?: boolean } | null>(null);
+  const refusedMeanwhile = (x: unknown) => x instanceof StoreError && x.code === CHANGED_MEANWHILE;
+  const showTheirs = async (c: { sectionKey: string; html?: string; hash?: string; removing?: boolean }) => {
+    const now = await store.listDocumentEdits(processId).catch(() => null);
+    if (now) setEdits(now);
+    setConflict({ ...c, theirs: (now ?? []).find(x => x.docType === type && x.sectionKey === c.sectionKey) ?? null });
+  };
+  const saveEdit = async (sectionKey: string, html: string, hash: string, readAt = readAtOf(sectionKey)) => {
     setEditBusy(true); setError(null);
     try {
       const e = makeEdit(type, sectionKey, html, hash);
-      await store.saveDocumentEdit(processId, e);
-      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), e]);
+      const at = await store.saveDocumentEdit(processId, e, readAt);
+      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
       setEditing(null);
-    } catch (x) { setError(x instanceof EditError ? x.message : messageOf(x)); } finally { setEditBusy(false); }
+      setConflict(null);
+    } catch (x) {
+      if (refusedMeanwhile(x)) await showTheirs({ sectionKey, html, hash });
+      else setError(x instanceof EditError ? x.message : messageOf(x));
+    } finally { setEditBusy(false); }
   };
-  const takeUpdate = async (sectionKey: string) => {
+  const takeUpdate = async (sectionKey: string, readAt = readAtOf(sectionKey)) => {
     setError(null);
     try {
-      await store.removeDocumentEdit(processId, type, sectionKey);
+      await store.removeDocumentEdit(processId, type, sectionKey, readAt);
       setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)));
-    } catch (x) { setError(messageOf(x)); }
+      setConflict(null);
+    } catch (x) {
+      if (refusedMeanwhile(x)) await showTheirs({ sectionKey, removing: true });
+      else setError(messageOf(x));
+    }
   };
 
   const [wordBusy, setWordBusy] = React.useState(false);
@@ -405,7 +438,14 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   return (
     <div className="space-y-5">
       <style>{PRINT_CSS}</style>
-      <ErrorNote message={error ?? editor.error} />
+      <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
+      {conflict && (
+        <SaveConflict theirsLabel={conflict.theirs ? THEIRS_WORDS.section : THEIRS_WORDS.removedSection} busy={editBusy}
+          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs?.updatedAt ?? null) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs?.updatedAt ?? null))}
+          onTakeTheirs={() => { setConflict(null); setEditing(null); }}>
+          {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: conflict.theirs.html }} />}
+        </SaveConflict>
+      )}
       {toAnswer && (toAnswer.now.length + toAnswer.found.length + toAnswer.wait.length > 0 || toAnswer.counts.alreadyKnown > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4" data-testid="gaps-banner">
           <p className="text-sm text-amber-950"><span className="font-semibold">{nowHeading(toAnswer)}</span>. {planSummary(toAnswer)}</p>

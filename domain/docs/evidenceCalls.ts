@@ -6,7 +6,7 @@
 // stored for it and nothing is sent to AI. People on the call are counted by kind, never named; who saved the call is
 // the name in the title, never an email address.
 import type { ProcessModel } from '../processModel/types.ts';
-import { readCallNotesTitle, readCallSummary, callMinutes, type CallLine } from '../meeting/words.ts';
+import { readCallNotesTitle, readCallSourceFacts, readCallSummary, callMinutes, type CallLine } from '../meeting/words.ts';
 import { answerParts } from './answeredQuestions.ts';
 import type { Cell, DocBuilder } from './tree.ts';
 
@@ -15,7 +15,7 @@ const missing = (): Cell => ({ text: NOT_RECORDED, missing: true });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A source as the pack lists it. */
-export interface CallSourceRow { key: string; title: string; createdAt: string; archived: boolean }
+export interface CallSourceRow { key: string; title: string; createdAt: string; archived: boolean; /** What the notes keep about the call (`callSourceFacts`); empty for calls saved before 10 December 2026. */ fileName?: string }
 
 /** One call, read from the record. */
 export interface CallBlock {
@@ -29,6 +29,10 @@ export interface CallBlock {
   minutes: number;
   /** What History's line for its Save said; null when no line names these notes. */
   line: CallLine | null;
+  /** What was planned and who took part: kept with the notes, else read from History's line; null when neither says. */
+  facts: string | null;
+  /** The notes say Save recorded nothing in the process, so no History line is expected. */
+  nothingRecorded: boolean;
   /**
    * Questions this call answered or left with someone, as the record stands now. Null when the record cannot tell:
    * the call has no quoted answer, so no time to tie by, and the record holds what only a time could tie to it
@@ -59,7 +63,7 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
   const answered = new Map<string, number>(), left = new Map<string, number>(), times = new Map<string, Set<string>>();
   const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
   const onCall = (how: string | undefined) => how === undefined || how === 'call';
-  const rest: { at: string | undefined; kind: 'answered' | 'left' }[] = [];
+  const rest: { at: string | undefined; kind: 'answered' | 'left'; onCall: boolean }[] = [];
 
   for (const q of m.openQuestions) {
     if (q.status === 'answered' && onCall(q.answeredHow)) {
@@ -67,13 +71,15 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
       if (from && keys.has(from)) {
         add(answered, from);
         if (q.answeredAt) { const t = times.get(from) ?? new Set<string>(); t.add(q.answeredAt); times.set(from, t); }
-      } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered' });
-    } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left' });
+      } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered', onCall: true });
+    } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left', onCall: q.answeredHow === 'call' });
   }
   let untied = 0, untiedLeft = 0;
   for (const r of rest) {
     const byTime = r.at ? [...times].filter(([, t]) => t.has(r.at!)).map(([k]) => k) : [];
-    const key = byTime.length === 1 ? byTime[0] : r.kind === 'answered' && found.length === 1 ? found[0]!.s.key : null;
+    // With only one call, what a call recorded is that call's: an answer, and since block 2 of 10 December 2026 a
+    // question left with someone whose record says a call left it.
+    const key = byTime.length === 1 ? byTime[0] : r.onCall && found.length === 1 ? found[0]!.s.key : null;
     if (key) add(r.kind === 'answered' ? answered : left, key);
     else if (r.kind === 'answered') untied++;
     else untiedLeft++;
@@ -81,12 +87,27 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
 
   // A call with no time to tie by cannot be given what only a time could tie to it: its count is not told.
   const noTime = (key: string) => !times.get(key)?.size;
-  const calls = found.map(({ s, t }) => ({
+  // History's line names the notes by their title. A Save that recorded nothing writes no line, so it never takes
+  // one; and where two calls that wrote a line share a title (both saved within the same minute, night 2), a line
+  // could be either's, so neither takes one unless their lines say the same.
+  const needsLine = found.filter(x => !readCallSourceFacts(x.s.fileName)?.nothingRecorded);
+  const lineFor = (title: string): CallLine | null => {
+    const same = lines.filter(l => l.notes === title);
+    if (needsLine.filter(x => x.s.title === title).length <= 1) return same[0] ?? null;
+    return same.length && same.every(l => JSON.stringify(l) === JSON.stringify(same[0])) ? same[0]! : null;
+  };
+  const calls = found.map(({ s, t }) => {
+    const kept = readCallSourceFacts(s.fileName);
+    const line = kept?.nothingRecorded ? null : lineFor(s.title);
+    return {
     key: s.key, title: s.title, archived: s.archived, by: t.by, day: t.day, start: t.start, end: t.end, minutes: callMinutes(t.start, t.end),
-    line: lines.find(l => l.notes === s.title) ?? null,
+    line,
+    facts: kept?.facts ?? line?.facts ?? null,
+    nothingRecorded: Boolean(kept?.nothingRecorded),
     answered: noTime(s.key) && untied ? null : answered.get(s.key) ?? 0,
     left: noTime(s.key) && untiedLeft ? null : left.get(s.key) ?? 0,
-  }));
+  };
+  });
   return { calls, untied };
 }
 
@@ -95,8 +116,12 @@ export const CALLS_WORDS = {
   title: 'Calls',
   intro: (answeredSection: string) => `Each call whose notes were saved: when it was, who saved it, what was planned and who took part, and what it recorded. The answers themselves are listed under "Questions answered" (section ${answeredSection}). Times are as the person who saved the call wrote them, on their own clock. People on a call are counted by kind, never named.`,
   none: 'No call\'s notes were saved.',
+  /** Save had nothing to record in the process: the notes were kept, and no edit was written. */
+  nothingRecorded: 'Nothing in the process; the notes were kept as a source',
   saveCounts: (l: CallLine) => `${plural(l.answers, 'answer')}, ${plural(l.kept, 'question')} kept open, ${l.left} left with someone, ${plural(l.wanted, 'change')} wanted kept`,
   notTold: 'Cannot be told from the record: no answer quotes this call\'s notes, so nothing ties to it by time',
+  /** Save's count of answers and the record's differ (the review chat's walk of 10 December 2026). */
+  differ: (saved: number, held: number) => `Save counted ${plural(saved, 'answer')}; the record now shows ${plural(held, 'question')} answered on this call. They can differ: Save also counts a choice or a figure picked on the call, which the process keeps without a question; an answer may since have been changed or its question reopened; and an answer read later from this call's notes counts here too.`,
   untied: (n: number) => `${plural(n, 'answer')} recorded from a call could not be tied to one call: they quote no note, and share no time with a call's other answers. They are listed under "Questions answered".`,
 };
 
@@ -117,10 +142,11 @@ export function callsSection(b: DocBuilder, number: string, answeredSection: str
       ['When', `${c.day}, ${c.start} to ${c.end} (${plural(c.minutes, 'minute')})`],
       ['Saved by', savedBy(c.by)],
       ['Notes', `${c.key}${c.archived ? ', archived' : ''}`],
-      ['Planned, and who took part', c.line?.facts ? c.line.facts : missing()],
-      ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : missing()],
+      ['Planned, and who took part', c.facts ?? missing()],
+      ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : c.nothingRecorded ? CALLS_WORDS.nothingRecorded : missing()],
       ['Answered on this call, as the record stands', told(c.answered)],
       ['Left with someone on this call, as the record stands', told(c.left)],
+      ...(c.line && c.answered !== null && c.line.answers !== c.answered ? [['Why the two answer counts differ', CALLS_WORDS.differ(c.line.answers, c.answered)] as [string, string]] : []),
     ]);
   }
   if (untied) b.paragraph(CALLS_WORDS.untied(untied));

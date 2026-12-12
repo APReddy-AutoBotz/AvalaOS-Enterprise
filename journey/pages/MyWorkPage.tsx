@@ -17,7 +17,7 @@ import { roleOf } from '../../domain/people/roles.ts';
 import { asksQuestions, commentNeeds, homeSummary, itemsFor, needsByProcess, needsFor, openOn, processesFor, questionsLanding, type Need, type Person } from '../../domain/work/home.ts';
 import { cardTotals } from '../../domain/assess/portfolio.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
-import { Button, CARD, cx, EmptyState, ErrorNote, messageOf, PageHead, Spinner, Tag, TypeGlyph } from '../ui.tsx';
+import { Button, CARD, cx, EmptyState, ErrorNote, troubleOf, PageHead, Spinner, Tag, TypeGlyph } from '../ui.tsx';
 import { has, stagesFor } from '../../domain/workspace/modules.ts';
 import { openGaps } from '../process/openGaps.ts';
 import { loadProcessFacts, versionRows, type LoadedFacts } from '../processFacts.ts';
@@ -59,14 +59,15 @@ export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneySt
           // The lines the figures are measured against; the defaults apply when they cannot be read.
           assess ? store.getSettings(workspace.id).then(r => r.settings).catch(() => undefined) : Promise.resolve(undefined),
         ]);
-        const items = (await Promise.all(projects.map(p => store.listWorkItems(p.id)))).flat();
+        // The person's own board items only (round 3 of 11 to 12 December 2026), where it read every item of every board.
+        const items = userId ? await store.listOwnWorkItems(projects.map(p => p.id), userId) : [];
         const versions = assess ? await versionRows(store, workspace.id) : new Map();
         const facts = await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
         if (live) setData({ facts, items, names: new Map(members.map(m => [m.userId, m.name])) });
-      } catch (e) { if (live) setError(messageOf(e)); }
+      } catch (e) { if (live) setError(troubleOf(e)); }
     })();
     return () => { live = false; };
-  }, [store, workspace.id, assess, board]);
+  }, [store, workspace.id, assess, board, userId]);
 
   if (error) return <div><PageHead eyebrow={eyebrow} title="My work" /><div className="mt-6"><ErrorNote message={error} /></div></div>;
   if (!data) return <div><p className="text-[13px] font-medium text-slate-500">{eyebrow}</p><Spinner /></div>;

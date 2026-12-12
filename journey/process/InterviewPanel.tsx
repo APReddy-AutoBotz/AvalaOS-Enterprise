@@ -24,11 +24,14 @@ import { earlierAnswers } from '../../domain/questions/ways.ts';
 import { useModelEditor } from './useModelEditor.ts';
 import { previewImpact, useImpactContext } from './ImpactNote.tsx';
 import { announceProcessChanged } from '../processChanged.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, ErrorNote, messageOf } from '../ui.tsx';
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { buildAnswer, namedChoice } from '../../domain/questions/answer.ts';
 import { emptyNamed, NamedChoice, takesNamed, type NamedValue } from './NamedChoice.tsx';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, keptVoiceProps, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 
 type Phase =
   | { kind: 'answer'; attempt: 1 | 2; first: string; followUp?: string }
@@ -47,8 +50,11 @@ export function InterviewPanel({ store, process, workspace, model, working, star
   onAnswerSeveral?: () => void;
 }) {
   const voice = useVoice(store, workspace.id);
+  // The workspace keeps a person's words from the AI: the answer is not read here, and the tab says so up front
+  // (night of 11 to 12 December 2026, block 1).
+  const kept = useKeptOn(store, workspace.id) === true;
   const canEdit = workspace.role !== 'viewer';
-  const editor = useModelEditor(store, process.id, { model, working }, () => announceProcessChanged(process.id));
+  const editor = useModelEditor(store, process.id, { model, working }, () => announceProcessChanged(process.id), { plainFailures: true });
   const ctx = useImpactContext(store, process.id, process.workspaceId, editor.lastChange?.at);
   // The first list (part D): only what people must answer is asked first; what the sources answer is
   // offered to confirm; what can wait comes after, when the person goes on.
@@ -89,7 +95,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
         </Button>
       )}
       {showFound && <div className="mt-3"><FoundAnswers processId={process.id} model={editor.model} items={t.items} found={found} canEdit={canEdit} onApply={(op, summary) => editor.apply(op, summary)} /></div>}
-      {canEdit && store.aiAvailable && onAnswerSeveral && (
+      {canEdit && store.aiAvailable && !kept && onAnswerSeveral && (
         <button type="button" onClick={onAnswerSeveral} data-testid="interview-several"
           className="mt-2 block text-sm font-semibold text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4">Answer several from notes or a transcript</button>
       )}
@@ -163,7 +169,7 @@ export function InterviewPanel({ store, process, workspace, model, working, star
       if (reading.kind === 'followUp') { setText(''); setPhase({ kind: 'answer', attempt: 2, first: said, followUp: reading.question }); }
       else setPhase({ kind: 'read', reading, attempt, first: said });
     } catch (x) {
-      setError(x instanceof StoreError && x.status === 501 ? SERVER : messageOf(x));
+      setError(x instanceof StoreError && x.status === 501 ? SERVER : troubleWords(x));
       setPhase({ kind: 'answer', attempt, first });
     }
   };
@@ -195,14 +201,20 @@ export function InterviewPanel({ store, process, workspace, model, working, star
         </div>
       )}
 
-      {canEdit && (phase.kind === 'answer' || phase.kind === 'saved') && (
+      {canEdit && kept && (phase.kind === 'answer' || phase.kind === 'saved') && (
+        <div className="mt-4 space-y-3">
+          <KeptLine line={KEPT_LINES.interview} testId="kept-interview" />
+          <Button type="button" variant="ghost" onClick={skip}>Skip</Button>
+        </div>
+      )}
+      {canEdit && !kept && (phase.kind === 'answer' || phase.kind === 'saved') && (
         <form className="mt-4 space-y-3" onSubmit={e => { e.preventDefault(); read(phase.kind === 'answer' ? phase.attempt : 1, phase.kind === 'answer' ? phase.first : ''); }}>
           {phase.kind === 'answer' && phase.followUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="interview-follow-up">{phase.followUp}</p>}
           <label htmlFor="interview-answer" className="block text-sm font-medium text-slate-700">Your answer, in your own words</label>
           {/* Typed, or spoken (owner, 24 November 2026): the words go into the box; nothing is read until "Read my answer". */}
           {/* The line under the box (#311's follow-up): where the answer is read by the AI, not in the demo. */}
           <AnswerBox id="interview-answer" label="Your answer, in your own words" value={text} onChange={setText} onSpoken={() => setSpoken(true)} rows={3} maxLength={INTERVIEW_LIMITS.answer}
-            sent={store.aiAvailable && store.kind !== 'demo'} placeholder="Type, or press the microphone and speak" {...voiceProps(voice, store, workspace.id)} />
+            sent={store.aiAvailable && store.kind !== 'demo'} placeholder="Type, or press the microphone and speak" {...keptVoiceProps(kept, voiceProps(voice, store, workspace.id))} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="accent">Read my answer</Button>
             <Button type="button" variant="ghost" onClick={skip}>Skip</Button>

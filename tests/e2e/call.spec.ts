@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
+import { PLATFORM_UNAVAILABLE } from '../../domain/ai/refused.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -73,6 +74,18 @@ async function addNote(call: Page, text: string) {
   await box.fill(text);
   await box.press('Enter');
   await expect(call.getByTestId('notes')).toContainText(text);
+}
+
+/**
+ * Downloads the "Call measure" from the page and reads it: numbers only, so it must hold no note's words, no question,
+ * no name and no email address (tranche 3, domain/meeting/measure.ts).
+ */
+async function measureFile(call: Page): Promise<any> {
+  const [file] = await Promise.all([call.waitForEvent('download'), call.getByTestId('download-measure').click()]);
+  expect(file.suggestedFilename()).toMatch(/^call-measure-\d{4}-\d{2}-\d{2}\.json$/);
+  const text = fs.readFileSync((await file.path())!, 'utf8');
+  for (const never of [NOTE, MATCH, FIRST, SECOND, THIRD, 'Meera', '@', 'item:', 'said:']) expect(text).not.toContain(never);
+  return JSON.parse(text);
 }
 
 test('the briefing: for each kind of person and length, in order, with the agenda holding the questions only', async ({ page, context }) => {
@@ -180,8 +193,21 @@ test('a whole call: notes, a reading, Ask next, the end reading and the review; 
   await expect(review.getByTestId('notes-kept')).toContainText('Call notes');
   expect(await written(call)).toBe(before);
 
+  // The "Call measure" from the review (tranche 3): numbers only, as the review stands; nothing is written.
+  const fromReview = await measureFile(call);
+  expect(fromReview.review).toMatchObject({ ticked: 1, leftWithSomeone: 1, saved: false });
+  expect(fromReview.review.answersFound).toBeGreaterThanOrEqual(1);
+  expect(fromReview.counts).toMatchObject({ asked: 1, skipped: 1, leftWithSomeone: 1 });
+  expect(fromReview.suggestions.length).toBeGreaterThanOrEqual(3);
+  expect(fromReview.suggestions[0]).toMatchObject({ n: 1, from: 'list', asked: true, sinceNoteSeconds: null, notesBefore: 0 });
+  expect(fromReview.suggestions[0].question).toMatch(/^[a-z]+ #1$/);
+  expect(fromReview.notes).toMatchObject({ count: 1 });
+  expect(await written(call)).toBe(before);
+
   await review.getByTestId('save-call').click();
   await expect(call.getByTestId('call-saved')).toContainText('Saved: 1 answer recorded, 1 left with someone.');
+  // And after Save, with the ticks saved.
+  expect((await measureFile(call)).review).toMatchObject({ ticked: 1, saved: true });
 
   // One source, the call's notes; one edit, with History's line; the role recorded on the match; the call forgotten.
   const after = await memory(call);
@@ -435,6 +461,260 @@ test('the fallback lines: a failed reading, the minute limit and the month\'s al
   await expect(panel.getByTestId('panel-line')).toContainText('This workspace has used its AI allowance for the month', { timeout: 20_000 });
   await expect(panel.getByRole('button', { name: 'Read now' })).toHaveCount(0);
   await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+});
+
+// The review chat's walk of preview 340 (9 December 2026, the platform key out of credit): an unavailable AI is said in
+// the usual words, never "tries again with your next note"; a review after a failed end reading never says the notes
+// answered nothing; and a call saved with nothing ticked still records what was planned and who took part.
+test('the AI unavailable: the usual words in the panel and the review; Save with nothing ticked keeps the call\'s facts with its notes', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const noCredit = { standInError: { status: 429, code: 'KEY_NO_CREDIT', message: PLATFORM_UNAVAILABLE } };
+  // Every reading meets the key out of credit: the minute reading, then the end's answer call (noticing has none).
+  await withStandIns(context, { answerFromNotes: Array(10).fill(noCredit), discoveryQuestions: Array(4).fill(noCredit) });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const before = await written(call);
+  const panel = await startPanel(call);
+
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText(PLATFORM_UNAVAILABLE, { timeout: 20_000 });
+  await expect(panel.getByTestId('read-status')).not.toContainText('tries again with your next note');
+  await expect(panel.getByTestId('panel-line')).toHaveText('The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.');
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+  // A second failure in a row: the reason is known, so the usual words stay and no count of failures is added.
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await panel.getByRole('button', { name: 'Read now' }).click();
+  await expect.poll(async () => (await standInLog(call)).filter(c => c.task === 'answerFromNotes').length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await expect(panel.getByTestId('read-status')).toContainText(PLATFORM_UNAVAILABLE);
+  await expect(panel.getByTestId('read-failed-row')).toHaveCount(0);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.');
+  await expect(review).not.toContainText('did not answer or raise anything');
+  await expect(review.getByTestId('review-ai-down')).toHaveText(PLATFORM_UNAVAILABLE);
+  expect(await written(call)).toBe(before);
+
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('call-saved')).toContainText('Saved: your notes are kept as a source.');
+  // One source, which keeps what was planned and who took part; no edit, so the draft's edit number does not move.
+  const after = await memory(call);
+  const source = after.sources.at(-1);
+  expect(source.fileName).toBe('30 minutes planned, with Process owner or SME; nothing recorded in the process at Save');
+  expect(after.edits.length).toBe(JSON.parse(before).edits.length);
+  const working = (m: any) => m.revisions.find((r: { state: string }) => r.state === 'working');
+  expect(working(after).seq).toBe(working(JSON.parse(before)).seq);
+  expect(JSON.stringify(working(after).model)).toBe(JSON.stringify(working(JSON.parse(before)).model));
+
+  // "Calls" in the evidence pack: no "Not recorded" for this call.
+  await page.goto(`${processUrl}/documents?doc=evidence`);
+  const block = page.locator('section#s-8').getByRole('table', { name: source.title });
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('Nothing in the process; the notes were kept as a source');
+  for (const row of [/Planned, and who took part/, /Recorded at Save/]) await expect(block.getByRole('row', { name: row })).not.toContainText('Not recorded');
+});
+
+// The overnight plan of 9 December 2026, choice 1: on an approved process, a call saved with nothing ticked writes no
+// edit; its notes are a new source, which counts as a change since approval, as any new source does; the header, the
+// approval window and Documents name the source as that change; "Calls" says what was planned and who took part.
+test('an approved process: a call saved with nothing ticked moves no edit number, and its notes are the change named', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await withStandIns(context, { answerFromNotes: Array(10).fill({ answers: [] }), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page);
+  await page.goto(`${processUrl}/process`);
+  const status = page.getByTestId('revision-status');
+  await page.getByTestId('approve').click();
+  await expect(status).toHaveText('Approved version 1', { timeout: 30_000 });
+  const approved = await memory(page);
+  const seqOf = (m: any) => m.revisions.map((r: { state: string; seq: number }) => `${r.state}:${r.seq}`).join(',');
+
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.');
+  await review.getByTestId('save-call').click();
+  await expect(call.getByTestId('call-saved')).toContainText('Saved: your notes are kept as a source.');
+
+  // No edit: the edit number of every revision is as it was at approval; one new source, keeping the call's facts.
+  const after = await memory(call);
+  expect(after.edits.length).toBe(approved.edits.length);
+  expect(seqOf(after)).toBe(seqOf(approved));
+  const source = after.sources.at(-1);
+  expect(source.fileName).toBe('30 minutes planned, with Process owner or SME; nothing recorded in the process at Save');
+
+  // The new source is the change since approval: the header, Documents and the approval window say so.
+  await page.goto(`${processUrl}/documents`);
+  await expect(status).toHaveText('Approved version 1 · unapproved changes');
+  await page.getByRole('tab', { name: /^PDD/ }).click();
+  const line = page.getByTestId('version-line');
+  await expect(line).toContainText('reads differently');
+  await line.getByRole('button', { name: 'Review changes' }).click();
+  await expect(line.getByTestId('change-list')).toContainText(source.title);
+  await page.getByTestId('approve').click();
+  const dialog = page.getByTestId('approve-dialog');
+  await expect(dialog.getByTestId('approve-changes')).toContainText('PDD: Sources changed.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(status).toHaveText('Approved version 1 · unapproved changes');
+
+  // "Calls": what was planned and who took part, read from the notes, and that Save recorded nothing in the process.
+  await page.goto(`${processUrl}/documents?doc=evidence`);
+  const block = page.locator('section#s-8').getByRole('table', { name: source.title });
+  await expect(block.getByRole('row', { name: /Planned, and who took part/ })).toContainText('30 minutes planned, with Process owner or SME');
+  await expect(block.getByRole('row', { name: /Recorded at Save/ })).toContainText('Nothing in the process; the notes were kept as a source');
+});
+
+// The overnight plan of 9 December 2026, item 3: the call's screens under every failure. A workspace's own key refused,
+// then one that can no longer be read: the workspace's own words, that the notes are kept, and the list followed.
+test('a workspace\'s own key refused, then missing: its own words in the panel, the notes kept, the list followed', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const refusedWords = 'Your organization\'s AI key was refused by the provider. An admin can check it in Settings → AI.';
+  const missingWords = 'This workspace is set to use its own AI key, which can no longer be read. An administrator should enter it again in Settings → AI provider.';
+  await withStandIns(context, {
+    answerFromNotes: [{ standInError: { status: 401, code: 'KEY_REFUSED', message: refusedWords } }, { standInError: { status: 409, code: 'WORKSPACE_KEY_MISSING', message: missingWords } }],
+    discoveryQuestions: [],
+  });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const panel = await startPanel(call);
+
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText(`${refusedWords} Your notes are kept, and you can carry on from the list.`, { timeout: 20_000 });
+  await expect(panel.getByTestId('panel-line')).toHaveText('The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.');
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await panel.getByRole('button', { name: 'Read now' }).click();
+  await expect(panel.getByTestId('read-status')).toContainText(`${missingWords} Your notes are kept, and you can carry on from the list.`, { timeout: 20_000 });
+  await expect(panel).not.toContainText('tries again with your next note');
+  await expect(panel.getByTestId('read-failed-row')).toHaveCount(0);
+  await expect(call.getByTestId('notes')).toContainText('Invoices arrive by email.');
+  await expect(call.getByTestId('notes')).toContainText('The clerk checks the mandatory fields.');
+});
+
+// The month's allowance used up at the end: no answer call can run, so the review says the notes could not be read.
+test('the month\'s allowance used up at the end: the review says the notes could not be read, never that they answered nothing', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const used = { standInError: { status: 402, code: 'BUDGET_EXCEEDED', message: 'This workspace has used its AI allowance for the month.' } };
+  // The minute reading works and finds nothing; every answer call of the end meets the allowance.
+  await withStandIns(context, { answerFromNotes: [{ answers: [] }, used, used, used, used], discoveryQuestions: [{ questions: [], wanted: [] }, { questions: [], wanted: [] }] });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  const panel = await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  await expect(panel.getByTestId('read-status')).toContainText('Read at', { timeout: 20_000 });
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.');
+  await expect(review).not.toContainText('did not answer or raise anything');
+  await expect(review.getByTestId('review-ai-down')).toHaveCount(0);
+});
+
+// The call's cap reached (its tokens for reading during the call used): the order still works, nothing more is read
+// during the call, and the end reading still runs on the share kept for it.
+test('the cap reached: the list\'s order with its line, no reading during the call, and the end reading still runs', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await withStandIns(context, { answerFromNotes: Array(6).fill({ answers: [] }), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Invoices arrive by email.');
+  // The call kept on this device has used its share for the call (30 minutes: 150,000 tokens, of which 23,000 kept for the end).
+  await call.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('avala:call:'))!;
+    const s = JSON.parse(localStorage.getItem(key)!);
+    s.use = { tokens: 140_000, calls: 10 };
+    s.changedAt = new Date().toISOString();
+    localStorage.setItem(key, JSON.stringify(s));
+  });
+  await call.reload();
+  await call.getByRole('button', { name: 'Continue' }).click();
+  const panel = call.getByTestId('call-panel');
+  await expect(panel.getByTestId('panel-line')).toHaveText('This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.');
+  await expect(panel.getByRole('button', { name: 'Read now' })).toHaveCount(0);
+  await expect(panel.getByTestId('ask-next-question')).toHaveText(FIRST);
+  const before = (await standInLog(call)).length;
+  await addNote(call, 'The clerk checks the mandatory fields.');
+  await call.waitForTimeout(7_000);
+  expect((await standInLog(call)).length).toBe(before);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  await expect(call.getByTestId('call-review')).toBeVisible({ timeout: 20_000 });
+  expect((await standInLog(call)).filter(c => c.task === 'answerFromNotes').length).toBeGreaterThan(0);
+});
+
+// Readiness plan 5.4: past 60 open questions the end reads the 60 that matter most; the rest are read on the
+// analyst's word, within the call's cap, and what they find joins the review ticked as the review ticks it.
+test('past 60 questions: "Read the other N" reads the rest, and what it finds joins the review', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const topics = ['freight', 'rebates', 'duty', 'retention', 'escrow', 'royalties', 'samples', 'consignment', 'warranty', 'insurance'];
+  const many = { ...gold, openQuestions: [...gold.openQuestions, ...Array.from({ length: 70 }, (_, i) => ({ id: `q-many-${i + 1}`, target: { kind: 'meta', field: 'flow' }, question: `How are ${topics[i % 10]} charges of kind ${i + 1} approved in batch ${Math.floor(i / 10) + 1}?`, whyItMatters: 'Asked in a made-up test.', owner: null, status: 'open' }))] };
+  // Every reply names the last of them; it is kept only when that question is in the call read.
+  const found = { answers: [{ questionId: '@kind 70 approved', value: 'The buyer', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'Freight is approved by the buyer' }] };
+  await withStandIns(context, { answerFromNotes: Array(10).fill(found), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page, 'admin', many);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Freight is approved by the buyer.');
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByTestId('end-limited')).toHaveText('Read against the 60 questions that matter most. The rest can be answered from these notes in Closing the gaps.');
+  await expect(review.getByTestId('review-line')).toHaveText('Nothing to tick in the questions read so far. Save keeps your notes with the process.');
+  const before = (await standInLog(call)).filter(c => c.task === 'answerFromNotes').length;
+  const button = review.getByTestId('read-rest');
+  await expect(button).toHaveText(/^Read the other \d+ questions$/);
+
+  await button.click();
+  await expect(review.getByTestId('review-answers')).toContainText('The buyer', { timeout: 20_000 });
+  expect((await standInLog(call)).filter(c => c.task === 'answerFromNotes').length).toBeGreaterThan(before);
+  await expect(review.getByTestId('read-rest')).toHaveCount(0);
+  await expect(review.getByTestId('end-limited')).toHaveCount(0);
+  await expect(review.getByTestId('review-line')).toHaveText('Tick what to keep. Nothing is saved until you press Save.');
+  // Found after End, it comes in ticked, as a stated answer is.
+  await expect(review.getByTestId('review-answers').getByRole('checkbox').first()).toBeChecked();
+});
+
+// Readiness plan 1.5: two analysts on one process. A question someone answered in another window while this call ran
+// is listed in the review with that answer and not ticked, so Save keeps it.
+test('a question answered elsewhere while the call ran: the review shows that answer and leaves this one unticked', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const QUESTION = 'Who approves credit notes above the limit?';
+  const withCredit = { ...gold, openQuestions: [...gold.openQuestions, { id: 'q-credit', target: { kind: 'meta', field: 'flow' }, question: QUESTION, whyItMatters: 'Made up for this test.', owner: null, status: 'open' }] };
+  const found = { answers: [{ questionId: '@Who approves credit notes', value: 'The finance manager', interface: '', certainty: 'stated', segmentId: 'n:1', excerpt: 'Credit notes above the limit go to the finance manager' }] };
+  await withStandIns(context, { answerFromNotes: Array(8).fill(found), discoveryQuestions: Array(4).fill({ questions: [], wanted: [] }) });
+  const processUrl = await processWithRecord(page, 'admin', withCredit);
+  const call = await prepareCall(page, processUrl);
+  await startPanel(call);
+  await addNote(call, 'Credit notes above the limit go to the finance manager.');
+
+  // Another analyst answers it meanwhile (here, written from the main window, as a Save there would).
+  await page.evaluate(KEY => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    const w = s.revisions.find((r: { state: string }) => r.state === 'working');
+    const q = w.model.openQuestions.find((x: { id: string }) => x.id === 'q-credit');
+    Object.assign(q, { status: 'answered', answer: 'The controller', answeredAt: new Date().toISOString(), answeredHow: 'typed' });
+    w.seq += 1;
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, KEY);
+
+  await call.getByTestId('end-call').click();
+  await call.getByTestId('end-and-review').click();
+  const review = call.getByTestId('call-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  const entry = review.getByTestId('review-answers').locator('li').filter({ hasText: QUESTION });
+  await expect(entry.getByTestId('answered-since')).toHaveText('Answered since this call started: "The controller". Not ticked, so Save keeps that answer; tick it to record this call\'s answer in its place.');
+  await expect(entry.getByRole('checkbox')).not.toBeChecked();
 });
 
 // Readiness plan 1.1 and 5.1 (owner, 6 December 2026): two readings failed in a row say so, with no good one yet;

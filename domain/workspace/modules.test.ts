@@ -31,11 +31,15 @@ test('Settings shows People, the parts and Your name always, and the rest with t
   assert.deepEqual(settingsFor(['assess']), ['people', 'applications', 'assessment', 'ai', 'parts', 'you']);
   assert.deepEqual(settingsFor(['board']), ['people', 'parts', 'you']);
   assert.deepEqual(settingsFor(['board'], { platformOwner: true }), ['people', 'parts', 'you', 'requests']);
+  // The workspace's content to download: its admins only, in every set-up.
+  assert.deepEqual(settingsFor(undefined, { admin: true }), ['people', 'applications', 'assessment', 'ai', 'documents', 'parts', 'content', 'you']);
+  assert.deepEqual(settingsFor(['board'], { admin: true }), ['people', 'parts', 'content', 'you']);
+  assert.ok(!settingsFor(undefined, { admin: false }).includes('content'));
 });
 
 test('a part that is off says so, and that nothing was deleted', () => {
   assert.equal(offMessage('board', 'Acme'), 'The Delivery board is not switched on for Acme. Nothing has been deleted: ask the Avala OS team to switch it on.');
-  assert.equal(offMessage('documents', ''), 'Documents and flows are not switched on for this organisation. Nothing has been deleted: ask the Avala OS team to switch it on.');
+  assert.equal(offMessage('documents', ''), 'Documents and flows are not switched on for this organization. Nothing has been deleted: ask the Avala OS team to switch it on.');
   assert.match(offMessage('work-items', 'Acme'), /^Work items are not switched on for Acme\./);
   assert.match(offMessage('processes', 'Acme'), /^Processes and their assessment are not switched on/);
 });

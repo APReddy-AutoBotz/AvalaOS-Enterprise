@@ -6,7 +6,7 @@ import { comparable } from '../ai/gateway.ts';
 export type StoredFormat = SourceFormat | 'image';
 
 const PREFIX: Record<StoredFormat, string> = {
-  vtt: 'call', srt: 'call', transcript_txt: 'call', txt: 'doc', md: 'doc', docx: 'doc', pdf: 'doc', xlsx: 'sheet', drawio: 'flow', bpmn: 'flow', image: 'flow',
+  vtt: 'call', srt: 'call', transcript_txt: 'call', txt: 'doc', md: 'doc', docx: 'doc', pdf: 'doc', xlsx: 'sheet', drawio: 'flow', bpmn: 'flow', vsdx: 'flow', image: 'flow',
 };
 
 /** The next free key for a source of this format, such as call-2 or doc-1. Keys are never reused. */
@@ -20,14 +20,14 @@ export function formatFromName(name: string): StoredFormat {
   const e = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
   const map: Record<string, StoredFormat> = {
     vtt: 'vtt', srt: 'srt', md: 'md', markdown: 'md', docx: 'docx', docm: 'docx', pdf: 'pdf', xlsx: 'xlsx', xlsm: 'xlsx',
-    drawio: 'drawio', bpmn: 'bpmn', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image',
+    drawio: 'drawio', bpmn: 'bpmn', vsdx: 'vsdx', vsdm: 'vsdx', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image',
   };
   return map[e] ?? 'txt';
 }
 
 export const FORMAT_LABEL: Record<StoredFormat, string> = {
   vtt: 'Meeting transcript', srt: 'Meeting transcript', transcript_txt: 'Meeting transcript', txt: 'Text', md: 'Text',
-  docx: 'Word document', pdf: 'PDF', xlsx: 'Spreadsheet', drawio: 'Flowchart (draw.io)', bpmn: 'Flowchart (BPMN)', image: 'Flowchart image',
+  docx: 'Word document', pdf: 'PDF', xlsx: 'Spreadsheet', drawio: 'Flowchart (draw.io)', bpmn: 'Flowchart (BPMN)', vsdx: 'Flowchart (Visio)', image: 'Flowchart image',
 };
 
 /** A plain title from a file name: "04-SOP-FIN-AP-004 vendor_invoice.docx" -> "04 SOP FIN AP 004 vendor invoice". */

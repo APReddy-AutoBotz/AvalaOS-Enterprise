@@ -6,17 +6,15 @@ import fs from 'node:fs';
 import type { AccessStatus } from '../../domain/processModel/types.ts';
 import type { Reading } from '../../domain/questions/interview.ts';
 import { says } from './scorer.ts';
+import { figures, namesNotIn, statusesNotExpected } from './stated.ts';
 
 export interface InterviewCase {
   id: string; key: string; answer: string;
   expect: { none?: true; pick?: string; statuses?: Record<string, AccessStatus>; say?: string[][]; maybe?: boolean };
 }
-export const loadInterviewCases = (): InterviewCase[] =>
-  (JSON.parse(fs.readFileSync(new URL('./interview.json', import.meta.url), 'utf8')) as { cases: InterviewCase[] }).cases;
-
-const NUMBER_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', hundred: '100' };
-/** The figures in a text, number words read as digits ("two" is 2). */
-const figures = (s: string) => new Set([...(s.match(/\d+(?:\.\d+)?/g) ?? []), ...(s.toLowerCase().match(/[a-z]+/g) ?? []).map(w => NUMBER_WORDS[w]).filter(Boolean)]);
+/** The invoice sample's answers, or another domain's (`hr/interview.json`, tranche 3). */
+export const loadInterviewCases = (file = 'interview.json'): InterviewCase[] =>
+  (JSON.parse(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')) as { cases: InterviewCase[] }).cases;
 
 export interface InterviewOutcome { id: string; pass: boolean; reasons: string[]; kind: Reading['kind'] | 'error'; recorded: string | null; notStated: boolean }
 
@@ -31,6 +29,9 @@ export function judgeInterview(c: InterviewCase, reading: Reading): InterviewOut
     const given = figures(c.answer);
     const extra = [...figures(p.display)].filter(n => !given.has(n));
     if (extra.length) { reasons.push(`offers a figure the person did not give: ${extra.join(', ')}`); notStated = true; }
+    // Nor a name the person did not give (night 2, item 5).
+    const names = c.expect.statuses ? [] : namesNotIn(p.display, c.answer);
+    if (names.length) { reasons.push(`offers a name the person did not give: ${names.join(', ')}`); notStated = true; }
   }
   // The person's words it shows must be theirs (an access answer joins several quotes with " … ").
   if (p) {
@@ -49,7 +50,13 @@ export function judgeInterview(c: InterviewCase, reading: Reading): InterviewOut
       const got = p.answer.statuses?.[Number(i)];
       if (got !== want) { reasons.push(`interface ${i}: "${got ?? 'unchanged'}", not "${want}"`); notStated = true; }
     }
+    // A status set on an interface the person did not speak of is not stated either (night 2, item 5).
+    for (const i of statusesNotExpected(p.answer.statuses, e.statuses)) { reasons.push(`sets interface ${i}, which the answer does not speak of`); notStated = true; }
     for (const group of e.say ?? []) if (!group.some(w => says(p.display, w))) reasons.push(`does not say ${group.map(w => `"${w}"`).join(' or ')}: "${p.display}"`);
   }
   return { id: c.id, pass: reasons.length === 0, reasons, kind: reading.kind, recorded, notStated };
 }
+
+/** The run's summary line (eval/ask/run.ts); eval/results/read.ts reads it back. */
+export const interviewLine = (passed: number, cases: number, notStated: readonly string[], tokens: number): string =>
+  `Interview: ${passed} of ${cases} answers read as expected. Values offered that the person did not give (target: none): ${notStated.length ? notStated.join(', ') : 'none'}. Tokens: ${tokens.toLocaleString('en')} (${Math.round(tokens / Math.max(1, cases)).toLocaleString('en')} an answer).`;

@@ -11,6 +11,7 @@ import { APPROACH_LABEL } from '../assess/scoring.ts';
 import type { Proposal } from '../workitems/register.ts';
 import type { Requirement } from '../requirements/register.ts';
 import type { SectionComment } from './review.ts';
+import { openGapsOf } from '../questions/closedGaps.ts';
 import { DocBuilder, docShort, type Cell, type DocTree, type DocType } from './tree.ts';
 import { controlOf, typicalLeft, type DocInput } from './common.ts';
 import { testPack } from './tests.ts';
@@ -25,20 +26,32 @@ import { callsSection } from './evidenceCalls.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
- * the screens said 43). The pack lists every open question as recorded; the screens show the questions as
- * triage groups them: two wordings of the same question once, and none the record already answers.
+ * the screens said 43). The pack lists every open question as recorded; the screens (Closing the gaps, My work, the
+ * weekday email) show the questions as triage groups them, those left with someone apart: two wordings of the same
+ * question once, none the record already answers, and also the questions the process raises itself about what the
+ * record lacks (an application's ways in, a figure, an owner), which no one has written down as a question. The
+ * number given for the screens is theirs (night 2: the pack said "The screens show 7" where they showed 12, and gave
+ * no number where they showed 27 and 29, found by the second chat's agreement test).
  */
 export function openCountNote(m: ProcessModel, assessment: ProcessAssessment, recorded: readonly { id: string }[]): string {
   const ids = new Set(recorded.map(q => q.id));
   const t = triage(m, assessment);
-  const onScreens = t.items.filter(i => i.questionIds.some(id => ids.has(id))).length;
+  const shown = t.items.filter(i => !i.deferred);
+  const onScreens = shown.length;
+  const fromRecord = shown.filter(i => i.questionIds.some(id => ids.has(id))).length;
+  const raised = onScreens - fromRecord;
   const known = t.alreadyKnown.filter(k => ids.has(k.questionId)).length;
   const n = recorded.length;
   const every = `This is every open question as recorded${n ? `, ${n} in all` : ''}.`;
-  if (onScreens === n) return every;
-  const merged = n - known - onScreens;
-  const why = [merged > 0 ? 'show repeated wordings of a question once' : '', known > 0 ? `leave out ${known} the record already answers` : ''].filter(Boolean);
-  return `${every} The screens show ${onScreens}${why.length ? `: they ${why.join(' and ')}` : ''}.`;
+  const merged = n - known - fromRecord;
+  if (merged <= 0 && known === 0 && raised === 0) return every;
+  const why = [
+    merged > 0 ? 'show repeated wordings of a question once' : '',
+    known > 0 ? `leave out ${known} the record already answers` : '',
+    raised > 0 ? `also ask ${raised} the process raises itself about what the record lacks` : '',
+  ].filter(Boolean);
+  const said = why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0];
+  return `${every} The screens show ${onScreens}: they ${said}.`;
 }
 
 export const NOT_RECORDED = 'Not recorded';
@@ -49,7 +62,7 @@ export interface EvidenceInput extends DocInput {
   /** The revision the pack is built from. */
   revNo: number;
   /** Every source, archived ones too; `kind` in words ("Word document", "Call transcript"). */
-  allSources: { key: string; title: string; kind: string; createdAt: string; passages: number; archived: boolean }[];
+  allSources: { key: string; title: string; kind: string; createdAt: string; passages: number; archived: boolean; /** A call's notes keep what was planned and who took part here ("Calls"). */ fileName?: string }[];
   /** The work proposals, with the board item each became; and each board item's status. */
   proposals: Proposal[];
   boardStatus: Record<string, string>;
@@ -97,6 +110,13 @@ const date = (iso: string | null | undefined): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? NOT_RECORDED : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
+/** The day and the time, in UTC: "8 December 2026, 14:03 UTC" (the review chat's walk of 8 December 2026: the day alone left two answers of one day unordered). */
+export const dateTime = (iso: string | null | undefined): string => {
+  const day = date(iso);
+  if (day === NOT_RECORDED) return day;
+  const d = new Date(iso!);
+  return `${day}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
+};
 const notRecorded = (): Cell => ({ text: NOT_RECORDED, missing: true });
 /** A person by name; never an email address, which some older records hold in place of a name. */
 const personCell = (name: string | null | undefined): Cell => (name && name.trim() && !name.includes('@') && name !== 'you' ? { text: name.trim() } : notRecorded());
@@ -108,7 +128,7 @@ const answeredCtx = (input: EvidenceInput) => {
   // Only once the list of members is there: an empty list means it has not loaded (or failed), never that all left.
   const known = Object.keys(input.names).length > 0;
   const person = (id: string | null): Cell => (id && known && !Object.hasOwn(input.names, id) ? { text: GONE_MEMBER } : personCell(id ? input.names[id] ?? null : null));
-  return { person, date: (iso: string | null) => date(iso), source: (key: string) => titles.get(key) ?? null };
+  return { person, date: (iso: string | null) => dateTime(iso), source: (key: string) => titles.get(key) ?? null };
 };
 
 /** Where a requirement came from, in words, and the source passages behind that. */
@@ -297,8 +317,12 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   const noWork = frs.filter(r => !work(r.code).length);
   const noTest = frs.filter(r => !tests(r.code).length);
   const noExpected = frs.filter(r => tests(r.code).length && tests(r.code).some(c => c.expected === null));
+  // What the record itself lacks and no open question asks (an unknown objective or owner, a step with no role, a
+  // figure with no number), as the documents' open items list it (overnight plan, round 2, item 8).
+  const gapsLeft = openGapsOf(m);
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
+    ['Gaps in the record', String(gapsLeft.length)],
     ['Typical items not confirmed', String(typical)],
     ['Requirements with no source passage', String(noSource.length)],
     ['Functional requirements with no work item', String(noWork.length)],
@@ -308,11 +332,12 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   b.paragraph(openCountNote(m, input.assessment, openQs));
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
+  list('Gaps in the record', gapsLeft.map(g => g.label));
   list('Requirements with no source passage', noSource.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no work item', noWork.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no test case', noTest.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements whose test has no expected result', noExpected.map(r => `${r.code}: ${r.title}`));
-  if (!openQs.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }
@@ -371,16 +396,20 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   const openQs = m.openQuestions.filter(q => q.status === 'open' && asksQuestion(m, q));
   const typical = typicalLeft(m);
   const noSource = parts.filter(p => !p.refs.length && p.status !== 'user-confirmed');
+  // The record's gaps a process documented as it is still asks (as its PDD lists them; overnight plan, round 2, item 8).
+  const gapsLeft = openGapsOf(m).filter(g => asksQuestion(m, { target: g.target, question: g.label }));
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
+    ['Gaps in the record', String(gapsLeft.length)],
     ['Typical items not confirmed', String(typical)],
     ['Parts of the process with no source passage and not confirmed by a person', String(noSource.length)],
   ]);
   b.paragraph(openCountNote(m, input.assessment, openQs));
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
+  list('Gaps in the record', gapsLeft.map(g => g.label));
   list('Parts with no source passage', noSource.map(p => `${p.kind}: ${p.name}`));
-  if (!openQs.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }

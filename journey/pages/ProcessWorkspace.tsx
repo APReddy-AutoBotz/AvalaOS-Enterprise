@@ -42,6 +42,7 @@ import { keepFirstQuestion, UNNAMED_APPROVER, versionTag } from '../../domain/do
 import { approvalTarget, offersApproval, offersKeep } from '../../domain/docs/approving.ts';
 import { approvePrepared, longDate, prepareApproval, type PreparedApproval } from '../process/keepVersion.ts';
 import { ApproveDialog } from '../process/ApproveDialog.tsx';
+import { KEPT_ONLY_LINE, sourcesToRead } from '../process/keptSources.ts';
 
 const TONE = { neutral: 'neutral', draft: 'info', approved: 'ok', changed: 'warn' } as const;
 
@@ -326,7 +327,7 @@ function ProcessStage({ store, processId, workspaceId, model, working, canEdit, 
   /** Whether to ask what is wanted from the process: only an organisation that uses the documents is asked. */
   askPurpose: boolean;
 }) {
-  const editor = useModelEditor(store, processId, { model, working }, onSaved);
+  const editor = useModelEditor(store, processId, { model, working }, onSaved, { plainFailures: true });
   const { title } = React.useContext(SourceContext);
   const impact = useImpactContext(store, processId, workspaceId);
   // Who answered what is wanted from the process is shown by name, never by email address.
@@ -361,7 +362,10 @@ function ProcessStage({ store, processId, workspaceId, model, working, canEdit, 
   const readBriefNow = async () => {
     setReading(true); setReadError(null);
     try {
-      const rows = (await store.listSources(processId)).filter(s => !s.archived);
+      // A person's own words are left out when the workspace keeps them from the AI; the documents are read (#383).
+      const all = (await store.listSources(processId)).filter(s => !s.archived);
+      const rows = await sourcesToRead(store, workspaceId, all);
+      if (all.length && !rows.length) { setReadError(KEPT_ONLY_LINE); return; }
       const sources = await Promise.all(rows.map(async s => ({ key: s.key, title: s.title, segments: await store.getSourceSegments(s.id).catch(() => []) })));
       const { segments, ingest } = briefSegments(editor.model, sources);
       if (!segments.length) { setReadError('There are no sources to read the brief from yet.'); return; }

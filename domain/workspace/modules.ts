@@ -47,12 +47,15 @@ export function navFor(workspace: { modules?: readonly string[] } | null): { pro
 }
 
 /** The Settings sections shown with these parts: People and the parts themselves always; the rest belong to the assessment or the documents. */
-export function settingsFor(modules: readonly string[] | undefined, opts: { platformOwner?: boolean } = {}): SettingsSection[] {
+export function settingsFor(modules: readonly string[] | undefined, opts: { platformOwner?: boolean; admin?: boolean } = {}): SettingsSection[] {
   const out: SettingsSection[] = ['people'];
   if (has(modules, 'assess')) out.push('applications', 'assessment', 'ai');
   if (has(modules, 'documents')) out.push('documents');
+  out.push('parts');
+  // Downloading the whole workspace's content (domain/workspace/exportFile.ts): its admins only.
+  if (opts.admin) out.push('content');
   // A person's own name: everyone, in every set-up and role (domain/people/name.ts).
-  out.push('parts', 'you');
+  out.push('you');
   // Walkthrough requests from the homepage are the platform owner's alone, in whichever workspace they are.
   if (opts.platformOwner) out.push('requests');
   return out;
@@ -60,7 +63,7 @@ export function settingsFor(modules: readonly string[] | undefined, opts: { plat
 
 /** What to say on a page whose part is off for this organisation. */
 export function offMessage(part: 'processes' | 'board' | StageId, organizationName: string): string {
-  const org = organizationName.trim() || 'this organisation';
+  const org = organizationName.trim() || 'this organization';
   const [what, verb] = part === 'board' ? ['The Delivery board', 'is'] : part === 'processes' ? ['Processes and their assessment', 'are']
     : part === 'work-items' ? ['Work items', 'are'] : part === 'documents' || part === 'flows' ? ['Documents and flows', 'are'] : ['This part', 'is'];
   return `${what} ${verb} not switched on for ${org}. Nothing has been deleted: ask the Avala OS team to switch it on.`;

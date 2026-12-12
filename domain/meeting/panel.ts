@@ -302,9 +302,10 @@ export interface Suggestion {
 
 /**
  * Whether readings can run on this call: yes; not this month, the workspace's allowance being used up; or not at all,
- * the workspace having no AI (and the demo). When they cannot, the next question follows the list with its line.
+ * the workspace having no AI (and the demo); or not at all, the workspace keeping notes away from the AI (`kept`,
+ * domain/ai/keepFromAi.ts). When they cannot, the next question follows the list with its line.
  */
-export type Readings = 'ok' | 'allowance' | 'noAi';
+export type Readings = 'ok' | 'allowance' | 'noAi' | 'kept';
 
 const ready = (r: Raised, now: string) => r.state === 'ready' || (r.state === 'held' && Date.parse(now) - Date.parse(r.heldSince) >= HOLD_MS);
 
@@ -375,8 +376,9 @@ export function nextQuestion(s: CallState, list: BriefItem[], t: Triage, now: st
  * (CALL_WORDS.readFailed; the list until a reading comes back); "checking" while no question left has been read
  * against every note so far (CALL_WORDS.checking; a reading starts at once, `readingDue` with `waiting`).
  */
-export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'capped' | 'failed' | 'checking' | null {
-  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI). Both: the list's order.
+export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'kept' | 'capped' | 'failed' | 'checking' | null {
+  // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI); "kept": the workspace
+  // keeps notes away from the AI, CALL_WORDS.keptPanel (night of 11 to 12 December 2026, block 1). All: the list's order.
   if (readings !== 'ok') return readings;
   if (capReachedDuringCall(s.use, s.minutes)) return 'capped';
   if (s.lastFailed) return 'failed';
@@ -455,11 +457,15 @@ export function applyEndNotice(s: CallState, prep: { notes: CallNote[]; notice: 
  * record. At most 30 questions a call and two calls, within the cap's last share (23,000 tokens and 4 calls for each
  * 30 minutes, with the end's noticing call).
  */
-export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: BriefItem[]; triage: Triage }): EndPrep {
+/**
+ * The end reading's questions and batches. `skip`: questions an earlier end reading of this call already read, for
+ * "Read the other N" (readiness plan 5.4): the next at most 60 of the rest, in the same order, within the cap.
+ */
+export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: BriefItem[]; triage: Triage }, skip: ReadonlySet<string> = new Set()): EndPrep {
   const t = ctx.triage;
   const all: TriageItem[] = [];
   const keys = new Set<string>();
-  const push = (it: TriageItem | null) => { if (it && !keys.has(it.key) && !isStated(s, it.key)) { keys.add(it.key); all.push(it); } };
+  const push = (it: TriageItem | null) => { if (it && !keys.has(it.key) && !isStated(s, it.key) && !skip.has(it.key)) { keys.add(it.key); all.push(it); } };
   const byKey = (k: string) => ctx.list.find(x => x.card.key === k);
   for (const k of [...s.asked].reverse()) { const x = byKey(k); if (x) push(readingItemFor(x.card, x.owner, t)); const r = s.raised.find(y => y.card.key === k); if (r) push(readingItemFor(r.card, r.owner, t)); }
   for (const x of ctx.list) push(readingItemFor(x.card, x.owner, t));
@@ -476,6 +482,22 @@ export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: Brief
   }
   return { batches, total: all.length, read: batches.reduce((n, b) => n + b.items.length, 0) };
 }
+
+/** The questions an end reading read, by key: skipped by the next "Read the other N". */
+export const endKeys = (prep: EndPrep): string[] => prep.batches.flatMap(b => b.items.map(i => i.key));
+
+/**
+ * About how many tokens reading the other questions would take, from what the end reading took for the questions it
+ * read (rounded to the thousand); null when it reported no tokens. At most the next 60 are read at a time.
+ */
+export function restEstimate(endTokens: number, read: number, rest: number): number | null {
+  if (endTokens <= 0 || read <= 0 || rest <= 0) return null;
+  const next = Math.min(rest, READING_LIMITS.endBatch * READING_LIMITS.endBatches);
+  return Math.max(1000, Math.round(((endTokens / read) * next) / 1000) * 1000);
+}
+
+/** Whether the call's cap leaves room for one more end call: "Read the other N" is offered only then. */
+export const roomForRest = (s: CallState): boolean => roomAtEnd(s.use, 1, s.minutes);
 
 /** The call after the end reading: answers found kept as during the call; the call is ended. */
 export function applyEnd(s: CallState, prep: EndPrep, results: CallResult[], ctx: { model: ProcessModel; at: string }): CallState {

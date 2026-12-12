@@ -8,12 +8,15 @@ import { errorsOf, validateModel } from '../../../domain/processModel/validate.t
 import { itemFor } from '../../../domain/meeting/panel.ts';
 import { MADE_UP, readTranscript, type Ask } from '../replay.ts';
 import { DRAFTS } from './drafts.ts';
+import { REFUNDS_DRAFTS, refundsAnswers } from './refunds.ts';
 import { asNote, CALL_THRESHOLDS, callList, historyOf, matchedKeys, renderCallScorecard, replayCall, scoreCalls, strictOf, togetherItems, TOGETHER_AT_MOST, type CallAnswers, type CallCase, type CallCaseResult, type Suggested } from './replay.ts';
 
 const dir = new URL('./', import.meta.url);
 type Entry = CallAnswers & { file: string; draft: string; process: string; attendees: CallCase['attendees'] };
 const answers = (JSON.parse(readFileSync(new URL('answers.json', dir), 'utf8')) as { cases: Entry[] }).cases;
-const caseOf = (a: Entry): CallCase => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(readFileSync(new URL(a.file, dir), 'utf8')) });
+const caseOf = (a: Entry): CallCase => ({ id: a.id, process: a.process, model: (DRAFTS[a.draft] ?? REFUNDS_DRAFTS[a.draft])!(), attendees: a.attendees, passages: readTranscript(readFileSync(new URL(a.file, dir), 'utf8')) });
+/** Every case with hand-written answers: answers.json, and the refunds set's own file (block 4, 10 December 2026). */
+const everyCase: Entry[] = [...answers, ...refundsAnswers()];
 
 /** A gateway that answers from recorded replies, with the server's own quote check. */
 function recorded(replies: Partial<Record<string, (segments: Segment[]) => unknown>>): Ask & { calls: string[] } {
@@ -33,8 +36,8 @@ const qOf = (segments: Segment[], phrase: string) => segments.find(s => s.id.sta
 
 test('every file of the call replay is made up, and every question the call could answer has a hand-written answer', () => {
   for (const f of readdirSync(dir).filter(x => x.endsWith('.txt'))) assert.ok(readFileSync(new URL(f, dir), 'utf8').startsWith(MADE_UP), f);
-  assert.deepEqual(readdirSync(dir).filter(x => x.endsWith('.txt')).sort(), answers.map(a => a.file).sort());
-  for (const a of answers) {
+  assert.deepEqual(readdirSync(dir).filter(x => x.endsWith('.txt')).sort(), everyCase.map(a => a.file).sort());
+  for (const a of everyCase) {
     const c = caseOf(a);
     assert.deepEqual(errorsOf(validateModel(c.model)), [], `${a.id}'s draft is a valid model`);
     const { list, triage } = callList(c);
@@ -321,4 +324,66 @@ test('the stricter judge in the scorecard and the report: its count, why the res
   assert.ok(!report.includes(rightWords[0]!) && !report.includes(rightKey));
   // Without hand-written answers, no such line.
   assert.ok(!renderCallScorecard(scoreCalls([{ ...base, id: 'B1', suggested }], answers), 'set b1').includes('hand-written answers ('));
+});
+
+test('the hand-written words that make an answer wrong name only questions the call can be judged on', () => {
+  const answers = JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')).cases as CallAnswers[];
+  for (const a of answers) for (const [k, words] of Object.entries(a.wrongIf ?? {})) {
+    assert.ok(k in a.expected, `${a.id}: ${k}`);
+    assert.ok(words.length > 0 && words.every(w => w === w.toLowerCase()), `${a.id}: ${k}`);
+  }
+});
+
+test('set A reads each transcript against a draft of the same made-up company: D3 against Corvel Analytics, never the M3 draft', async () => {
+  const { DRAFTS, SET_A_DRAFTS, SET_A_TRANSCRIPTS, corvelDraft, d3Draft } = await import('./drafts.ts');
+  assert.deepEqual([...SET_A_TRANSCRIPTS], ['D1', 'D2', 'D3']);
+  assert.equal(SET_A_DRAFTS.D1, DRAFTS.D1);
+  assert.equal(SET_A_DRAFTS.D2, DRAFTS.D2);
+  assert.equal(SET_A_DRAFTS.D3, corvelDraft, 'the discovery replay\'s D3 is Corvel Analytics');
+  assert.notEqual(SET_A_DRAFTS.D3, d3Draft, 'never the call replay\'s own D3 draft, a different company');
+});
+
+test('the Corvel Analytics draft is the same made-up company as the transcript D3 and the onboarding process, and holds no answer the call gives', async () => {
+  const { corvelDraft, d3Draft } = await import('./drafts.ts');
+  const { hrModel } = await import('../../ask/hr/model.ts');
+  const m = corvelDraft();
+  assert.deepEqual(errorsOf(validateModel(m)), []);
+  const transcript = readFileSync(new URL('../d3-onboarding.txt', import.meta.url), 'utf8');
+  assert.ok(transcript.startsWith(MADE_UP));
+  assert.ok(transcript.includes('Corvel Analytics'));
+  // Every person and application the draft names is the onboarding process's own; those the transcript names are in the draft.
+  const hr = hrModel();
+  for (const r of m.roles) assert.ok(hr.roles.some(x => x.name === r.name), `role ${r.name} is the onboarding process's`);
+  for (const sys of m.systems) assert.ok(hr.systems.some(x => x.name === sys.name), `application ${sys.name} is the onboarding process's`);
+  for (const named of ['Workday', 'ServiceNow', 'Learning portal']) {
+    assert.ok(transcript.includes(named), named);
+    assert.ok(m.systems.some(x => x.name.startsWith(named)), `the draft names ${named}`);
+  }
+  // Not the other company: none of the M3 draft's applications, and no "ten working days".
+  for (const other of d3Draft().systems.map(x => x.name)) assert.ok(!m.systems.some(x => x.name === other), other);
+  assert.ok(!JSON.stringify(m).includes('ten working days'));
+  // A draft before the call: the process's owner and objective unknown, the stored question unanswered, and the
+  // orientation step with no role (the transcript gives its owner, the owner trap).
+  assert.equal(m.meta.owner.value, null);
+  assert.equal(m.meta.objective.value, null);
+  assert.deepEqual(m.openQuestions.map(q => q.status), ['open']);
+  assert.deepEqual(m.steps.find(s => s.id === 's-orientation')!.roleIds, []);
+});
+
+test('A-D3 replays offline on recorded replies against the Corvel draft: its list holds the draft\'s question, and the transcript\'s answer is found', async () => {
+  const { corvelDraft } = await import('./drafts.ts');
+  const passages = readTranscript(readFileSync(new URL('../d3-onboarding.txt', import.meta.url), 'utf8'));
+  const c: CallCase = { id: 'A-D3', process: 'Employee onboarding', model: corvelDraft(), attendees: [{ kind: 'business' }], passages };
+  const { list } = callList(c);
+  assert.ok(list.some(x => x.card.question.includes('working days before the start date')), 'the stored question is on the list');
+  const gw = recorded({
+    answerFromNotes: segments => {
+      const q = qOf(segments, 'working days before the start date');
+      const n = notes(segments).find(x => x.text.includes('five working days'));
+      return { answers: q && n ? [{ questionId: q, value: 'Five working days', interface: '', certainty: 'stated', segmentId: n.id, excerpt: 'at least five working days before the start date' }] : [] };
+    },
+  });
+  const r = await replayCall(c, gw);
+  assert.ok(r.found.some(f => f.display === 'Five working days'), 'found from the transcript');
+  assert.equal(r.failures, 0);
 });

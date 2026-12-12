@@ -21,7 +21,9 @@ import { Button, CARD, cx } from '../ui.tsx';
  * The last reading's outcome. A failed one carries how many failed in a row (a refusal for the minute's limit counts)
  * and when the last good one ended, so the panel says so from the second (readiness plan 1.1).
  */
-export type ReadStatus = { kind: 'reading' } | { kind: 'read'; at: string } | { kind: 'failed'; inRow?: number; lastGood?: string | null } | { kind: 'minute'; line: string; inRow?: number; lastGood?: string | null } | null;
+export type ReadStatus = { kind: 'reading' } | { kind: 'read'; at: string } | { kind: 'failed'; inRow?: number; lastGood?: string | null } | { kind: 'minute'; line: string; inRow?: number; lastGood?: string | null }
+  /** The AI is unavailable (a key refused or out of credit, none set up): the usual words, never "tries again with your next note". */
+  | { kind: 'down'; line: string; inRow?: number; lastGood?: string | null } | null;
 
 export interface PanelActions {
   addNote(text: string, speaker: string | undefined, spoken: boolean): string | null;
@@ -35,6 +37,10 @@ export interface PanelActions {
   readNow(): void;
   end(): void;
   download(): void;
+  /** The "Ask next" shown changed: recorded for the "Call measure" download (domain/meeting/measure.ts). */
+  shown?(s: Suggestion): void;
+  /** "The meeting is over: I am finishing my notes": a time for the call's measure, and nothing else. */
+  meetingOver?(): void;
 }
 
 function Origin({ s, t, zone }: { s: Suggestion; t: CallState; zone?: string }) {
@@ -50,11 +56,12 @@ function Origin({ s, t, zone }: { s: Suggestion; t: CallState; zone?: string }) 
 }
 
 /** The plain line under "Ask next" when the next question follows the list, or the panel is checking. */
-function lineFor(line: ReturnType<typeof panelLine>, month: string): string | null {
+function lineFor(line: ReturnType<typeof panelLine>, month: string, down = false): string | null {
   if (line === 'capped') return W.capReached;
-  if (line === 'failed') return W.readFailed;
+  if (line === 'failed') return down ? W.readDownList : W.readFailed;
   if (line === 'allowance') return W.allowanceUsed(month);
   if (line === 'noAi') return W.noAiDemo;
+  if (line === 'kept') return W.keptPanel;
   return null;
 }
 
@@ -78,7 +85,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
   const sug = nextQuestion(s, list, triage, now, readings);
   const line = panelLine(s, list, triage, now, readings);
   const month = nextMonthName(now);
-  const fallback = lineFor(line, month);
+  const fallback = lineFor(line, month, status?.kind === 'down');
   const cap = capFor(s.minutes);
   const people = [W.me, ...s.attendees.map(a => a.name?.trim() || OWNER_LABEL[a.kind])];
   const started = clock(s.startedAt, zone);
@@ -98,6 +105,9 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
   const focusNext = React.useRef(false);
   const sugKey = sug?.card.key ?? null;
   React.useEffect(() => { if (focusNext.current) { focusNext.current = false; next.current?.focus(); } }, [sugKey]);
+  // Each suggestion is recorded once as it shows, for the "Call measure" download (numbers only).
+  const shownKey = sug ? `${sug.card.key}|${sug.from}|${sug.toConfirm ? 1 : 0}` : null;
+  React.useEffect(() => { if (sug) actions.shown?.(sug); }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const heading = sug ? (sug.toConfirm ? W.toConfirm : sug.own ? W.ownHeading : GROUP_HEADING[sug.card.group] ?? itemHeading({ card: sug.card })) : '';
 
   return (
@@ -107,9 +117,11 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
         <span className="text-sm text-slate-600">{W.started(started, minutes)}</span>
         <span className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={actions.download}>{W.download}</Button>
+          {actions.meetingOver && !s.meetingOver && <Button variant="secondary" onClick={actions.meetingOver} data-testid="meeting-over">{W.meetingOverButton}</Button>}
           <Button variant="secondary" onClick={actions.end} data-testid="end-call">{W.endCall}</Button>
         </span>
       </header>
+      {s.meetingOver && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status" data-testid="meeting-over-line">{W.meetingOverLine(clock(s.meetingOver.at, zone))}</p>}
       {!gotIt && (
         <p className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" data-testid="private-line">
           {W.privateLine}<button type="button" onClick={() => setGotIt(true)} className="font-semibold text-[#002C4B] underline">{W.gotIt}</button>
@@ -157,7 +169,7 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
               className={cx('rounded-full px-2.5 py-1 font-semibold ring-1 ring-inset', speaker === p ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{p}</button>
           ))}
           <span className="ml-auto" role="status" data-testid="read-status">
-            {status?.kind === 'reading' ? W.reading : status?.kind === 'read' ? W.readAt(clock(status.at, zone)) : status?.kind === 'failed' ? W.readFailed : status?.kind === 'minute' ? status.line : ''}
+            {status?.kind === 'reading' ? W.reading : status?.kind === 'read' ? W.readAt(clock(status.at, zone)) : status?.kind === 'failed' ? W.readFailed : status?.kind === 'minute' || status?.kind === 'down' ? status.line : ''}
             {readings === 'ok' && line !== 'capped' && status?.kind !== 'reading' && <> · <button type="button" onClick={actions.readNow} className="font-semibold text-[#002C4B] underline">{W.readNow}</button></>}
           </span>
         </div>

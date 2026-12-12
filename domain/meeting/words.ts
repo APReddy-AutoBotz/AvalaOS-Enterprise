@@ -97,6 +97,10 @@ export const CALL_WORDS = {
   reading: 'Reading your last notes…',
   readAt: (time: string) => `Read at ${time}.`,
   readFailed: 'Your last notes could not be read. They are kept, and Avala OS tries again with your next note.',
+  /** A reading failed because the AI is unavailable (domain/meeting/readFailures.ts): added to words that do not already say the work is kept. */
+  notesKeptList: 'Your notes are kept, and you can carry on from the list.',
+  /** Under "Ask next" while the AI is unavailable: the usual words are on the status line, so this says only what the panel does. */
+  readDownList: 'The AI cannot read your notes for now, so the next question follows the list. Your notes are kept for the end of the call.',
   /** Two or more readings in a row failed (readiness plan 1.1, owner, 6 December 2026): when the last good one was. */
   readFailedRow: (n: number, lastGood: string | null) => lastGood
     ? `${n} readings in a row have failed; the last one that worked was at ${lastGood}. Your notes are kept, and you can carry on from the list.`
@@ -122,6 +126,16 @@ export const CALL_WORDS = {
   aiUsed: (used: number, cap: number) => `AI used on this call: ${used.toLocaleString('en-GB')} of ${cap.toLocaleString('en-GB')} tokens.`,
   capReached: 'This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.',
   /** `month`: the month the allowance starts again in (`nextMonthName`). */
+  // The workspace keeps notes away from the AI (domain/ai/keepFromAi.ts; night of 11 to 12 December 2026, block 1).
+  /** The briefing, before the call starts, in place of the line about telling people the notes are read. */
+  keptBriefing: 'This workspace keeps notes away from the AI, so nothing you type during the call is sent to it. The questions follow this list\'s order; your notes are typed by you and kept with the process when you save.',
+  /** The panel's line under "Ask next": said once, not as a failure. */
+  keptPanel: 'This workspace keeps notes away from the AI, so the questions follow the list\'s order. Your notes are kept.',
+  /** The review: the notes were not read at the end either. */
+  reviewKept: 'Your notes were not read: this workspace keeps notes away from the AI. Below is what was asked and what was left with someone; Save keeps your notes with the process.',
+  reviewKeptNothing: 'Nothing to tick: this workspace keeps notes away from the AI, so your notes were not read. Save keeps your notes with the process.',
+  askedInCallHeading: (n: number) => `Asked in the call (${n})`,
+  askedHelp: 'What was said about these is in your notes, which Save keeps with the process. Nothing is recorded as an answer: record the answers in the process when you are ready.',
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
   /** From 80% of the notes' room (readiness plan 5.1): what is left, characters and notes. */
@@ -142,15 +156,30 @@ export const CALL_WORDS = {
 
   // The end and the review (section 4.3)
   endCall: 'End the call',
+  /** Round 2 of 11 to 12 December 2026: the analyst says the people have gone and the notes are being finished. */
+  meetingOverButton: 'The meeting is over: I am finishing my notes',
+  meetingOverLine: (time: string) => `The meeting ended at ${time}. Finish your notes, then end the call.`,
   endAsk: 'End the call? Avala OS reads all your notes once more against every open question, then shows what to keep.',
   endAndReview: 'End and review',
   backToCall: 'Back to the call',
   endReadingLimited: (n: number) => `Read against the ${n} questions that matter most. The rest can be answered from these notes in Closing the gaps.`,
+  /** Readiness plan 5.4: past 60 questions, the rest read on the analyst's word, within the call's cap. */
+  readRest: (n: number, tokens: number | null) => `Read the other ${n} ${n === 1 ? 'question' : 'questions'}${tokens ? `: about ${tokens.toLocaleString('en-GB')} tokens` : ''}`,
+  readingRest: 'Reading your notes against the other questions…',
+  restNoRoom: (n: number) => `The other ${n} ${n === 1 ? 'question' : 'questions'} cannot be read here: this call has used its share of AI. They stay open on the process.`,
+  /** Readiness plan 1.5: someone else answered the question while this call ran; not ticked, so Save does not replace it. */
+  answeredSince: (answer: string) => `Answered since this call started${answer ? `: "${answer.length > 160 ? `${answer.slice(0, 157)}…` : answer}"` : ''}. Not ticked, so Save keeps that answer; tick it to record this call's answer in its place.`,
   reviewHeading: 'What the call settled',
   reviewLine: 'Tick what to keep. Nothing is saved until you press Save.',
   /** The review lists nothing to tick (guide note 9, 1 December 2026): in the demo, and in a workspace. */
   reviewNothingDemo: 'Nothing to tick: the demo does not read your notes. Nothing is saved until you press Save.',
   reviewNothing: 'Nothing to tick: your notes did not answer or raise anything. Save keeps your notes with the process.',
+  /** The end reading failed, or could not run (review chat's walk of preview 340, 9 December 2026): never "did not answer". */
+  /** Nothing found in the questions read so far, past 60 with the rest not read yet (readiness plan 5.4). */
+  reviewNothingYet: 'Nothing to tick in the questions read so far. Save keeps your notes with the process.',
+  reviewNotRead: 'Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.',
+  /** Part of the end reading failed, and something is listed: the list may miss what the notes not read answer. */
+  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer.',
   /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
   wholeProcessLine: WHOLE_PROCESS_LINE,
   /** The end's noticing call failed (guide note 12). */
@@ -223,6 +252,23 @@ export function readCallSummary(line: string): CallLine | null {
   const m = /^Call of (.+?)(?: \((.+)\))?: (\d+) answers?, (\d+) questions? kept open, (\d+) left with someone(?:, (\d+) changes? you want kept)?(?:\. Notes kept as "([\s\S]*?)"(?= · |$))?(?= · |$)/.exec(line);
   if (!m) return null;
   return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null };
+}
+
+/**
+ * What a call's notes source keeps about the call, in its `fileName` (a call's notes come from no file, so it was empty;
+ * it is shown under the source on Sources and is never sent to the AI or a server function, `fileName.test.ts`): what
+ * was planned and who took part (`callFacts`), and, when Save had nothing to record in the process, that it recorded
+ * nothing. So a Save with nothing ticked writes no edit and the draft's edit number does not move, while the evidence
+ * pack's "Calls" still says what was planned and who took part (review chat and owner's plan, 9 December 2026).
+ */
+export const NOTHING_RECORDED = 'nothing recorded in the process at Save';
+export function callSourceFacts(facts: string, nothingRecorded: boolean): string {
+  return `${facts}${nothingRecorded ? `; ${NOTHING_RECORDED}` : ''}`;
+}
+/** Reads `callSourceFacts` back; null for any other text (an uploaded file's name, or an older call's empty one). */
+export function readCallSourceFacts(fileName: string | null | undefined): { facts: string; nothingRecorded: boolean } | null {
+  const m = new RegExp(`^(\\d+ minutes planned(?:, with .+?)?)(; ${NOTHING_RECORDED})?$`).exec(fileName ?? '');
+  return m ? { facts: m[1]!, nothingRecorded: Boolean(m[2]) } : null;
 }
 
 /** The notes' kind, the start of every call's notes title. */

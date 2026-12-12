@@ -88,6 +88,6 @@ test('the platform owner\'s line shows while the last trouble is later than the 
 });
 
 test('the platform owner\'s line in Settings → AI', () => {
-  assert.equal(platformTroubleLine('refused', '6 Dec 2026, 08:30'), 'The platform AI key was last refused at 6 Dec 2026, 08:30. People see "AI is unavailable for now" until a call on it works again.');
-  assert.match(platformTroubleLine('no_credit', 'x'), /refused for credit or quota at x\./);
+  assert.equal(platformTroubleLine('refused', '6 December 2026 at 08:30 (UTC)'), 'The platform AI key was last refused on 6 December 2026 at 08:30 (UTC). People see "AI is unavailable for now" until a call on it works again.');
+  assert.match(platformTroubleLine('no_credit', 'x'), /refused for credit or quota on x\./);
 });

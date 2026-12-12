@@ -110,11 +110,19 @@ test('the privacy notice says what happens to the notes taken in a call: kept on
 
 test('the privacy notice says what the hold-back rule holds back, that names and email addresses are sent, and what cannot be held back', () => {
   const text = pageText(pages.find(p => p.id === 'privacy')!);
-  assert.ok(text.includes('our server holds back the numbers it recognises as identifying a payment card, a bank account or a person'));
+  assert.ok(text.includes('our server holds back the numbers it recognizes as identifying a payment card, a bank account or a person'));
   assert.ok(text.includes('keys or passwords pasted by mistake'));
   assert.ok(text.includes('Names and email addresses are not held back: they are sent as typed.'));
   assert.ok(text.includes('Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.'));
-  // The hold-back paragraph (#315) is dated by the nineteenth release's own commit.
-  assert.equal(UPDATED.privacy, '8 December 2026', 'the nineteenth release\'s date, set in its own commit');
+  // The hold-back paragraph (#315) was dated by the nineteenth release's own commit; the spelling change of
+  // 10 December 2026 leaves the date to the own commit of the release that carries it.
+  assert.ok(UPDATED.privacy === null || Date.parse(UPDATED.privacy) >= Date.parse('10 December 2026'), String(UPDATED.privacy));
 });
 
+
+test('the privacy page says Sentry gets error reports from the website and the server functions, and what they hold', () => {
+  const text = pageText(pages.find(p => p.id === 'privacy')!);
+  assert.ok(text.includes('Sentry: reports of errors in the website and in our server functions, so we can fix them.'));
+  assert.ok(text.includes('our server functions send only the kind of error and where it happened'));
+  assert.ok(text.includes('It does not include what you typed, your workspace or your account.'));
+});

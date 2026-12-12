@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
@@ -14,12 +15,18 @@ import { planQuestions } from '../../domain/questions/firstList.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
+import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
+import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
 import { InlineText } from './widgets.tsx';
 import { StartInOwnWords } from './StartInOwnWords.tsx';
 import { StartFromTypical } from './StartFromTypical.tsx';
+import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
+import { KEPT_SOURCES_LINE, sourcesForAi } from '../../domain/ai/keepFromAi.ts';
 
 const STATUS_TEXT: Record<ExtractionRow['status'], string> = {
   queued: 'Starting…', running: 'Reading each source…', merging: 'Combining what the sources say…', reviewing: 'Checking the flow…',
@@ -50,6 +57,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const [uploading, setUploading] = React.useState<string | null>(null);
   const [run, setRun] = React.useState<ExtractionRow | null>(null);
   const [selected, setSelected] = React.useState<Set<string> | null>(null);
+  // With the workspace keeping a person's own words away from the AI (#383), their sources are not ticked for a
+  // reading and cannot be: the server would refuse the whole reading. Unread setting: left unticked, the safer side.
+  const [keep, setKeep] = React.useState(false);
+  React.useEffect(() => { let live = true; store.getKeepFromAi(workspaceId).then(k => { if (live) setKeep(k.on); }, () => { if (live) setKeep(true); }); return () => { live = false; }; }, [store, workspaceId]);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
@@ -57,7 +68,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       const [list, latest] = await Promise.all([store.listSources(processId), store.latestExtraction(processId)]);
       setSources(list);
       setRun(latest);
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(troubleWords(e)); }
   }, [store, processId]);
   React.useEffect(() => { load(); }, [load]);
 
@@ -80,7 +91,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   }, [run?.id, run?.status, store, processId]);
 
   const active = (sources ?? []).filter(s => !s.archived);
-  const chosen = selected ?? new Set(active.map(s => s.id));
+  const readable = new Set(sourcesForAi(active, keep).map(s => s.id));
+  const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
+  const keptOut = active.length - readable.size;
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -98,7 +111,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
         out.push({ file: file.name, message: `Added: ${what}.`, ok: true });
       } catch (e) {
-        out.push({ file: file.name, message: messageOf(e), ok: false });
+        out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
     setUploading(null);
@@ -111,6 +124,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
+  const pressing = React.useRef(false);
+  const [readingAs, setReadingAs] = React.useState(false);
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -120,11 +136,23 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(messageOf(e));
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
     }
   };
 
   if (!sources) return error ? <ErrorNote message={error} /> : <p className="p-6 text-sm text-slate-500">Loading sources…</p>;
+
+  // The other reading of a Word file, at the person's press: added as a source, the one shown archived (readAs.ts).
+  // One press at a time: both buttons are disabled while a press is working (pressOnce).
+  const readAs = (row: SourceRow, how: typeof readAsTranscript) => pressOnce(pressing, setReadingAs, async () => {
+    setError(null);
+    try {
+      const refused = await how(store, processId, row, sources ?? []);
+      if (refused) setError(refused);
+      await load();
+      onSourcesChanged();
+    } catch (e) { setError(troubleWords(e)); }
+  });
 
   return (
     <div className="space-y-6">
@@ -142,7 +170,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
@@ -180,11 +208,12 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <span className="hidden w-28 text-right sm:block" aria-hidden>Added</span>
             {canEdit && <span className="hidden w-16 sm:block" aria-hidden />}
           </div>
+          {canEdit && keptOut > 0 && <p data-testid="kept-sources" className="border-b border-slate-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{KEPT_SOURCES_LINE}</p>}
           <ul className="divide-y divide-slate-100">
             {sources.map(s => (
               <li key={s.id} data-testid="source-row" className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
                 {canEdit && (s.archived ? <span className="w-4" aria-hidden /> : (
-                  <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)}
+                  <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)} disabled={!readable.has(s.id)}
                     onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSelected(n); }} />
                 ))}
                 <KindMark format={s.format} />
@@ -194,12 +223,24 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                   {/* On a phone the passages and the date go under the name, not in columns. */}
                   <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{s.segmentCount} passages<span className="mx-1.5 text-slate-300" aria-hidden>|</span>added {ago(s.createdAt)}</p>
                   {s.inferred && <p className="mt-1 text-xs text-slate-600">Everything this source supports is marked Inferred until a person confirms it.</p>}
-                  {s.warnings.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">{s.warnings.filter(w => w !== READER_WORDS.looksLikeTranscript).slice(0, 5).map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                  {/* A Word file shaped like a meeting transcript is read as a Word document; the person decides (readAs.ts). */}
+                  {offersTranscript(s) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
+                      <span>{READER_WORDS.looksLikeTranscript}</span>
+                      {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
+                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                    </p>
+                  )}
+                  {chosenTranscript(s) && canEdit && (
+                    <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
+                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                  )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(messageOf(e)); } }}>Archive</button>
+                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
@@ -208,15 +249,19 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       )}
 
       {canEdit && active.length > 0 && (
-        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} onExtract={extract} processId={processId} following={following}
+        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} sources={sources}
           onApplied={() => { onModelChanged(); goToProcess(); }} />
       )}
     </div>
   );
 }
 
-function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onApplied, following = false }: {
+function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, sources = [] }: {
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
+  /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
+  chosenIds?: readonly string[]; workspaceId?: string;
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
+  sources?: readonly { id: string; title: string }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -233,12 +278,13 @@ function ExtractionPanel({ store, run, chosenCount, onExtract, processId, onAppl
           {running ? STATUS_TEXT[run!.status] : `Read ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
         </Button>
       </div>
+      {store.aiAvailable && !running && workspaceId && chosenIds.length > 0 && <ReadingEstimate store={store} workspaceId={workspaceId} sourceIds={chosenIds} />}
       {!store.aiAvailable && (store.kind === 'demo'
         ? <DemoFilesNote />
         : <p className="text-sm text-slate-500">Extraction runs on the server and is not available in local mode.</p>)}
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
-      {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+      {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
       {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
     </section>
   );
@@ -271,7 +317,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
     setSet(cs);
     setPicked(new Set(cs.changes.filter(c => c.defaultSelected).map(c => c.id)));
   }, [store, processId, extracted]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleWords(e))); }, [load]);
 
   if (error && !set) return <ErrorNote message={error} />;
   if (!set || !current) return <p className="text-sm text-slate-500">{REVIEW_WORDS.comparing}</p>;
@@ -292,7 +338,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(messageOf(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
       }
     }
   };

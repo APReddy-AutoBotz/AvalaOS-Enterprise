@@ -21,8 +21,10 @@ import { NO_WAY_IN, NO_WAY_IN_LABEL, waysMissing, waysRecordLine } from '../../d
 import { offersPurpose } from '../../domain/plan/purpose.ts';
 import { ownWordsSource, sourceDate } from '../../domain/plan/start.ts';
 import { failedLine } from '../../domain/extract/failure.ts';
+import { aiFailureKind, canTryAgain } from '../../domain/ai/unavailable.ts';
 import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.ts';
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
+import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
 import { discoveryQueue, nextRound, roundPlace } from '../../domain/discovery/queue.ts';
 import { cardAnnouncement } from '../../domain/discovery/announce.ts';
@@ -31,6 +33,8 @@ import { inputEdit, type InputCard, type InputValue } from '../../domain/discove
 import { answersSource, ANSWER_TO } from '../../domain/discovery/answers.ts';
 import { CAP_LINE, canReadWords, canUpdateDraft } from '../../domain/discovery/limits.ts';
 import { sessionSummary } from '../../domain/discovery/summary.ts';
+import { answeredMeanwhile, meanwhileLine } from '../../domain/questions/meanwhile.ts';
+import { resumedLine } from '../../domain/discovery/resumed.ts';
 import {
   BUSY_LINE, commitSessionStep, countedReading, countSaved, dropLater, emptyState, FULL_LINE, keepAnswer, keepLater, keysBeingWritten, laterFor, readingsReviewed, readingsStarted, sourcesRead, takingInto, waitingAgainst,
   readState, reviewedReading, savedCount, skip, startedLine, startedReading, tookIntoSource, usedCall, type LaterWords, type SessionStep, type StoredSession,
@@ -48,10 +52,16 @@ import { openCall } from './openCall.ts';
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
-import { useVoice, voiceProps } from './voice.ts';
+import { ReadSoFarNote } from './ReadSoFarNote.tsx';
+import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
+import { KeptLine, KeptOnContext, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
+import { downloadMeasure, loadRecord, MeasureNote, noteRecord } from './discoveryMeasure.ts';
+import { cardEnded, cardShown, corrected, discoveryMeasure, MEASURE_WORDS, noticed, wantedKept, type DiscoveryMeasure, type RecordStep } from '../../domain/discovery/measure.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
+import { troubleKind, troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf, Tag } from '../ui.tsx';
 
 const MIN_WORDS = 40;
@@ -70,6 +80,12 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
 }) {
   useDiscoveryOpenHere(process.id);
   const voice = useVoice(store, workspace.id);
+  // The workspace keeps a person's words from the AI (night of 11 to 12 December 2026, block 1): nothing they say is
+  // read or heard here; each place says so in one line, and what is already kept stays kept.
+  const keptOn = useKeptOn(store, workspace.id) === true;
+  // The session's measure (block 2, night of 11 to 12 December 2026): numbers only, counted in this browser.
+  const provider = useWorkspaceProvider(store, workspace.id);
+  const [finishedMeasure, setFinishedMeasure] = React.useState<{ m: DiscoveryMeasure; startedAt: string } | null>(null);
   const [session, setSession] = React.useState<StoredSession | null | undefined>(undefined);
   const [run, setRun] = React.useState<ExtractionRow | null | undefined>(undefined);
   const [names, setNames] = React.useState<Record<string, string>>({});
@@ -80,13 +96,16 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [allowanceGone, setAllowanceGone] = React.useState(false);
+  const [resumed, setResumed] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const [s, r] = await Promise.all([store.getDiscoverySession(process.id), store.latestExtraction(process.id)]);
     setSession(s);
     setRun(r);
+    // A session opened again after the draft changed under it says so once (readiness 1.5); a failed read says nothing.
+    if (s?.status === 'open') store.history(process.id).then(h => setResumed(resumedLine(s, h.revisions.find(x => x.state === 'working')?.updatedAt))).catch(() => {});
   }, [store, process.id]);
-  React.useEffect(() => { load().catch(e => setError(messageOf(e))); }, [load]);
+  React.useEffect(() => { load().catch(e => setError(troubleWords(e))); }, [load]);
   React.useEffect(() => {
     store.listMembers(workspace.id).then(ms => setNames(Object.fromEntries(ms.map(m => [m.userId, m.name])))).catch(() => {});
     store.currentUser().then(u => setMe(u?.id ?? null)).catch(() => {});
@@ -103,6 +122,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   }, [running, store, process.id]);
 
   const state = session ? readState(session.state) : emptyState();
+  /** One step on this browser's record of the open session, for its measure (numbers only). */
+  const note = (step: RecordStep) => { if (session?.id) noteRecord(process.id, session.id, step); };
+  const measureNow = (finished = false): DiscoveryMeasure | null =>
+    session && session.id ? discoveryMeasure(session, readState(session.state), loadRecord(process.id, session.id), { provider, at: new Date().toISOString(), finished }) : null;
 
   /** The open session, started when the person first does something that needs it. */
   const ensure = async (): Promise<StoredSession> => {
@@ -138,6 +161,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
+        // Someone else answered or set aside the same question since this screen last read the draft (readiness
+        // 1.4): theirs stands, the person is shown it, and the screen reads the draft again.
+        const taken = model ? answeredMeanwhile(model, d.model, op) : [];
+        if (taken.length) { say(meanwhileLine(taken)); announceProcessChanged(process.id); return false; }
         // Who answered, when and how (3.1), on what this edit answers or leaves with someone.
         const r = stampAnswered(op, { by: me, at: new Date().toISOString() })(d.model);
         if (r.patch.length) await store.savePatch(d.revisionId, d.seq, r.patch, 'user', historyLine(summary, answeredIn(d.model, r.model), (op as HowOp).how));
@@ -145,7 +172,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         announceProcessChanged(process.id);
         return true;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(notSavedLine(messageOf(e))); return false; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { say(troubleKind(e) ? troubleWords(e) : notSavedLine(messageOf(e))); return false; }
       }
     }
     return false;
@@ -163,7 +190,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
    * call refused or failed simply raises nothing, and the cards by rule go on.
    */
   const noticeSaid = async (said: Said[], against?: ProcessModel) => {
-    if (!said.some(x => x.text.trim()) || !store.aiAvailable || allowanceGone || !canReadWords(state.use)) return;
+    if (keptOn || !said.some(x => x.text.trim()) || !store.aiAvailable || allowanceGone || !canReadWords(state.use)) return;
     try {
       // What was read is checked against the session as stored now, not as this screen last drew it.
       const latest = readState((await store.getDiscoverySession(process.id))?.state);
@@ -176,6 +203,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       const read = readNotice(draft, call, (r.data ?? { questions: [], wanted: [] }) as NoticeReply, { asked: noticeAsked(draft, latest), wantedSoFar: [...wantedOf(latest).map(w => w.excerpt), ...(draft.meta.wanted ?? []).map(w => w.statement)] });
       const known = new Set(raisedOf(latest).map(c => c.key));
       await commit(noticedStep(read.cards, read.wanted, fresh.map(x => x.ref), new Date().toISOString())).catch(() => {});
+      note(noticed(((r.data as { questions?: unknown[] } | null)?.questions ?? []).length, read.cards.length, read.wanted.length, new Date().toISOString()));
       const added = read.cards.filter(c => !known.has(c.key)).length;
       // Said on the cards only: on the first reading the raised questions are simply the cards to come.
       if (added && !against) setNotice(n => n ? `${n} ${WORDS.raised(added)}` : WORDS.raised(added));
@@ -202,7 +230,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run?.id, run?.status, session?.id, sources]);
   const speak = voiceProps(voice, store, workspace.id);
-  const boxVoice = speak.transcribe ? { transcribe: async (audio: string) => { const t = await speak.transcribe!(audio); await commit(usedCall(null)).catch(() => {}); return t; } } : speak;
+  const boxVoice: BoxVoice = keptOn ? { voiceLine: KEPT_LINES.voice } : speak.transcribe ? { transcribe: async (audio: string) => { const t = await speak.transcribe!(audio); await commit(usedCall(null)).catch(() => {}); return t; } } : speak;
 
   /** Reads sources as the Sources stage does, and remembers that this session started it. */
   const read = async (ids: string[]) => {
@@ -229,7 +257,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     return (
       <div className="space-y-2" data-testid="discovery-load-failed">
         <ErrorNote message={`Discovery could not be opened: ${error}`} />
-        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(messageOf(e))); }}>Try again</Button>
+        <Button variant="secondary" onClick={() => { setError(null); load().catch(e => setError(troubleWords(e))); }}>Try again</Button>
       </div>
     );
   }
@@ -245,7 +273,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="discovery-session">
       <span>{startedLine(session.startedBy ? names[session.startedBy] : null, sourceDate(new Date(session.startedAt)))}</span>
       <FinishButton store={store} process={process} session={session} waiting={state.waiting.length} busy={busy}
-        onDone={() => { setSession(null); setNotice('The session is finished. Start a new one whenever you like.'); }}
+        onDone={() => { const done = measureNow(true); if (done && session) setFinishedMeasure({ m: done, startedAt: session.startedAt }); setSession(null); setNotice('The session is finished. Start a new one whenever you like.'); }}
         keepAsSource={async () => (await keepWaiting()) !== 'failed'} onError={setError} />
     </div>
   );
@@ -287,7 +315,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       if (!answers.length) return;
       const base = updateSources(sourcesRead(fresh, run?.id), latest.filter(s => !s.archived), answers[answers.length - 1]!);
       await read(updateReads(base.slice(0, -1), unread, keptIds));
-    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
   };
 
   const reviewing = run?.status === 'done' && run.model && hasSteps && readingsStarted(state).includes(run.id) && !readingsReviewed(state).includes(run.id) ? run : null;
@@ -297,9 +325,13 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   const files = active.filter(s => !/^own-|^ans-/.test(s.key)).length;
 
   return (
+    <KeptOnContext.Provider value={keptOn}>
+    <MeasureNote.Provider value={note}>
     <section aria-label="Discovery" data-testid="discovery">
       {header}
+      {finishedMeasure && !session && <MeasureButton onDownload={() => downloadMeasure(finishedMeasure.m, finishedMeasure.startedAt)} testId="discovery-finished-measure" />}
       {notice && stage !== 'cards' && <Notice text={notice} />}
+      {resumed && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="discovery-resumed">{resumed}</p>}
       <ErrorNote message={error} />
       {allowanceGone && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-allowance">{WORDS.allowance(MONTH())}</p>}
       {capped && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-cap">{CAP_LINE}</p>}
@@ -319,7 +351,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               announceProcessChanged(process.id);
               // What was said is noticed once this reading is done (5b), from the stored words.
               await read([row.id]);
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onSources={() => onOpenStage('sources')} />
       )}
@@ -331,14 +363,14 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         <FirstReading store={store} process={process} run={run ?? null} lastRead={sourcesRead(state, run?.id)} boxVoice={boxVoice} busy={busy} active={active}
           heldBack={run?.model ? heldBackSteps(m, run.model, state) : []} wishes={run?.model ? wishesBesideSteps(m, run.model, state) : []} noticing={noticing}
           readings={readingsStarted(state).length} stopped={readAgainStopped(state.use)}
-          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); } }}
+          onRead={async ids => { setBusy(true); setError(null); try { await read(ids); } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); } }}
           onReadAgain={async ids => {
             // "Read it again" on a reading with no steps: the hourly limit is said in its own box (#258's words);
             // a reading already under way is followed (read); anything else is the panel's error.
             setBusy(true); setError(null);
             try { await read(ids); return null; } catch (e) {
               if (e instanceof StoreError && e.code === 'READINGS_PER_HOUR') return e.message;
-              if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e));
+              if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e));
               return null;
             } finally { setBusy(false); }
           }}
@@ -350,7 +382,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               if (readAgainStopped(state.use)) { setNotice(WORDS.addedNotRead); return; }
               const latest = await store.listSources(process.id);
               await read(updateSources(sourcesRead(state, run?.id), latest.filter(s => !s.archived), row.id));
-            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(messageOf(e)); } finally { setBusy(false); }
+            } catch (e) { if (budgetGone(e)) setAllowanceGone(true); else setError(troubleWords(e)); } finally { setBusy(false); }
           }}
           onStarted={() => { announceProcessChanged(process.id); if (run) void commit(reviewedReading(run.id)); }} />
       )}
@@ -362,10 +394,16 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
               {waiting > 0 && <p className="text-sm text-amber-950">{waiting} {waiting === 1 ? 'answer is' : 'answers are'} not in the draft yet.</p>}
               {unread.answers > 0 && !running && <p className="text-sm text-amber-950" data-testid="discovery-unread">{unreadLine(unread.answers)}</p>}
               {updateNote(active.length + 1, files) && <p className="text-xs text-amber-900">{updateNote(active.length + 1, files)}</p>}
-              <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>
+              {/* About what the update's reading will use: the sources the last reading read, the answers saved and not read, and the waiting answers' words (block 2, 10 December 2026). */}
+              {!running && store.aiAvailable && !keptOn && <ReadingEstimate store={store} workspaceId={workspace.id}
+                sourceIds={[...new Set([...sourcesRead(state, run?.id).filter(id => active.some(a => a.id === id)), ...unread.ids])]}
+                extra={waiting > 0 ? [{ passages: waiting, characters: state.waiting.reduce((n, a) => n + a.words.length, 0) }] : []} />}
+              {keptOn ? <KeptLine line={KEPT_LINES.update} testId="kept-update" />
+                : <Button variant="accent" onClick={update} disabled={busy || running || !canUpdateDraft(state.use)}>{updateLabel(waiting + unread.answers)}</Button>}
             </div>
           )}
-          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} /><Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button></div>}
+          {/* A reading the AI could not do because of a key or the allowance says so, with no "Try again": trying again cannot work (overnight plan, 9 December 2026). */}
+          {run?.status === 'failed' && readingsStarted(state).includes(run.id) && <div className="mb-4"><ErrorNote message={failedLine(run.error)} />{canTryAgain(aiFailureKind(undefined, run.error ?? '')) && <Button variant="secondary" onClick={() => { const ids = sourcesRead(state, run.id); void read(ids.length ? ids : active.map(x => x.id)); }}>Try again</Button>}</div>}
           {reviewing && (
             <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-review">
               <p className="mb-2 text-sm font-semibold text-slate-900">{REVIEW_WORDS.heading}</p>
@@ -375,9 +413,9 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
             </div>
           )}
           <WantedNoticed wanted={wantedOf(state)} kept={m.meta.wanted?.length ?? 0} busy={busy}
-            onKeep={async w => { if (await saveOp(keepWantedEdit(w).op, keepWantedEdit(w).summary)) await commit(dropNoticedWanted(w.excerpt)); }}
+            onKeep={async w => { if (await saveOp(keepWantedEdit(w).op, keepWantedEdit(w).summary)) { note(wantedKept); await commit(dropNoticedWanted(w.excerpt)); } }}
             onDrop={async w => { await commit(dropNoticedWanted(w.excerpt)); }} />
-          <Cards store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)} wishes={wantedOf(state).map(w => w.excerpt)}
+          <Cards onMeasure={() => { const now = measureNow(); if (now && session) downloadMeasure(now, session.startedAt); }} store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)} wishes={wantedOf(state).map(w => w.excerpt)}
             onActed={async card => { const keys = raisedOf(state).filter(r => r.key === card.key || sameTarget(r.target, card.target)).map(r => r.key); if (keys.length) await commit(dropRaised(keys)); }}
             onSaid={(card, words) => { if (worthNoticing(words)) void noticeSaid([answerSaid(card.key, card.question, words, new Date().toISOString())]); }} waitingKeys={state.waiting.map(w => w.key)} keys={[...sources.map(s => s.key), ...keysBeingWritten(state)]}
             capped={capped || allowanceGone} boxVoice={boxVoice} saved={savedCount(state)} later={state.later} who={who} callAi={callAi} saveOp={saveOp} commit={commit}
@@ -389,6 +427,8 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         </>
       )}
     </section>
+    </MeasureNote.Provider>
+    </KeptOnContext.Provider>
   );
 }
 
@@ -446,6 +486,14 @@ function Describe({ m, asksPurpose, boxVoice, capped, busy, onSave, onSources }:
   const [words, setWords] = React.useState('');
   const first = startCards(m, { asksPurpose });
   const [picks, setPicks] = React.useState<Record<string, string>>({});
+  // Nothing said here can be read: the line, and the way that still works (the Sources stage).
+  if (React.useContext(KeptOnContext) === true) return (
+    <div className="space-y-4" data-testid="discovery-describe">
+      <h3 className="font-display text-lg font-semibold text-slate-900">Tell Ask Avala about the process</h3>
+      <KeptLine line={KEPT_LINES.describe} testId="kept-describe" />
+      <button type="button" onClick={onSources} className="text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4">Add documents on the Sources stage</button>
+    </div>
+  );
   return (
     <div className="space-y-4" data-testid="discovery-describe">
       <div>
@@ -483,6 +531,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   /** "Read it again": the hourly limit's words when it was refused for that, else null. */
   onReadAgain: (ids: string[]) => Promise<string | null>;
 }) {
+  const keptOn = React.useContext(KeptOnContext) === true;
   const [limited, setLimited] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [words, setWords] = React.useState('');
@@ -492,9 +541,13 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   if (!run || !run.model) {
     return (
       <div className="space-y-2" data-testid="discovery-first">
-        {run?.status === 'failed' && <ErrorNote message={failedLine(run.error)} />}
+        {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={active} /></>}
         <p className="text-sm text-slate-700">{active.length} {active.length === 1 ? 'source is' : 'sources are'} ready to read.</p>
-        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run ? 'Try again' : 'Read it'}</Button>
+        {keptOn ? <KeptLine line={KEPT_LINES.describe} testId="kept-describe" /> : <>
+        {store.aiAvailable && <ReadingEstimate store={store} workspaceId={process.workspaceId} sourceIds={lastRead.length ? lastRead : active.map(s => s.id)} />}
+        {/* After a failure trying again cannot mend, the button reads the words again without promising it will work. */}
+        <Button variant="accent" disabled={busy} onClick={() => onRead(lastRead.length ? lastRead : active.map(s => s.id))}>{run && canTryAgain(aiFailureKind(undefined, run.error ?? '')) ? 'Try again' : 'Read it'}</Button>
+        </>}
       </div>
     );
   }
@@ -520,7 +573,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
         onStarted();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(messageOf(e)); setSaving(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setSaving(false); return; }
       }
     }
   };
@@ -574,11 +627,12 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
       <ErrorNote message={error} />
       <div className="flex flex-wrap items-center gap-2">
         {!empty && <Button variant="accent" onClick={start} disabled={saving || noticing}>Start the process from this</Button>}
-        {empty && none && !stopped && <Button variant="accent" onClick={again} disabled={busy}>Read it again</Button>}
-        <Button variant="secondary" onClick={() => setAdding(a => !a)}>Add to what I said</Button>
+        {empty && none && !stopped && !keptOn && <Button variant="accent" onClick={again} disabled={busy}>Read it again</Button>}
+        {!keptOn && <Button variant="secondary" onClick={() => setAdding(a => !a)}>Add to what I said</Button>}
       </div>
+      {keptOn && <KeptLine line={KEPT_LINES.again} testId="kept-again" />}
       {!empty && <p className="text-xs text-slate-500">It becomes a working draft you can edit. Nothing is approved yet.</p>}
-      {adding && (
+      {adding && !keptOn && (
         <div className="space-y-2">
           <AnswerBox label="What to add" value={words} onChange={setWords} rows={4} sent placeholder="What else happens, who does it, in which application…" {...boxVoice} />
           <Button disabled={busy || words.trim().length < 2} onClick={() => onAdd(words)}>{stopped ? 'Save my words' : 'Save and read it again'}</Button>
@@ -588,7 +642,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   );
 }
 
-function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage }: {
+function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage , onMeasure}: {
   /** What the last action recorded, shown just above the card, where the person is looking (guide chat's notes). */
   notice: string | null;
   /** Questions raised from what was said, not yet acted on (5b). */
@@ -600,6 +654,8 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   callAi: (segments: unknown) => Promise<{ data: unknown }>; saveOp: (op: Op, summary: string, say?: Say) => Promise<boolean>; commit: (step: SessionStep, say?: Say) => Promise<boolean>;
   addWords: (key: string, question: string, words: string) => Promise<void>;
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
+  /** "Download this session's measure" (numbers only), from where discovery stands. */
+  onMeasure?: () => void;
 }) {
   const assessment = React.useMemo(() => assessProcess(model), [model]);
   const t = React.useMemo(() => triage(model, assessment), [model, assessment]);
@@ -630,7 +686,7 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
-        <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} />
+        <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} onMeasure={onMeasure} />
       )}
       {card && <button type="button" className="mt-4 text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => setShowSummary(s => !s)}>{showSummary ? 'Back to the questions' : 'Where discovery stands'}</button>}
     </>
@@ -641,7 +697,17 @@ function Notice({ text }: { text: string }) {
   return <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="discovery-notice">{text}</p>;
 }
 
-function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<typeof sessionSummary>; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void; onPrepareCall: () => void }) {
+/** "Download this session's measure", with its line: numbers only. */
+function MeasureButton({ onDownload, testId }: { onDownload: () => void; testId: string }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2" data-testid={testId}>
+      <Button variant="secondary" onClick={onDownload} aria-describedby={`${testId}-help`}>{MEASURE_WORDS.button}</Button>
+      <span id={`${testId}-help`} className="text-xs text-slate-500">{MEASURE_WORDS.help}</span>
+    </div>
+  );
+}
+
+function Summary({ summary, onOpenStage, onPrepareCall, onMeasure }: { summary: ReturnType<typeof sessionSummary>; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void; onPrepareCall: () => void; onMeasure?: () => void }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-summary">
       <h3 className="font-display text-lg font-semibold text-slate-900">Where discovery stands</h3>
@@ -653,6 +719,7 @@ function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<
       </div>
       {/* Package C, C4a: a call with the people who know, from where discovery stands. */}
       <p className="mt-2 text-xs leading-5 text-slate-500" data-testid="discovery-prepare-call">{CALL_WORDS.prepareFromDiscovery}</p>
+      {onMeasure && <div className="mt-3"><MeasureButton onDownload={onMeasure} testId="discovery-measure" /></div>}
     </div>
   );
 }
@@ -669,6 +736,12 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   addWords: (key: string, question: string, words: string) => Promise<void>;
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
 }) {
+  const keptOn = React.useContext(KeptOnContext) === true;
+  // This browser's record for the session's measure (numbers only): the card shown, and how it ends.
+  const note = React.useContext(MeasureNote);
+  const ended = (how: Parameters<typeof cardEnded>[1]) => note(cardEnded(card.key, how, new Date().toISOString()));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => { note(cardShown(card.key, new Date().toISOString())); }, [card.key]);
   const [text, setText] = React.useState(later?.words ?? '');
   // Any words from the microphone make the answer spoken in the record (3.1).
   const [spoken, setSpoken] = React.useState(false);
@@ -699,7 +772,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   }, []);
 
   const done = (line: string | null, acted = true) => { onNotice(line); if (acted) void onActed(); };
-  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(messageOf(e)); } finally { setBusy(false); } };
+  const run = async (f: () => Promise<void>) => { setBusy(true); onError(null); try { await f(); } catch (e) { if (e instanceof StoreError && e.code === 'BUDGET_EXCEEDED') onAllowance(); else onError(troubleWords(e)); } finally { setBusy(false); } };
 
   const readWords = () => run(async () => {
     const said = followUp ? interviewAnswer(followUp.first, text) : interviewAnswer(text);
@@ -720,7 +793,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
       // An answer that says more than the passage recorded is kept whole, to read with the update (note 6).
       const said = reading?.said ?? text;
       if (restOfAnswer(said, r.proposal.quote)) await commit(keepAnswer({ key: restKey(card.key), words: said.trim(), question: card.question, at: new Date().toISOString() })).catch(() => false);
-      onSaid(said); done(e.line ?? `Recorded: ${r.proposal.display}`);
+      ended('readByAi'); onSaid(said); done(e.line ?? `Recorded: ${r.proposal.display}`);
     }
   });
   const wordsPreview = reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') ? wordsEdit(model, item!, reading.r.proposal, keys) : null;
@@ -729,15 +802,15 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     if (card.key === 'start:purpose' && pick === 'decided') { if (await commit(skip(card.key))) onNotice(WORDS.decided); return; }
     const e = chooseEdit(card, model, pick, { ...who, at: new Date().toISOString(), item, statuses });
     if (!e) { await commit(skip(card.key)); return; }
-    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) done(null);
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('chosen'); done(null); }
   });
   const keep = () => run(async () => {
-    if (await commit(keepAnswer({ key: card.key, words: text.trim(), question: card.question, at: new Date().toISOString() }))) { onSaid(text); done(keptLine(waiting + 1)); }
+    if (await commit(keepAnswer({ key: card.key, words: text.trim(), question: card.question, at: new Date().toISOString() }))) { ended('typed'); onSaid(text); done(keptLine(waiting + 1)); }
   });
   const fieldSave = () => run(async () => {
     const op = inputEdit(card as InputCard, field);
     if (!op) { onError('Fill in the answer first.'); return; }
-    if (await saveOp(op, `Discovery: ${card.question}`)) done(null);
+    if (await saveOp(op, `Discovery: ${card.question}`)) { ended('typed'); done(null); }
   });
   const chosenReady = ways ? Boolean(waysRecordLine(model, item!, { pick, statuses })) : Boolean(pick);
   const showNamed = way === 'words' && takesNamed(item) && (Boolean(followUp) || reading?.r.kind === 'unanswered');
@@ -747,7 +820,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     const what = namedChoice(item!, model, named)?.name;
     const e = chooseEdit(card, model, named.pick, { ...who, at: new Date().toISOString(), item, named: named.named, words: followUp?.first ?? reading?.said });
     if (!e || !what) { onError('Choose who does it, or type the name.'); return; }
-    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('chosen'); if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
   });
 
   return (
@@ -783,7 +856,8 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
         )}
         {way === 'field' && <FieldInput name={card.key} field={(card as InputCard).field} model={model} value={field} onChange={setField} />}
         {way === 'waits' && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-950" data-testid="discovery-waits">{WORDS.shapeWaits}</p>}
-        {(way === 'words' || way === 'waits') && (
+        {way === 'words' && keptOn && <KeptLine line={KEPT_LINES.card} testId="kept-card" />}
+        {((way === 'words' && !keptOn) || way === 'waits') && (
           <>
             {followUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950" data-testid="discovery-follow-up">{followUp.question}</p>}
             {later && (
@@ -792,7 +866,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
                 <Button variant="ghost" disabled={busy} onClick={() => run(async () => { if (await commit(dropLater(card.key))) setText(''); })}>Clear my kept words</Button>
               </div>
             )}
-            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
+            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { if (reading) note(corrected); setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent={!keptOn} maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
           </>
         )}
         {reading?.r.kind === 'unanswered' && <p className="text-sm text-slate-700">{reading.r.message}</p>}
@@ -815,15 +889,15 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
         {way === 'field' && <Button onClick={fieldSave} disabled={busy}>Save</Button>}
         {way === 'waits' && <Button onClick={keep} disabled={busy || text.trim().length < 2}>Save</Button>}
         {showNamed && !namedHeld && <Button onClick={saveNamed} disabled={busy || !namedReady}>Save</Button>}
-        {way === 'words' && !reading && <Button variant={showNamed ? 'secondary' : undefined} onClick={readWords} disabled={busy || capped || text.trim().length < 2}>Read my answer</Button>}
+        {way === 'words' && !reading && !keptOn && <Button variant={showNamed ? 'secondary' : undefined} onClick={readWords} disabled={busy || capped || text.trim().length < 2}>Read my answer</Button>}
         {way === 'words' && capped && text.trim().length > 1 && <Button variant="secondary" onClick={() => run(async () => { if (await commit(keepLater({ key: card.key, question: card.question, words: text.trim(), at: new Date().toISOString() }))) done('Your words are kept with this session, to read later.', false); })}>Keep my words to read later</Button>}
         {reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') && <>
           <Button onClick={() => saveWords(reading.r as Extract<Reading, { kind: 'record' | 'confirm' }>)} disabled={busy}>Save</Button>
-          <Button variant="secondary" onClick={() => setReading(null)}>Change my answer</Button>
+          <Button variant="secondary" onClick={() => { note(corrected); setReading(null); }}>Change my answer</Button>
         </>}
         <Button variant="ghost" onClick={() => setAsking(a => !a)}>Not known, ask someone</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { await commit(skip(card.key)); }); }}>Skip</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('notApplicable'); if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { if (await commit(skip(card.key))) ended('skipped'); }); }}>Skip</Button>
       </div>
       {onlyLeft && <p role="status" className="mt-3 text-sm text-slate-600" data-testid="discovery-only-left">{WORDS.onlyLeft}</p>}
       {asking && (
@@ -831,7 +905,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
           <label className="text-sm font-medium text-slate-700">Who would know?
             <input value={asked} onChange={e => setAsked(e.target.value)} maxLength={120} className="mt-1 block rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
           </label>
-          <Button disabled={busy || !asked.trim()} onClick={() => run(async () => { const e = leaveWith(card, item, asked); if (e && await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); done(e.line ?? null); } })}>Leave it with them</Button>
+          <Button disabled={busy || !asked.trim()} onClick={() => run(async () => { const e = leaveWith(card, item, asked); if (e && await saveOp(e.op, e.summary)) { ended('leftWithSomeone'); if (later) await commit(dropLater(card.key)); done(e.line ?? null); } })}>Leave it with them</Button>
         </div>
       )}
       {refused && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-card-refused">{refused}</p>}
@@ -857,7 +931,7 @@ function FinishButton({ store, process, session, waiting, busy, onDone, keepAsSo
         if (r !== 'stale') { onDone(); return; }
       }
       onError(BUSY_LINE);
-    } catch (e) { onError(messageOf(e)); }
+    } catch (e) { onError(troubleWords(e)); }
   };
   if (asking) return (
     <span className="flex flex-wrap items-center gap-2" data-testid="discovery-finish-ask">

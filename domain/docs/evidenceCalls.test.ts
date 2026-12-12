@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { ProcessModel } from '../processModel/types.ts';
 import { closeQuestions, deferQuestion } from '../processModel/patch.ts';
 import { answeredHow, stampAnswered } from '../questions/answered.ts';
-import { callFacts, callSummary, callNotesTitle } from '../meeting/words.ts';
+import { callFacts, callSourceFacts, callSummary, callNotesTitle } from '../meeting/words.ts';
 import { historyLine } from '../questions/answered.ts';
 import { DocBuilder } from './tree.ts';
 import { callBlocks, callsSection, CALLS_WORDS, type CallSourceRow } from './evidenceCalls.ts';
@@ -121,6 +121,8 @@ test('the section: one block per call with its facts and counts, pointing to "Qu
     'Recorded at Save': '3 answers, 1 question kept open, 1 left with someone, 1 change wanted kept',
     'Answered on this call, as the record stands': '4',
     'Left with someone on this call, as the record stands': '1',
+    // Save said 3, the record shows 4 (one answered from the call's notes before the record kept how): said in words.
+    'Why the two answer counts differ': CALLS_WORDS.differ(3, 4),
   });
   assert.equal(rows(1)['Saved by'], 'Rao, Ana');
   assert.equal(rows(1).Notes, 'ans-4, archived');
@@ -143,4 +145,35 @@ test('History not loaded: the call is listed and only what History holds says "N
   assert.equal(calls.length, 2);
   assert.equal(calls[0]!.line, null);
   assert.equal(calls[0]!.answered, 4);
+});
+
+// Night 2: two calls saved within the same minute carry the same title, and History's line names the notes by it.
+test('two calls with one title: a Save that recorded nothing never takes the other\'s line; two lines that differ go to neither', () => {
+  const T = callNotesTitle('Priya Nair', { day: '9 December 2026', start: '17:48', end: '17:48' });
+  const first: CallSourceRow = { key: 'ans-1', title: T, createdAt: '2026-12-09T17:48:10Z', archived: false, fileName: callSourceFacts(callFacts(30, ['business']), false) };
+  const nothing: CallSourceRow = { key: 'ans-2', title: T, createdAt: '2026-12-09T17:48:40Z', archived: false, fileName: callSourceFacts(callFacts(45, ['it']), true) };
+  const one = callBlocks(gold, [first, nothing], [lineOf(T, 1, 0)]).calls;
+  assert.equal(one[0]!.line?.answers, 1);
+  assert.equal(one[1]!.line, null);
+  assert.equal(one[1]!.nothingRecorded, true);
+  const second: CallSourceRow = { ...nothing, fileName: callSourceFacts(callFacts(45, ['it']), false) };
+  const both = callBlocks(gold, [first, second], [lineOf(T, 1, 0), lineOf(T, 2, 0)]).calls;
+  assert.deepEqual(both.map(c => c.line), [null, null], 'either line could be either call\'s');
+  // Lines that say the same are that one record, whichever call wrote it.
+  assert.deepEqual(callBlocks(gold, [first, second], [lineOf(T, 1, 0), lineOf(T, 1, 0)]).calls.map(c => c.line?.answers), [1, 1]);
+});
+
+// Block 2 of 10 December 2026: a question a call left with someone keeps how it was left, so with one call it is that
+// call's, even when the call answered nothing to tie it by time. One left before "how" was kept is still not told.
+test('a question left with someone by a call is that call\'s; one with no "how" still cannot be told', async () => {
+  const { answeredHow: how } = await import('../questions/answered.ts');
+  const q = open(gold);
+  const onCall = stampAnswered(how(x => deferQuestion(x, { questionIds: [q[0]!], owner: 'Meera' }), 'call'), { by: 'u-priya', at: AT1 })(gold).model;
+  const tied = callBlocks(onCall, [sources[1]!], [lineOf(T1, 0, 1)]).calls[0]!;
+  assert.equal(tied.left, 1);
+  assert.equal(tied.answered, 0);
+  const before = stampAnswered(x => deferQuestion(x, { questionIds: [q[0]!], owner: 'Meera' }), { by: 'u-priya', at: AT1 })(gold).model;
+  assert.equal(callBlocks(before, [sources[1]!], [lineOf(T1, 0, 1)]).calls[0]!.left, null);
+  // With two calls and nothing to tie it by time, it is not guessed.
+  assert.equal(callBlocks(onCall, sources, [lineOf(T1, 0, 1)]).calls.find(c => c.key === 'ans-3')!.left, null);
 });
