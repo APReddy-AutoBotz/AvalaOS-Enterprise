@@ -137,3 +137,8 @@ test('the email limits: parts at READ_LIMITS.mimeParts are read and one more is 
   assert.ok(read_ > 1 && read_ < READ_LIMITS.threadMessages, `${read_} messages: the work limit, not the count, stopped it`);
   assert.ok(chain.warnings.some(w => /^Only the latest/.test(w)));
 });
+
+test('an Outlook .msg file is told how to save the email as one Avala OS reads, not that it is an old Word or Excel file', async () => {
+  const msg = await read(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Array(500).fill(0)]), 'made-up.msg');
+  assert.deepEqual([msg.status, msg.status !== 'ok' && msg.message], ['unsupported', "Outlook's own email files (.msg) are not read. Save the email as a .eml file instead, if your mail program can, and add that."]);
+});

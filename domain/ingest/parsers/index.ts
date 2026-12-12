@@ -68,6 +68,8 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     // A .docx, .xlsx or .pptx protected with a password or a sensitivity label shares the old Office signature: say so,
     // not "save it as .docx" (it already is). An old .doc or .xls, renamed or not, keeps the old format's line.
+    // Outlook's own .msg shares the old Office signature: say how to save it as an email Avala OS reads, not "Word or Excel".
+    if (e === 'msg') return { status: 'unsupported', format: 'unknown', message: READER_WORDS.outlookMsg };
     const locked = protectedOffice(e, bytes);
     if (locked) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.protectedOffice(locked) };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {

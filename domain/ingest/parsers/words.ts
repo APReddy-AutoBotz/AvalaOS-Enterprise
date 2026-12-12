@@ -32,6 +32,7 @@ export const READER_WORDS = {
   emailTooDeep: 'This email has far more parts, or parts inside parts, than a mail program writes, so it was not read. Save it again from your mail program and add the new copy.',
   threadCut: (read: number) => `Only the latest ${read.toLocaleString('en-GB')} ${read === 1 ? 'message' : 'messages'} of this thread ${read === 1 ? 'was' : 'were'} read; the earlier ones it quotes were not. Add an earlier email of the thread as its own source to read them.`,
   noEmailText: 'No text was found in the email.',
+  outlookMsg: 'Outlook\'s own email files (.msg) are not read. Save the email as a .eml file instead, if your mail program can, and add that.',
   htmlOnly: 'This email has no plain-text version, so its formatted version was read as text: tables and pictures may read differently.',
   thread: (count: number) => `Read as a thread of ${count} messages, oldest first. Each passage says which message it is from, its date and the sender's name when the email gives them; email addresses are not kept with the passages.`,
   attachments: (names: string[]) => `${names.length === 1 ? 'The attachment' : `The ${names.length} attachments`} ${names.slice(0, 5).map(x => `"${x}"`).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} ${names.length === 1 ? 'was' : 'were'} not read. Add ${names.length === 1 ? 'it' : 'each'} as ${names.length === 1 ? 'its' : 'their'} own source to read ${names.length === 1 ? 'it' : 'them'}.`,
