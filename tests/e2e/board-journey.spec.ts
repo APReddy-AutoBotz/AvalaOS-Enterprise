@@ -111,7 +111,7 @@ test('the board\'s whole journey: confirmed work, a sprint run by two people, it
   await sprints.getByTestId('sprint-row').first().getByRole('button', { name: 'Start' }).click();
   await expect(sprints.getByTestId('sprint-row').first()).toContainText('Active');
   await sprints.getByRole('button', { name: 'Close' }).click();
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (active)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (active)' });
   await expect(board.getByTestId('sprint-bar')).toContainText('Made-up goal: the first invoices end to end');
   await expect(board.getByTestId('board-card')).toHaveCount(4);
 
@@ -124,7 +124,7 @@ test('the board\'s whole journey: confirmed work, a sprint run by two people, it
   // 5. A second person moves two: C to Done, and D straight from To do to Done.
   await signedInAs(page, { id: RAVI.id, email: RAVI.email }, { name: RAVI.name });
   await page.goto(boardUrl);
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (active)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (active)' });
   await move(C, 'Done');
   await move(D, 'Done');
   // Each item's history names who moved it.
@@ -136,7 +136,7 @@ test('the board\'s whole journey: confirmed work, a sprint run by two people, it
   await close();
   await signedInAs(page, analyst);
   await page.goto(boardUrl);
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (active)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (active)' });
 
   // 6. The board as it stands, against the burndown and cycle time.
   await expect(page.getByTestId('column-done').getByTestId('board-card')).toHaveCount(3);
@@ -158,17 +158,17 @@ test('the board\'s whole journey: confirmed work, a sprint run by two people, it
   await expect(complete).toContainText('1 unfinished item will go back to the backlog. 3 done items stay with Sprint 1.');
   await complete.getByRole('button', { name: 'Complete sprint' }).click();
   await expect(complete).toHaveCount(0);
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (completed)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (completed)' });
   await expect(board.getByTestId('board-card')).toHaveCount(3);
   await expect(card(B)).toHaveCount(0);
   await flow.getByRole('button', { name: 'Show the burndown and cycle time' }).click();
   await expect(chart.getByRole('img')).toHaveAttribute('aria-label', 'Work left in Sprint 1: 4 of 4 at the start, 1 of 4 when it was completed.');
-  await board.getByLabel('Sprint').selectOption({ label: 'Backlog (no sprint)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Backlog (no sprint)' });
   await expect(card(B)).toHaveCount(1);
 
   // 8. The Jira file: every item once, its type and parent, its status as the board shows it, A's owner and label,
   // and the sprint each item was done in, in words (Jira cannot take a sprint it does not know by its own number).
-  await board.getByLabel('Sprint').selectOption({ label: 'All work' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'All work' });
   await page.getByRole('button', { name: 'Export' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-panel').getByRole('button', { name: 'Download for Jira (CSV)' }).click()]);
   expect(download.suggestedFilename()).toBe('Made-up-AP-automation-jira.csv');
