@@ -124,6 +124,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
+  const pressing = React.useRef(false);
+  const [readingAs, setReadingAs] = React.useState(false);
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -141,8 +144,6 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 
   // The other reading of a Word file, at the person's press: added as a source, the one shown archived (readAs.ts).
   // One press at a time: both buttons are disabled while a press is working (pressOnce).
-  const pressing = React.useRef(false);
-  const [readingAs, setReadingAs] = React.useState(false);
   const readAs = (row: SourceRow, how: typeof readAsTranscript) => pressOnce(pressing, setReadingAs, async () => {
     setError(null);
     try {
