@@ -39,7 +39,7 @@ export function report(error: unknown): void {
 }
 
 /**
- * Listens for what the content security policy would block (it fires in report-only mode too) and reports
+ * Listens for what the content security policy blocks (or would block, in report-only mode) and reports
  * it, kept until monitoring has started. Called before the page draws, so a breach while it loads is heard.
  */
 export function watchPolicy(dsn: string | undefined = import.meta.env.VITE_SENTRY_DSN): void {
