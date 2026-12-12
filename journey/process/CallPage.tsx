@@ -397,11 +397,11 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   return shell(
     <section className={cx(CARD, 'space-y-3 p-6')} data-testid="call-saved">
       <FocusedLine>{W.saved(recorded, result?.text ?? '')}</FocusedLine>
-      {approvedMeanwhile && <p className="text-sm text-amber-900" data-testid="approved-meanwhile">{W.approvedMeanwhile}</p>}
       {result && result.left.length > 0 && <>
         <p className="text-sm text-slate-700">{W.stillOpen}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{result.left.map(g => <li key={g.owner}>{g.label}: {g.items.length}</li>)}</ul>
       </>}
+      {approvedMeanwhile && <p className="text-sm text-amber-900" data-testid="approved-meanwhile">{W.approvedMeanwhile}</p>}
       <div className="flex flex-wrap gap-2 pt-2">
         <Button variant="secondary" onClick={onOpenFiles}>{W.sendFiles}</Button>
         <Button variant="secondary" onClick={onReadIntoDraft}>{W.readIntoDraft}</Button>
