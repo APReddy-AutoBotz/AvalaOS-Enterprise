@@ -47,6 +47,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
@@ -131,14 +132,27 @@ function heldFrom(v: unknown): HeldCounts | undefined {
 const switchedBy = (row: { keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): Pick<KeepSetting, 'byId' | 'at'> =>
   ({ byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
 
-export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
-  const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
+/**
+ * `options.fetch` is for tests only (domain/workspace/fewRequests.test.ts): a recording stand-in for the network, so a
+ * test counts the requests a read makes. The app never passes it.
+ */
+export function createSupabaseStore(url: string, publishableKey: string, options: { fetch?: typeof fetch } = {}): JourneyStore {
+  const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' }, ...(options.fetch ? { global: { fetch: options.fetch } } : {}) });
   /** A version's look, kept once per workspace by its fingerprint (package 14, change c). */
   async function lookOf(workspaceId: string, fingerprint: string) {
     const { data, error } = await db.from('document_looks').select('look').eq('workspace_id', workspaceId).eq('fingerprint', fingerprint).single();
     if (error) fail(error);
     return (data as any).look;
   }
+
+  /** Every row of a read, page by page (domain/store/allPages.ts): the next page after the rows received, to an empty page. */
+  const allPages = <T,>(page: PageRead<T>, size?: number) => readAllPages(page, e => fail(e as Parameters<typeof fail>[0]), size);
+  /** Rows grouped by one of their fields, in the order they came. */
+  const groupBy = <T,>(rows: T[], key: (r: T) => string) => {
+    const out: Record<string, T[]> = {};
+    for (const r of rows) (out[key(r)] ??= []).push(r);
+    return out;
+  };
 
   /** Calls an edge function with the user's session; errors carry the function's own message and code. */
   async function call(name: string, body: Record<string, unknown>): Promise<any> {
@@ -416,6 +430,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (!data) throw new StoreError(404, 'Source not found.');
       return data.segments as any;
     },
+    async listSourceSegments(processId) {
+      // Twenty sources a request: a source's text can be large, so a page stays a few megabytes at most.
+      const rows = await allPages<any>((from, to) => db.from('process_sources').select('id, segments').eq('process_id', processId).order('created_at').order('id').range(from, to), 20);
+      return Object.fromEntries(rows.map(r => [r.id as string, r.segments]));
+    },
     async addSource(processId, input) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
@@ -538,6 +557,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         return { code: r.code, kind: REQ_KIND[r.requirement_type as keyof typeof REQ_KIND], key: r.derivation_key, category: l.category ?? 'user', title: l.title ?? r.code, statement: r.statement, rationale: r.rationale, priority: r.priority, acceptance: r.acceptance_criteria ?? [], stepIds: l.stepIds ?? [], ruleIds: l.ruleIds ?? [], exceptionIds: l.exceptionIds ?? [], traces: l.traces ?? [], gaps: l.gaps ?? [], origin: r.origin, edited: r.user_edited, state: r.state, order: r.sort_order, baseHash: l.baseHash ?? null, ...(typeof l.retiredReason === 'string' ? { retiredReason: l.retiredReason } : {}) };
       });
     },
+    async listRequirementCodes(workspaceId) {
+      const rows = await allPages<any>((from, to) => db.from('requirements').select('process_id, code, statement, state').eq('workspace_id', workspaceId).order('process_id').order('sort_order').order('id').range(from, to));
+      const by = groupBy(rows, r => r.process_id as string);
+      return Object.fromEntries(Object.entries(by).map(([p, rs]) => [p, rs.map(r => ({ code: r.code, statement: r.statement, state: r.state }))]));
+    },
     async listProjects(workspaceId) {
       const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
       if (error) fail(error);
@@ -557,6 +581,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order');
       if (error) fail(error);
       return (data ?? []).map(itemFrom);
+    },
+    async listOwnWorkItems(projectIds, userId) {
+      if (!projectIds.length) return [];
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).in('project_id', projectIds).eq('owner_id', userId).order('sort_order').order('id').range(from, to));
+      return rows.map(itemFrom);
     },
     async listMembers(workspaceId) {
       const { data: rows, error } = await db.from('workspace_members').select('user_id, role').eq('workspace_id', workspaceId);
@@ -839,6 +868,18 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       const { data, error } = await db.from('delivery_work_item_events').select('id, work_item_id, actor_id, kind, field, old_value, new_value, created_at').eq('work_item_id', workItemId).order('id', { ascending: false }).limit(200);
       if (error) fail(error);
       return (data ?? []).map((r: any): ItemEvent => ({ id: String(r.id), workItemId: r.work_item_id, actorId: r.actor_id, kind: r.kind, field: r.field, oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at }));
+    },
+    async listWorkspaceActivity(workspaceId) {
+      const [comments, events] = await Promise.all([
+        allPages<any>((from, to) => db.from('delivery_work_item_comments').select(COMMENT_COLUMNS).eq('workspace_id', workspaceId).order('created_at').order('id').range(from, to)),
+        allPages<any>((from, to) => db.from('delivery_work_item_events').select('id, work_item_id, actor_id, kind, field, old_value, new_value, created_at').eq('workspace_id', workspaceId).order('id', { ascending: false }).range(from, to)),
+      ]);
+      const history = groupBy(events, r => r.work_item_id as string);
+      return {
+        comments: Object.fromEntries(Object.entries(groupBy(comments, r => r.work_item_id as string)).map(([k, rs]) => [k, rs.map(commentFrom)])),
+        // The newest 200 of each item, as listItemHistory reads them.
+        history: Object.fromEntries(Object.entries(history).map(([k, rs]) => [k, rs.slice(0, 200).map((r): ItemEvent => ({ id: String(r.id), workItemId: r.work_item_id, actorId: r.actor_id, kind: r.kind, field: r.field, oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at }))])),
+      };
     },
     async listProposals(processId) {
       const { data, error } = await db.from('work_item_proposals').select('derivation_key, item_type, parent_key, title, description, acceptance_criteria, step_ids, requirement_codes, state, rejected_reason, user_edited, sort_order, confirmed_work_item_id, base_hash, updated_at').eq('process_id', processId).not('derivation_key', 'is', null).order('sort_order');

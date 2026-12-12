@@ -576,6 +576,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!src) throw new StoreError(404, 'Source not found.');
       return src.segments;
     },
+    async listSourceSegments(processId) {
+      requireMe();
+      workspaceOf(processId);
+      return Object.fromEntries(state.sources.filter(x => x.processId === processId).map(x => [x.id, x.segments]));
+    },
     async addSource(processId, input) {
       requireMe();
       const { w } = workspaceOf(processId);
@@ -700,6 +705,20 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listWorkItems(projectId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
+    },
+    async listOwnWorkItems(projectIds, userId) {
+      requireMe();
+      return structuredClone((state.workItems ?? []).filter(i => projectIds.includes(i.projectId) && i.ownerId === userId));
+    },
+    async listWorkspaceActivity(workspaceId) {
+      requireMe();
+      const boards = new Set((state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(p => p.id));
+      const items = new Set((state.workItems ?? []).filter(i => boards.has(i.projectId)).map(i => i.id));
+      const comments: Record<string, ItemComment[]> = {}, history: Record<string, ItemEvent[]> = {};
+      for (const c of state.comments ?? []) if (items.has(c.workItemId)) (comments[c.workItemId] ??= []).push(structuredClone(c));
+      // Each item's history newest first, as listItemHistory gives it.
+      for (const e of [...(state.itemEvents ?? [])].reverse()) if (items.has(e.workItemId)) (history[e.workItemId] ??= []).push(structuredClone(e));
+      return { comments, history };
     },
     async listMembers(workspaceId) {
       requireMe();
@@ -1090,6 +1109,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listRequirementCodes(workspaceId) {
+      requireMe();
+      const out: Record<string, { code: string; statement: string; state: StoredRequirement['state'] }[]> = {};
+      for (const p of state.processes.filter(x => x.workspaceId === workspaceId)) {
+        const rows = [...((state.requirements ?? {})[p.id] ?? [])].sort((a, b) => a.order - b.order);
+        if (rows.length) out[p.id] = rows.map(r => ({ code: r.code, statement: r.statement, state: r.state }));
+      }
+      return out;
     },
     async saveRequirements(processId, rows) {
       requireMe();

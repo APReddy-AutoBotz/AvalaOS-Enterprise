@@ -1,6 +1,9 @@
 // Reads one workspace's content through the store, with the admin's own rights, for the download in Settings →
-// Content (domain/workspace/exportFile.ts builds the file). One thing at a time, so a large workspace is read in
-// pages and the screen can say how far it has got. A read that fails is recorded with where it was, in plain
+// Content (domain/workspace/exportFile.ts builds the file). One process and one board at a time, so the screen can
+// say how far it has got. In few requests (round 3 of 11 to 12 December 2026): a process's sources' text in a few
+// pages (`listSourceSegments`) and every board item's comments and history in two reads for the workspace
+// (`listWorkspaceActivity`), where it read one request per source and two per item; when one of those fails, the
+// reader goes back to one at a time, so a failure is still listed against its own source or item. A read that fails is recorded with where it was, in plain
 // words, and the rest is still read: the file then lists it under "problems".
 //
 // Read: the people (names and roles), applications, settings, each process (its sources' text, its revisions, its
@@ -8,7 +11,7 @@
 // proposals, review comments, testers' edits, people's choices, history) and each board (sprints, items, each
 // item's comments and history). Not read: AI keys or settings, AI use, walkthrough requests, invites, other
 // workspaces.
-import type { JourneyStore, Workspace } from '../store/types.ts';
+import type { JourneyStore, Workspace, WorkspaceActivity } from '../store/types.ts';
 import { buildExportFile, type BoardInput, type ExportProblem, type ProcessInput, type WorkspaceExport } from '../../domain/workspace/exportFile.ts';
 import { keepInputFrom } from '../../domain/docs/approving.ts';
 import { buildKeptDocuments } from '../../domain/docs/keep.ts';
@@ -54,9 +57,10 @@ export async function readWorkspaceContent(store: JourneyStore, workspace: Works
     done++;
   }
   const boards: BoardInput[] = [];
+  const activity = projects.length ? await store.listWorkspaceActivity(workspace.id).catch(() => null) : null;
   for (const [i, project] of projects.entries()) {
     tick(stepLine(`the board ${project.name}`, i + 1, projects.length));
-    boards.push(await readBoard(store, project, attempt));
+    boards.push(await readBoard(store, project, attempt, activity));
     done++;
   }
   tick('Putting the file together…');
@@ -89,10 +93,11 @@ async function readProcess(store: JourneyStore, workspace: Workspace, row: { id:
     attempt(where, "people's choices of approach", () => store.getAssessmentDecisions(row.id)),
     attempt(where, 'the history', () => store.history(row.id)),
   ]);
-  // Each source's text, one source at a time.
+  // Every source's text in a few pages; one source at a time when that read fails.
   const sources: ProcessInput['sources'] = [];
+  const texts = sourceRows?.length ? await store.listSourceSegments(row.id).catch(() => null) : null;
   for (const s of sourceRows ?? []) {
-    const segments = await attempt(where, `the text of the source ${s.title}`, () => store.getSourceSegments(s.id));
+    const segments = texts && s.id in texts ? texts[s.id]! : await attempt(where, `the text of the source ${s.title}`, () => store.getSourceSegments(s.id));
     sources.push({ key: s.key, title: s.title, fileName: s.fileName, kind: s.kind, format: s.format, createdAt: s.createdAt, archived: s.archived,
       passages: segments ? segments.map(g => ({ locator: g.locator, kind: g.kind, text: g.text })) : null });
   }
@@ -145,7 +150,7 @@ async function readProcess(store: JourneyStore, workspace: Workspace, row: { id:
   };
 }
 
-async function readBoard(store: JourneyStore, project: { id: string; name: string; description: string }, attempt: Attempt): Promise<BoardInput> {
+async function readBoard(store: JourneyStore, project: { id: string; name: string; description: string }, attempt: Attempt, activity: WorkspaceActivity | null): Promise<BoardInput> {
   const where = `The board ${project.name}`;
   const [sprints, items] = await Promise.all([
     attempt(where, 'the sprints', () => store.listSprints(project.id)),
@@ -153,8 +158,9 @@ async function readBoard(store: JourneyStore, project: { id: string; name: strin
   ]);
   const comments: BoardInput['comments'] = {};
   const history: BoardInput['history'] = {};
-  // Each item's comments and history, one item at a time.
+  // Each item's comments and history from the workspace's read; one item at a time when that read failed.
   for (const item of items ?? []) {
+    if (activity) { comments[item.id] = activity.comments[item.id] ?? []; history[item.id] = activity.history[item.id] ?? []; continue; }
     const [c, h] = await Promise.all([
       attempt(where, `the comments on "${item.title}"`, () => store.listComments(item.id)),
       attempt(where, `the history of "${item.title}"`, () => store.listItemHistory(item.id)),
