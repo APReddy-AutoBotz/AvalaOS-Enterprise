@@ -110,13 +110,15 @@ function tables() {
 }
 
 /** A fetch that answers as PostgREST does for the filters, order and paging the store uses, and records each request. */
-function recordingFetch(data: Record<string, Row[]>) {
+function recordingFetch(data: Record<string, Row[]>, cap = 1000) {
   const requests: string[] = [];
+  const urls: URL[] = [];
   const value = (v: string) => (v === 'null' ? null : v);
   const fetch = (async (input: string | URL | Request) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     const table = url.pathname.split('/').pop()!;
     requests.push(table);
+    urls.push(url);
     let rows = [...(data[table] ?? [])];
     for (const [k, v] of url.searchParams) {
       if (['select', 'order', 'offset', 'limit'].includes(k)) continue;
@@ -127,12 +129,12 @@ function recordingFetch(data: Record<string, Row[]>) {
     }
     const order = (url.searchParams.get('order') ?? '').split(',').filter(Boolean).map(o => { const [col, dir] = o.split('.'); return { col: col!, desc: dir === 'desc' }; });
     rows.sort((a, b) => { for (const o of order) { const x = a[o.col] as never, y = b[o.col] as never; if (x !== y) return (x < y ? -1 : 1) * (o.desc ? -1 : 1); } return 0; });
-    // The server's own cap: at most 1,000 rows a request.
-    const offset = Number(url.searchParams.get('offset') ?? 0), limit = Math.min(Number(url.searchParams.get('limit') ?? 1000), 1000);
+    // The server's own cap: at most 1,000 rows a request on Supabase today, or what the test sets.
+    const offset = Number(url.searchParams.get('offset') ?? 0), limit = Math.min(Number(url.searchParams.get('limit') ?? cap), cap);
     rows = rows.slice(offset, offset + limit);
     return new Response(JSON.stringify(rows), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof globalThis.fetch;
-  return { fetch, requests };
+  return { fetch, requests, urls };
 }
 
 test('the Supabase store against a recording stand-in: the requests before and after, and the same answers', async (t) => {
@@ -177,9 +179,30 @@ test('the Supabase store against a recording stand-in: the requests before and a
   };
   t.diagnostic(`requests before and after: ${JSON.stringify(counts)}`);
   assert.deepEqual(counts, {
-    'download, board comments and history': [800, 3],
-    "download, the sources' text": [90, 30],
-    'a board, requirement codes': [15, 1],
-    'My work, the work items': [2, 1],
+    // Each joined read ends with one empty page (domain/store/allPages.ts): the server may answer fewer rows than asked.
+    'download, board comments and history': [800, 5],
+    "download, the sources' text": [90, 60],
+    'a board, requirement codes': [15, 2],
+    'My work, the work items': [2, 2],
   });
+});
+
+test('a server that answers 500 rows a page: every joined read still gives every row, once', async (t) => {
+  let create: typeof import('../../journey/store/supabaseStore.ts').createSupabaseStore;
+  try { ({ createSupabaseStore: create } = await import('../../journey/store/supabaseStore.ts')); } catch { t.skip('the Supabase client library is not installed here'); return; }
+  const { ws, pid, bid, uid, data } = tables();
+  const full = create('http://made-up.invalid', 'made-up-publishable-key', { fetch: recordingFetch(data).fetch });
+  const net = recordingFetch(data, 500);
+  const small = create('http://made-up.invalid', 'made-up-publishable-key', { fetch: net.fetch });
+  const a = await small.listWorkspaceActivity(ws);
+  assert.deepEqual(a, await full.listWorkspaceActivity(ws));
+  assert.equal(Object.values(a.comments).flat().length, 800);
+  assert.equal(Object.values(a.history).flat().length, 1450 - 50, 'all but the 50 oldest of the item with 250');
+  assert.deepEqual(await small.listRequirementCodes(ws), await full.listRequirementCodes(ws));
+  assert.equal(Object.values(await small.listRequirementCodes(ws)).flat().length, 750);
+  assert.deepEqual(await small.listOwnWorkItems([bid(0), bid(1)], uid(3)), await full.listOwnWorkItems([bid(0), bid(1)], uid(3)));
+  assert.deepEqual(Object.keys(await small.listSourceSegments(pid(0))).length, 3);
+  // Comments 500, 300, then empty; changes 500, 500, 450, then empty.
+  assert.equal(net.requests.filter(x => x === 'delivery_work_item_comments').length, 3);
+  assert.equal(net.requests.filter(x => x === 'delivery_work_item_events').length, 4);
 });

@@ -46,6 +46,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -138,20 +139,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     return (data as any).look;
   }
 
-  /**
-   * Every row of a read, page by page (round 3 of 11 to 12 December 2026). The server answers at most 1,000 rows a
-   * request without saying so (domain/ai/usage.ts says the same of AI use), so a page of `size` rows or fewer that comes
-   * back full asks for the next.
-   */
-  async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>, size = 1000): Promise<T[]> {
-    const out: T[] = [];
-    for (let from = 0; ; from += size) {
-      const { data, error } = await page(from, from + size - 1);
-      if (error) fail(error);
-      out.push(...(data ?? []));
-      if ((data ?? []).length < size) return out;
-    }
-  }
+  /** Every row of a read, page by page (domain/store/allPages.ts): the next page after the rows received, to an empty page. */
+  const allPages = <T,>(page: PageRead<T>, size?: number) => readAllPages(page, e => fail(e as Parameters<typeof fail>[0]), size);
   /** Rows grouped by one of their fields, in the order they came. */
   const groupBy = <T,>(rows: T[], key: (r: T) => string) => {
     const out: Record<string, T[]> = {};
