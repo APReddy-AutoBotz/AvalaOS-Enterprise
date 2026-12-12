@@ -92,6 +92,15 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     const id = Number(attr(m[0], 'numFmtId') ?? 0);
     return custom.has(id) ? shownAs(custom.get(id)!) : BUILT_IN[id];
   });
+  // A percentage format: how many decimals it shows (Excel's built-in 9 and 10, or a custom code with a % outside quotes).
+  const percentOf = [...xfs.matchAll(/<xf\b[^>]*>/g)].map(m => {
+    const id = Number(attr(m[0], 'numFmtId') ?? 0);
+    if (id === 9) return 0;
+    if (id === 10) return 2;
+    const code = custom.get(id)?.split(';')[0]?.replace(/"[^"]*"|\\.|_.|\*./g, '');
+    if (!code || !code.includes('%')) return undefined;
+    return /\.([0#?]+)/.exec(code)?.[1]?.length ?? 0;
+  });
   const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(workbook);
 
   const b = new SegmentBuilder(sourceId);
@@ -141,6 +150,11 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
           const shown = shownOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!;
           if (showsAsDate(Number(v), shown, date1904)) text = excelDate(Number(v), shown, date1904);
           else { text = xmlUnescape(v); notADate.push(ref); }
+        } else if (v !== undefined && (type === undefined || type === 'n') && percentOf[Number(attr(` ${c[1]}`, 's') ?? 0)] !== undefined && Number.isFinite(Number(v))) {
+          // A percentage is read as Excel shows it, "2%", not as the fraction it stores, 0.02 (overnight plan 3 of 13
+          // December 2026, rule 24: a tolerance of 2% read "0.02").
+          const decimals = percentOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!;
+          text = `${(Number(v) * 100).toFixed(decimals)}%`;
         } else if (v !== undefined) text = xmlUnescape(v);
         else if (/<f\b/.test(inner)) noResult.push(ref);
         text = text.trim();

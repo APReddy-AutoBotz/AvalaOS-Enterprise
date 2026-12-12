@@ -6,7 +6,7 @@ import { zipStored } from '../../../flowchart/fixtures/visio/build.ts';
 import { esc } from '../awkward/build.ts';
 
 /** A cell: text, a number, a boolean, a formula with its saved result (or none), a date or time by style, or empty. */
-export type Cell = string | number | boolean | null | { f: string; v?: number | string; error?: string } | { date: number; as: 'date' | 'time' | 'datetime' | 'elapsed' };
+export type Cell = string | number | boolean | null | { f: string; v?: number | string; error?: string } | { date: number; as: 'date' | 'time' | 'datetime' | 'elapsed' } | { percent: number; as?: '0%' | '0.00%' | '0.0%' };
 export interface Sheet {
   name: string;
   state?: 'hidden' | 'veryHidden';
@@ -26,6 +26,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const ODR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 const STYLE = { date: 1, time: 2, datetime: 3, elapsed: 4 } as const;
+const PERCENT = { '0%': 5, '0.00%': 6, '0.0%': 7 } as const;
 export const col = (n: number) => { let s = ''; for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(65 + ((k - 1) % 26)) + s; return s; };
 const colNo = (letters: string) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
@@ -38,6 +39,7 @@ export function workbook(sheets: Sheet[]): Uint8Array {
     if (typeof c === 'number') return `<c r="${ref}"><v>${c}</v></c>`;
     if (typeof c === 'boolean') return `<c r="${ref}" t="b"><v>${c ? 1 : 0}</v></c>`;
     if ('date' in c) return `<c r="${ref}" s="${STYLE[c.as]}"><v>${c.date}</v></c>`;
+    if ('percent' in c) return `<c r="${ref}" s="${PERCENT[c.as ?? '0%']}"><v>${c.percent}</v></c>`;
     if (c.error) return `<c r="${ref}" t="e"><f>${esc(c.f)}</f><v>${esc(c.error)}</v></c>`;
     if (typeof c.v === 'string') return `<c r="${ref}" t="str"><f>${esc(c.f)}</f><v>${esc(c.v)}</v></c>`;
     return `<c r="${ref}"><f>${esc(c.f)}</f>${c.v !== undefined ? `<v>${c.v}</v>` : ''}</c>`;
@@ -61,6 +63,6 @@ export function workbook(sheets: Sheet[]): Uint8Array {
     { name: 'xl/_rels/workbook.xml.rels', data: `${XML}<Relationships xmlns="${REL}">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${ODR}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSS" Type="${ODR}/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rIdSt" Type="${ODR}/styles" Target="styles.xml"/></Relationships>` },
     ...parts.map((x, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: x })),
     { name: 'xl/sharedStrings.xml', data: `${XML}<sst ${NS} count="${strings.length}" uniqueCount="${strings.length}">${strings.map(s => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join('')}</sst>` },
-    { name: 'xl/styles.xml', data: `${XML}<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="20" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>` },
+    { name: 'xl/styles.xml', data: `${XML}<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="20" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="9" applyNumberFormat="1"/><xf numFmtId="10" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>` },
   ] as { name: string; data: string }[]).map(e => [e.name, e.data] as [string, string]));
 }
