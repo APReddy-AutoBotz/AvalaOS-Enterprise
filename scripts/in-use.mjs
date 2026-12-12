@@ -37,6 +37,8 @@ const KEPT_WHOLE = [
   /^teardowns\//,
   // The scratch database the workflow "Database tests" builds and tests (supabase/scratch/README.md).
   /^supabase\/scratch\//,
+  // The list of versions the live database recorded, which scripts/release-ready.ts reads ("Release ready").
+  /^supabase\/recorded-migrations\.txt$/,
 ];
 
 // Where the walk starts.
