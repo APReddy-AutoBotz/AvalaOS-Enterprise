@@ -12,6 +12,8 @@ import { DEFAULT_SETTINGS, settingsFrom, validateSettings } from '../../domain/a
 // Uses only the project URL and the publishable key, which are safe in the browser.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
+import { emptyModel } from '../../domain/processModel/empty.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { readState, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { decisionsFromEntries, decisionsToEntries } from '../../domain/assess/decisions.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
@@ -1115,6 +1117,25 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         tokens: (Number(data.input_tokens) || 0) + (Number(data.output_tokens) || 0),
         readSoFar: readSoFarOf((data.result as any)?.failure?.readSoFar),
       };
+    },
+    async modelBefore(revisionId, seq) {
+      const { data: rev, error } = await db.from('process_model_revisions').select('process_id, based_on').eq('id', revisionId).maybeSingle();
+      if (error) fail(error);
+      if (!rev) return null;
+      let start: ProcessModel | null;
+      if (rev.based_on) {
+        const { data: base, error: e2 } = await db.from('process_model_revisions').select('model').eq('id', rev.based_on).maybeSingle();
+        if (e2) fail(e2);
+        start = (base?.model as ProcessModel | undefined) ?? null;
+      } else {
+        // As model_start_draft began it: the empty model under the process's name.
+        const { data: p, error: e3 } = await db.from('processes').select('name').eq('id', rev.process_id).maybeSingle();
+        if (e3) fail(e3);
+        start = p ? emptyModel(p.name) : null;
+      }
+      if (!start) return null;
+      const edits = await allPages<any>((from, to) => db.from('process_model_edits').select('seq, patch').eq('revision_id', revisionId).lt('seq', seq).order('seq').order('id').range(from, to));
+      return stateBefore(start, edits.map(e => ({ seq: Number(e.seq), patch: e.patch })), seq);
     },
     async history(processId) {
       const { data, error } = await db.rpc('model_history', { target_process: processId });
