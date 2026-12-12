@@ -17,7 +17,8 @@ const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const TEAMS = { name: 'made-up-teams-transcript.docx', mimeType: WORD, buffer: Buffer.from(docx({ body: p('Made-up invoice exceptions review') + p('2 December 2026, 10:00')
   + p('Asha Rao   0:03') + p('We check the invoice against the PO first.') + p('Ben Kumar (Guest)   0:41') + p('And the goods receipt.') + p('Asha Rao   12:45') + p('The buyer has two days.') })) };
 const BROKEN = { name: 'made-up-broken.docx', mimeType: WORD, buffer: Buffer.from('not a Word file at all, made up') };
-const CALL = 'eval/corpus/ap-invoice/sources/01-discovery-call-2026-10-06.vtt';
+// Playwright takes paths or files made here, not both in one list, so the call is read into one.
+const CALL = { name: '01-discovery-call-2026-10-06.vtt', mimeType: 'text/vtt', buffer: fs.readFileSync('eval/corpus/ap-invoice/sources/01-discovery-call-2026-10-06.vtt') };
 const withStandIns = (page: Page, replies: unknown) => page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, replies);
 
 async function noSeriousFaults(page: Page, selector: string, what: string) {

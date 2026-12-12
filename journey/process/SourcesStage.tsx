@@ -134,8 +134,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   React.useEffect(() => {
     const f = focusNext.current;
     if (!f) return;
-    const row = [...document.querySelectorAll<HTMLElement>('[data-testid="source-row"]')].find(r => !r.textContent?.includes('archived') && r.dataset.title === f.title);
-    const target = row?.querySelector<HTMLElement>(`[data-testid="${f.testid}"]`);
+    // Only a source kept shows these buttons; one that is still disabled (the press not yet over) waits for the next drawing.
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(`[data-testid="source-row"] [data-testid="${f.testid}"]`)].filter(b => !b.disabled);
+    const target = buttons.find(b => b.closest<HTMLElement>('[data-testid="source-row"]')?.dataset.title === f.title) ?? (buttons.length === 1 ? buttons[0] : undefined);
     if (target) { target.focus(); focusNext.current = null; }
   });
   const extract = async () => {
