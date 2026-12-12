@@ -1,5 +1,6 @@
 // A Word file that is a meeting transcript, as Microsoft Teams saves one with "Download as .docx" (round 3 of 11 to 12
-// December 2026, second chat, block 1). Read as a transcript: one passage per turn, with its speaker and time.
+// December 2026, second chat, block 1; the person's choice since 12 December 2026). Read as a transcript, when the
+// person asks: one passage per turn, with its speaker and time.
 //
 // The shape assumed, from Teams' transcript as I know it (not checked against a file saved by Teams): first a few lines
 // about the meeting (its title, its date and time, its length), then for each turn a line with the speaker's name and
@@ -7,21 +8,16 @@
 // "(Guest)" or "(External)"), then what they said in one or more paragraphs. The name line may be a paragraph of its own
 // or the first line of the paragraph that holds the words, after a line break. Both are taken.
 //
-// The rule that decides it (`wordTurns`): the file is a transcript only when it says so clearly. Its shape:
+// The rule (`wordTurns`) says only that a file looks like one, by its shape:
 //   - At least three turns.
 //   - Every turn has words after its name line.
 //   - From the first turn on, there is nothing but turns: no heading, no list, no table.
 //   - Before the first turn, at most five paragraphs and no table.
-// And the signs of a conversation timed from its start (the review chat found an agenda, a schedule of payment runs and
-// cut-off times by region, each "Name 9:00" and a sentence three times, taken for transcripts on the shape alone):
-//   - At least two people, and at least one of them speaks twice: a conversation comes back to a person, while an
-//     agenda, a schedule or a list by region names each item once.
-//   - The first turn is within the first ten minutes (`FIRST_TURN_BY`): Teams counts the time from the start of the
-//     recording, where the first words come at once, while a document's lines carry times of day (06:00, 9:00, 17:00).
-//   - No turn's time is below the first turn's: one recording counts on from its start. (A time below an earlier one
-//     but not below the first is named, as in other transcripts.)
-// Anything else stays a Word document, as before. This rule rests on Teams' export as I know it and waits for one real
-// export tried on a preview.
+// No rule on the shape alone can tell a transcript from a rota, an agenda or a schedule with a name and a time above
+// each part (the review chat found six such files, 12 December 2026), so the person decides. A file of this shape is
+// read as a Word document, as before, with a line and a button under the source (`READER_WORDS.looksLikeTranscript`);
+// only that press reads it as a transcript (`transcriptReading`), and a second button reads it as a Word document again
+// (domain/ingest/readAs.ts, journey/process/readAs.ts). This waits for one real Teams export tried on a preview.
 import { SegmentBuilder, type IngestSegment } from '../segment.ts';
 import { clock, SPEAKER_NAME } from './text.ts';
 
@@ -32,27 +28,10 @@ export const TURN_LINE = new RegExp(`^(${SPEAKER_NAME})(?: \\((?:Guest|External|
 export const MIN_TURNS = 3;
 /** At most this many paragraphs (the meeting's title, date, length) before the first turn. */
 export const MAX_LEADING = 5;
-/** The first turn starts within this many seconds of the start of the recording. */
-export const FIRST_TURN_BY = 10 * 60;
-
-const seconds = (hhmmss: string) => hhmmss.split(':').reduce((n, x) => n * 60 + Number(x), 0);
-
-/** The signs of a conversation timed from its start, each true when it holds; a transcript needs all four. */
-export function conversationSigns(turns: readonly Pick<Turn, 'speaker' | 'time'>[]): { people: boolean; speaksTwice: boolean; startsAtOnce: boolean; neverBeforeFirst: boolean } {
-  const counts = new Map<string, number>();
-  for (const t of turns) counts.set(t.speaker, (counts.get(t.speaker) ?? 0) + 1);
-  const first = turns.length ? seconds(turns[0].time) : Infinity;
-  return {
-    people: counts.size >= 2,
-    speaksTwice: [...counts.values()].some(n => n >= 2),
-    startsAtOnce: first <= FIRST_TURN_BY,
-    neverBeforeFirst: turns.every(t => seconds(t.time) >= first),
-  };
-}
 
 export interface Turn { speaker: string; time: string; words: string; lineStart: number }
 
-/** The turns of a Word file's passages, or null when they are not, by the rule above, clearly a transcript. */
+/** The turns of a Word file's passages, or null when the file does not have the shape of a transcript (above). */
 export function wordTurns(segments: readonly IngestSegment[]): { leading: IngestSegment[]; turns: Turn[] } | null {
   const turns: Turn[] = [];
   const leading: IngestSegment[] = [];
@@ -80,7 +59,6 @@ export function wordTurns(segments: readonly IngestSegment[]): { leading: Ingest
     current.words.push(s.text);
   }
   if (!close() || turns.length < MIN_TURNS) return null;
-  if (!Object.values(conversationSigns(turns)).every(Boolean)) return null;
   return { leading, turns };
 }
 
@@ -90,4 +68,10 @@ export function transcriptSegments(sourceId: string, leading: readonly IngestSeg
   for (const s of leading) b.add(s.kind, s.text, s.locator, s.level);
   for (const t of turns) b.add('cue', t.words, { timestamp: t.time, speaker: t.speaker, lineStart: t.lineStart });
   return b.segments;
+}
+
+/** A Word file's passages read as a transcript, for the person who asked (`readAs.ts`); null when they lack the shape. */
+export function transcriptReading(segments: readonly IngestSegment[], sourceId: string): IngestSegment[] | null {
+  const t = wordTurns(segments);
+  return t ? transcriptSegments(sourceId, t.leading, t.turns) : null;
 }

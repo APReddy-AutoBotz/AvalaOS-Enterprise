@@ -1,7 +1,7 @@
-// A Word file that is a meeting transcript, as Teams saves one (parsers/wordTranscript.ts; round 3 of 11 to 12 December
-// 2026, second chat, block 1; the signs of a conversation after the review chat's three files, 12 December 2026). Every file is made up and built here; the shape is Teams' export as I know it, not a
-// file saved by Teams. The rule that decides it is in wordTranscript.ts; each case below that is not a transcript fails
-// one of its conditions, named in the test.
+// A Word file that looks like a meeting transcript, as Teams saves one (parsers/wordTranscript.ts, readAs.ts; round 3 of
+// 11 to 12 December 2026, second chat, block 1; the person's choice since 12 December 2026, after the review chat's six
+// files). Every file is made up and built here; the shape is Teams' export as I know it, not a file saved by Teams. A
+// file of that shape is read as a Word document and offered; only the person's press reads it as a transcript.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { parseFile } from './parsers/index.ts';
 import { parseDocx } from './parsers/docx.ts';
 import { READER_WORDS } from './parsers/words.ts';
-import { conversationSigns, TURN_LINE, wordTurns } from './parsers/wordTranscript.ts';
+import { TURN_LINE, wordTurns } from './parsers/wordTranscript.ts';
+import { asTranscript, chosenTranscript, offersTranscript, rekey, wordReadingOf, type ReadAsRow } from './readAs.ts';
 import { CASES } from '../../eval/corpus/cases.ts';
 import type { IngestSegment } from './segment.ts';
 import { docx, p, r, tbl } from './fixtures/awkward/build.ts';
@@ -30,17 +31,28 @@ const teams = (turns = TURNS, before = MEETING, oneParagraph = false) => docx({
 });
 
 async function read(name: string, bytes: Uint8Array) {
-  const res = await parseFile({ name, bytes, sourceId: 'made-up' });
+  const res = await parseFile({ name, bytes, sourceId: 'doc-1' });
   assert.equal(res.status, 'ok');
   if (res.status !== 'ok') throw new Error('not read');
   return res;
 }
 const said = (segs: IngestSegment[]) => segs.map(s => [s.kind, s.locator.speaker, s.locator.timestamp, s.text]);
 
-test('a Teams transcript saved as Word: one passage per turn, with its speaker and time, after the meeting’s own lines', async () => {
-  const res = await read('made-up-review.docx', teams());
-  assert.equal(res.transcript, true);
-  assert.deepEqual(said(res.segments), [
+/** Read as on upload: a Word document, offered as a transcript; then as the person's press reads it. */
+async function offeredThenRead(name: string, bytes: Uint8Array) {
+  const res = await read(name, bytes);
+  assert.ok(!res.segments.some(s => s.kind === 'cue'), `${name}: nothing is a transcript before the press`);
+  assert.equal(res.warnings[0], READER_WORDS.looksLikeTranscript, `${name}: the line offers it`);
+  const pressed = asTranscript(res.segments, 'doc-2');
+  assert.ok(pressed, `${name}: the press reads it as one`);
+  return { res, pressed: pressed! };
+}
+
+test('a Teams transcript saved as Word is read as a Word document and offered; the press reads it turn by turn', async () => {
+  const { res, pressed } = await offeredThenRead('made-up-review.docx', teams());
+  assert.equal(res.segments.length, 3 + 4 * 2 + 1, 'as a Word document: every paragraph');
+  assert.deepEqual(res.warnings, [READER_WORDS.looksLikeTranscript]);
+  assert.deepEqual(said(pressed.segments), [
     ['heading', undefined, undefined, 'Made-up invoice exceptions review'],
     ['paragraph', undefined, undefined, '2 December 2026, 10:00'],
     ['paragraph', undefined, undefined, '31m 12s'],
@@ -49,54 +61,82 @@ test('a Teams transcript saved as Word: one passage per turn, with its speaker a
     ['cue', 'Asha Rao', '00:12:45', 'The buyer has two days.'],
     ['cue', 'Chitra Nair', '01:02:15', 'After that the team lead decides.'],
   ]);
-  assert.deepEqual(res.warnings, [READER_WORDS.wordTranscript(4)]);
+  assert.ok(pressed.segments.every(s => s.sourceId === 'doc-2' && s.id.startsWith('doc-2:')), 'the new reading’s passages name its own key');
+  assert.equal(pressed.kind, 'Meeting transcript');
+  assert.deepEqual(pressed.warnings, [READER_WORDS.readAsTranscript(4)]);
   // The name line may also be the first line of the paragraph that holds the words.
-  const joined = await read('made-up-joined.docx', teams(TURNS, MEETING, true));
-  assert.deepEqual(said(joined.segments), said(res.segments));
+  const joined = await offeredThenRead('made-up-joined.docx', teams(TURNS, MEETING, true));
+  assert.deepEqual(said(joined.pressed.segments), said(pressed.segments));
 });
 
-test('a Word transcript has the same lines as other transcripts: times going back are named', async () => {
+test('once read as a transcript, it has the same lines as other transcripts: times going back are named', async () => {
   const back: typeof TURNS = [TURNS[0], TURNS[3], ['Asha Rao', '0:05', ['We are recording again.']]];
-  const res = await read('made-up-joined-recordings.docx', teams(back));
-  assert.deepEqual(res.warnings, [READER_WORDS.wordTranscript(3), READER_WORDS.timesBack('01:02:15', '00:00:05')]);
+  const { pressed } = await offeredThenRead('made-up-joined-recordings.docx', teams(back));
+  assert.deepEqual(pressed.warnings, [READER_WORDS.readAsTranscript(3), READER_WORDS.timesBack('01:02:15', '00:00:05')]);
 });
 
-const asDocument = async (name: string, bytes: Uint8Array, why: string) => {
+const notOffered = async (name: string, bytes: Uint8Array, why: string) => {
   const res = await read(name, bytes);
-  assert.equal(res.transcript, undefined, why);
   assert.ok(!res.segments.some(s => s.kind === 'cue'), why);
-  assert.ok(!res.warnings.some(w => w.includes('meeting transcript')), why);
+  assert.ok(!res.warnings.includes(READER_WORDS.looksLikeTranscript), why);
+  assert.equal(asTranscript(res.segments, 'doc-2'), null, why);
 };
-/** Turns that read as a conversation (two people, one speaking twice, from the start), each case below spoiling one thing. */
+/** Turns that have the shape (three, each with words), each case below spoiling one thing. */
 const talk = (...extra: string[]) => p('Asha Rao   0:03') + p('We check the PO.') + p('Ben Kumar   0:10') + p('And the receipt.') + extra.join('') + p('Asha Rao   0:20') + p('Then we post it.');
 
-test('a file shaped like a transcript but not clearly one stays a Word document', async () => {
-  await asDocument('made-up-sop.docx', docx({ body: p('Who approves', { style: 'Heading1' }) + tbl([['Approver', 'Cut-off', 'Step'], ['Asha Rao', '0:03', 'Approve up to 50,000'], ['Ben Kumar', '0:10', 'Approve above 50,000'], ['Asha Rao', '0:20', 'Release the payment']]) + p('Payments run at 17:00.') }), 'an SOP with names and times in a table: a table is never part of a transcript');
-  await asDocument('made-up-heading.docx', docx({ body: talk(p('Item one', { style: 'Heading2' })) }), 'a heading after the first turn');
-  await asDocument('made-up-two.docx', docx({ body: p('Asha Rao   0:03') + p('Yes.') + p('Ben Kumar   0:10') + p('No.') }), 'fewer than three turns');
-  await asDocument('made-up-empty-turn.docx', docx({ body: MEETING + p('Asha Rao   0:03') + p('Ben Kumar   0:10') + p('Yes.') + p('Asha Rao   0:20') + p('Good.') + p('Ben Kumar   0:30') + p('Done.') }), 'a turn with no words');
-  await asDocument('made-up-long-start.docx', docx({ body: MEETING + p('Attendees') + p('Made Up Traders') + p('Agenda') + talk() }), 'six lines before the first turn');
+test('a file without the shape is not even offered: it stays a Word document, with no line and no button', async () => {
+  await notOffered('made-up-sop.docx', docx({ body: p('Who approves', { style: 'Heading1' }) + tbl([['Approver', 'Cut-off', 'Step'], ['Asha Rao', '0:03', 'Approve up to 50,000'], ['Ben Kumar', '0:10', 'Approve above 50,000'], ['Asha Rao', '0:20', 'Release the payment']]) + p('Payments run at 17:00.') }), 'an SOP with names and times in a table');
+  await notOffered('made-up-heading.docx', docx({ body: talk(p('Item one', { style: 'Heading2' })) }), 'a heading after the first turn');
+  await notOffered('made-up-two.docx', docx({ body: p('Asha Rao   0:03') + p('Yes.') + p('Ben Kumar   0:10') + p('No.') }), 'fewer than three turns');
+  await notOffered('made-up-empty-turn.docx', docx({ body: MEETING + p('Asha Rao   0:03') + p('Ben Kumar   0:10') + p('Yes.') + p('Asha Rao   0:20') + p('Good.') + p('Ben Kumar   0:30') + p('Done.') }), 'a turn with no words');
+  await notOffered('made-up-long-start.docx', docx({ body: MEETING + p('Attendees') + p('Made Up Traders') + p('Agenda') + talk() }), 'six lines before the first turn');
   const numbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>';
-  await asDocument('made-up-list.docx', docx({ numbering, body: talk(p('Check the PO', { num: [1, 0] })) }), 'a list among the turns');
-  await asDocument('made-up-plain.docx', docx({ body: p('Purpose', { style: 'Heading1' }) + p('This procedure covers invoices.') + p('Cut-off 17:00') + p('Invoices after this wait a day.') }), 'no turns');
+  await notOffered('made-up-list.docx', docx({ numbering, body: talk(p('Check the PO', { num: [1, 0] })) }), 'a list among the turns');
+  await notOffered('made-up-plain.docx', docx({ body: p('Purpose', { style: 'Heading1' }) + p('This procedure covers invoices.') + p('Cut-off 17:00') + p('Invoices after this wait a day.') }), 'no turns');
 });
 
-test('the review chat’s three Word documents stay Word documents: an agenda, payment runs, cut-off times by region', async () => {
-  // Made up by the review chat (claude/review-round-3-12-dec.md, "#439"): plain paragraphs, no heading, list or table.
-  await asDocument('made-up-agenda.docx', docx({ body: p('Opening Remarks 9:00') + p('The chair welcomes everyone and sets out the day.') + p('Budget Review 9:30') + p('Finance walks through the quarter.') + p('Next Steps 10:15') + p('Owners and dates are agreed.') }), 'an agenda');
-  await asDocument('made-up-runs.docx', docx({ body: p('Morning Run 06:00') + p('Invoices approved overnight are paid.') + p('Midday Run 12:30') + p('Urgent payments approved by noon are paid.') + p('Evening Run 18:00') + p('Everything approved by five is paid.') }), 'a schedule of payment runs');
-  await asDocument('made-up-cutoffs.docx', docx({ body: p('Europe 17:00') + p('Invoices received after this wait a day.') + p('Asia 12:00') + p('Invoices received after this wait a day.') + p('Americas 20:00') + p('Invoices received after this wait a day.') }), 'cut-off times by region');
+test('the review chat’s six Word documents: none is a transcript until the person presses, each is one after', async () => {
+  // Made up by the review chat (claude/review-round-3-12-dec.md and claude/review-after-round-3-fixes-12-dec.md, "#439"):
+  // plain paragraphs, no heading, list or table; built here from their descriptions.
+  const six: [string, string][][] = [
+    [['Opening Remarks 9:00', 'The chair welcomes everyone and sets out the day.'], ['Budget Review 9:30', 'Finance walks through the quarter.'], ['Next Steps 10:15', 'Owners and dates are agreed.']],
+    [['Morning Run 06:00', 'Invoices approved overnight are paid.'], ['Midday Run 12:30', 'Urgent payments approved by noon are paid.'], ['Evening Run 18:00', 'Everything approved by five is paid.']],
+    [['Europe 17:00', 'Invoices received after this wait a day.'], ['Asia 12:00', 'Invoices received after this wait a day.'], ['Americas 20:00', 'Invoices received after this wait a day.']],
+    [['Morning Shift 06:00', 'The first-line desk opens.'], ['Evening Shift 14:00', 'The second team takes the queue.'], ['Morning Shift 22:00', 'The night cover starts.']],
+    [['Opening Remarks 9:00', 'Day one opens.'], ['Workshop 9:30', 'Teams map the process.'], ['Opening Remarks 9:00', 'Day two opens.'], ['Workshop 9:30', 'Teams review the map.']],
+    [['Bank File 06:30', 'The morning file is sent to the bank.'], ['Ledger Close 07:00', 'The ledger closes for posting.'], ['Bank File 08:30', 'The second file is sent.']],
+  ];
+  for (const [n, lines] of six.entries()) {
+    const { pressed } = await offeredThenRead(`made-up-${n}.docx`, docx({ body: lines.map(([head, words]) => p(head) + p(words)).join('') }));
+    assert.equal(pressed.segments.filter(s => s.kind === 'cue').length, lines.length, `file ${n + 1}: each turn after the press`);
+  }
 });
 
-test('each sign of a conversation is needed: a name twice, two people, the first words at once, no time before the first', async () => {
-  const turns = (...t: [string, string][]) => docx({ body: t.map(([who, at]) => p(`${who}   ${at}`) + p('Made-up words.')).join('') });
-  // All four signs: a transcript.
-  assert.equal((await read('made-up-yes.docx', turns(['Asha Rao', '0:03'], ['Ben Kumar', '0:10'], ['Asha Rao', '0:20']))).transcript, true);
-  await asDocument('made-up-once-each.docx', turns(['Asha Rao', '0:03'], ['Ben Kumar', '0:10'], ['Chitra Nair', '0:20']), 'nobody speaks twice');
-  await asDocument('made-up-one-person.docx', turns(['Asha Rao', '0:03'], ['Asha Rao', '0:10'], ['Asha Rao', '0:20']), 'one person only');
-  await asDocument('made-up-late-start.docx', turns(['Asha Rao', '10:01'], ['Ben Kumar', '10:10'], ['Asha Rao', '10:20']), 'the first words after ten minutes');
-  await asDocument('made-up-before-first.docx', turns(['Asha Rao', '0:30'], ['Ben Kumar', '0:40'], ['Asha Rao', '0:10']), 'a time before the first turn’s');
-  assert.deepEqual(conversationSigns([{ speaker: 'A', time: '00:10:00' }, { speaker: 'B', time: '00:10:01' }, { speaker: 'A', time: '00:10:02' }]), { people: true, speaksTwice: true, startsAtOnce: true, neverBeforeFirst: true }, 'exactly ten minutes still counts');
+test('two real shapes a rule refused are offered and read at the press: three people once each, and a late start', async () => {
+  const meeting = (t: [string, string][]) => docx({ body: MEETING + t.map(([who, at]) => p(`${who}   ${at}`) + p('Made-up words.')).join('') });
+  for (const [name, t] of [['made-up-once-each.docx', [['Asha Rao', '0:03'], ['Ben Kumar', '0:20'], ['Chitra Nair', '0:45']]], ['made-up-late.docx', [['Asha Rao', '14:02'], ['Ben Kumar', '14:30'], ['Asha Rao', '15:10']]]] as const) {
+    const { pressed } = await offeredThenRead(name, meeting(t.map(x => [...x]) as [string, string][]));
+    assert.deepEqual(pressed.segments.filter(s => s.kind === 'cue').map(s => s.locator.speaker), t.map(x => x[0]));
+  }
+});
+
+test('the choices under a source: offered for a Word reading with the line, the way back for a transcript reading', () => {
+  const row = (over: Partial<ReadAsRow>): ReadAsRow => ({ id: 'a', fileName: 'made-up.docx', format: 'docx', kind: 'Word document', warnings: [READER_WORDS.looksLikeTranscript], archived: false, createdAt: '2026-12-12T03:00:00Z', ...over });
+  assert.equal(offersTranscript(row({})), true);
+  assert.equal(offersTranscript(row({ warnings: [] })), false, 'no line, no offer');
+  assert.equal(offersTranscript(row({ archived: true })), false);
+  assert.equal(offersTranscript(row({ kind: 'Meeting transcript' })), false);
+  assert.equal(chosenTranscript(row({ kind: 'Meeting transcript', warnings: [] })), true);
+  assert.equal(chosenTranscript(row({ format: 'vtt', kind: 'Meeting transcript' })), false, 'a real transcript file has no way back');
+  // The way back finds the archived Word reading of the same file, added before, the latest.
+  const t = row({ id: 't', kind: 'Meeting transcript', createdAt: '2026-12-12T03:10:00Z' });
+  const older = row({ id: 'w1', archived: true, createdAt: '2026-12-12T02:00:00Z' });
+  const word = row({ id: 'w2', archived: true, createdAt: '2026-12-12T03:00:00Z' });
+  const other = row({ id: 'x', archived: true, fileName: 'another.docx', createdAt: '2026-12-12T03:05:00Z' });
+  const later = row({ id: 'y', archived: true, createdAt: '2026-12-12T04:00:00Z' });
+  assert.equal(wordReadingOf(t, [older, word, other, later, t])?.id, 'w2');
+  assert.equal(wordReadingOf(t, [other, t]), undefined);
+  assert.deepEqual(rekey([{ id: 'doc-1:1', sourceId: 'doc-1', kind: 'paragraph', text: 'Made up.', locator: { lineStart: 4 } }], 'doc-3'), [{ id: 'doc-3:1', sourceId: 'doc-3', kind: 'paragraph', text: 'Made up.', locator: { lineStart: 4 } }]);
 });
 
 test('a turn’s name line: a speaker’s name, a bracketed note, spaces, a time; and nothing else', () => {

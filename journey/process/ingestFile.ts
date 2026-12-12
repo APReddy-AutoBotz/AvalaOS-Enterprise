@@ -37,9 +37,7 @@ export async function ingestFile(store: JourneyStore, workspaceId: string, file:
 
   if (r.status === 'ok') {
     const format = r.format as StoredFormat;
-    // A Word file read as a meeting transcript keeps its format (docx) and is called what it is.
-    const kind = r.transcript ? FORMAT_LABEL.vtt : FORMAT_LABEL[format];
-    return { ok: true, source: { ...base, format, kind, segments: r.segments, inferred: false, warnings: r.warnings } };
+    return { ok: true, source: { ...base, format, kind: FORMAT_LABEL[format], segments: r.segments, inferred: false, warnings: r.warnings } };
   }
   if (r.status === 'needs_vision') {
     if (!store.aiAvailable) return { ok: false, message: store.kind === 'demo'
