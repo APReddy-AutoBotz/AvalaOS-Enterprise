@@ -146,3 +146,26 @@ test('by keyboard alone: a source archived from its own named button', async ({ 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('source-row')).toContainText('archived');
 });
+
+test('by keyboard alone: Ask Avala\'s tabs move with the arrow keys, Home and End, and open the tab reached', async ({ page }) => {
+  test.setTimeout(120_000);
+  await withStandIns(page, { answerFromNotes: [{ answers: [] }] });
+  const processUrl = await sampleProcess(page);
+  await page.goto(`${processUrl}/process`);
+  await page.getByRole('banner').getByRole('button', { name: 'Ask Avala' }).click();
+  const panel = page.getByTestId('ask-panel');
+  const tab = (name: RegExp) => panel.getByRole('tab', { name });
+  await tabTo(page, tab(/^Ask$/));
+  await page.keyboard.press('ArrowRight');
+  await expect(tab(/^Questions/)).toBeFocused();
+  await expect(tab(/^Questions/)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(tab(/^Discovery$/)).toBeFocused();
+  await expect(tab(/^Discovery$/)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(tab(/^Ask$/)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab(/^Discovery$/)).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(tab(/^Ask$/)).toHaveAttribute('aria-selected', 'true');
+});
