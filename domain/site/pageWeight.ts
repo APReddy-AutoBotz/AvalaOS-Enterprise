@@ -42,13 +42,15 @@ export const HEAVY: { name: string; packages: string[]; usedWhen: string }[] = [
   { name: 'The scan reader (tesseract.js, #517, if taken)', packages: ['tesseract.js'], usedWhen: 'a scanned page is read' },
 ];
 
-/** The soft budget: gzip kilobytes of code and styles a page needs to open. Over it, the build says so; it never fails. */
+/** The soft budget: gzip kilobytes of code and styles a page needs to open, set on 13 December 2026 about 15% above
+ * what each needed then (homepage 107, trust pages 92, the demo 331, the product 330; the product needed 541 before
+ * its pages were split). Over it, the build says so as a warning; it never fails. */
 export const BUDGET_KB: Record<string, number> = {
-  'Homepage': 130,
-  'Trust pages (privacy, terms, security)': 110,
-  'Unsubscribe': 110,
-  'The demo': 600,
-  'The product (sign-in and every screen after it)': 600,
+  'Homepage': 125,
+  'Trust pages (privacy, terms, security)': 105,
+  'Unsubscribe': 105,
+  'The demo': 380,
+  'The product (sign-in and every screen after it)': 380,
 };
 
 export const packageOf = (id: string) => id.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1] ?? null;

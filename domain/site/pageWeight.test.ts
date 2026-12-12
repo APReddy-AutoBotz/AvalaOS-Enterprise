@@ -13,7 +13,7 @@ const build = (journeyImportsPdf = false) => [
   chunk('index.js', { isEntry: true, facade: 'index.tsx', imports: ['vendor-react.js'], dynamicImports: ['Home.js', 'Journey.js', 'Demo.js'], css: ['index.css'], bytes: 10240, gzip: 4096 }),
   chunk('vendor-react.js', { bytes: 190 * 1024, gzip: 60 * 1024, modules: { '/x/node_modules/react-dom/index.js': 190 * 1024 } }),
   chunk('Home.js', { facade: 'journey/home/HomePage.tsx', bytes: 30 * 1024, gzip: 10 * 1024, modules: { '/x/journey/home/HomePage.tsx': 30 * 1024 } }),
-  chunk('Journey.js', { facade: 'journey/JourneyApp.tsx', imports: journeyImportsPdf ? ['pdf.js'] : [], dynamicImports: ['pdf.js', 'Bpmn.js'], bytes: 1400 * 1024, gzip: 420 * 1024,
+  chunk('Journey.js', { facade: 'journey/JourneyApp.tsx', imports: journeyImportsPdf ? ['pdf.js'] : [], dynamicImports: ['pdf.js', 'Bpmn.js'], bytes: 900 * 1024, gzip: 250 * 1024,
     modules: { '/x/node_modules/pdfjs-dist/build/pdf.worker.min.mjs?url': 80, '/x/journey/process/DocumentsStage.tsx': 300 * 1024, '/x/domain/docs/pdd.ts': 200 * 1024, '/x/domain/docs/brd.ts': 100 * 1024, '/x/node_modules/@supabase/auth-js/x.js': 50 * 1024 } }),
   chunk('Demo.js', { facade: 'journey/demo/DemoApp.tsx', imports: ['Journey.js'], bytes: 2048, gzip: 1024 }),
   chunk('pdf.js', { facade: 'node_modules/pdfjs-dist/build/pdf.mjs', bytes: 427 * 1024, gzip: 127 * 1024, modules: { '/x/node_modules/pdfjs-dist/build/pdf.mjs': 427 * 1024 } }),
@@ -54,7 +54,7 @@ test('over the soft budget, the report says so and gives a warning; it never thr
   const r = pageWeightReport(heavy, assets);
   assert.match(r.lines.find(l => l.startsWith('  Homepage'))!, /: OVER; 4 files$/);
   assert.equal(r.warnings.length, 1);
-  assert.match(r.warnings[0], /^Homepage needs 279\.0 kB gzipped to open, over its soft budget of 130 kB/);
+  assert.match(r.warnings[0], /^Homepage needs 279\.0 kB gzipped to open, over its soft budget of 125 kB/);
 });
 
 test('the largest parts of a chunk: a package, or a folder of ours two levels deep', () => {
