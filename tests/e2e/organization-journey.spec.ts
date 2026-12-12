@@ -182,7 +182,9 @@ test('an organization of two workspaces: the wall between them, a person in both
   await box.press('Enter');
   await expect(panel.getByTestId('ask-turn')).toContainText('Not in the record (made up).', { timeout: 20_000 });
   const asked = await page.evaluate(() => ((window as any).__avalaStandInSent as { task: string; text?: string }[]).filter(c => c.task === 'askWorkspace').map(c => c.text ?? '').join('\n'));
-  for (const n of [A.process, A.board, A.item, PRIYA.name, KIRAN.name]) expect(asked, n).toContain(n);
+  // The facts sent are chosen by the question: this one names the workspace, its processes, its people and its boards
+  // (an item's title only when a question asks about items).
+  for (const n of [A.name, A.process, A.board, PRIYA.name, KIRAN.name]) expect(asked, n).toContain(n);
   expect(noneOf(asked, ONLY_B)).toEqual([]);
   // What it offers to ask about is this workspace's too.
   expect(noneOf((await panel.getByLabel('Asking about').locator('option').allInnerTexts()).join('\n'), ONLY_B)).toEqual([]);
