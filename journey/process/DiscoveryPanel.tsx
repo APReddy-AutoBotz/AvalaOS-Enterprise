@@ -26,7 +26,7 @@ import { IN_PROGRESS_LINE, runUnderWay } from '../../domain/extract/startLimit.t
 import { unreadAnswers, unreadLine, updateReads } from '../../domain/discovery/unread.ts';
 import { ReadingEstimate } from './ReadingEstimate.tsx';
 import { GROUP_HEADING, originLine, type Card } from '../../domain/discovery/card.ts';
-import { discoveryQueue, nextRound, roundPlace } from '../../domain/discovery/queue.ts';
+import { canWaitLine, discoveryQueue, nextRound, queueParts, roundPlace } from '../../domain/discovery/queue.ts';
 import { cardAnnouncement } from '../../domain/discovery/announce.ts';
 import { startCards } from '../../domain/discovery/checklist.ts';
 import { inputEdit, type InputCard, type InputValue } from '../../domain/discovery/inputs.ts';
@@ -661,7 +661,17 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   const t = React.useMemo(() => triage(model, assessment), [model, assessment]);
   const wishKey = wishes.join('\n');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const queue = React.useMemo(() => discoveryQueue({ model, assessment, asksPurpose, skipped, triage: t, raised, wishes }).filter(c => !waitingKeys.includes(c.key)), [model, assessment, asksPurpose, skipped, t, waitingKeys, raised, wishKey]);
+  const all = React.useMemo(() => discoveryQueue({ model, assessment, asksPurpose, skipped, triage: t, raised, wishes }).filter(c => !waitingKeys.includes(c.key)), [model, assessment, asksPurpose, skipped, t, waitingKeys, raised, wishKey]);
+  // Discovery at size (review of 12 December 2026): the first list and what could change the recommendation first;
+  // what can wait until sign-off only once the person chooses to go on (`queueParts`, `canWaitLine`). Kept on this
+  // screen only, as the round is, so after a reload the screen offers it again.
+  const parts = React.useMemo(() => queueParts(all, model, t), [all, model, t]);
+  const [goOn, setGoOn] = React.useState(false);
+  const queue = goOn ? all : parts.now;
+  const waits = goOn ? 0 : parts.canWait.length;
+  // The offer shows once the first part is asked: answered, left with someone or set aside, or every card of it skipped
+  // once (a person who skips round the first part is offered the rest too, not sent round again without it).
+  const offerWait = waits > 0 && (parts.now.length === 0 || parts.now.every(c => skipped.includes(c.key)));
   // The closing line counts the cards this screen asks, as "Question 1 of N" does.
   const summary = sessionSummary(model, assessment, saved, later.length, queue);
   const [showSummary, setShowSummary] = React.useState(false);
@@ -681,15 +691,29 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
     <>
       <p className="sr-only" aria-live="polite" data-testid="discovery-announce">{announce}</p>
       {notice && <Notice text={notice} />}
+      {offerWait && card && !showSummary && <CanWait line={canWaitLine(model, waits)} onGoOn={() => setGoOn(true)} />}
       {card && !showSummary ? (
         <React.Fragment key={card.key}><CardView card={card} item={cardItem(card, t)} model={model} focusOnShow={card.key !== firstKey.current} n={place} of={queue.length} keys={keys} capped={capped} boxVoice={boxVoice} later={laterFor({ ...emptyState(), later }, card.key)} who={who}
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
-        <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} onMeasure={onMeasure} />
+        <>
+          {offerWait && !showSummary && <CanWait line={canWaitLine(model, waits)} onGoOn={() => setGoOn(true)} />}
+          <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} onMeasure={onMeasure} />
+        </>
       )}
       {card && <button type="button" className="mt-4 text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => setShowSummary(s => !s)}>{showSummary ? 'Back to the questions' : 'Where discovery stands'}</button>}
     </>
+  );
+}
+
+/** Once the first part is asked: how many questions can wait until sign-off, and the offer to go on with them. */
+function CanWait({ line, onGoOn }: { line: { line: string; button: string }; onGoOn: () => void }) {
+  return (
+    <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4" data-testid="discovery-can-wait">
+      <p className="text-sm leading-6 text-sky-950">{line.line}</p>
+      <Button className="mt-3" onClick={onGoOn}>{line.button}</Button>
+    </div>
   );
 }
 

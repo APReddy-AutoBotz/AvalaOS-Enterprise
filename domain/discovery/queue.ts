@@ -6,6 +6,8 @@
 import type { ProcessModel } from '../processModel/types.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { contentWords, groupLabel, triage, type Triage, type TriageItem } from '../questions/triage.ts';
+import { planQuestions } from '../questions/firstList.ts';
+import { purposeOf } from '../plan/purpose.ts';
 import { whyItMatters } from '../questions/interview.ts';
 import { NO_WAY_IN, NO_WAY_IN_LABEL, WAYS } from '../questions/ways.ts';
 import { makeCard, type Card, type CardGroup, type CardOrigin } from './card.ts';
@@ -163,13 +165,42 @@ export function discoveryQueue(i: QueueInput): Card[] {
   // card's words on the conflict's target, is on the record and no longer open.
   const putAside = new Set(m.openQuestions.filter(q => q.status !== 'open').map(q => `${at(q.target)}|${q.question}`));
   const conflicts = conflictCards(m).filter(c => !putAside.has(`${at(c.target)}|${c.question}`));
-  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflicts, ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
+  // A first card left with someone ("Is the work done today?", "What do you want from this process?") is not asked
+  // again (found by Discovery at size's browser test, 12 December 2026: the card stayed, and each Leave it with them
+  // added another question for that person): its question is on the record and no longer open.
+  const start = startCards(m, { asksPurpose: i.asksPurpose }).filter(c => !settledAt.has(at(c.target)));
+  const all = [...start, ...shape, ...conflicts, ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
   // One card per key, the first kept; a stable sort by group keeps each group's own order.
   const seen = new Set<string>();
   const unique = all.filter(c => (seen.has(c.key) ? false : (seen.add(c.key), true)));
   const ordered = unique.map((c, n) => ({ c, n })).sort((a, b) => GROUP_RANK[a.c.group] - GROUP_RANK[b.c.group] || a.n - b.n).map(x => x.c);
   const skipped = i.skipped ?? [];
   return [...ordered.filter(c => !skipped.includes(c.key)), ...skipped.map(k => ordered.find(c => c.key === k)).filter((c): c is Card => Boolean(c))];
+}
+
+/**
+ * Discovery at size (review of 12 December 2026, from #455: on a process with 400 open questions Discovery asked all
+ * 450, one card at a time). The session asks first what only people can tell us (the first list, `planQuestions`) and
+ * everything that could change the recommendation, with the shape of the process, its conflicts, what was said and the
+ * inputs, as before; the rest (questions for sign-off that are not on the first list) can wait. Once the first part is
+ * asked, the screen says how many can wait and offers to go on (`canWaitLine`). Nothing is closed or dropped: a
+ * question that can wait is still in Closing the gaps and the documents, and the call briefing still takes them all.
+ */
+export interface QueueParts { now: Card[]; canWait: Card[] }
+
+export function queueParts(queue: readonly Card[], m: ProcessModel, t: Triage): QueueParts {
+  const first = new Set(planQuestions(t, m).now.map(i => i.key));
+  const waits = (c: Card) => c.group === 'signoff' && !(c.itemKey && first.has(c.itemKey));
+  return { now: queue.filter(c => !waits(c)), canWait: queue.filter(waits) };
+}
+
+/** What the screen says once the first part is asked, and its button (words proposed for the owner). */
+export function canWaitLine(m: ProcessModel, n: number): { line: string; button: string } {
+  const first = purposeOf(m) === 'as_is'
+    ? 'Asked first: what only your people can tell us, and the shape of the process.'
+    : 'Asked first: what only your people can tell us, and what could change the recommendation.';
+  const rest = n === 1 ? '1 more question can wait until sign-off.' : `${n.toLocaleString('en-GB')} more questions can wait until sign-off.`;
+  return { line: `${first} ${rest} You can go on with ${n === 1 ? 'it' : 'them'} now, or send ${n === 1 ? 'it' : 'them'} to the people who know.`, button: n === 1 ? 'Go on with the one that can wait' : `Go on with the ${n.toLocaleString('en-GB')} that can wait` };
 }
 
 /**
@@ -182,7 +213,9 @@ export function discoveryQueue(i: QueueInput): Card[] {
  * screen is number 1.
  */
 export function nextRound(round: readonly string[] | null, queue: readonly string[]): string[] {
-  if (!round) return [...queue];
+  // No round yet, or one that has emptied (every card asked, then "Go on with the … that can wait"): a new round in the
+  // queue's own order. From an empty round the insertion below turned the order round, so the first card read "6 of 6".
+  if (!round || !round.length) return [...queue];
   const inQueue = new Set(queue);
   const next = round.filter(k => inQueue.has(k));
   queue.forEach((k, at) => {
