@@ -1,10 +1,11 @@
 // One entry point: bytes and a file name in, ordered segments or a clear state out.
 import type { ParseResult, SourceFormat } from '../segment.ts';
-import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt } from './text.ts';
-import { parseDocx } from './docx.ts';
+import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
+import { readDocx } from './docx.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
+import { READER_WORDS } from './words.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
 import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
@@ -40,10 +41,11 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       const pdfjs = typeof opts.pdfjs === 'function' ? await opts.pdfjs() : opts.pdfjs;
       const r = await parsePdf(bytes, sourceId, pdfjs);
       if (r.needsOcr) return { status: 'needs_ocr', format: 'pdf', message: 'This PDF has little or no selectable text (it looks scanned). Run OCR on it, or upload the original document.' };
-      return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: [] } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
+      return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
     }
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
-    if (e === 'vsd') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
+    // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
+    if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
       return { status: 'unsupported', format: 'unknown', message: 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.' };
     }
@@ -55,19 +57,21 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       // A Visio drawing (round 2 of 10 to 11 December 2026, block 3): read as a flowchart, as a draw.io file is.
       if (e === 'vsdx' || e === 'vsdm') {
         const r = await parseVsdx(bytes);
-        if (!r.ok) return { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
+        if (!r.ok) return r.reason === 'not_visio' ? { status: 'unsupported', format: 'unknown', message: r.message } : { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
         return flowchartResult(r.graph, sourceId, 'vsdx');
       }
       if (e === 'docx' || e === 'docm' || e === '') {
-        const segments = await parseDocx(bytes, sourceId);
-        return segments.length ? { status: 'ok', format: 'docx', segments, warnings: [] } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        const r = await readDocx(bytes, sourceId);
+        if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
+        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(e)) {
       return { status: 'needs_vision', format: 'image', message: 'Images are read as flowcharts by the AI; what is read from them is marked inferred.' };
     }
-    if (e === 'vsdx' || e === 'vsdm') return { status: 'error', format: 'vsdx', message: VISIO_WORDS.damaged };
+    // Named .vsdx but not a ZIP at all (an image or a text file renamed): not a Visio drawing, rather than "damaged".
+    if (e === 'vsdx' || e === 'vsdm') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.notVisio };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
@@ -80,13 +84,17 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       return flowchartResult(graph, sourceId, isDrawio ? 'drawio' : 'bpmn');
     }
     const format = textFormat(name, text);
+    const notes: CueNotes = { together: 0 };
     const segments =
-      format === 'vtt' ? parseVtt(text, sourceId)
-        : format === 'srt' ? parseSrt(text, sourceId)
+      format === 'vtt' ? parseVtt(text, sourceId, notes)
+        : format === 'srt' ? parseSrt(text, sourceId, notes)
           : format === 'transcript_txt' ? parseTranscriptText(text, sourceId)
             : parsePlainText(text, sourceId, format === 'md');
-    return segments.length ? { status: 'ok', format, segments, warnings: [] } : { status: 'empty', format, message: 'No text was found.' };
+    const warnings = format === 'vtt' || format === 'srt' || format === 'transcript_txt' ? transcriptWarnings(segments, notes) : [];
+    return segments.length ? { status: 'ok', format, segments, warnings } : { status: 'empty', format, message: 'No text was found.' };
   } catch (err) {
+    // pdf.js names a file it cannot open without a password so; its message is not shown.
+    if ((err as { name?: string } | null)?.name === 'PasswordException') return { status: 'error', format: 'pdf', message: READER_WORDS.password };
     const message = err instanceof ZipError ? `The file could not be opened: ${err.message}` : `The file could not be read: ${(err as Error).message}`;
     return { status: 'error', format: 'unknown', message };
   }

@@ -61,7 +61,11 @@ interface State {
   projects?: (Project & { workspaceId: string })[];
   workItems?: WorkItem[];
   settings?: { workspaceId: string; assessment: AssessmentSettings; updatedBy: string; updatedAt: string }[];
+  /** Workspaces that keep a person's own words away from the AI (#383). Switched in Settings → AI once that is built. */
+  keepFromAi?: string[];
   documentSettings?: { workspaceId: string; settings: DocumentSettings }[];
+  /** Who last switched keepFromAi for a workspace and when, as the database records them (#417). */
+  keepBy?: { workspaceId: string; byId: string | null; at: string | null }[];
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
@@ -328,6 +332,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
       save();
     },
+    async getKeepFromAi(workspaceId) {
+      requireMe();
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on: (state.keepFromAi ?? []).includes(workspaceId), byId: by?.byId ?? null, at: by?.at ?? null };
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const me = requireMe();
+      const w = state.workspaces.find(x => x.id === workspaceId);
+      if (!w) throw new StoreError(404, 'Workspace not found.');
+      if (w.role !== 'admin') throw new StoreError(403, 'Only an admin can change the settings.');
+      // As the database does: who and when move only when the setting itself changes.
+      const was = (state.keepFromAi ?? []).includes(workspaceId);
+      if (was !== on) {
+        state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
+        state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        save();
+      }
+      const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
+      return { on, byId: by?.byId ?? null, at: by?.at ?? null };
+    },
     async getDocumentSettings(workspaceId) {
       requireMe();
       return documentSettingsFrom((state.documentSettings ?? []).find(x => x.workspaceId === workspaceId)?.settings);
@@ -552,6 +576,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!src) throw new StoreError(404, 'Source not found.');
       return src.segments;
     },
+    async listSourceSegments(processId) {
+      requireMe();
+      workspaceOf(processId);
+      return Object.fromEntries(state.sources.filter(x => x.processId === processId).map(x => [x.id, x.segments]));
+    },
     async addSource(processId, input) {
       requireMe();
       const { w } = workspaceOf(processId);
@@ -676,6 +705,20 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listWorkItems(projectId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
+    },
+    async listOwnWorkItems(projectIds, userId) {
+      requireMe();
+      return structuredClone((state.workItems ?? []).filter(i => projectIds.includes(i.projectId) && i.ownerId === userId));
+    },
+    async listWorkspaceActivity(workspaceId) {
+      requireMe();
+      const boards = new Set((state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(p => p.id));
+      const items = new Set((state.workItems ?? []).filter(i => boards.has(i.projectId)).map(i => i.id));
+      const comments: Record<string, ItemComment[]> = {}, history: Record<string, ItemEvent[]> = {};
+      for (const c of state.comments ?? []) if (items.has(c.workItemId)) (comments[c.workItemId] ??= []).push(structuredClone(c));
+      // Each item's history newest first, as listItemHistory gives it.
+      for (const e of [...(state.itemEvents ?? [])].reverse()) if (items.has(e.workItemId)) (history[e.workItemId] ??= []).push(structuredClone(e));
+      return { comments, history };
     },
     async listMembers(workspaceId) {
       requireMe();
@@ -1066,6 +1109,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listRequirementCodes(workspaceId) {
+      requireMe();
+      const out: Record<string, { code: string; statement: string; state: StoredRequirement['state'] }[]> = {};
+      for (const p of state.processes.filter(x => x.workspaceId === workspaceId)) {
+        const rows = [...((state.requirements ?? {})[p.id] ?? [])].sort((a, b) => a.order - b.order);
+        if (rows.length) out[p.id] = rows.map(r => ({ code: r.code, statement: r.statement, state: r.state }));
+      }
+      return out;
     },
     async saveRequirements(processId, rows) {
       requireMe();

@@ -126,6 +126,16 @@ export const CALL_WORDS = {
   aiUsed: (used: number, cap: number) => `AI used on this call: ${used.toLocaleString('en-GB')} of ${cap.toLocaleString('en-GB')} tokens.`,
   capReached: 'This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.',
   /** `month`: the month the allowance starts again in (`nextMonthName`). */
+  // The workspace keeps notes away from the AI (domain/ai/keepFromAi.ts; night of 11 to 12 December 2026, block 1).
+  /** The briefing, before the call starts, in place of the line about telling people the notes are read. */
+  keptBriefing: 'This workspace keeps notes away from the AI, so nothing you type during the call is sent to it. The questions follow this list\'s order; your notes are typed by you and kept with the process when you save.',
+  /** The panel's line under "Ask next": said once, not as a failure. */
+  keptPanel: 'This workspace keeps notes away from the AI, so the questions follow the list\'s order. Your notes are kept.',
+  /** The review: the notes were not read at the end either. */
+  reviewKept: 'Your notes were not read: this workspace keeps notes away from the AI. Below is what was asked and what was left with someone; Save keeps your notes with the process.',
+  reviewKeptNothing: 'Nothing to tick: this workspace keeps notes away from the AI, so your notes were not read. Save keeps your notes with the process.',
+  askedInCallHeading: (n: number) => `Asked in the call (${n})`,
+  askedHelp: 'What was said about these is in your notes, which Save keeps with the process. Nothing is recorded as an answer: record the answers in the process when you are ready.',
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
   /** From 80% of the notes' room (readiness plan 5.1): what is left, characters and notes. */
@@ -146,6 +156,9 @@ export const CALL_WORDS = {
 
   // The end and the review (section 4.3)
   endCall: 'End the call',
+  /** Round 2 of 11 to 12 December 2026: the analyst says the people have gone and the notes are being finished. */
+  meetingOverButton: 'The meeting is over: I am finishing my notes',
+  meetingOverLine: (time: string) => `The meeting ended at ${time}. Finish your notes, then end the call.`,
   endAsk: 'End the call? Avala OS reads all your notes once more against every open question, then shows what to keep.',
   endAndReview: 'End and review',
   backToCall: 'Back to the call',
