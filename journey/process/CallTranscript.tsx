@@ -29,7 +29,8 @@ export function CallTranscriptBox({ transcript, status, busy, onAdd, onRemove, o
       <h2 className="text-sm font-semibold text-slate-900">{W.transcriptHeading}</h2>
       {!transcript ? <>
         <p className="mt-1 text-xs text-slate-600">{W.transcriptHelp}</p>
-        <input ref={input} type="file" accept={TRANSCRIPT_ACCEPT} className="sr-only" aria-label={W.addTranscript} data-testid="transcript-file"
+        {/* Reached through the button below, so it is not a Tab stop of its own: an unseen stop with the button's name. */}
+        <input ref={input} type="file" accept={TRANSCRIPT_ACCEPT} className="sr-only" tabIndex={-1} aria-label={W.addTranscript} data-testid="transcript-file"
           onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAdd(f); }} />
         <div className="mt-3"><Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-11" data-testid="add-transcript">{W.addTranscript}</Button></div>
       </> : <>
