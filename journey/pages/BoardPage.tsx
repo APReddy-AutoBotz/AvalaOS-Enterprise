@@ -17,6 +17,7 @@ import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
+import { changedMeanwhile, changedMeanwhileLine, onlyChanged } from '../../domain/workitems/meanwhile.ts';
 
 const MAIN: WorkStatus[] = ['todo', 'in_progress', 'in_review', 'testing', 'ready_for_release', 'done'];
 const TRACK = 'grid grid-cols-[repeat(6,minmax(13.5rem,1fr))] gap-[3px]';
@@ -34,6 +35,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const [items, setItems] = React.useState<WorkItem[] | null>(null);
   const [reqs, setReqs] = React.useState<Record<string, RequirementCode[]>>({});
   const [error, setError] = React.useState<string | null>(null);
+  // Two people at once (review of the evening of 12 December, block 3): what someone else changed meanwhile, said.
+  const [meanwhile, setMeanwhile] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [newName, setNewName] = React.useState('');
   const [query, setQuery] = React.useState('');
@@ -88,10 +91,14 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   }, [store, project]);
 
   const update = async (item: WorkItem, e: WorkItemEdit) => {
-    setError(null);
+    setError(null); setMeanwhile(null);
     try {
-      const next = await store.updateWorkItem(item.id, validateEdit(item, e, items ?? []));
+      const sent = validateEdit(item, e, items ?? []);
+      const next = await store.updateWorkItem(item.id, sent);
       setItems(cur => (cur ?? []).map(x => (x.id === item.id ? next : x)));
+      // What the save brought back that the person did not change and did not see: say so.
+      const moved = changedMeanwhile(item, next, sent);
+      if (moved.length) setMeanwhile(changedMeanwhileLine(moved, item, next, id => sprints.find(x => x.id === id)?.name));
     } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
   const addItem = async (n: Parameters<typeof validateNewItem>[0]) => {
@@ -216,6 +223,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       </div>
       {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
       <ErrorNote message={open ? null : error} />
+      {meanwhile && !open && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="board-meanwhile">{meanwhile}</p>}
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
       {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} />
         {shownSprint.state !== 'planned' && <SprintFlow store={store} sprint={shownSprint} items={items} />}</React.Fragment>}
@@ -315,7 +323,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {importing && project && <JiraImportDialog store={store} projectId={project.id} projectName={project.name} members={members} onClose={() => setImporting(false)}
         onDone={async n => { setImporting(false); setView('all'); await reloadItems(); setNotice(`${n} ${n === 1 ? 'item' : 'items'} imported from Jira into ${project.name}.`); }} />}
       {creating && project && items && <NewItemDialog items={items} members={members} onAdd={addItem} onClose={() => setCreating(false)} />}
-      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} meanwhile={meanwhile} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
     </section>
   );
 }
@@ -341,7 +349,7 @@ function useAutosize(value: string) {
   return ref;
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null, meanwhile = null }: { error?: string | null; meanwhile?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
   const modal = React.useRef<HTMLElement>(null);
   useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);
@@ -357,6 +365,20 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
   const [start, setStart] = React.useState(item.startDate ?? '');
   const dirty = title !== item.title || description !== rest || line !== (story ?? '') || estimate !== (item.estimateHours === null ? '' : String(item.estimateHours)) || due !== (item.dueDate ?? '') || start !== (item.startDate ?? '');
   const reset = () => { setTitle(item.title); setDescription(rest); setLine(story ?? ''); setEstimate(item.estimateHours === null ? '' : String(item.estimateHours)); setDue(item.dueDate ?? ''); setStart(item.startDate ?? ''); };
+  // When the item changes under the panel (someone else's save, brought back by this person's own), a field the person
+  // has not touched follows it, so the form never holds an old value that a later Save would write back.
+  const was = React.useRef(item);
+  React.useEffect(() => {
+    const prev = was.current, before = splitStory(prev.description);
+    was.current = item;
+    if (prev === item) return;
+    setTitle(t => (t === prev.title ? item.title : t));
+    setDescription(d => (d === before.rest ? rest : d));
+    setLine(l => (l === (before.story ?? '') ? story ?? '' : l));
+    setEstimate(v => (v === (prev.estimateHours === null ? '' : String(prev.estimateHours)) ? (item.estimateHours === null ? '' : String(item.estimateHours)) : v));
+    setDue(v => (v === (prev.dueDate ?? '') ? item.dueDate ?? '' : v));
+    setStart(v => (v === (prev.startDate ?? '') ? item.startDate ?? '' : v));
+  }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
   const titleRef = useAutosize(title), descRef = useAutosize(description), storyRef = useAutosize(line);
   const parent = item.parentId ? items.find(i => i.id === item.parentId) ?? null : null;
   const children = item.type === 'epic' ? lanesOf(items).find(l => l.epic?.id === item.id)?.items ?? [] : items.filter(i => i.parentId === item.id);
@@ -385,6 +407,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
         </header>
         <div className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
           {error && <div className="mb-5" data-testid="item-error"><ErrorNote message={error} /></div>}
+          {meanwhile && <p role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="item-meanwhile">{meanwhile}</p>}
           {changes.length > 0 && (
             <div className="mb-5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="upstream-changed">
               <p className="font-semibold">Upstream changed: a linked requirement changed after this item was confirmed.</p>
@@ -502,7 +525,12 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
         {canEdit && dirty && (
           <footer className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-3">
             <span className="text-sm text-slate-600">You have changes that are not saved.</span>
-            <span className="flex gap-2"><Button variant="ghost" onClick={reset}>Discard</Button><Button onClick={() => onSave({ title, description: joinStory(story === null ? null : line.trim() || null, description), estimateHours: estimate.trim() ? Number(estimate) : null, startDate: start || null, dueDate: due || null })}>Save</Button></span>
+            <span className="flex gap-2"><Button variant="ghost" onClick={reset}>Discard</Button><Button onClick={() => {
+              // Only what the person changed is saved, so another person's change to the other fields stands.
+              const base = { title: item.title, description: joinStory(story === null ? null : (story ?? '').trim() || null, rest), estimateHours: item.estimateHours, startDate: item.startDate, dueDate: item.dueDate };
+              const edit = onlyChanged(base, { title, description: joinStory(story === null ? null : line.trim() || null, description), estimateHours: estimate.trim() ? Number(estimate) : null, startDate: start || null, dueDate: due || null });
+              if (Object.keys(edit).length) void onSave(edit); else reset();
+            }}>Save</Button></span>
           </footer>
         )}
       </aside>
