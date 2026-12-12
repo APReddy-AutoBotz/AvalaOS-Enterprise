@@ -194,7 +194,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
                       ['Azure DevOps', 'azure-devops', toAzureCsv, 'In Azure Boards, open Queries and choose Import work items (Agile process). An epic arrives as a Feature, a story as a User Story, its tasks as a Task. Azure creates every item as New, so the status is in the tags.'],
                     ] as const).map(([label, slug, build, how]) => (
                       <div key={slug} className="rounded-lg bg-slate-50 p-3">
-                        <Button variant="secondary" onClick={() => download(`${fileName(project.name)}-${slug}.csv`, build(items, id => members.find(m => m.userId === id)?.name ?? null))}>Download for {label} (CSV)</Button>
+                        <Button variant="secondary" onClick={() => download(`${fileName(project.name)}-${slug}.csv`, build(items, id => members.find(m => m.userId === id)?.name ?? null, id => sprints.find(x => x.id === id)?.name ?? null))}>Download for {label} (CSV)</Button>
                         <p className="mt-2 text-xs leading-5 text-slate-600">{how}</p>
                       </div>
                     ))}
