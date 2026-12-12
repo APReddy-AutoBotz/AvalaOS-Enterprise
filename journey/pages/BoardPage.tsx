@@ -137,7 +137,15 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const shownSprint = sprints.find(x => x.id === view) ?? null;
   const reloadItems = async () => { if (project) setItems(await store.listWorkItems(project.id)); };
   const completeSprint = async (sp: Sprint, moveTo: string | null) => {
-    await store.closeSprint(sp.id, moveTo);
+    setMeanwhile(null);
+    try { await store.closeSprint(sp.id, moveTo); } catch (x) {
+      // Completed a moment ago by someone else, or in another window: say so and show it, rather than the server's refusal.
+      const now = project ? await store.listSprints(project.id).catch(() => null) : null;
+      if (!now?.some(n => n.id === sp.id && n.state === 'closed')) throw x;
+      setSprints(now); await reloadItems(); setCompleting(null); setView(sp.id);
+      setMeanwhile(`${sp.name} was completed a moment ago, by someone else or in another window. The board shows it as it is now.`);
+      return;
+    }
     if (project) setSprints(await store.listSprints(project.id));
     await reloadItems();
     setCompleting(null);
