@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -328,9 +329,19 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
   const apply = async () => {
     setBusy(true);
     setError(null);
+    // A refused apply says in plain words what happened and what to do, naming the ticked line that caused it where it
+    // can; what is ticked stays ticked (domain/extract/reviewRefused.ts).
+    let draft: ProcessModel | null = null;
+    const refused = (e: unknown) => {
+      const kind = refusalKind(e);
+      const blocking = kind === 'incomplete' && draft ? blockingChanges(draft, extracted, picked, set.changes).map(c => c.label) : [];
+      setError(refusalLine(kind, { ticks: !set.first, blocking }));
+      setBusy(false);
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(processId);
+        draft = d.model;
         const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', set.first ? 'Model extracted from sources' : `Extraction: ${picked.size} change${picked.size === 1 ? '' : 's'} applied`);
@@ -338,7 +349,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { refused(e); return; }
       }
     }
   };
