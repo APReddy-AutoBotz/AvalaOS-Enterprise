@@ -48,7 +48,7 @@ import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
-import type { ProcessListRow } from '../../domain/store/processList.ts';
+import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
 import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
@@ -167,6 +167,13 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     return (data as any).look;
   }
 
+  /**
+   * Models held in the page's memory by their revision's hash, for the one read (domain/store/processList.ts,
+   * `withKeptModels`): a workspace's last read's models, for the last few workspaces read. Never written to storage.
+   */
+  const held = new Map<string, Map<string, KeptModel>>();
+  const HELD_WORKSPACES = 3;
+
   /** Every row of a read, page by page (domain/store/allPages.ts): the next page after the rows received, to an empty page. */
   const allPages = <T,>(page: PageRead<T>, size?: number) => readAllPages(page, e => fail(e as Parameters<typeof fail>[0]), size);
   /** Rows grouped by one of their fields, in the order they came. */
@@ -213,7 +220,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (error) fail({ message: /database error|invitation/i.test(error.message) ? 'Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it.' : error.message, status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
-    async signOut() { forgetOnSignOut(); await db.auth.signOut(); },
+    async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
     async requestPasswordReset(email) {
       const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` });
       // Only a rate limit is worth telling the person; anything else would say whether the address has an account.
@@ -589,14 +596,24 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       // (PGRST202), and the lists read each process as before.
       let missing = false;
       let rows: any[];
+      // The models this page already holds for the workspace, as they were when the read began: a read that ends
+      // meanwhile replaces what is held, never what this read puts back.
+      const kept: KeptModels = held.get(workspaceId) ?? new Map();
+      const keptArg = keptArgument(kept);
       try {
         // A function returning rows answers a list, as a table does; supabase-js types an rpc's answer as one row or a list.
-        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
+        // With nothing held, `kept` is not sent, so the call is the same as before this change.
+        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId, ...(kept.size ? { kept: keptArg } : {}) }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
           if ((e as { code?: string } | null)?.code === 'PGRST202') { missing = true; throw e; }
           return fail(e as Parameters<typeof fail>[0]);
         }, PROCESS_FACTS_PAGE);
       } catch (e) { if (missing) return null; throw e; }
-      return new Map(rows.map((r): [string, ProcessListRead] => [r.id as string, processListFrom(r.facts as ProcessListRow)]));
+      // Put back the models left out; a process whose model cannot be put back is left out of the map, so it is read alone.
+      const whole = rows.map(r => ({ id: r.id as string, row: withKeptModels(r.facts as ProcessListRow, kept) }));
+      held.delete(workspaceId);
+      held.set(workspaceId, keepFrom(whole.flatMap(w => (w.row ? [w.row] : []))));
+      while (held.size > HELD_WORKSPACES) held.delete(held.keys().next().value as string);
+      return new Map(whole.flatMap((w): [string, ProcessListRead][] => (w.row ? [[w.id, processListFrom(w.row)]] : [])));
     },
     async listProjects(workspaceId) {
       const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');

@@ -11,6 +11,11 @@
 --   revisions        listRevisions: every revision, newest first
 --   model            getModel of the working draft, else of the latest approved revision (null with neither)
 --   latest_model     the Portfolio's: the latest revision's model, null when it is the revision `model` came from
+--   model_revision, latest_revision
+--                    the revisions those two models are of (latest_revision null when it is model_revision's)
+--   model_kept, latest_kept
+--                    true when the browser said it holds that revision's model with the same hash (`kept`): the
+--                    model is then left out (null), as it has not changed since the browser last read it
 --   proposal_states  listProposals: the state of each work proposal with a derivation key, in their order
 --   assessment       getAssessmentDecisions: the latest assessment's choices ({"overrides": …}), null with none
 --   look             getSourceLook: the look, the set-asides and the write counter, null with none
@@ -20,7 +25,12 @@
 --                    first start from a typical process, the first reading and the first edit by a person, each the
 --                    earliest of its kind, as domain/store/processList.ts `firstEdits` picks them
 -- Rows come in the order of the process's id, so a page of them never misses or repeats one.
-create function public.process_list_facts(target_workspace uuid)
+--
+-- Models kept in the browser by their hash (third chat, block 1 of the review of 12 December 2026): `kept` is an object
+-- of revision id to model hash, the models the browser already holds. A model whose revision is there with the same
+-- hash is not sent again. The hash is md5 of the model's own text (app_private.model_hash), written with the model in
+-- the same statement, so the same hash is the same model. A revision with no hash always sends its model.
+create function public.process_list_facts(target_workspace uuid, kept jsonb default '{}'::jsonb)
 returns table (id uuid, facts jsonb)
 language sql
 stable
@@ -32,8 +42,12 @@ as $$
       select jsonb_agg(to_jsonb(r) order by r.rev_no desc)
       from (select r.id, r.rev_no, r.state, r.edit_seq, r.model_hash, r.based_on, r.created_at, r.updated_at, r.approved_at, r.approved_by
             from public.process_model_revisions r where r.process_id = p.id) r), '[]'::jsonb),
-    'model', cur.model,
-    'latest_model', case when last.id is distinct from cur.id then last.model end,
+    'model', case when not cur.same then cur.model end,
+    'latest_model', case when last.id is distinct from cur.id and not last.same then last.model end,
+    'model_revision', cur.id,
+    'latest_revision', case when last.id is distinct from cur.id then last.id end,
+    'model_kept', coalesce(cur.same, false),
+    'latest_kept', last.id is distinct from cur.id and coalesce(last.same, false),
     'proposal_states', coalesce((
       select jsonb_agg(w.state order by w.sort_order)
       from public.work_item_proposals w where w.process_id = p.id and w.derivation_key is not null), '[]'::jsonb),
@@ -67,22 +81,23 @@ as $$
       ) f), '[]'::jsonb)
   )
   from public.processes p
-  -- The working draft, else the latest approved revision, as the lists choose it.
+  -- The working draft, else the latest approved revision, as the lists choose it. `same`: the browser holds its model
+  -- with this hash (never with no hash, nor when `kept` is null).
   left join lateral (
-    select r.id, r.model from public.process_model_revisions r
+    select r.id, r.model, coalesce(r.model_hash = (kept ->> r.id::text), false) as same from public.process_model_revisions r
     where r.process_id = p.id and r.state in ('working', 'approved')
     order by (r.state = 'working') desc, r.rev_no desc limit 1) cur on true
   -- The latest revision, as the Portfolio chooses it.
   left join lateral (
-    select r.id, r.model from public.process_model_revisions r
+    select r.id, r.model, coalesce(r.model_hash = (kept ->> r.id::text), false) as same from public.process_model_revisions r
     where r.process_id = p.id order by r.rev_no desc limit 1) last on true
   where p.workspace_id = target_workspace and p.archived_at is null
   order by p.id
 $$;
 
-comment on function public.process_list_facts(uuid) is
-  'What My work, Processes and the Portfolio read of every process of a workspace, in one read (third chat, block 2 of 12 to 13 December 2026).';
+comment on function public.process_list_facts(uuid, jsonb) is
+  'What My work, Processes and the Portfolio read of every process of a workspace, in one read (third chat, block 2 of 12 to 13 December 2026); models the browser holds with the same hash are left out.';
 
 -- Signed-in people call it from the browser; visitors never (the rule under "Working with the owner" in AGENTS.md).
-revoke all on function public.process_list_facts(uuid) from public, anon;
-grant execute on function public.process_list_facts(uuid) to authenticated;
+revoke all on function public.process_list_facts(uuid, jsonb) from public, anon;
+grant execute on function public.process_list_facts(uuid, jsonb) to authenticated;
