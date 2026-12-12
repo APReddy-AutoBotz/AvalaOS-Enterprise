@@ -79,6 +79,29 @@ Extraction is not deterministic. Judge a change on the mean of at least two runs
 
 Two options (the workflow's `option`, or a last argument to `check.ts`): `start-at-kinds` starts the facts merge at one answer per kind (`domain/extract/factsParts.ts`), to show that path on a real provider; a process reading is refused it. `record-cutoff` reads nothing: it makes one call with a reply limit of 16 tokens on sample text and prints the provider's reply between `BEGIN_CUTOFF_REPLY` and `END_CUTOFF_REPLY`, to be saved as `domain/ai/fixtures/cutoff-<provider>.json`. A finished or failed check prints the facts merge's tokens and seconds per part; a failed one also prints the technical detail kept in `result.failure`.
 
+### The facts replay
+
+One answer of the extraction asked again, not a whole check (`eval/facts-replay/`; round 2 of 11 to 12 December 2026). It is the facts merge's conflicts-and-questions answer, asked on the candidates of the made-up sample's 15 stored checks (`stored.json`, 20 November to 7 December 2026). It measures a change to that answer's instructions for about 11,000 tokens a check, against about 120,000 for a whole check. No server function changes for it.
+
+**How it asks.** For each stored check it makes an extraction check run of its own, puts that check's per-source passes on it as they were stored, and asks the live `journey-extract` for that one part of the facts merge (action `merge`, part `conflicts-questions`). The function builds the listing, sends it with the instructions it carries, follows a cut-off answer and counts the tokens, as in a reading. The replay reads the answer and scores it with the scorer's own rule for open questions (`questionsFound` in `eval/scorer.ts`). It then ends the run: status `failed`, ref `replay:conflicts-questions:<stored check>`, error "Not a reading: …". **Leave those runs out when counting checks:** `ref not like 'replay:%'`.
+
+**What it prints.** Each stored check beside its replay:
+- questions;
+- conflicts;
+- the sample's 10 expected questions found by the answer's own questions (before assembly, so lower than the scorecard's recall: 7 to 9 on the stored checks);
+- tokens.
+
+Then the means and ranges. The stored checks average 25.3 questions (20 to 30) and 7 to 13 conflicts.
+
+**Commands:**
+- `node eval/facts-replay/run.ts`: no network. The stored counts and what a replay costs.
+- `--read`: reads the stored checks' passes (GET only, no AI), checks every quote against the sample, and writes `candidates.json`, the replay's fixture.
+- `--live [--runs <ids>] [--times 1-3] [--workspace <id>]`: the replay. It uses AI, so each run only on the owner's yes.
+
+From GitHub: Actions → **Facts replay** (mode `read` or `live`). Before that workflow is on the default branch, start it with a commit marked `[facts-replay read]` or `[facts-replay live]`.
+
+**What it measures is the deployed `journey-extract`.** To measure a change to the instructions, deploy it first (early, on the owner's yes, or with a release). Then replay the 15 checks and compare the replay's means with the stored ones. The listing is built as it has been since the reading split. Two of the stored checks, `85799b5d` and `3304ce6c`, had the facts merge as one answer under the instructions before the split, so set them apart when comparing. Replaying the deployed instructions once before a change shows how far one replay strays from its stored check.
+
 ### Evaluating an AI provider
 
 A provider is offered to workspaces only after this eval has been run with it (`checked` in `domain/ai/providers.ts`). Until then Settings → AI provider lists it only for the platform owner. To evaluate one: the owner creates a workspace for the check, connects the provider's key there and presses "Test this key"; then start extraction checks as above with that workspace's id. The run uses that workspace's connection, including for the flowchart image in `ap-invoice-image`, and its usage is logged against that workspace. Run each case at least twice and compare the mean with OpenAI's before setting `checked: true`.

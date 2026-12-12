@@ -1,0 +1,103 @@
+# The facts replay (eval/facts-replay, eval/README.md "The facts replay"; round 2 of 11 to 12 December 2026, second
+# chat, block 2). It asks the facts merge's conflicts-and-questions answer again on the candidates of the made-up
+# sample's stored extraction checks, through the live journey-extract and the instructions it carries, and prints the
+# counts and the expected questions found beside the stored checks. No server function changes for it.
+#
+# Two modes:
+#   read  reads the stored checks' passes (GET only, no AI), checks every quote against the sample, and keeps them as the
+#         artifact "facts-replay-candidates" (eval/facts-replay/candidates.json), to commit as the replay's fixture.
+#   live  the replay itself; it uses AI, so each run only on the owner's yes. About 11,000 tokens an answer: the 15
+#         checks once are about 167,000 (node eval/facts-replay/run.ts prints the figure from the stored answers).
+#
+# How to start it: "Run workflow" once this file is on the default branch; before that, a push to a `claude/` branch
+# whose commit message holds `[facts-replay read]` or `[facts-replay live]`. A push without that marker runs nothing.
+# Only the made-up sample's extraction checks are read: never a process's run. The log holds numbers and the made-up
+# expected questions' ids only. The run uses the project's server key, read with the access GitHub already holds for
+# deploying the functions (SUPABASE_ACCESS_TOKEN); the key is masked at once and kept in that one step.
+name: Facts replay
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: read (the stored checks' passes, no AI) or live (the replay; AI, on the owner's yes)
+        type: choice
+        options: [read, live]
+        default: read
+      runs:
+        description: Stored checks to replay, by the start of their ids, comma-separated (empty for all 15)
+        default: ''
+      times:
+        description: How many times each is asked (1 to 3)
+        default: '1'
+      workspace_id:
+        description: Ask on this workspace's own AI connection (empty for the platform key)
+        default: ''
+
+concurrency:
+  group: facts-replay
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[facts-replay ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PROJECT_REF: zpblzjedhqiuopfurjxh
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      MODE_INPUT: ${{ inputs.mode }}
+      RUNS_INPUT: ${{ inputs.runs }}
+      TIMES_INPUT: ${{ inputs.times }}
+      WORKSPACE_INPUT: ${{ inputs.workspace_id }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read or replay
+        run: |
+          set -euo pipefail
+          MODE="${MODE_INPUT:-}"
+          if [ -z "$MODE" ]; then
+            MODE="$(printf '%s' "$COMMIT_MESSAGE" | grep -oE '\[facts-replay (read|live)\]' | head -1 | sed -E 's/\[facts-replay (read|live)\]/\1/' || true)"
+          fi
+          case "$MODE" in read|live) ;; *) echo "::error::The mode is read or live."; exit 1 ;; esac
+          RUNS="${RUNS_INPUT:-}"; TIMES="${TIMES_INPUT:-1}"; WS="${WORKSPACE_INPUT:-}"
+          if [ -n "$RUNS" ] && ! printf '%s' "$RUNS" | grep -qE '^[0-9a-f,-]+$'; then echo "::error::Runs are ids or their starts, comma-separated."; exit 1; fi
+          case "$TIMES" in 1|2|3) ;; *) echo "::error::Times is 1, 2 or 3."; exit 1 ;; esac
+          if [ -n "$WS" ] && ! printf '%s' "$WS" | grep -qE '^[0-9a-fA-F-]{36}$'; then echo "::error::The workspace id is not a UUID."; exit 1; fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is not set, so the replay cannot sign in. Nothing was read or asked."
+            exit 1
+          fi
+          key="$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/api-keys?reveal=true" \
+            | jq -r '([.[] | select(.type == "secret" and .name == "default")] + [.[] | select(.name == "service_role")]) | .[0].api_key // empty' 2>/dev/null)" || key=""
+          if [ -z "$key" ]; then
+            echo "::error::The project's server key could not be read, so the replay cannot sign in. Nothing was read or asked."
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          export REPLAY_URL="https://$PROJECT_REF.supabase.co" REPLAY_KEY="$key"
+          if [ "$MODE" = read ]; then
+            node eval/facts-replay/run.ts --read
+          else
+            set -- --live --times "$TIMES"
+            [ -z "$RUNS" ] || set -- "$@" --runs "$RUNS"
+            [ -z "$WS" ] || set -- "$@" --workspace "$WS"
+            node eval/facts-replay/run.ts "$@"
+          fi
+      - name: Keep the stored checks' passes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: facts-replay-candidates
+          path: eval/facts-replay/candidates.json
+          if-no-files-found: ignore
+          retention-days: 30
