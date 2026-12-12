@@ -35,10 +35,10 @@ const KEPT_WHOLE = [
   /^(domain|eval)\/.*\/fixtures\//,
   // What each teardown's demo file is built from (domain/site/teardowns.ts; scripts/teardown-data.ts reads it).
   /^teardowns\//,
-  // The scratch database the workflow "Database tests" builds and tests (supabase/scratch/README.md).
-  /^supabase\/scratch\//,
   // The list of versions the live database recorded, which scripts/release-ready.ts reads ("Release ready").
   /^supabase\/recorded-migrations\.txt$/,
+  // The scratch database the workflow "Database tests" builds and tests (supabase/scratch/README.md).
+  /^supabase\/scratch\//,
 ];
 
 // Where the walk starts.
