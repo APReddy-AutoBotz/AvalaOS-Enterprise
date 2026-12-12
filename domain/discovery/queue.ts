@@ -165,7 +165,11 @@ export function discoveryQueue(i: QueueInput): Card[] {
   // card's words on the conflict's target, is on the record and no longer open.
   const putAside = new Set(m.openQuestions.filter(q => q.status !== 'open').map(q => `${at(q.target)}|${q.question}`));
   const conflicts = conflictCards(m).filter(c => !putAside.has(`${at(c.target)}|${c.question}`));
-  const all = [...startCards(m, { asksPurpose: i.asksPurpose }), ...shape, ...conflicts, ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
+  // A first card left with someone ("Is the work done today?", "What do you want from this process?") is not asked
+  // again (found by Discovery at size's browser test, 12 December 2026: the card stayed, and each Leave it with them
+  // added another question for that person): its question is on the record and no longer open.
+  const start = startCards(m, { asksPurpose: i.asksPurpose }).filter(c => !settledAt.has(at(c.target)));
+  const all = [...start, ...shape, ...conflicts, ...items, ...plain, ...raised, ...inputs].filter(c => !waits(c));
   // One card per key, the first kept; a stable sort by group keeps each group's own order.
   const seen = new Set<string>();
   const unique = all.filter(c => (seen.has(c.key) ? false : (seen.add(c.key), true)));
@@ -209,7 +213,9 @@ export function canWaitLine(m: ProcessModel, n: number): { line: string; button:
  * screen is number 1.
  */
 export function nextRound(round: readonly string[] | null, queue: readonly string[]): string[] {
-  if (!round) return [...queue];
+  // No round yet, or one that has emptied (every card asked, then "Go on with the … that can wait"): a new round in the
+  // queue's own order. From an empty round the insertion below turned the order round, so the first card read "6 of 6".
+  if (!round || !round.length) return [...queue];
   const inQueue = new Set(queue);
   const next = round.filter(k => inQueue.has(k));
   queue.forEach((k, at) => {

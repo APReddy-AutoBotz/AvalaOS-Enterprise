@@ -86,3 +86,28 @@ test('a question for sign-off that the first list holds is asked first', () => {
   assert.ok(!canWait.some(c => c.itemKey === owner.key));
   assert.ok(now.some(c => c.itemKey === owner.key || (c.target.kind === 'meta' && c.target.field === 'owner')));
 });
+
+test('a first card left with someone is not asked again, and is not left twice', async () => {
+  const { leaveWith } = await import('./flow.ts');
+  let m = gold;
+  const keys = () => partsOf(m).queue.map(c => c.key);
+  for (const key of ['start:purpose', 'start:doneToday']) {
+    const card = partsOf(m).queue.find(c => c.key === key)!;
+    assert.ok(card, key);
+    m = leaveWith(card, undefined, 'Rahul in AP')!.op(m).model;
+    assert.ok(!keys().includes(key), `${key} is not asked again`);
+  }
+  assert.deepEqual(m.openQuestions.filter(q => q.status === 'deferred').map(q => [q.question, q.owner]), [
+    ['What do you want from this process?', 'Rahul in AP'],
+    ['Is the work done today?', 'Rahul in AP'],
+  ]);
+});
+
+test('going on after every card was asked starts a new round in the queue\'s order: the first card is number 1', async () => {
+  const { nextRound, roundPlace } = await import('./queue.ts');
+  const emptied = nextRound(['a', 'b'], []);
+  assert.deepEqual(emptied, []);
+  const next = nextRound(emptied, ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']);
+  assert.deepEqual(next, ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']);
+  assert.equal(roundPlace(next, 'w1'), 1);
+});
