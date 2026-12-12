@@ -14,6 +14,8 @@ export interface BriefingChoices {
   minutes: CallLength;
   arranged: { order: string[]; leftOut: string[] };
   own: OwnQuestion[];
+  /** "Ask only": no notes box and no reading during the call; the answers come from the meeting's transcript afterwards. */
+  askOnly?: boolean;
 }
 
 const KINDS: QOwner[] = ['business', 'it', 'finance'];
@@ -99,6 +101,16 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
             ))}
           </div>
         </fieldset>
+        <fieldset data-testid="call-mode">
+          <legend className="text-sm font-semibold text-slate-900">{W.modeHeading}</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {([[false, W.modeNotes], [true, W.modeAskOnly]] as const).map(([ask, label]) => (
+              <button key={label} type="button" aria-pressed={Boolean(choices.askOnly) === ask} onClick={() => set({ askOnly: ask })}
+                className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset', Boolean(choices.askOnly) === ask ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{label}</button>
+            ))}
+          </div>
+          {choices.askOnly && <p className="mt-2 text-xs text-slate-600" data-testid="ask-only-help">{W.askOnlyHelp}</p>}
+        </fieldset>
       </section>
 
       <section className="space-y-1 text-sm text-slate-700" data-testid="briefing-standing">
@@ -154,7 +166,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
         <span className="text-sm text-slate-600" role="status">{copied ?? ''}</span>
       </footer>
       {canRun && noReadingLine && <p className="text-sm text-slate-600" data-testid="no-ai-line">{noReadingLine}</p>}
-      {canRun && !noReadingLine && <p className="text-sm text-slate-600" data-testid="tell-them">{W.tellThem}</p>}
+      {canRun && !noReadingLine && <p className="text-sm text-slate-600" data-testid="tell-them">{choices.askOnly ? W.tellThemAskOnly : W.tellThem}</p>}
       {canRun && !noReadingLine && notMeasured && <p className="text-sm text-amber-800" data-testid="not-measured">{W.notMeasured(notMeasured)}</p>}
     </div>
   );
