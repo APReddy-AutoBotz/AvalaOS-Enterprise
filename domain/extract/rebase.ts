@@ -140,6 +140,8 @@ const show = (v: unknown) => (Array.isArray(v) ? v.map(showItem).join('; ') || '
 const accessKey = (a: Any) => `${a.method}|${norm(String(a.name ?? ''))}`;
 /** Ways in a person stated or recorded as an assumption: never replaced by a reading. */
 const keptAccess = (a: Any) => a.status === 'user-confirmed' || a.status === 'assumed';
+/** A person's answer that the API does named steps' work (`answerApiCoverage`), not an answer about the API as a whole. */
+const stepCoverage = (a: Any) => a.method === 'api' && !a.name && a.status === 'user-confirmed' && Array.isArray(a.operations) && a.operations.length > 0 && !(a.sources ?? []).length;
 /**
  * The extracted element as it would land on the current one: for an application, the ways in a person
  * gave stay as they are and the reading's same ways in are left out. Other kinds are unchanged.
@@ -148,9 +150,14 @@ function landing(element: ElementKind, current: Any, extracted: Any): Any {
   if (element !== 'system' || !Array.isArray(current.access)) return extracted;
   const kept = (current.access as Any[]).filter(keptAccess);
   if (!kept.length) return extracted;
-  const keys = new Set(kept.map(accessKey));
+  // A person's answer that the API does certain steps' work (answerApiCoverage: no name, the steps' names as its
+  // operations) is about those steps only: it is not the same way in as an unnamed API the sources name, and it is not
+  // an answer about every API. Before, re-reading the same sources dropped every API they name (found by the walk of
+  // a later reading, 12 December 2026).
+  const said = kept.filter(a => !stepCoverage(a));
+  const keys = new Set(said.map(accessKey));
   // A person's answer about the API covers every API way in (setSystemApi sets them all), named or not.
-  const apiKept = kept.some(a => a.method === 'api');
+  const apiKept = said.some(a => a.method === 'api');
   const fresh = ((extracted.access ?? []) as Any[]).filter(a => !keys.has(accessKey(a)) && !(apiKept && a.method === 'api'));
   // In the current order: a kept way in stays where it is, a read one takes the place of its match, new ones go last.
   const used = new Set<Any>();

@@ -298,3 +298,21 @@ test('the first reading keeps the change expected and the answers for a typical 
   assert.equal(both.meta.profile?.typical?.rulesComplete?.value, true);
   assert.equal(both.meta.profile?.processChange?.value, 'minor');
 });
+
+// Found by the walk of a later reading (12 December 2026, `afterLaterReading.test.ts`): a person's answer that SAP's
+// API does one step's work was taken as an answer about every API, so reading the same sources again dropped every
+// API they name, the purchase order API confirmed by them among them.
+test('a person\'s answer that an API does one step\'s work keeps the APIs the sources name through a later reading', async () => {
+  const { answerApiCoverage } = await import('../processModel/patch.ts');
+  const before = answerApiCoverage(gold(), { systemId: 'sys-sap', covers: ['s-post'], notCovers: [] }).model;
+  const apis = (m: ProcessModel) => m.systems.find(s => s.id === 'sys-sap')!.access.filter(a => a.method === 'api');
+  assert.equal(apis(before).length, apis(gold()).length + 1);
+  const after = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.deepEqual(apis(after), apis(before));
+  assert.ok(apis(after).some(a => a.name === 'API_PURCHASEORDER_PROCESS_SRV' && a.access === 'confirmed'));
+  // An answer about the API as a whole still covers every API way in, as before.
+  const { setSystemApi } = await import('../processModel/patch.ts');
+  const whole = setSystemApi(gold(), { systemId: 'sys-sap', access: 'confirmed_absent' }).model;
+  const read = applyChanges(whole, gold(), defaults(proposeChanges(whole, gold())));
+  assert.ok(apis(read).every(a => a.access === 'confirmed_absent' && a.status === 'user-confirmed'));
+});
