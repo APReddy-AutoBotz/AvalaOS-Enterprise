@@ -29,9 +29,22 @@ test('the words: what still works names uploaded documents and typing and choosi
   for (const w of Object.values(KEEP_SWITCH)) assert.doesNotMatch(w, /organisation|Discovery answers and notes away/);
 });
 
+test('the four sentences are the owner\'s, word for word (approved 12 December 2026)', () => {
+  // claude/review-keep-from-ai-second-look-11-dec.md, "The words". Change them only on the owner's word.
+  assert.equal(KEEP_SWITCH.what, 'When this is on, the AI does not read what people type or say in Discovery, notes pasted to answer questions, answers typed in Ask Avala\'s Questions tab, or a call\'s notes. Spoken answers are not written down.');
+  assert.equal(KEEP_SWITCH.stillWorks, 'Still works: the documents you upload are read, and people type and choose their answers themselves. What people save becomes part of the process record, which Ask Avala and "Draft with AI" still use. A question typed into Ask Avala is still sent.');
+  assert.equal(KEEP_SWITCH.nowOn, 'Switched on. From now on, the AI does not read what people type, say or note in this workspace.');
+  assert.equal(KEEP_PRIVACY_SENTENCE, 'A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls. The documents it uploads are still read, and so is the process record its people have saved.');
+});
+
+test('no line promises that nothing a person types is sent: the record and Ask Avala\'s questions still are', () => {
+  for (const w of [...Object.values(KEEP_SWITCH), KEEP_PRIVACY_SENTENCE]) {
+    assert.doesNotMatch(w, /sends the AI nothing|nothing (?:people|a person) (?:type|types)[^.]*sent|is sent to the AI/i, w);
+  }
+});
+
 test('the privacy sentence is prepared, not yet on the privacy page', async () => {
-  assert.equal(KEEP_PRIVACY_SENTENCE, 'A workspace can keep what people type, say or note in Discovery, answers and calls away from the AI; the documents it uploads are still read.');
   const { readFileSync } = await import('node:fs');
   const trust = readFileSync(new URL('../site/trust.ts', import.meta.url), 'utf8');
-  assert.ok(!trust.includes('keep what people type, say or note'), 'added by the release\'s own commit only');
+  assert.ok(!trust.includes('stop the AI reading what people type'), 'added by the release\'s own commit only');
 });

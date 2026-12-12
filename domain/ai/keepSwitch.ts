@@ -3,7 +3,8 @@
 // database records who and when (migration keep_from_ai_who). The server functions do the keeping
 // (domain/ai/keepFromAi.ts); this file holds only the words and the line that says who switched it.
 //
-// Every sentence here is proposed to the owner (the pull request lists them) and may change on his word.
+// The four sentences `what`, `stillWorks`, `nowOn` and `KEEP_PRIVACY_SENTENCE` are the owner's, approved word for word on
+// 12 December 2026 (claude/review-keep-from-ai-second-look-11-dec.md, "The words"); change them only on his word.
 
 /** The setting as Settings → AI shows it. `byId` and `at` say who last switched it and when; both null if nobody has. */
 export interface KeepSetting { on: boolean; byId: string | null; at: string | null }
@@ -11,13 +12,13 @@ export interface KeepSetting { on: boolean; byId: string | null; at: string | nu
 export const KEEP_SWITCH = {
   title: 'Keep what people type, say or note away from the AI',
   /** What it does, under the title. */
-  what: 'When this is on, Avala OS sends the AI nothing a person types or says in Discovery, no notes pasted to answer questions, no answer typed in Ask Avala\'s Questions tab and no notes from a call. Spoken answers are not written down.',
-  /** What still works: the one line the owner asked for. */
-  stillWorks: 'Still works: the documents you upload are read, and people type and choose their answers themselves.',
+  what: 'When this is on, the AI does not read what people type or say in Discovery, notes pasted to answer questions, answers typed in Ask Avala\'s Questions tab, or a call\'s notes. Spoken answers are not written down.',
+  /** What still works, and what the setting does not cover. */
+  stillWorks: 'Still works: the documents you upload are read, and people type and choose their answers themselves. What people save becomes part of the process record, which Ask Avala and "Draft with AI" still use. A question typed into Ask Avala is still sent.',
   turnOn: 'Switch on',
   turnOff: 'Switch off',
   /** Said after a switch, in the notice under the buttons. */
-  nowOn: 'Switched on. From now on, nothing people type, say or note in this workspace is sent to the AI.',
+  nowOn: 'Switched on. From now on, the AI does not read what people type, say or note in this workspace.',
   nowOff: 'Switched off. Discovery, notes, answers and calls are read by the AI again.',
   /** A member who is not an admin sees the state, and this. */
   adminsOnly: 'Only an admin of this workspace can switch it.',
@@ -42,4 +43,4 @@ export function keepStateLine(s: KeepSetting, nameOf: (id: string) => string | n
  * The privacy page's sentence (choice 7 of the plan), prepared now and added only by the release's own commit that
  * carries the switch, with `UPDATED.privacy` set to that day. Not shown anywhere before then.
  */
-export const KEEP_PRIVACY_SENTENCE = 'A workspace can keep what people type, say or note in Discovery, answers and calls away from the AI; the documents it uploads are still read.';
+export const KEEP_PRIVACY_SENTENCE = 'A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls. The documents it uploads are still read, and so is the process record its people have saved.';

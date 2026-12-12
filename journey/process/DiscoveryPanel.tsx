@@ -53,9 +53,11 @@ import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
-import { useVoice, voiceProps } from './voice.ts';
+import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { KeptLine, KeptOnContext, useKeptOn } from './keptOn.tsx';
 import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
+import { downloadMeasure, loadRecord, MeasureNote, noteRecord } from './discoveryMeasure.ts';
+import { cardEnded, cardShown, corrected, discoveryMeasure, MEASURE_WORDS, noticed, wantedKept, type DiscoveryMeasure, type RecordStep } from '../../domain/discovery/measure.ts';
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
@@ -81,6 +83,9 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   // The workspace keeps a person's words from the AI (night of 11 to 12 December 2026, block 1): nothing they say is
   // read or heard here; each place says so in one line, and what is already kept stays kept.
   const keptOn = useKeptOn(store, workspace.id) === true;
+  // The session's measure (block 2, night of 11 to 12 December 2026): numbers only, counted in this browser.
+  const provider = useWorkspaceProvider(store, workspace.id);
+  const [finishedMeasure, setFinishedMeasure] = React.useState<{ m: DiscoveryMeasure; startedAt: string } | null>(null);
   const [session, setSession] = React.useState<StoredSession | null | undefined>(undefined);
   const [run, setRun] = React.useState<ExtractionRow | null | undefined>(undefined);
   const [names, setNames] = React.useState<Record<string, string>>({});
@@ -117,6 +122,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   }, [running, store, process.id]);
 
   const state = session ? readState(session.state) : emptyState();
+  /** One step on this browser's record of the open session, for its measure (numbers only). */
+  const note = (step: RecordStep) => { if (session?.id) noteRecord(process.id, session.id, step); };
+  const measureNow = (finished = false): DiscoveryMeasure | null =>
+    session && session.id ? discoveryMeasure(session, readState(session.state), loadRecord(process.id, session.id), { provider, at: new Date().toISOString(), finished }) : null;
 
   /** The open session, started when the person first does something that needs it. */
   const ensure = async (): Promise<StoredSession> => {
@@ -194,6 +203,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
       const read = readNotice(draft, call, (r.data ?? { questions: [], wanted: [] }) as NoticeReply, { asked: noticeAsked(draft, latest), wantedSoFar: [...wantedOf(latest).map(w => w.excerpt), ...(draft.meta.wanted ?? []).map(w => w.statement)] });
       const known = new Set(raisedOf(latest).map(c => c.key));
       await commit(noticedStep(read.cards, read.wanted, fresh.map(x => x.ref), new Date().toISOString())).catch(() => {});
+      note(noticed(((r.data as { questions?: unknown[] } | null)?.questions ?? []).length, read.cards.length, read.wanted.length, new Date().toISOString()));
       const added = read.cards.filter(c => !known.has(c.key)).length;
       // Said on the cards only: on the first reading the raised questions are simply the cards to come.
       if (added && !against) setNotice(n => n ? `${n} ${WORDS.raised(added)}` : WORDS.raised(added));
@@ -263,7 +273,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="discovery-session">
       <span>{startedLine(session.startedBy ? names[session.startedBy] : null, sourceDate(new Date(session.startedAt)))}</span>
       <FinishButton store={store} process={process} session={session} waiting={state.waiting.length} busy={busy}
-        onDone={() => { setSession(null); setNotice('The session is finished. Start a new one whenever you like.'); }}
+        onDone={() => { const done = measureNow(true); if (done && session) setFinishedMeasure({ m: done, startedAt: session.startedAt }); setSession(null); setNotice('The session is finished. Start a new one whenever you like.'); }}
         keepAsSource={async () => (await keepWaiting()) !== 'failed'} onError={setError} />
     </div>
   );
@@ -316,8 +326,10 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
 
   return (
     <KeptOnContext.Provider value={keptOn}>
+    <MeasureNote.Provider value={note}>
     <section aria-label="Discovery" data-testid="discovery">
       {header}
+      {finishedMeasure && !session && <MeasureButton onDownload={() => downloadMeasure(finishedMeasure.m, finishedMeasure.startedAt)} testId="discovery-finished-measure" />}
       {notice && stage !== 'cards' && <Notice text={notice} />}
       {resumed && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="discovery-resumed">{resumed}</p>}
       <ErrorNote message={error} />
@@ -401,9 +413,9 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
             </div>
           )}
           <WantedNoticed wanted={wantedOf(state)} kept={m.meta.wanted?.length ?? 0} busy={busy}
-            onKeep={async w => { if (await saveOp(keepWantedEdit(w).op, keepWantedEdit(w).summary)) await commit(dropNoticedWanted(w.excerpt)); }}
+            onKeep={async w => { if (await saveOp(keepWantedEdit(w).op, keepWantedEdit(w).summary)) { note(wantedKept); await commit(dropNoticedWanted(w.excerpt)); } }}
             onDrop={async w => { await commit(dropNoticedWanted(w.excerpt)); }} />
-          <Cards store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)} wishes={wantedOf(state).map(w => w.excerpt)}
+          <Cards onMeasure={() => { const now = measureNow(); if (now && session) downloadMeasure(now, session.startedAt); }} store={store} process={process} model={m} asksPurpose={asksPurpose} skipped={state.skipped} raised={raisedOf(state)} wishes={wantedOf(state).map(w => w.excerpt)}
             onActed={async card => { const keys = raisedOf(state).filter(r => r.key === card.key || sameTarget(r.target, card.target)).map(r => r.key); if (keys.length) await commit(dropRaised(keys)); }}
             onSaid={(card, words) => { if (worthNoticing(words)) void noticeSaid([answerSaid(card.key, card.question, words, new Date().toISOString())]); }} waitingKeys={state.waiting.map(w => w.key)} keys={[...sources.map(s => s.key), ...keysBeingWritten(state)]}
             capped={capped || allowanceGone} boxVoice={boxVoice} saved={savedCount(state)} later={state.later} who={who} callAi={callAi} saveOp={saveOp} commit={commit}
@@ -415,6 +427,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
         </>
       )}
     </section>
+    </MeasureNote.Provider>
     </KeptOnContext.Provider>
   );
 }
@@ -629,7 +642,7 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   );
 }
 
-function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage }: {
+function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, onSaid, waitingKeys, keys, capped, boxVoice, saved, later, who, callAi, saveOp, commit, addWords, onAllowance, notice, onNotice, onError, onOpenStage , onMeasure}: {
   /** What the last action recorded, shown just above the card, where the person is looking (guide chat's notes). */
   notice: string | null;
   /** Questions raised from what was said, not yet acted on (5b). */
@@ -641,6 +654,8 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
   callAi: (segments: unknown) => Promise<{ data: unknown }>; saveOp: (op: Op, summary: string, say?: Say) => Promise<boolean>; commit: (step: SessionStep, say?: Say) => Promise<boolean>;
   addWords: (key: string, question: string, words: string) => Promise<void>;
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
+  /** "Download this session's measure" (numbers only), from where discovery stands. */
+  onMeasure?: () => void;
 }) {
   const assessment = React.useMemo(() => assessProcess(model), [model]);
   const t = React.useMemo(() => triage(model, assessment), [model, assessment]);
@@ -671,7 +686,7 @@ function Cards({ process, model, asksPurpose, skipped, raised, wishes, onActed, 
           callAi={callAi} saveOp={saveOp} commit={commit} addWords={addWords} onAllowance={onAllowance} onNotice={onNotice} onError={onError} onOpenStage={onOpenStage} waiting={waitingKeys.length}
           onActed={() => onActed(card)} onSaid={words => onSaid(card, words)} /></React.Fragment>
       ) : (
-        <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} />
+        <Summary summary={summary} onOpenStage={onOpenStage} onPrepareCall={() => openCall(process.id)} onMeasure={onMeasure} />
       )}
       {card && <button type="button" className="mt-4 text-sm font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => setShowSummary(s => !s)}>{showSummary ? 'Back to the questions' : 'Where discovery stands'}</button>}
     </>
@@ -682,7 +697,17 @@ function Notice({ text }: { text: string }) {
   return <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="discovery-notice">{text}</p>;
 }
 
-function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<typeof sessionSummary>; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void; onPrepareCall: () => void }) {
+/** "Download this session's measure", with its line: numbers only. */
+function MeasureButton({ onDownload, testId }: { onDownload: () => void; testId: string }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2" data-testid={testId}>
+      <Button variant="secondary" onClick={onDownload} aria-describedby={`${testId}-help`}>{MEASURE_WORDS.button}</Button>
+      <span id={`${testId}-help`} className="text-xs text-slate-500">{MEASURE_WORDS.help}</span>
+    </div>
+  );
+}
+
+function Summary({ summary, onOpenStage, onPrepareCall, onMeasure }: { summary: ReturnType<typeof sessionSummary>; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void; onPrepareCall: () => void; onMeasure?: () => void }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-summary">
       <h3 className="font-display text-lg font-semibold text-slate-900">Where discovery stands</h3>
@@ -694,6 +719,7 @@ function Summary({ summary, onOpenStage, onPrepareCall }: { summary: ReturnType<
       </div>
       {/* Package C, C4a: a call with the people who know, from where discovery stands. */}
       <p className="mt-2 text-xs leading-5 text-slate-500" data-testid="discovery-prepare-call">{CALL_WORDS.prepareFromDiscovery}</p>
+      {onMeasure && <div className="mt-3"><MeasureButton onDownload={onMeasure} testId="discovery-measure" /></div>}
     </div>
   );
 }
@@ -711,6 +737,11 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
   onAllowance: () => void; onNotice: (n: string | null) => void; onError: (e: string | null) => void; onOpenStage: (stage: 'sources' | 'process' | 'gaps') => void;
 }) {
   const keptOn = React.useContext(KeptOnContext) === true;
+  // This browser's record for the session's measure (numbers only): the card shown, and how it ends.
+  const note = React.useContext(MeasureNote);
+  const ended = (how: Parameters<typeof cardEnded>[1]) => note(cardEnded(card.key, how, new Date().toISOString()));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => { note(cardShown(card.key, new Date().toISOString())); }, [card.key]);
   const [text, setText] = React.useState(later?.words ?? '');
   // Any words from the microphone make the answer spoken in the record (3.1).
   const [spoken, setSpoken] = React.useState(false);
@@ -762,7 +793,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
       // An answer that says more than the passage recorded is kept whole, to read with the update (note 6).
       const said = reading?.said ?? text;
       if (restOfAnswer(said, r.proposal.quote)) await commit(keepAnswer({ key: restKey(card.key), words: said.trim(), question: card.question, at: new Date().toISOString() })).catch(() => false);
-      onSaid(said); done(e.line ?? `Recorded: ${r.proposal.display}`);
+      ended('readByAi'); onSaid(said); done(e.line ?? `Recorded: ${r.proposal.display}`);
     }
   });
   const wordsPreview = reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') ? wordsEdit(model, item!, reading.r.proposal, keys) : null;
@@ -771,15 +802,15 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     if (card.key === 'start:purpose' && pick === 'decided') { if (await commit(skip(card.key))) onNotice(WORDS.decided); return; }
     const e = chooseEdit(card, model, pick, { ...who, at: new Date().toISOString(), item, statuses });
     if (!e) { await commit(skip(card.key)); return; }
-    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) done(null);
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('chosen'); done(null); }
   });
   const keep = () => run(async () => {
-    if (await commit(keepAnswer({ key: card.key, words: text.trim(), question: card.question, at: new Date().toISOString() }))) { onSaid(text); done(keptLine(waiting + 1)); }
+    if (await commit(keepAnswer({ key: card.key, words: text.trim(), question: card.question, at: new Date().toISOString() }))) { ended('typed'); onSaid(text); done(keptLine(waiting + 1)); }
   });
   const fieldSave = () => run(async () => {
     const op = inputEdit(card as InputCard, field);
     if (!op) { onError('Fill in the answer first.'); return; }
-    if (await saveOp(op, `Discovery: ${card.question}`)) done(null);
+    if (await saveOp(op, `Discovery: ${card.question}`)) { ended('typed'); done(null); }
   });
   const chosenReady = ways ? Boolean(waysRecordLine(model, item!, { pick, statuses })) : Boolean(pick);
   const showNamed = way === 'words' && takesNamed(item) && (Boolean(followUp) || reading?.r.kind === 'unanswered');
@@ -789,7 +820,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
     const what = namedChoice(item!, model, named)?.name;
     const e = chooseEdit(card, model, named.pick, { ...who, at: new Date().toISOString(), item, named: named.named, words: followUp?.first ?? reading?.said });
     if (!e || !what) { onError('Choose who does it, or type the name.'); return; }
-    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
+    if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('chosen'); if (later) await commit(dropLater(card.key)); done(`Recorded: ${what}`); }
   });
 
   return (
@@ -835,7 +866,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
                 <Button variant="ghost" disabled={busy} onClick={() => run(async () => { if (await commit(dropLater(card.key))) setText(''); })}>Clear my kept words</Button>
               </div>
             )}
-            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent={!keptOn} maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
+            <AnswerBox label="Or answer in your own words" value={text} onChange={v => { if (reading) note(corrected); setText(v); setReading(null); }} onSpoken={() => setSpoken(true)} rows={3} sent={!keptOn} maxLength={2000} placeholder="Type, or press the microphone and speak" {...boxVoice} />
           </>
         )}
         {reading?.r.kind === 'unanswered' && <p className="text-sm text-slate-700">{reading.r.message}</p>}
@@ -862,11 +893,11 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
         {way === 'words' && capped && text.trim().length > 1 && <Button variant="secondary" onClick={() => run(async () => { if (await commit(keepLater({ key: card.key, question: card.question, words: text.trim(), at: new Date().toISOString() }))) done('Your words are kept with this session, to read later.', false); })}>Keep my words to read later</Button>}
         {reading && (reading.r.kind === 'record' || reading.r.kind === 'confirm') && <>
           <Button onClick={() => saveWords(reading.r as Extract<Reading, { kind: 'record' | 'confirm' }>)} disabled={busy}>Save</Button>
-          <Button variant="secondary" onClick={() => setReading(null)}>Change my answer</Button>
+          <Button variant="secondary" onClick={() => { note(corrected); setReading(null); }}>Change my answer</Button>
         </>}
         <Button variant="ghost" onClick={() => setAsking(a => !a)}>Not known, ask someone</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { await commit(skip(card.key)); }); }}>Skip</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { const e = notApplicable(card, item); if (await saveOp(answeredHow(e.op, 'typed'), e.summary)) { ended('notApplicable'); if (later) await commit(dropLater(card.key)); done(null); } })}>Not applicable</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { if (of === 1) { setOnlyLeft(true); return; } void run(async () => { if (await commit(skip(card.key))) ended('skipped'); }); }}>Skip</Button>
       </div>
       {onlyLeft && <p role="status" className="mt-3 text-sm text-slate-600" data-testid="discovery-only-left">{WORDS.onlyLeft}</p>}
       {asking && (
@@ -874,7 +905,7 @@ function CardView({ card, item, model, focusOnShow, n, of, keys, capped, boxVoic
           <label className="text-sm font-medium text-slate-700">Who would know?
             <input value={asked} onChange={e => setAsked(e.target.value)} maxLength={120} className="mt-1 block rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
           </label>
-          <Button disabled={busy || !asked.trim()} onClick={() => run(async () => { const e = leaveWith(card, item, asked); if (e && await saveOp(e.op, e.summary)) { if (later) await commit(dropLater(card.key)); done(e.line ?? null); } })}>Leave it with them</Button>
+          <Button disabled={busy || !asked.trim()} onClick={() => run(async () => { const e = leaveWith(card, item, asked); if (e && await saveOp(e.op, e.summary)) { ended('leftWithSomeone'); if (later) await commit(dropLater(card.key)); done(e.line ?? null); } })}>Leave it with them</Button>
         </div>
       )}
       {refused && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-card-refused">{refused}</p>}
