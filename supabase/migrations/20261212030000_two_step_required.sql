@@ -40,11 +40,21 @@ alter table public.organizations
   add column two_step_set_at timestamptz;
 create index organizations_two_step_set_by_idx on public.organizations (two_step_set_by);
 
--- The audit trail's kinds gain the three of this migration.
-alter table public.workspace_audit drop constraint workspace_audit_kind_check;
-alter table public.workspace_audit add constraint workspace_audit_kind_check
-  check (kind in ('invited', 'joined', 'role_changed', 'removed', 'invite_cancelled',
-                  'two_step_required', 'two_step_not_required', 'two_step_removed'));
+-- The audit trail's kinds gain the three of this migration, added to the list as it stands, so another migration's
+-- kinds (audit_complete's, for one) stay whichever is applied first; the list is written back in the form it had.
+do $kinds$
+declare
+  kinds text[];
+begin
+  select array_agg(distinct k order by k) into kinds from (
+    select (regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''::text', 'g'))[1] as k
+      from pg_constraint c where c.conrelid = 'public.workspace_audit'::regclass and c.conname = 'workspace_audit_kind_check'
+    union
+    select unnest(array['two_step_required', 'two_step_not_required', 'two_step_removed'])) x;
+  alter table public.workspace_audit drop constraint workspace_audit_kind_check;
+  execute format('alter table public.workspace_audit add constraint workspace_audit_kind_check check (kind in (%s))',
+    (select string_agg(quote_literal(k), ', ') from unnest(kinds) k));
+end $kinds$;
 
 -- The session's level, from the claims PostgREST sets (what auth.jwt() returns on Supabase).
 create function app_private.session_aal() returns text
