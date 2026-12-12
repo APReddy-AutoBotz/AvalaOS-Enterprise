@@ -42,7 +42,9 @@ async function fitsAt380(page: Page) {
  */
 async function tabThrough(page: Page, within: string, wanted: (string | RegExp)[], max = 80) {
   await page.locator(within).first().evaluate(box => {
-    const f = box.querySelector<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    // The first control Tab would reach: one that takes Tab (not tabindex -1, such as a hidden file input) and is drawn.
+    const f = [...box.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]')]
+      .find(el => el.tabIndex >= 0 && el.getBoundingClientRect().width > 2 && el.getBoundingClientRect().height > 2);
     f?.focus();
   });
   const stops: { name: string; visible: boolean; inside: boolean }[] = [];
@@ -118,8 +120,8 @@ test('the Board with sprints: no serious fault; sprints planned, started, viewed
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
   }
-  await board.getByLabel('Sprint').focus();
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (active)' });
+  await board.getByLabel('Sprint', { exact: true }).focus();
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (active)' });
   await expect(board.getByTestId('board-card')).toHaveCount(2);
 
   // The board: named, reachable, no serious fault; the burndown opened by keyboard.
@@ -141,7 +143,7 @@ test('the Board with sprints: no serious fault; sprints planned, started, viewed
   await press(page, complete.getByRole('button', { name: 'Complete sprint' }));
   await expect(complete).toHaveCount(0);
 
-  await board.getByLabel('Sprint').selectOption({ label: 'Sprint 1 (completed)' });
+  await board.getByLabel('Sprint', { exact: true }).selectOption({ label: 'Sprint 1 (completed)' });
   await expect(board.getByTestId('board-card')).toHaveCount(1);
   await fitsAt380(page);
   await noSeriousFaults(page, 'main');
