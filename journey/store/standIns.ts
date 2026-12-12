@@ -28,6 +28,8 @@ export interface StandIn {
    */
   twoStep?(): { code: string; expiredCode: string | null; qrCode: string; secret: string } | null;
 }
+/** The page's global for the two-step stand-in, apart from the others' line so pull requests that change it merge. */
+interface PageGlobals { __avalaTwoStep?: { code?: string; expiredCode?: string } }
 
 
 /**
@@ -51,7 +53,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; /** Each call's task and the sources its segments are labelled with (#383). */ __avalaStandInSent?: { task: string; sentFrom: string[] }[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean }; __avalaTwoStep?: { code?: string; expiredCode?: string } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; /** Each call's task and the sources its segments are labelled with (#383). */ __avalaStandInSent?: { task: string; sentFrom: string[] }[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
