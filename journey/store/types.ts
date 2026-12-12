@@ -442,6 +442,13 @@ export interface JourneyStore {
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;
+  /**
+   * A board's cards (block 3 of 12 to 13 December 2026): its items in `listWorkItems`'s order, each without its
+   * description and acceptance criteria ('' and []), which only an item's panel shows. Read in pages.
+   */
+  listBoardCards(projectId: string): Promise<WorkItem[]>;
+  /** One item whole, for its panel; null when it is gone or not visible. */
+  getWorkItem(itemId: string): Promise<WorkItem | null>;
   /** A person's own items on the given boards, as `listWorkItems` gives them (round 3: My work read every item). */
   listOwnWorkItems(projectIds: string[], userId: string): Promise<WorkItem[]>;
   updateWorkItem(id: string, edit: WorkItemEdit): Promise<WorkItem>;
