@@ -18,8 +18,11 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { WorkItem } from '../../domain/workitems/board.ts';
+import { asCard, CARD_PAGE } from '../../domain/workitems/cards.ts';
 
 const ITEM_COLUMNS = 'id, project_id, parent_id, item_type, title, description, acceptance_criteria, status, priority, owner_id, estimate_hours, start_date, due_date, process_id, step_ids, details, updated_at, sort_order, labels, sprint_id';
+/** What a board's card reads (block 3 of 12 to 13 December 2026): every column but the description and the acceptance criteria. */
+const CARD_COLUMNS = ITEM_COLUMNS.split(', ').filter(c => c !== 'description' && c !== 'acceptance_criteria').join(', ');
 const itemFrom = (r: any): WorkItem => ({
   id: r.id, projectId: r.project_id, parentId: r.parent_id, type: r.item_type, title: r.title, description: r.description, acceptance: r.acceptance_criteria ?? [],
   status: r.status, priority: r.priority, ownerId: r.owner_id, estimateHours: r.estimate_hours === null ? null : Number(r.estimate_hours), startDate: r.start_date, dueDate: r.due_date,
@@ -578,9 +581,18 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       return data as { created: number; skipped: number };
     },
     async listWorkItems(projectId) {
-      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order');
+      // Page by page, so a board past the server's 1,000 rows a request is read whole (block 3 of 12 to 13 December 2026).
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to));
+      return rows.map(itemFrom);
+    },
+    async listBoardCards(projectId) {
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(CARD_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to), CARD_PAGE);
+      return rows.map(r => asCard(itemFrom({ ...r, description: '', acceptance_criteria: [] })));
+    },
+    async getWorkItem(itemId) {
+      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('id', itemId).maybeSingle();
       if (error) fail(error);
-      return (data ?? []).map(itemFrom);
+      return data ? itemFrom(data) : null;
     },
     async listOwnWorkItems(projectIds, userId) {
       if (!projectIds.length) return [];
