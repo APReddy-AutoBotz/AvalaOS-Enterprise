@@ -186,10 +186,24 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
 
   const assessed = [...says].filter(([, s]) => s.fit !== null).map(([n]) => n);
 
-  // The Processes page, as cards.
+  // The Processes page. Past six processes it opens as a list (`CARDS_UP_TO`); the cards are one tab away.
   await page.goto('/processes');
   // The summary goes on with the hours across the assessed processes, when known.
   await expect(page.getByTestId('processes-summary')).toHaveText(new RegExp(`^${urls.size} processes, ${assessed.length} assessed\\.`));
+  // As a list, as it opens.
+  await expect(page.getByTestId('process-row')).toHaveCount(urls.size);
+  await expect(page.getByTestId('process-card')).toHaveCount(0);
+  for (const [name, s] of says) {
+    const row = page.getByTestId('process-row').filter({ hasText: name }).filter({ has: page.getByText(name, { exact: true }) });
+    const cells = row.locator('a > span');
+    await expect(cells.nth(3), `${name}: status in the list`).toHaveText(s.status);
+    const openText = (await cells.nth(2).textContent())!.trim();
+    expect(openOf(openText === 'Nothing open' ? [] : openText.split(' · ')), `${name}: open in the list`).toEqual(s.open);
+  }
+
+
+  // As cards.
+  await page.getByRole('tab', { name: 'Cards' }).click();
   const cardFigures: Record<string, { approach: string; hours: string; fit: string }> = {};
   for (const [name, s] of says) {
     const card = page.getByTestId('process-card').filter({ has: page.getByRole('link', { name, exact: true }) });
@@ -208,15 +222,6 @@ test('every count, stage and badge on My work, Processes and the Portfolio says 
     await expect(card.getByTestId('not-assessed')).toHaveCount(s.purpose === 'Documented as it is' ? 1 : 0);
   }
 
-  // As a list.
-  await page.getByRole('tab', { name: 'List' }).click();
-  for (const [name, s] of says) {
-    const row = page.getByTestId('process-row').filter({ hasText: name }).filter({ has: page.getByText(name, { exact: true }) });
-    const cells = row.locator('a > span');
-    await expect(cells.nth(3), `${name}: status in the list`).toHaveText(s.status);
-    const openText = (await cells.nth(2).textContent())!.trim();
-    expect(openOf(openText === 'Nothing open' ? [] : openText.split(' · ')), `${name}: open in the list`).toEqual(s.open);
-  }
 
   // The Portfolio: the assessed processes, each with its page's figures and its card's approach.
   await page.getByRole('tab', { name: 'Portfolio' }).click();
