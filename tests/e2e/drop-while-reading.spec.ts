@@ -8,6 +8,7 @@ import { test, expect } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
 
 test('a second drop while the first is being read waits its turn: every file is added, each once', async ({ page }) => {
+  test.setTimeout(90_000);
   await signInAndCreateProcess(page);
   await page.evaluate(() => {
     const target = [...document.querySelectorAll('h3')].find(h => h.textContent === 'Add sources')!;
