@@ -40,8 +40,13 @@ test('a step is found by part of its name, its role or its number, in the map\'s
   assert.deepEqual(findSteps(big, places, '12').found.map(f => f.id), [twelfth.id]);
   assert.deepEqual(findSteps(big, places, ' #12 ').found.map(f => f.id), [twelfth.id]);
   assert.deepEqual(findSteps(big, places, '9999'), { found: [], total: 0 });
-  // By words that begin words of its name or its role: "step 12" is steps 12 and 120 to 129 by name, and the steps of
-  // "role 12", never step 112 by its name.
+  // As the line under the map writes it ("Step 12: …"), and as a person would type it: the step of that number alone.
+  for (const typed of ['step 12', 'Step 12:', 'STEP #12', ' step12 ', 'Step 12 :']) {
+    assert.deepEqual(findSteps(big, places, typed), { found: [findSteps(big, places, '12').found[0]!], total: 1 }, typed);
+  }
+  assert.deepEqual(findSteps(big, places, 'step 9999'), { found: [], total: 0 });
+  // Other words are looked for in the name and the role: "for step 12" is the steps named "… for step 12" and
+  // "… for step 120" to "129", and the steps of "role 12", never "… for step 112".
   const r = findSteps(big, places, 'for STEP 12');
   const byName = big.steps.filter(s => /for step 12\d?\b/.test(s.name)).length;
   const byRole = big.steps.filter(s => s.roleIds.includes('r-12') && !/for step 12\d?\b/.test(s.name)).length;

@@ -15,9 +15,11 @@ export interface FoundStep { id: string; no: number; name: string; role: string 
 const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /**
- * The steps that match what was typed, in their order on the map: a number alone is the step of that number; any
- * other words must each begin a word of the step's name or of its role's name ("inv" finds "Check invoice"; "step
- * 12" finds steps 12 and 120 to 129, never 112).
+ * The steps that match what was typed, in their order on the map. A step's number on the map finds that step alone,
+ * however it is typed: "12", "#12", "step 12" or "Step 12:", as the line under the map writes it. Anything else is
+ * words, each of which must begin a word of the step's name or of its role's name: "inv" finds "Check invoice"; "for
+ * step 12" finds the steps whose name has "for step 12", "for step 120" … "for step 129" (or whose role has a word
+ * beginning "12"), never one named "… step 112".
  */
 export function findSteps(model: ProcessModel, places: readonly StepPlace[], typed: string): { found: FoundStep[]; total: number } {
   const want = words(typed);
@@ -25,7 +27,7 @@ export function findSteps(model: ProcessModel, places: readonly StepPlace[], typ
   const roleName = new Map(model.roles.map(r => [r.id, r.name]));
   const byId = new Map(model.steps.map(s => [s.id, s]));
   const all: FoundStep[] = [];
-  const number = /^\s*#?\s*(\d+)\s*$/.exec(typed)?.[1];
+  const number = /^\s*(?:step\s*)?#?\s*(\d+)\s*:?\s*$/i.exec(typed)?.[1];
   for (const p of [...places].sort((a, b) => (a.no || Infinity) - (b.no || Infinity))) {
     const s = byId.get(p.id);
     if (!s) continue;

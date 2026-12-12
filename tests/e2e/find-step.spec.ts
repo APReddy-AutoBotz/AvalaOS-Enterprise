@@ -51,7 +51,7 @@ test('find a step on a long map: by name, by number and not at all; the map brou
 
   // By part of its name: the steps found, in the map's order, the rest counted.
   const target = model.steps.find(s => / for step 140$/.test(s.name))!;
-  await find.getByLabel(W.label).fill('step 140');
+  await find.getByLabel(W.label).fill('for step 140');
   const results = find.getByTestId('find-results');
   await expect(results.getByRole('button')).toHaveCount(1);
   await results.getByRole('button', { name: new RegExp(target.name) }).click();
@@ -65,6 +65,10 @@ test('find a step on a long map: by name, by number and not at all; the map brou
   await find.getByLabel(W.label).fill('75');
   await find.getByLabel(W.label).press('Enter');
   await expect(page.getByTestId('find-shown')).toHaveText(W.shown(75, seventyFifth.name));
+  // And as the line under the map writes it: "Step 75:" finds that step alone.
+  await find.getByLabel(W.label).fill('Step 75:');
+  await expect(results.getByRole('button')).toHaveCount(1);
+  await expect(results.getByRole('button')).toContainText(seventyFifth.name);
   await expect(page.getByTestId('found-step')).toBeInViewport();
   await outlinesStep(page, 'simple', seventyFifth.id);
 
@@ -79,7 +83,7 @@ test('find a step on a long map: by name, by number and not at all; the map brou
 
   // At full size the map scrolls in its own box, and is brought to the step there.
   await page.getByRole('button', { name: 'Full size' }).click();
-  await find.getByLabel(W.label).fill('step 140');
+  await find.getByLabel(W.label).fill('for step 140');
   await results.getByRole('button').first().click();
   await expect(page.getByTestId('found-step')).toBeInViewport();
   await outlinesStep(page, 'simple', target.id);
