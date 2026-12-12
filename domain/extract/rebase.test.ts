@@ -316,3 +316,44 @@ test('a person\'s answer that an API does one step\'s work keeps the APIs the so
   const read = applyChanges(whole, gold(), defaults(proposeChanges(whole, gold())));
   assert.ok(apis(read).every(a => a.access === 'confirmed_absent' && a.status === 'user-confirmed'));
 });
+
+// What a person took out stays out (the owner's decision on #480, 12 December 2026): the process keeps a note of it,
+// a later reading offers it unticked with when it was taken out, and ticking it brings it back and clears the note.
+test('what a person took out is offered unticked by a later reading; ticked, it comes back and its note goes', async () => {
+  const { takeOut, addStep } = await import('../processModel/patch.ts');
+  const AT = '2026-12-12T16:00:00.000Z';
+  let before = takeOut(gold(), { kind: 'step', id: 's-scan', byId: 'u-made-up', at: AT }).model;
+  before = takeOut(before, { kind: 'system', id: 'sys-workday', byId: null, at: AT }).model;
+  assert.deepEqual(before.meta.takenOut, [
+    { kind: 'step', name: 'Scan paper invoice', byId: 'u-made-up', at: AT },
+    { kind: 'system', name: 'Workday Financials', byId: null, at: AT },
+  ]);
+  assert.equal(validateModel(before).valid, true);
+
+  const set = proposeChanges(before, gold());
+  const step = set.changes.find(c => c.kind === 'add' && c.label === 'Scan paper invoice')!;
+  const app = set.changes.find(c => c.kind === 'add' && c.label === 'Workday Financials')!;
+  for (const c of [step, app]) {
+    assert.equal(c.defaultSelected, false, c.label);
+    assert.equal(c.detail, 'You took this out on 12 December 2026; the sources still name it. Tick it to bring it back.');
+  }
+  // As ticked by default: both stay out, and the notes stay.
+  const kept = applyChanges(before, gold(), defaults(set));
+  assert.equal(kept.steps.some(s => s.name === 'Scan paper invoice'), false);
+  assert.equal(kept.systems.some(s => s.name === 'Workday Financials'), false);
+  assert.deepEqual(kept.meta.takenOut, before.meta.takenOut);
+  // The step ticked: it comes back, its note goes, the application's stays.
+  const back = applyChanges(before, gold(), new Set([...defaults(set), step.id]));
+  assert.equal(back.steps.filter(s => s.name === 'Scan paper invoice').length, 1);
+  assert.deepEqual(back.meta.takenOut, [before.meta.takenOut![1]]);
+  assert.equal(validateModel(back).valid, true);
+  // Both ticked: no note left at all.
+  const both = applyChanges(before, gold(), new Set([...defaults(set), step.id, app.id]));
+  assert.equal(both.meta.takenOut, undefined);
+  // Added back by hand: the note goes in the same edit.
+  const byHand = addStep(before, { step: { name: 'scan paper  invoice', taskType: 'manual' } }).model;
+  assert.deepEqual(byHand.meta.takenOut?.map(x => x.name), ['Workday Financials']);
+  // Taken out twice under the same name: one note, the latest.
+  const again = takeOut(byHand, { kind: 'step', id: byHand.steps.find(s => s.name === 'scan paper  invoice')!.id, byId: 'u-other', at: '2026-12-13T09:00:00.000Z' }).model;
+  assert.deepEqual(again.meta.takenOut?.filter(x => x.kind === 'step'), [{ kind: 'step', name: 'scan paper  invoice', byId: 'u-other', at: '2026-12-13T09:00:00.000Z' }]);
+});
