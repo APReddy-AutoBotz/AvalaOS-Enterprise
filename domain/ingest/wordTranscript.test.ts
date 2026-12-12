@@ -1,5 +1,5 @@
 // A Word file that is a meeting transcript, as Teams saves one (parsers/wordTranscript.ts; round 3 of 11 to 12 December
-// 2026, second chat, block 1). Every file is made up and built here; the shape is Teams' export as I know it, not a
+// 2026, second chat, block 1; the signs of a conversation after the review chat's three files, 12 December 2026). Every file is made up and built here; the shape is Teams' export as I know it, not a
 // file saved by Teams. The rule that decides it is in wordTranscript.ts; each case below that is not a transcript fails
 // one of its conditions, named in the test.
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { parseFile } from './parsers/index.ts';
 import { parseDocx } from './parsers/docx.ts';
 import { READER_WORDS } from './parsers/words.ts';
-import { TURN_LINE, wordTurns } from './parsers/wordTranscript.ts';
+import { conversationSigns, TURN_LINE, wordTurns } from './parsers/wordTranscript.ts';
 import { CASES } from '../../eval/corpus/cases.ts';
 import type { IngestSegment } from './segment.ts';
 import { docx, p, r, tbl } from './fixtures/awkward/build.ts';
@@ -61,28 +61,42 @@ test('a Word transcript has the same lines as other transcripts: times going bac
   assert.deepEqual(res.warnings, [READER_WORDS.wordTranscript(3), READER_WORDS.timesBack('01:02:15', '00:00:05')]);
 });
 
-test('anything less clear stays a Word document, as before', async () => {
-  const asDocument = async (name: string, bytes: Uint8Array, why: string) => {
-    const res = await read(name, bytes);
-    assert.equal(res.transcript, undefined, why);
-    assert.ok(!res.segments.some(s => s.kind === 'cue'), why);
-    assert.ok(!res.warnings.includes(READER_WORDS.wordTranscript(3)), why);
-  };
-  // An SOP with names and times in a table: a table is never part of a transcript.
-  await asDocument('made-up-sop.docx', docx({ body: p('Who approves', { style: 'Heading1' }) + tbl([['Approver', 'Cut-off', 'Step'], ['Asha Rao', '10:00', 'Approve up to 50,000'], ['Ben Kumar', '12:45', 'Approve above 50,000'], ['Chitra Nair', '1:02:15', 'Release the payment']]) + p('Payments run at 17:00.') }), 'a table');
-  // The same names and times as lines of an SOP with headings between them.
-  await asDocument('made-up-agenda.docx', docx({ body: p('Asha Rao   10:00') + p('Opening.') + p('Item one', { style: 'Heading2' }) + p('Ben Kumar   10:15') + p('Invoices.') + p('Chitra Nair   10:30') + p('Payments.') }), 'a heading after the first turn');
-  // Two turns only.
-  await asDocument('made-up-two.docx', teams(TURNS.slice(0, 2)), 'fewer than three turns');
-  // A name line with no words after it.
+const asDocument = async (name: string, bytes: Uint8Array, why: string) => {
+  const res = await read(name, bytes);
+  assert.equal(res.transcript, undefined, why);
+  assert.ok(!res.segments.some(s => s.kind === 'cue'), why);
+  assert.ok(!res.warnings.some(w => w.includes('meeting transcript')), why);
+};
+/** Turns that read as a conversation (two people, one speaking twice, from the start), each case below spoiling one thing. */
+const talk = (...extra: string[]) => p('Asha Rao   0:03') + p('We check the PO.') + p('Ben Kumar   0:10') + p('And the receipt.') + extra.join('') + p('Asha Rao   0:20') + p('Then we post it.');
+
+test('a file shaped like a transcript but not clearly one stays a Word document', async () => {
+  await asDocument('made-up-sop.docx', docx({ body: p('Who approves', { style: 'Heading1' }) + tbl([['Approver', 'Cut-off', 'Step'], ['Asha Rao', '0:03', 'Approve up to 50,000'], ['Ben Kumar', '0:10', 'Approve above 50,000'], ['Asha Rao', '0:20', 'Release the payment']]) + p('Payments run at 17:00.') }), 'an SOP with names and times in a table: a table is never part of a transcript');
+  await asDocument('made-up-heading.docx', docx({ body: talk(p('Item one', { style: 'Heading2' })) }), 'a heading after the first turn');
+  await asDocument('made-up-two.docx', docx({ body: p('Asha Rao   0:03') + p('Yes.') + p('Ben Kumar   0:10') + p('No.') }), 'fewer than three turns');
   await asDocument('made-up-empty-turn.docx', docx({ body: MEETING + p('Asha Rao   0:03') + p('Ben Kumar   0:10') + p('Yes.') + p('Asha Rao   0:20') + p('Good.') + p('Ben Kumar   0:30') + p('Done.') }), 'a turn with no words');
-  // More than five lines before the first turn.
-  await asDocument('made-up-long-start.docx', teams(TURNS, MEETING + p('Attendees') + p('Made Up Traders') + p('Agenda')), 'six lines before the first turn');
-  // A list among the turns.
+  await asDocument('made-up-long-start.docx', docx({ body: MEETING + p('Attendees') + p('Made Up Traders') + p('Agenda') + talk() }), 'six lines before the first turn');
   const numbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>';
-  await asDocument('made-up-list.docx', docx({ numbering, body: MEETING + p('Asha Rao   0:03') + p('First.') + p('Ben Kumar   0:10') + p('Steps:') + p('Check the PO', { num: [1, 0] }) + p('Asha Rao   0:20') + p('Good.') }), 'a list among the turns');
-  // An ordinary SOP stays as it is.
+  await asDocument('made-up-list.docx', docx({ numbering, body: talk(p('Check the PO', { num: [1, 0] })) }), 'a list among the turns');
   await asDocument('made-up-plain.docx', docx({ body: p('Purpose', { style: 'Heading1' }) + p('This procedure covers invoices.') + p('Cut-off 17:00') + p('Invoices after this wait a day.') }), 'no turns');
+});
+
+test('the review chat’s three Word documents stay Word documents: an agenda, payment runs, cut-off times by region', async () => {
+  // Made up by the review chat (claude/review-round-3-12-dec.md, "#439"): plain paragraphs, no heading, list or table.
+  await asDocument('made-up-agenda.docx', docx({ body: p('Opening Remarks 9:00') + p('The chair welcomes everyone and sets out the day.') + p('Budget Review 9:30') + p('Finance walks through the quarter.') + p('Next Steps 10:15') + p('Owners and dates are agreed.') }), 'an agenda');
+  await asDocument('made-up-runs.docx', docx({ body: p('Morning Run 06:00') + p('Invoices approved overnight are paid.') + p('Midday Run 12:30') + p('Urgent payments approved by noon are paid.') + p('Evening Run 18:00') + p('Everything approved by five is paid.') }), 'a schedule of payment runs');
+  await asDocument('made-up-cutoffs.docx', docx({ body: p('Europe 17:00') + p('Invoices received after this wait a day.') + p('Asia 12:00') + p('Invoices received after this wait a day.') + p('Americas 20:00') + p('Invoices received after this wait a day.') }), 'cut-off times by region');
+});
+
+test('each sign of a conversation is needed: a name twice, two people, the first words at once, no time before the first', async () => {
+  const turns = (...t: [string, string][]) => docx({ body: t.map(([who, at]) => p(`${who}   ${at}`) + p('Made-up words.')).join('') });
+  // All four signs: a transcript.
+  assert.equal((await read('made-up-yes.docx', turns(['Asha Rao', '0:03'], ['Ben Kumar', '0:10'], ['Asha Rao', '0:20']))).transcript, true);
+  await asDocument('made-up-once-each.docx', turns(['Asha Rao', '0:03'], ['Ben Kumar', '0:10'], ['Chitra Nair', '0:20']), 'nobody speaks twice');
+  await asDocument('made-up-one-person.docx', turns(['Asha Rao', '0:03'], ['Asha Rao', '0:10'], ['Asha Rao', '0:20']), 'one person only');
+  await asDocument('made-up-late-start.docx', turns(['Asha Rao', '10:01'], ['Ben Kumar', '10:10'], ['Asha Rao', '10:20']), 'the first words after ten minutes');
+  await asDocument('made-up-before-first.docx', turns(['Asha Rao', '0:30'], ['Ben Kumar', '0:40'], ['Asha Rao', '0:10']), 'a time before the first turn’s');
+  assert.deepEqual(conversationSigns([{ speaker: 'A', time: '00:10:00' }, { speaker: 'B', time: '00:10:01' }, { speaker: 'A', time: '00:10:02' }]), { people: true, speaksTwice: true, startsAtOnce: true, neverBeforeFirst: true }, 'exactly ten minutes still counts');
 });
 
 test('a turn’s name line: a speaker’s name, a bracketed note, spaces, a time; and nothing else', () => {
