@@ -138,3 +138,14 @@ test('a line break in a name reads back as a space in every file (names typed on
   m.steps[2]!.name = 'Enter the invoice\nin the ERP';
   for (const [file, g] of await readBack(m)) assert.ok(g.nodes.some(n => n.label === 'Enter the invoice in the ERP'), file);
 });
+
+test('draw.io: an exception path is dashed, as the map on Flows draws it; the others are not', () => {
+  for (const [name, m] of MODELS) {
+    const exception = new Set(m.flows.filter(f => f.isException).map(f => `c-${f.id}`.replace(/[^\w.:-]/g, '_')));
+    for (const p of drawioPages(modelToDrawio(m, [{ name: 'As-Is map' }]))) {
+      const edges = [...p.file.matchAll(/<mxCell id="([^"]+)"[^>]*style="([^"]*)"[^>]*edge="1"/g)];
+      assert.equal(edges.length, m.flows.length, name);
+      for (const [, id, style] of edges) assert.equal(/(^|;)dashed=1(;|$)/.test(style!), exception.has(id!), `${name}: ${id}`);
+    }
+  }
+});
