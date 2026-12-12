@@ -22,6 +22,14 @@ if [ -n "${OTHER_DIR:-}" ] && [ -d "$OTHER_DIR" ]; then
     if ! ls "$dir"/"${v}"_*.sql >/dev/null 2>&1; then cp "$f" "$dir"/; from_other=$((from_other + 1)); fi
   done
 fi
+# Three live records have no file of their own: each was folded into the file before it when the files took their
+# recorded versions (#414), and the live shape comparison (#392) showed they build the same. They are left out of the
+# build by name; any other recorded version with no file still stops it.
+folded="process_sources_segment_count confirm_proposals_snapshot workspace_audit_clock"
+wanted="$dir/recorded.txt"
+awk -v f="$folded" 'BEGIN { n = split(f, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } NF && !($2 in skip)' "$list" > "$wanted"
+left_out=$(awk -v f="$folded" 'BEGIN { n = split(f, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } NF && ($2 in skip) { printf "%s%s", sep, $2; sep = ", " }' "$list")
+[ -z "$left_out" ] || echo "Left out as folded into the file before each: $left_out."
 recorded=$(awk 'NF' "$list" | wc -l)
 echo "The backup's database had recorded $recorded migrations; $from_other files are taken from ${OTHER_DIR:-nowhere} as this checkout lacks them."
-MIGRATIONS_DIR="$dir" ONLY_VERSIONS="$list" BUILD_ONLY=1 "$here/run.sh"
+MIGRATIONS_DIR="$dir" ONLY_VERSIONS="$wanted" BUILD_ONLY=1 "$here/run.sh"
