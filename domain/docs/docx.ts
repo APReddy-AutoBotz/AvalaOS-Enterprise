@@ -10,6 +10,7 @@ import { docShort, type Block, type Cell, type DocTree } from './tree.ts';
 import { imageSize } from './branding.ts';
 import { wordScale } from './figureSlices.ts';
 import { richParas } from './edits.ts';
+import { templateStyles } from './wordTemplate.ts';
 
 function logoRun(dataUrl: string | null | undefined, height: number): ImageRun | null {
   if (!dataUrl) return null;
@@ -163,8 +164,9 @@ export function docxDocument(doc: DocTree, opts: { draft: boolean; style?: DocxS
   return new Document({
     ...docxProperties(doc),
     features: { updateFields: true },
-    // A company template's styles replace ours, so its fonts and heading look apply throughout.
-    ...(s.stylesXml ? { externalStyles: s.stylesXml } : { styles }),
+    // A company template's styles replace ours, so its fonts and heading look apply throughout; its headings' own
+    // numbering is taken off and the styles we name are added where it lacks them (wordTemplate.ts).
+    ...(s.stylesXml ? { externalStyles: templateStyles(s.stylesXml).xml } : { styles }),
     numbering: { config: [
       { reference: 'bullets', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 360, hanging: 240 } } } }] },
       { reference: 'numbers', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 360, hanging: 260 } } } }] },
