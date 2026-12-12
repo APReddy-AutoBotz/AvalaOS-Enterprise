@@ -106,10 +106,16 @@ export async function parseDrawio(xml: string): Promise<FlowGraph> {
     if (!c.vertex || isLane(c) || isText(c)) continue;
     const text = label(c);
     let kind: FlowNode['kind'] = 'task';
-    if (has(c, 'rhombus') || has(c, 'shape=rhombus')) kind = 'gateway';
+    // draw.io's BPMN gateway (its BPMN library's diamond, `shape=mxgraph.bpmn.gateway2`, and the older
+    // `shape=mxgraph.bpmn.gateway`) is a decision, as the plain rhombus is; its `gwType` says whether it is parallel
+    // (found by the third chat's read-back of the maps, #478, 12 December 2026: it was read as a step).
+    const bpmnGateway = has(c, 'shape=mxgraph.bpmn.gateway2') || has(c, 'shape=mxgraph.bpmn.gateway');
+    if (has(c, 'rhombus') || has(c, 'shape=rhombus') || bpmnGateway) kind = 'gateway';
     else if (has(c, 'ellipse') || has(c, 'shape=ellipse') || has(c, 'shape=mxgraph.bpmn.event')) { kind = 'task'; circles.add(c.id); }
     else if (has(c, 'shape=process') || has(c, 'shape=mxgraph.flowchart.predefined_process')) kind = 'subprocess';
     const node: FlowNode = { id: c.id, kind, label: text };
+    // As the BPMN reader does: parallel, or exclusive for every other kind of BPMN gateway (inclusive, complex, event).
+    if (bpmnGateway) node.gatewayType = /(^|;)gwType=parallel(;|$)/.test(c.style) ? 'parallel' : 'exclusive';
     const lane = laneOf(c);
     if (lane) node.laneId = lane;
     graph.nodes.push(node);
