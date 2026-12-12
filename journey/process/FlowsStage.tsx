@@ -11,6 +11,8 @@ import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
 import { modelToBpmn, parseBpmn } from '../../domain/flowchart/bpmn.ts';
 import { modelToDrawio } from '../../domain/flowchart/drawioOut.ts';
+import { pictureFileName } from '../../domain/flowchart/picture.ts';
+import { mapPngBlob, mapSvgBlob } from './mapPicture.ts';
 import { modelToBpmnVertical } from '../../domain/flowchart/svg.ts';
 import { applyFlowPlan, lintFlow, planFlowEdits, type FlowPlan } from '../../domain/flowchart/edit.ts';
 import { useModelEditor } from './useModelEditor.ts';
@@ -158,6 +160,14 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
     <button key={id} role="tab" aria-selected={view === id} onClick={() => { setView(id); setNote(null); }} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', view === id ? 'bg-white text-[#002C4B] shadow-sm' : 'text-slate-600 hover:text-slate-900')}>{label}</button>
   );
   const pic = view === 'tobe' ? pictures.tobe : pictures.asis;
+  // The map in view as a picture (block 3 of the overnight plan of 13 December 2026, kept open for the owner): as drawn
+  // here, whole, under its own title, the title the picture already carries for screen readers.
+  const mapName = processWords(model).intended ? 'Intended process map' : view === 'tobe' ? 'To-Be map' : 'As-Is map';
+  const savePicture = async (ext: 'png' | 'svg') => {
+    setError(null);
+    const title = `${mapName} of ${model.meta.name}`;
+    try { save(ext === 'svg' ? mapSvgBlob(pic, title) : await mapPngBlob(pic, title), pictureFileName(model.meta.name, mapName, ext)); } catch (e) { setError(messageOf(e)); }
+  };
 
   return (
     <div className="space-y-4" data-testid="flows-stage">
@@ -173,6 +183,10 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
           {view !== 'edit' && !runsAcross && <button type="button" className="font-semibold text-[#002C4B] hover:underline" onClick={() => setFull(!full)} aria-pressed={full}>{full ? 'Fit to width' : 'Full size'}</button>}
           <Button variant="secondary" onClick={() => save(new Blob([downloadXml], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : 'As-Is'}.bpmn`)}>Download BPMN</Button>
           <Button variant="secondary" onClick={() => save(new Blob([drawioFile], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : future ? 'As-Is and To-Be' : 'As-Is'}.drawio`)}>Download draw.io</Button>
+          {view !== 'edit' && <>
+            <Button variant="secondary" onClick={() => void savePicture('png')} title="A picture of this map as shown, for slides and documents">Download PNG</Button>
+            <Button variant="secondary" onClick={() => void savePicture('svg')} title="A picture of this map as shown, that stays sharp at any size">Download SVG</Button>
+          </>}
         </div>
       </div>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
