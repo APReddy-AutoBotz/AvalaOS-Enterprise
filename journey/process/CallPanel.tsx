@@ -39,6 +39,8 @@ export interface PanelActions {
   download(): void;
   /** The "Ask next" shown changed: recorded for the "Call measure" download (domain/meeting/measure.ts). */
   shown?(s: Suggestion): void;
+  /** "The meeting is over: I am finishing my notes": a time for the call's measure, and nothing else. */
+  meetingOver?(): void;
 }
 
 function Origin({ s, t, zone }: { s: Suggestion; t: CallState; zone?: string }) {
@@ -115,9 +117,11 @@ export function CallPanel({ process, modelName = process, s, list, triage, now, 
         <span className="text-sm text-slate-600">{W.started(started, minutes)}</span>
         <span className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={actions.download}>{W.download}</Button>
+          {actions.meetingOver && !s.meetingOver && <Button variant="secondary" onClick={actions.meetingOver} data-testid="meeting-over">{W.meetingOverButton}</Button>}
           <Button variant="secondary" onClick={actions.end} data-testid="end-call">{W.endCall}</Button>
         </span>
       </header>
+      {s.meetingOver && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status" data-testid="meeting-over-line">{W.meetingOverLine(clock(s.meetingOver.at, zone))}</p>}
       {!gotIt && (
         <p className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" data-testid="private-line">
           {W.privateLine}<button type="button" onClick={() => setGotIt(true)} className="font-semibold text-[#002C4B] underline">{W.gotIt}</button>

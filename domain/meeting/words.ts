@@ -156,6 +156,9 @@ export const CALL_WORDS = {
 
   // The end and the review (section 4.3)
   endCall: 'End the call',
+  /** Round 2 of 11 to 12 December 2026: the analyst says the people have gone and the notes are being finished. */
+  meetingOverButton: 'The meeting is over: I am finishing my notes',
+  meetingOverLine: (time: string) => `The meeting ended at ${time}. Finish your notes, then end the call.`,
   endAsk: 'End the call? Avala OS reads all your notes once more against every open question, then shows what to keep.',
   endAndReview: 'End and review',
   backToCall: 'Back to the call',
