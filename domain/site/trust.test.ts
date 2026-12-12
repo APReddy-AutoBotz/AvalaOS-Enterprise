@@ -126,3 +126,12 @@ test('the privacy page says Sentry gets error reports from the website and the s
   assert.ok(text.includes('our server functions send only the kind of error and where it happened'));
   assert.ok(text.includes('It does not include what you typed, your workspace or your account.'));
 });
+
+// The twenty-second release's own commit: the switch that keeps what people type, say or note away from the AI (#417).
+test('the privacy page says a workspace can keep what people type, say or note from the AI, and what is still read', () => {
+  const text = pageText(TRUST.privacy);
+  assert.ok(text.includes('A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls.'));
+  assert.ok(text.includes('The documents it uploads are still read, and so is the process record its people have saved.'));
+  // Dated by the own commit of the release that carries the switch.
+  assert.ok(UPDATED.privacy !== null && Date.parse(UPDATED.privacy) >= Date.parse('12 December 2026'), String(UPDATED.privacy));
+});

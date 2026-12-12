@@ -4,6 +4,7 @@
 // code or a provider's own documentation does not support; when the product changes, change the page.
 // Inline links are written [text](href).
 import type { TrustPageId } from './pages.ts';
+import { KEEP_PRIVACY_SENTENCE } from '../ai/keepSwitch.ts';
 
 export const OPERATOR = 'AP Reddy';
 export const CONTACT_EMAIL = 'hello@avalaos.com';
@@ -25,9 +26,11 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * dates are set by the own commit of the release that carries it. The privacy page's Sentry line changes too,
  * once the server functions report errors (#354; the owner's yes to the words, 10 December 2026): that release's
  * own commit sets UPDATED.privacy, and UPDATED.terms and UPDATED.security for the spelling, to the release date:
- * the twenty-first release, 11 December 2026.
+ * the twenty-first release, 11 December 2026. The privacy page changes again with the switch that keeps what people
+ * type, say or note away from the AI (#417; the owner's words, approved 12 December 2026, `KEEP_PRIVACY_SENTENCE`):
+ * the twenty-second release's own commit sets UPDATED.privacy to its date. Terms and security do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '11 December 2026', terms: '11 December 2026', security: '11 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '12 December 2026', terms: '11 December 2026', security: '11 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -108,6 +111,7 @@ const privacy: TrustPage = {
       body: [
         'When you ask Avala OS to read sources, read a flowchart image, turn a voice answer into text, draft the wording of a document section, answer a question in Ask Avala, read answers from notes or a transcript, read what you say in a discovery session and ask about it, or read the notes you take in a call to suggest the next question, the text or image needed for that request is sent from our server to the workspace\'s AI provider: OpenAI\'s API on our key, unless the workspace has its own key (below). Requests never go from your browser to the AI provider directly.',
         'Before any text is sent to an AI provider, our server holds back the numbers it recognizes as identifying a payment card, a bank account or a person (card numbers, IBANs and bank account numbers, bank routing numbers, identity numbers such as Aadhaar, PAN and Social Security numbers, and phone numbers), and keys or passwords pasted by mistake, and sends a marker such as “[card number 1]” in their place; the answer is matched back to your words inside Avala OS, so the provider does not receive them. It recognizes them by their form, so leave out personal data the process does not need. Names and email addresses are not held back: they are sent as typed. Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.',
+        KEEP_PRIVACY_SENTENCE,
         'A workspace\'s administrator may connect the workspace\'s own key with Azure OpenAI, Anthropic, Amazon Bedrock (Claude), Mistral AI or an OpenAI-compatible endpoint the organization runs. That workspace\'s requests then go only to that provider, under the organization\'s own agreement with it, and never to OpenAI on our key. Settings → AI provider shows which provider a workspace uses.',
         `On our key, we ask OpenAI not to store the responses. OpenAI states that it does not train its models on API data by default, and that it may keep API inputs and outputs for up to ${OPENAI_RETENTION_DAYS} days to provide the service and detect abuse, or longer where the law requires.`,
         'Scores and recommendations are worked out by fixed rules, not by the AI. Anything the AI reads or drafts is shown to a person to confirm or edit.',
