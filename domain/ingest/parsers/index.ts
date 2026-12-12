@@ -44,7 +44,8 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       return r.segments.length ? { status: 'ok', format: 'pdf', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pdf', message: 'No text was found.' };
     }
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
-    if (e === 'vsd') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
+    // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
+    if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
       return { status: 'unsupported', format: 'unknown', message: 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.' };
     }
@@ -56,7 +57,7 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
       // A Visio drawing (round 2 of 10 to 11 December 2026, block 3): read as a flowchart, as a draw.io file is.
       if (e === 'vsdx' || e === 'vsdm') {
         const r = await parseVsdx(bytes);
-        if (!r.ok) return { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
+        if (!r.ok) return r.reason === 'not_visio' ? { status: 'unsupported', format: 'unknown', message: r.message } : { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
         return flowchartResult(r.graph, sourceId, 'vsdx');
       }
       if (e === 'docx' || e === 'docm' || e === '') {
@@ -69,7 +70,8 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(e)) {
       return { status: 'needs_vision', format: 'image', message: 'Images are read as flowcharts by the AI; what is read from them is marked inferred.' };
     }
-    if (e === 'vsdx' || e === 'vsdm') return { status: 'error', format: 'vsdx', message: VISIO_WORDS.damaged };
+    // Named .vsdx but not a ZIP at all (an image or a text file renamed): not a Visio drawing, rather than "damaged".
+    if (e === 'vsdx' || e === 'vsdm') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.notVisio };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
