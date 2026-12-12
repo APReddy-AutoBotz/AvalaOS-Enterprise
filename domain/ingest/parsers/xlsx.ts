@@ -137,7 +137,13 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
       const first = colLetters(values[0].col);
       const last = colLetters(values[values.length - 1].col);
       const cell = `${name}!${first}${rowNo}${last !== first ? `:${last}${rowNo}` : ''}`;
-      b.add('table_row', values.map(v => v.text).join(' | '), { cell });
+      // An empty cell between two values keeps its place, so each value stays under its column: a RACI row with a blank
+      // read "Post invoice | R | A" where the sheet says the Controller, not the Lead, is accountable (overnight plan 3
+      // of 13 December 2026, rule 24). The passage reads "Post invoice | R | | A".
+      const byCol = new Map(values.map(v => [v.col, v.text]));
+      const span: string[] = [];
+      for (let k = values[0].col; k <= values[values.length - 1].col; k++) span.push(byCol.get(k) ?? '');
+      b.add('table_row', span.join(' | '), { cell });
     }
     if (withValues > rows) warnings.push(READER_WORDS.tooManyRows(name, withValues, rows));
     if (noResult.length) warnings.push(READER_WORDS.noSavedResult(name, noResult));
