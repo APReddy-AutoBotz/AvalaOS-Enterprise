@@ -95,12 +95,20 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
   const keptOut = active.length - readable.size;
 
+  // Files waiting to be read, and whether a reading of them is under way. A drop while files are being read joins
+  // them and waits its turn: read beside the first, it took keys from the list as it stood, the same as the first's,
+  // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
+  const waiting = React.useRef<File[]>([]);
+  const reading = React.useRef(false);
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    waiting.current.push(...Array.from(files));
+    if (reading.current) return;
+    reading.current = true;
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
-    for (const file of Array.from(files)) {
+    for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
       try {
         const r = await ingestFile(store, workspaceId, file, taken);
@@ -114,6 +122,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
+    reading.current = false;
     setUploading(null);
     setNotes(out);
     if (fileInput.current) fileInput.current.value = '';
