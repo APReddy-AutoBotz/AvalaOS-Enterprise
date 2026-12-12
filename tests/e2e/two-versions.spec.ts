@@ -80,7 +80,7 @@ test('two approved versions: what History, the documents, the evidence pack and 
   await stage(page, 'Documents');
   const line = page.getByTestId('version-line');
   await expect(line).toContainText('You are looking at the working draft', { timeout: 30_000 });
-  await expect(line).toContainText('Approve again to make it version 2.');
+  await expect(line).toContainText(/sections? reads? differently\. Approve again to make (it|them) version 2\./);
   await page.getByRole('tab', { name: /^PDD/ }).click();
   const doc = page.getByTestId('document');
   await expect(doc).toContainText(NEW_NAME);
