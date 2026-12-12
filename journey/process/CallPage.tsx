@@ -137,6 +137,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [savedKey, setSavedKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ReturnType<typeof meetingResult> | null>(null);
   const [recorded, setRecorded] = React.useState({ answers: 0, kept: 0, left: 0 });
+  // The draft this call opened on was approved by someone else while the call ran: said after Save.
+  const [approvedMeanwhile, setApprovedMeanwhile] = React.useState(false);
   // The "Call measure" as saved, for its download after Save (numbers only, domain/meeting/measure.ts).
   const [savedMeasure, setSavedMeasure] = React.useState<CallMeasure | null>(null);
   const savedStart = React.useRef<string | null>(null);
@@ -318,6 +320,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       forgetCall(processId); latest.current = null; setCallState(null);
       setResult(meetingResult(r.before, r.after));
       setRecorded(r.counts);
+      const opened = data.working?.id;
+      if (opened) setApprovedMeanwhile(await store.listRevisions(processId).then(rs => rs.some(x => x.id === opened && x.state !== 'working')).catch(() => false));
       setView('saved');
     } finally { setBusy(false); }
   };
@@ -388,6 +392,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   return shell(
     <section className={cx(CARD, 'space-y-3 p-6')} data-testid="call-saved">
       <FocusedLine>{W.saved(recorded, result?.text ?? '')}</FocusedLine>
+      {approvedMeanwhile && <p className="text-sm text-amber-900" data-testid="approved-meanwhile">{W.approvedMeanwhile}</p>}
       {result && result.left.length > 0 && <>
         <p className="text-sm text-slate-700">{W.stillOpen}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{result.left.map(g => <li key={g.owner}>{g.label}: {g.items.length}</li>)}</ul>

@@ -225,6 +225,8 @@ export const CALL_WORDS = {
   stillOpen: 'Still open, by who to ask:',
   sendFiles: 'Send questions to the people who know',
   readIntoDraft: 'Read the notes into the draft',
+  /** The process was approved by someone else while the call ran (overnight plan of 13 December 2026, block 1). */
+  approvedMeanwhile: 'This process was approved while the call ran. What the call saved is in the working draft, not in the approved version: approve again to make it part of the next one.',
   closeWindow: 'Close this window',
 } as const;
 
