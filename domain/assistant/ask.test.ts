@@ -186,3 +186,11 @@ test('a follow-up carries the last two answered turns as context, which can neve
   assert.match(askProcess.instructions, /"context:"[^\n]*Never cite or quote them/);
   assert.match(askProcess.instructions, /without repeating the value asked for/);
 });
+
+test('the keep-from-AI fact says the switch in the owner’s approved sentences, word for word', async () => {
+  const { KEEP_SWITCH } = await import('../ai/keepSwitch.ts');
+  const f = PLATFORM_FACTS.find(x => x.id === 'h:keep-from-ai')!;
+  for (const sentence of [KEEP_SWITCH.title, KEEP_SWITCH.what, KEEP_SWITCH.stillWorks]) assert.ok(f.text.includes(sentence), sentence);
+  // It promises nothing the switch does not do (the rule of #417's own test).
+  assert.doesNotMatch(f.text, /sends the AI nothing|nothing (?:people|a person) (?:type|types)[^.]*sent|is sent to the AI/i);
+});
