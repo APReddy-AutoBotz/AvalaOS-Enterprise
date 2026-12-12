@@ -127,6 +127,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
   const pressing = React.useRef(false);
   const [readingAs, setReadingAs] = React.useState(false);
+  // What a press of "Read it as one" or its way back did, said where a screen reader reads it out; and the button that
+  // takes the press back, which gets the focus once the list is drawn again (the pressed button is gone by then).
+  const [said, setSaid] = React.useState('');
+  const focusNext = React.useRef<{ title: string; testid: string } | null>(null);
+  React.useEffect(() => {
+    const f = focusNext.current;
+    if (!f) return;
+    const row = [...document.querySelectorAll<HTMLElement>('[data-testid="source-row"]')].find(r => !r.textContent?.includes('archived') && r.dataset.title === f.title);
+    const target = row?.querySelector<HTMLElement>(`[data-testid="${f.testid}"]`);
+    if (target) { target.focus(); focusNext.current = null; }
+  });
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -149,6 +160,11 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     try {
       const refused = await how(store, processId, row, sources ?? []);
       if (refused) setError(refused);
+      else {
+        const asTranscript = how === readAsTranscript;
+        setSaid(asTranscript ? `${row.title} is read as a meeting transcript now; its reading as a Word document is archived.` : `${row.title} is read as a Word document again; its reading as a transcript is archived.`);
+        focusNext.current = { title: row.title, testid: asTranscript ? 'read-as-document' : 'read-as-transcript' };
+      }
       await load();
       onSourcesChanged();
     } catch (e) { setError(troubleWords(e)); }
@@ -156,6 +172,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 
   return (
     <div className="space-y-6">
+      <p className="sr-only" role="status" data-testid="sources-said">{said}</p>
       <ErrorNote message={error} />
       {canEdit && (
         <div
@@ -174,7 +191,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
-            <label className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60]', uploading && 'pointer-events-none opacity-50')}>
+            <label data-testid="choose-files" className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] focus-within:ring-2 focus-within:ring-[#FFBC03] focus-within:ring-offset-2', uploading && 'pointer-events-none opacity-50')}>
               {uploading ? `Reading ${uploading}…` : 'Choose files'}
               <input ref={fileInput} type="file" multiple accept={ACCEPT} className="sr-only" aria-label="Upload source files" onChange={e => upload(e.target.files)} />
             </label>
@@ -211,7 +228,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
           {canEdit && keptOut > 0 && <p data-testid="kept-sources" className="border-b border-slate-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{KEPT_SOURCES_LINE}</p>}
           <ul className="divide-y divide-slate-100">
             {sources.map(s => (
-              <li key={s.id} data-testid="source-row" className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
+              <li key={s.id} data-testid="source-row" data-title={s.title} className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
                 {canEdit && (s.archived ? <span className="w-4" aria-hidden /> : (
                   <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)} disabled={!readable.has(s.id)}
                     onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSelected(n); }} />
@@ -229,18 +246,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
                       <span>{READER_WORDS.looksLikeTranscript}</span>
                       {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
-                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                        data-testid="read-as-transcript" aria-label={`Read it as one: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
                     </p>
                   )}
                   {chosenTranscript(s) && canEdit && (
                     <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
-                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                      aria-label={`Read it as a Word document again: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
                   )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
+                  <button type="button" aria-label={`Archive ${s.title}`} className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
