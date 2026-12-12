@@ -293,6 +293,10 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     next.meta.name = current.meta.name;
     // What a person wants from the process is theirs, given before the first reading: it stays.
     if (current.meta.purpose) next.meta.purpose = clone(current.meta.purpose);
+    // With it, the approach already decided and its reason (found by the journey test of 12 December 2026: a process
+    // added as "already decided" kept "decided" without its approach, so the first reading was refused as invalid and
+    // "Start the process from this" could not start it).
+    if (current.meta.decidedApproach) next.meta.decidedApproach = clone(current.meta.decidedApproach);
     // So is the brief as it stood: the lines given in "Tell us in your own words" (whether the work is done
     // today, what the team has in mind) or read when a person asked. A reading brings no brief of its own
     // today; if one ever does, the lines already there win, as adoptBrief keeps a person's lines.
