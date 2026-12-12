@@ -27,3 +27,16 @@ export async function readAsDocument(store: JourneyStore, processId: string, row
   await store.archiveSource(row.id);
   return null;
 }
+
+/**
+ * One press at a time: while a press is working, a second one (a double click, or the other button) does nothing,
+ * and `onBusy` lets the screen disable both buttons. `held` is the screen's own ref, so two clicks in the same moment,
+ * before the screen has redrawn, are told apart too. Returns whether this press ran.
+ */
+export async function pressOnce(held: { current: boolean }, onBusy: (busy: boolean) => void, work: () => Promise<void>): Promise<boolean> {
+  if (held.current) return false;
+  held.current = true;
+  onBusy(true);
+  try { await work(); } finally { held.current = false; onBusy(false); }
+  return true;
+}

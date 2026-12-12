@@ -18,7 +18,7 @@ import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
-import { readAsDocument, readAsTranscript } from './readAs.ts';
+import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
 import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
 import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
 import { InlineText } from './widgets.tsx';
@@ -124,6 +124,9 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
+  const pressing = React.useRef(false);
+  const [readingAs, setReadingAs] = React.useState(false);
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -140,7 +143,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   if (!sources) return error ? <ErrorNote message={error} /> : <p className="p-6 text-sm text-slate-500">Loading sources…</p>;
 
   // The other reading of a Word file, at the person's press: added as a source, the one shown archived (readAs.ts).
-  const readAs = async (row: SourceRow, how: typeof readAsTranscript) => {
+  // One press at a time: both buttons are disabled while a press is working (pressOnce).
+  const readAs = (row: SourceRow, how: typeof readAsTranscript) => pressOnce(pressing, setReadingAs, async () => {
     setError(null);
     try {
       const refused = await how(store, processId, row, sources ?? []);
@@ -148,7 +152,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       await load();
       onSourcesChanged();
     } catch (e) { setError(troubleWords(e)); }
-  };
+  });
 
   return (
     <div className="space-y-6">
@@ -224,13 +228,13 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                   {offersTranscript(s) && (
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
                       <span>{READER_WORDS.looksLikeTranscript}</span>
-                      {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4"
-                        onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                      {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
+                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
                     </p>
                   )}
                   {chosenTranscript(s) && canEdit && (
-                    <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900" data-testid="read-as-document"
-                      onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                    <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
+                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
                   )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
