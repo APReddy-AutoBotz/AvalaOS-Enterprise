@@ -34,6 +34,8 @@ test('an admin reviews who has access, who invited them, who can see a process, 
   await expect(table).toContainText('Invited on 1 December 2026 by analyst');
   await expect(table).toContainText('No invitation recorded');
   await expect(table).not.toContainText('ravi@made-up.example');
+  // The table's box scrolls on a phone; the keyboard reaches it too (the walk of every screen, 13 December 2026).
+  await expect(review.getByRole('region', { name: 'People and their roles' })).toHaveAttribute('tabindex', '0');
   await expect(review.getByTestId('access-review-pending')).toContainText('lee@made-up.example');
   await expect(review.getByTestId('access-review-pending')).toContainText('Viewer');
 

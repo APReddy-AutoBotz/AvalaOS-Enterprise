@@ -72,8 +72,9 @@ function Body({ data, workspace }: { data: Loaded; workspace: Workspace }) {
 
       <div>
         <h3 className="text-sm font-semibold text-slate-900">People and their roles</h3>
-        {/* Wide on a phone: the table scrolls inside its own box, so the page never scrolls sideways (phone.spec.ts). */}
-        <div className="mt-2 overflow-x-auto">
+        {/* Wide on a phone: the table scrolls inside its own box, so the page never scrolls sideways (phone.spec.ts); the
+            keyboard reaches and scrolls the box too (the walk of every screen, 13 December 2026). */}
+        <div className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002C4B]" tabIndex={0} role="region" aria-label="People and their roles">
         <table className="w-full text-left text-sm" data-testid="access-review-people">
           <thead className="text-xs text-slate-500">
             <tr><th className="py-1 font-medium">Person</th><th className="py-1 font-medium">Workspace</th><th className="py-1 font-medium">Role</th><th className="py-1 font-medium">Member since</th><th className="py-1 font-medium">Invitation</th></tr>
