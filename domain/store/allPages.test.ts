@@ -1,9 +1,10 @@
 // Paging past the server's own cap (round 3 of 11 to 12 December 2026, the review's ask of the 12th): a stand-in server
 // that answers at most 500 rows a page, whatever was asked, and a read of 2,345 rows. Every row comes back once, in
 // order; the read ends at an empty page. The old rule (stop at the first page shorter than asked) would have stopped
-// after 500.
+// after 500. Also: every paged read of the Supabase store ends its order with the id.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { allPages, type PageRead } from './allPages.ts';
 
 /** A server holding `n` numbered rows that answers at most `cap` a request, recording each range asked. */
@@ -44,4 +45,14 @@ test('an error stops the read and is handed on', async () => {
   const read: PageRead<number> = async from => (++pages === 2 ? { data: null, error: { message: 'made-up failure' } } : { data: [from], error: null });
   await assert.rejects(allPages(read, e => { throw new Error(`failed: ${(e as { message: string }).message}`); }), /failed: made-up failure/);
   assert.equal(pages, 2);
+});
+
+test('every paged read of the Supabase store ends its order with the id', () => {
+  const store = fs.readFileSync(new URL('../../journey/store/supabaseStore.ts', import.meta.url), 'utf8');
+  const reads = [...store.matchAll(/allPages<any>\(\(from, to\) => (db\.from\('(\w+)'\)[^\n]*?)\.range\(from, to\)/g)];
+  assert.ok(reads.length >= 5, `${reads.length} paged reads`);
+  for (const r of reads) {
+    const orders = [...r[1]!.matchAll(/\.order\('(\w+)'/g)].map(x => x[1]);
+    assert.equal(orders.at(-1), 'id', `${r[2]}: ordered by ${orders.join(', ')}`);
+  }
 });

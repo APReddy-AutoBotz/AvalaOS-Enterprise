@@ -185,6 +185,10 @@ test('the Supabase store against a recording stand-in: the requests before and a
     'a board, requirement codes': [15, 2],
     'My work, the work items': [2, 2],
   });
+  // Every paged read ends its order with the id, so a page boundary never misses or repeats a row.
+  const ordered = (table: string) => net.urls.filter(u => u.pathname.endsWith(`/${table}`) && u.searchParams.has('offset')).map(u => u.searchParams.get('order'));
+  assert.ok(ordered('requirements').every(o => o === 'process_id.asc,sort_order.asc,id.asc'), String(ordered('requirements')));
+  assert.ok(ordered('delivery_work_items').every(o => o === 'sort_order.asc,id.asc'), String(ordered('delivery_work_items')));
 });
 
 test('a server that answers 500 rows a page: every joined read still gives every row, once', async (t) => {

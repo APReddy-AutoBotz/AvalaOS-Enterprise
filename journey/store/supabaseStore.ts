@@ -534,7 +534,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       });
     },
     async listRequirementCodes(workspaceId) {
-      const rows = await allPages<any>((from, to) => db.from('requirements').select('process_id, code, statement, state').eq('workspace_id', workspaceId).order('process_id').order('sort_order').range(from, to));
+      const rows = await allPages<any>((from, to) => db.from('requirements').select('process_id, code, statement, state').eq('workspace_id', workspaceId).order('process_id').order('sort_order').order('id').range(from, to));
       const by = groupBy(rows, r => r.process_id as string);
       return Object.fromEntries(Object.entries(by).map(([p, rs]) => [p, rs.map(r => ({ code: r.code, statement: r.statement, state: r.state }))]));
     },
@@ -560,7 +560,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async listOwnWorkItems(projectIds, userId) {
       if (!projectIds.length) return [];
-      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).in('project_id', projectIds).eq('owner_id', userId).order('sort_order').range(from, to));
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).in('project_id', projectIds).eq('owner_id', userId).order('sort_order').order('id').range(from, to));
       return rows.map(itemFrom);
     },
     async listMembers(workspaceId) {
