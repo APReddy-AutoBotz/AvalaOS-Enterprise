@@ -32,10 +32,10 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
       {item.leftWith && <p className="mt-1 text-xs font-semibold text-amber-800">{W.leftWithAttendee(item.leftWith)}</p>}
       <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold text-[#002C4B] print:hidden">
         {/* Each names its question for a screen reader (readiness plan 7.3), the visible word first. */}
-        {onUp && <button type="button" onClick={onUp} aria-label={W.itemAction('Move up', item.card.question)} className="hover:underline">Move up</button>}
-        {onDown && <button type="button" onClick={onDown} aria-label={W.itemAction('Move down', item.card.question)} className="hover:underline">Move down</button>}
-        {onOut && <button type="button" onClick={onOut} aria-label={W.itemAction('Leave out', item.card.question)} className="hover:underline">Leave out</button>}
-        {onIn && <button type="button" onClick={onIn} aria-label={W.itemAction('Bring back', item.card.question)} className="hover:underline">Bring back</button>}
+        {onUp && <button type="button" onClick={onUp} aria-label={W.itemAction('Move up', item.card.question)} className="hover:underline pointer-coarse:min-h-11">Move up</button>}
+        {onDown && <button type="button" onClick={onDown} aria-label={W.itemAction('Move down', item.card.question)} className="hover:underline pointer-coarse:min-h-11">Move down</button>}
+        {onOut && <button type="button" onClick={onOut} aria-label={W.itemAction('Leave out', item.card.question)} className="hover:underline pointer-coarse:min-h-11">Leave out</button>}
+        {onIn && <button type="button" onClick={onIn} aria-label={W.itemAction('Bring back', item.card.question)} className="hover:underline pointer-coarse:min-h-11">Bring back</button>}
       </div>
     </li>
   );
@@ -85,8 +85,8 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
           <div className="mt-2 space-y-2">
             {KINDS.map(k => (
               <div key={k} className="flex flex-wrap items-center gap-3">
-                <label className="flex w-56 items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(ticked(k))} onChange={e => tick(k, e.target.checked)} />{OWNER_LABEL[k]}</label>
-                {ticked(k) && <input aria-label={`${OWNER_LABEL[k]}: ${W.nameOptional}`} placeholder={W.nameOptional} value={ticked(k)!.name ?? ''} onChange={e => name(k, e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />}
+                <label className="flex w-56 items-center gap-2 text-sm pointer-coarse:min-h-11"><input type="checkbox" checked={Boolean(ticked(k))} onChange={e => tick(k, e.target.checked)} />{OWNER_LABEL[k]}</label>
+                {ticked(k) && <input aria-label={`${OWNER_LABEL[k]}: ${W.nameOptional}`} placeholder={W.nameOptional} value={ticked(k)!.name ?? ''} onChange={e => name(k, e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm pointer-coarse:min-h-11" />}
               </div>
             ))}
           </div>
@@ -94,10 +94,10 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
         </fieldset>
         <fieldset>
           <legend className="text-sm font-semibold text-slate-900">{W.howLong}</legend>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             {CALL_LENGTHS.map(m => (
               <button key={m} type="button" aria-pressed={choices.minutes === m} onClick={() => set({ minutes: m })}
-                className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset', choices.minutes === m ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{m} minutes</button>
+                className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset pointer-coarse:min-h-11', choices.minutes === m ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{m} minutes</button>
             ))}
           </div>
         </fieldset>
@@ -106,7 +106,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
           <div className="mt-2 flex flex-wrap gap-2">
             {([[false, W.modeNotes], [true, W.modeAskOnly]] as const).map(([ask, label]) => (
               <button key={label} type="button" aria-pressed={Boolean(choices.askOnly) === ask} onClick={() => set({ askOnly: ask })}
-                className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset', Boolean(choices.askOnly) === ask ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{label}</button>
+                className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset pointer-coarse:min-h-11', Boolean(choices.askOnly) === ask ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white text-slate-700 ring-slate-300')}>{label}</button>
             ))}
           </div>
           {choices.askOnly && <p className="mt-2 text-xs text-slate-600" data-testid="ask-only-help">{W.askOnlyHelp}</p>}
@@ -150,11 +150,11 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
           <h2 className="font-display text-lg font-semibold text-slate-900">{W.elsewhere}</h2>
           {briefing.elsewhere.map(g => (
             <details key={g.owner} className="mt-2 rounded-xl border border-slate-200 bg-white p-3">
-              <summary className="cursor-pointer text-sm font-semibold text-slate-800">{g.label} ({g.items.length})</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-slate-800 pointer-coarse:py-3">{g.label} ({g.items.length})</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">{g.items.map((x, i) => <li key={i}>{x.question}</li>)}</ul>
             </details>
           ))}
-          <button type="button" onClick={onOpenFiles} className="mt-2 text-sm font-semibold text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4">{W.openFiles}</button>
+          <button type="button" onClick={onOpenFiles} className="mt-2 text-sm font-semibold text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 pointer-coarse:min-h-11">{W.openFiles}</button>
         </section>
       )}
 
