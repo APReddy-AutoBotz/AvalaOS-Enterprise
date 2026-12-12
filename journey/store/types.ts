@@ -2,6 +2,7 @@ import type { ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -270,10 +271,11 @@ export interface JourneyStore {
    */
   getAiAllowance(workspaceId: string): Promise<AiUsage['allowance']>;
   /**
-   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383). The readings
-   * then leave a person's own sources out. Off where the database has no such setting yet. Members.
+   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383), and who last
+   * switched it and when (#417; the database records both). Readers ask for `on`: the readings then leave a person's
+   * own sources out. Off where the database has no such setting yet. Members.
    */
-  getKeepFromAi(workspaceId: string): Promise<boolean>;
+  getKeepFromAi(workspaceId: string): Promise<KeepSetting>;
   /** Admins only. Emails the invitation for an open invite (server function journey-invite); throws when email is not set up. */
   sendInviteEmail(workspaceId: string, email: string): Promise<void>;
   /** Admins only. Membership changes and approvals, newest first. */
@@ -300,6 +302,8 @@ export interface JourneyStore {
   getSettings(workspaceId: string): Promise<SettingsRecord>;
   /** Admins only. */
   saveSettings(workspaceId: string, settings: AssessmentSettings): Promise<void>;
+  /** Admins only: switches keeping a person's words away from the AI on or off. Returns the setting as the database recorded it. */
+  setKeepFromAi(workspaceId: string, on: boolean): Promise<KeepSetting>;
   /** How the workspace's documents look and are laid out; the defaults when none are set. */
   getDocumentSettings(workspaceId: string): Promise<DocumentSettings>;
   /** Admins only. */

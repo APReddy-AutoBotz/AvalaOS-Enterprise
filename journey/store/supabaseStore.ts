@@ -1,4 +1,5 @@
 import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
@@ -126,6 +127,10 @@ function heldFrom(v: unknown): HeldCounts | undefined {
   return out;
 }
 
+/** Who last switched keeping a person's words away from the AI, and when (keep_from_ai_who); nobody when not recorded. */
+const switchedBy = (row: { keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): Pick<KeepSetting, 'byId' | 'at'> =>
+  ({ byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
+
 export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
   const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
   /** A version's look, kept once per workspace by its fingerprint (package 14, change c). */
@@ -251,10 +256,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
 
     async getKeepFromAi(workspaceId) {
-      const { data, error } = await db.from('workspace_settings').select('keep_from_ai').eq('workspace_id', workspaceId).maybeSingle();
-      // Any failed read is a failure, as every other read (domain/ai/keepFromAi.ts): the column is applied.
+      // Any failed read is a failure, as every other read (fault 4, #383): keep_from_ai is applied. The whole row, so
+      // that who and when read as nobody until keep_from_ai_who adds them. Every reader asks for `on`.
+      const { data, error } = await db.from('workspace_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
-      return keepFromStoreRead(data, null);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
@@ -267,6 +273,17 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (!auth.user) throw new StoreError(401, 'Sign in again.');
       const { error } = await db.from('workspace_settings').upsert({ workspace_id: workspaceId, assessment: valid, updated_by: auth.user.id, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' });
       if (error) fail(error);
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const { data: auth } = await db.auth.getUser();
+      if (!auth.user) throw new StoreError(401, 'Sign in again.');
+      // Only the switch and the writer the row's rule asks for; who switched it and when are set by the database.
+      // updated_at is left alone, so the assessment settings' own "changed" time does not move.
+      const { data, error } = await db.from('workspace_settings')
+        .upsert({ workspace_id: workspaceId, keep_from_ai: on, updated_by: auth.user.id }, { onConflict: 'workspace_id' })
+        .select('*').single();
+      if (error) fail(error);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getDocumentSettings(workspaceId) {
       const { data, error } = await db.from('document_settings').select('settings').eq('workspace_id', workspaceId).maybeSingle();

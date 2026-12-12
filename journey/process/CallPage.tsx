@@ -16,8 +16,8 @@ import { GAPS_MARK, questionsLanding } from '../../domain/work/home.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
 import { buildBriefing } from '../../domain/meeting/briefing.ts';
 import { addNote, continueCall, editNote, meetingIsOver, mergeCalls, newCall, notesFile, notesFileName, removeNote, unfinishedLine, type CallState } from '../../domain/meeting/kept.ts';
-import { askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
-import { buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
+import { askedList, askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
+import { askedNotListed, buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
 import { callAsked } from '../../domain/meeting/asked.ts';
 import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
@@ -105,7 +105,18 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const [call, setCallState] = React.useState<CallState | null>(() => loadCall(processId));
   const [view, setView] = React.useState<'unfinished' | 'briefing' | 'panel' | 'review' | 'saved'>(() => (loadCall(processId) ? 'unfinished' : 'briefing'));
   const [choices, setChoices] = React.useState<BriefingChoices>({ attendees: [], minutes: 30, arranged: { order: [], leftOut: [] }, own: [] });
-  const [readings, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
+  const [readingsAsRead, setReadings] = React.useState<Readings>(store.aiAvailable ? 'ok' : 'noAi');
+  // Whether the workspace keeps notes away from the AI (domain/ai/keepFromAi.ts; night of 11 to 12 December 2026,
+  // block 1): read once for the page, a failed read counting as on, as the readings do (keptSources.ts). Until it is
+  // known, no reading starts. With it on, no reading is made, no microphone is offered, and the screens say why.
+  const [kept, setKept] = React.useState<boolean | null>(store.aiAvailable ? null : false);
+  React.useEffect(() => {
+    if (!store.aiAvailable) return;
+    let live = true;
+    store.getKeepFromAi(data.workspace.id).then(k => { if (live) setKept(k.on); }, () => { if (live) setKept(true); });
+    return () => { live = false; };
+  }, [store, data.workspace.id]);
+  const readings: Readings = kept ? 'kept' : readingsAsRead;
   const [status, setStatus] = React.useState<ReadStatus>(null);
   // Readings that failed in a row, and when the last good one ended (readiness plan 1.1); for this page only.
   const inRow = React.useRef(0);
@@ -170,7 +181,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   // The minute readings: due when a note is added and a minute has passed, at once while the panel is checking.
   const read = React.useCallback(async (manual: boolean) => {
     const s = latest.current;
-    if (!s || reading.current || readings !== 'ok') return;
+    if (!s || reading.current || readings !== 'ok' || kept === null) return;
     const at = nowIso();
     if (!readingDue(s, at, manual, { list, triage })) return;
     reading.current = true;
@@ -239,7 +250,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     setBusy(true); setError(null);
     try {
       setRecordNow(await readRecordNow(store, processId));
-      if (readings === 'ok') {
+      if (readings === 'ok' && kept === false) {
         let failed: unknown = null;
         let down: string | null = null;
         const r = await runEnd(store, data.workspace.id, s, { model, list, triage, asked, timeZone: ZONE, at: nowIso() }, e => { failed = failed ?? e; down = down ?? aiDownWordsAfter(e); });
@@ -252,8 +263,9 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         const stop = failed ? readingsAfter(failed) : null;
         if (stop) setReadings(stop);
       } else {
-        // No reading could run: the month's allowance is used up (the demo, with no AI, has its own line).
-        setEndRead(endReadOf(null, readings === 'allowance'));
+        // No reading could run: the month's allowance is used up, or the workspace keeps notes away from the AI (the
+        // demo, with no AI, has its own line).
+        setEndRead(endReadOf(null, readings !== 'noAi'));
         setEndDown(null);
         const ended = { ...s, endedAt: nowIso(), changedAt: nowIso() };
         latest.current = ended; setCallState(ended); keepCall(ended);
@@ -263,7 +275,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   };
   const readRest = async () => {
     const s = latest.current;
-    if (!s || !rest) return;
+    if (!s || !rest || readings !== 'ok' || kept !== false) return;
     setBusy(true); setError(null);
     try {
       let failed: unknown = null;
@@ -324,11 +336,11 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call) return shell(<>
     <CallPanel process={data.name} modelName={model.meta.name} s={call} list={list} triage={triage} now={now} readings={readings} status={status} zone={ZONE}
-      voice={voiceProps(voice, store, data.workspace.id)}
+      voice={readings === 'kept' ? {} : voiceProps(voice, store, data.workspace.id)}
       actions={{
         addNote: (text, speaker, spoken) => {
           const s = latest.current!;
@@ -367,7 +379,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     const title = callNotesSource(call, { takenKeys: data.sources.map(x => x.key), by: savedBy(data.myName), endedAt: call.endedAt ?? nowIso(), timeZone: ZONE })?.title ?? '';
     const shown = error && editor.error ? `${error} ${troubleOf(new Error(editor.error))}` : error;
     const onMeasure = (ticked: ReadonlySet<string>) => downloadMeasure(callMeasure(call, { review, ticked, saved: false, provider, at: nowIso() }), call.startedAt);
-    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
+    const askedOnly = readings === 'kept' ? askedNotListed(review, askedList(call, list, triage)) : [];
+    return shell(<CallReview review={review} model={model} notesTitle={title} limited={limited} noticeFailed={noticeFailed} endRead={endRead} endDown={endDown} kept={readings === 'kept'} askedOnly={askedOnly} rest={rest && readings === 'ok' ? { left: rest.left, tokens: restEstimate(rest.tokens, rest.read, rest.left), room: roomForRest(call), onRead: () => void readRest() } : null} noAi={readings === 'noAi'} busy={busy} error={shown} onSave={save} onDiscard={discard} onDownload={download} onMeasure={onMeasure} />);
   }
 
   return shell(
