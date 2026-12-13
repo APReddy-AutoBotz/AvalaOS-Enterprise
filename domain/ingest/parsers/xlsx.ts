@@ -102,6 +102,20 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     const path = target.get(attr(sheet[0], 'id') ?? '');
     const xml = path ? await zip.readText(path) : null;
     if (!xml) continue;
+    // Rows and columns hidden in Excel are not read as if shown, as a hidden sheet is not: named, not read (overnight
+    // plan 3 of 13 December 2026, rule 24). A hidden column is one whose <col> range says hidden="1".
+    // Excel has 16,384 columns: each is marked once at most, and the marking stops after two million steps whatever a
+    // hostile file's ranges say.
+    const hiddenMark = new Uint8Array(16385);
+    let marking = 0;
+    for (const c of (/<cols>([\s\S]*?)<\/cols>/.exec(xml)?.[1] ?? '').matchAll(/<col\b[^>]*>/g)) {
+      if (!/\bhidden="(1|true)"/.test(c[0])) continue;
+      const lo = Math.max(1, Number(attr(c[0], 'min')) || 1), hi = Math.min(16384, Number(attr(c[0], 'max')) || 0);
+      for (let k = lo; k <= hi && marking < 2_000_000; k++, marking++) hiddenMark[k] = 1;
+    }
+    const hiddenCols = { has: (k: number) => k >= 1 && k <= 16384 && hiddenMark[k] === 1 };
+    const hiddenRows: number[] = [];
+    const hiddenColsWithValues = new Set<number>();
     let rows = 0;
     let withValues = 0;
     const noResult: string[] = [];
@@ -112,6 +126,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
         continue;
       }
       const rowNo = Number(attr(` ${row[1]}`, 'r'));
+      if (/\bhidden="(1|true)"/.test(row[1]) && /<v>|<is>/.test(row[2])) { hiddenRows.push(rowNo); continue; }
       const values: { col: number; text: string }[] = [];
       for (const c of row[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const ref = attr(` ${c[1]}`, 'r') ?? '';
@@ -129,7 +144,9 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
         } else if (v !== undefined) text = xmlUnescape(v);
         else if (/<f\b/.test(inner)) noResult.push(ref);
         text = text.trim();
-        if (text) values.push({ col: colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A'), text });
+        const at = colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A');
+        if (text && hiddenCols.has(at)) { hiddenColsWithValues.add(at); continue; }
+        if (text) values.push({ col: at, text });
       }
       if (!values.length) continue;
       rows++;
@@ -142,9 +159,11 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
       // of 13 December 2026, rule 24). The passage reads "Post invoice | R | | A".
       const byCol = new Map(values.map(v => [v.col, v.text]));
       const span: string[] = [];
-      for (let k = values[0].col; k <= values[values.length - 1].col; k++) span.push(byCol.get(k) ?? '');
+      // A hidden column is not a blank: it is left out, as Excel's view leaves it out.
+      for (let k = values[0].col; k <= values[values.length - 1].col; k++) if (!hiddenCols.has(k)) span.push(byCol.get(k) ?? '');
       b.add('table_row', span.join(' | '), { cell });
     }
+    if (hiddenRows.length || hiddenColsWithValues.size) warnings.push(READER_WORDS.hiddenRowsCols(name, hiddenRows, [...hiddenColsWithValues].sort((x, y) => x - y).map(colLetters)));
     if (withValues > rows) warnings.push(READER_WORDS.tooManyRows(name, withValues, rows));
     if (noResult.length) warnings.push(READER_WORDS.noSavedResult(name, noResult));
     if (notADate.length) warnings.push(READER_WORDS.notADate(name, notADate));
