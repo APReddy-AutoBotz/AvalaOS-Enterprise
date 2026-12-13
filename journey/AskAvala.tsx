@@ -11,19 +11,25 @@ import { askable, askScope, pickOf } from '../domain/assistant/scope.ts';
 import { navFor, stagesFor } from '../domain/workspace/modules.ts';
 import { stagesForProcess } from '../domain/plan/purpose.ts';
 import type { Nav } from './JourneyApp.tsx';
-import { AskPanel } from './process/AskPanel.tsx';
 import { boardSubject, processSubject, workspaceSubject } from './process/askSubjects.ts';
-import { InterviewPanel } from './process/InterviewPanel.tsx';
-import { SuggestionsPanel } from './process/SuggestionsPanel.tsx';
 import type { Suggestion } from '../domain/assistant/suggest.ts';
 import { useProcessChanged } from './processChanged.ts';
 import { openGaps } from './process/openGaps.ts';
 import { questionPlan, useSharedLook, useSourceLook } from './process/sourceLook.ts';
 import { SidePanel } from './process/widgets.tsx';
-import { DiscoveryDemo, DiscoveryPanel } from './process/DiscoveryPanel.tsx';
 import { useDiscoveryAsked, useOpenDiscovery } from './process/openDiscovery.ts';
 import { discoveryTab, WORDS as DISCOVERY_WORDS } from '../domain/discovery/flow.ts';
 import { AskAvalaButton, AskMark, ErrorNote, messageOf, Spinner } from './ui.tsx';
+import { lazyPart } from './lazyPart.ts';
+
+// The panel's four tabs are files of their own, fetched when the panel first shows one or once the first page has
+// drawn (`warmAsk`, called by warmPages in JourneyApp.tsx; domain/site/pageWeight.ts).
+const AskPanel = lazyPart(() => import('./process/AskPanel.tsx'), 'AskPanel');
+const InterviewPanel = lazyPart(() => import('./process/InterviewPanel.tsx'), 'InterviewPanel');
+const SuggestionsPanel = lazyPart(() => import('./process/SuggestionsPanel.tsx'), 'SuggestionsPanel');
+const DiscoveryPanel = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryPanel');
+const DiscoveryDemo = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryDemo');
+export const warmAsk = () => { for (const p of [AskPanel, InterviewPanel, SuggestionsPanel, DiscoveryPanel, DiscoveryDemo]) void p.preload(); };
 
 interface LoadedProcess { process: ProcessRow; model: ProcessModel | null; sources: SourceRow[]; working: { id: string; seq: number } | null }
 
@@ -146,9 +152,9 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     nav.go({ page: 'process', processId: id, stage: stage === 'gaps' ? 'process' : stage });
   };
   const discoveryBody = here && (
-    disc === 'demo' ? <DiscoveryDemo />
+    disc === 'demo' ? <React.Suspense fallback={<Spinner />}><DiscoveryDemo /></React.Suspense>
     : disc === 'viewer' ? <p className="text-sm leading-6 text-slate-600" data-testid="discovery-viewer">{DISCOVERY_WORDS.viewer}</p>
-    : <React.Fragment key={here.process.id}><DiscoveryPanel store={store} workspace={workspace} process={here.process} model={here.model} sources={here.sources} onOpenStage={openStage} /></React.Fragment>
+    : <React.Suspense fallback={<Spinner />}><React.Fragment key={here.process.id}><DiscoveryPanel store={store} workspace={workspace} process={here.process} model={here.model} sources={here.sources} onOpenStage={openStage} /></React.Fragment></React.Suspense>
   );
 
   // The interview's tab, with how many questions need people now (the first list, and answers found to confirm), on a process that has steps.
@@ -213,14 +219,14 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
       <SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>
         <div data-testid="ask-panel">
           {about}{tabs}
-          <React.Fragment key={`${proc.process.id}:${start?.itemKey ?? ''}`}>
+          <React.Suspense fallback={<Spinner />}><React.Fragment key={`${proc.process.id}:${start?.itemKey ?? ''}`}>
             <InterviewPanel store={store} process={proc.process} workspace={workspace} model={proc.model!} working={proc.working} start={start} onAnswerSeveral={gapsStage ? () => {
               // Closing the gaps on "Several at once": on the Assessment stage, or on Documents for a process without one (package 16).
               onClose();
               nav.go({ page: 'process', processId: proc.process.id, stage: gapsStage });
               openGaps(proc.process.id, gapsStage, 'several');
             } : undefined} />
-          </React.Fragment>
+          </React.Fragment></React.Suspense>
         </div>
       </SidePanel>
     );
@@ -236,18 +242,18 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
       <SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>
         <div data-testid="ask-panel">
           {about}{tabs}
-          <React.Fragment key={proc.process.id}>
+          <React.Suspense fallback={<Spinner />}><React.Fragment key={proc.process.id}>
             <SuggestionsPanel store={store} process={proc.process} workspace={workspace} model={proc.model!} onReview={review} />
-          </React.Fragment>
+          </React.Fragment></React.Suspense>
         </div>
       </SidePanel>
     );
   }
   if (subject) {
     return (
-      <React.Fragment key={pickOf(scope)}>
+      <React.Suspense fallback={<SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>{about}{tabs}<Spinner /></SidePanel>}><React.Fragment key={pickOf(scope)}>
         <AskPanel store={store} workspaceId={subject.workspaceId} subject={subject.subject} about={<>{about}{tabs}</>} stages={scope.kind === 'process' ? procStages : stages} onOpen={onOpen} onClose={onClose} />
-      </React.Fragment>
+      </React.Fragment></React.Suspense>
     );
   }
   const lists = Boolean(processes && projects);
