@@ -855,7 +855,8 @@ export function deferQuestion(model: ProcessModel, args: { questionIds: string[]
 }
 
 /**
- * Who answered a question or left it with someone, when and how (tranche 2, item 3.1): set on each named
+ * Who answered a question or left it with someone, when and how (tranche 2, item 3.1; "how" on a question left with
+ * someone since block 2 of 10 December 2026): set on each named
  * question, every field given replacing the one before and every field not given taken off, so a record never
  * outlives the answer it belongs to. With no field given, all three are taken off (a reopened question).
  * Called by `stampAnswered` (domain/questions/answered.ts) after the edit that answered.
@@ -868,7 +869,9 @@ export function markAnswered(model: ProcessModel, args: { marks: { questionId: s
       delete q.answeredBy; delete q.answeredAt; delete q.answeredHow;
       if (k.by && !k.by.includes('@')) q.answeredBy = k.by;
       if (k.at) q.answeredAt = k.at;
-      if (k.how && q.status === 'answered') q.answeredHow = k.how;
+      // How it was left with someone is kept too (overnight plan of 10 December 2026, block 2), so a question a call
+      // left with someone can be tied to that call in the evidence pack.
+      if (k.how && (q.status === 'answered' || q.status === 'deferred')) q.answeredHow = k.how;
     }
   });
 }

@@ -8,12 +8,15 @@ import { errorsOf, validateModel } from '../../../domain/processModel/validate.t
 import { itemFor } from '../../../domain/meeting/panel.ts';
 import { MADE_UP, readTranscript, type Ask } from '../replay.ts';
 import { DRAFTS } from './drafts.ts';
+import { REFUNDS_DRAFTS, refundsAnswers } from './refunds.ts';
 import { asNote, CALL_THRESHOLDS, callList, historyOf, matchedKeys, renderCallScorecard, replayCall, scoreCalls, strictOf, togetherItems, TOGETHER_AT_MOST, type CallAnswers, type CallCase, type CallCaseResult, type Suggested } from './replay.ts';
 
 const dir = new URL('./', import.meta.url);
 type Entry = CallAnswers & { file: string; draft: string; process: string; attendees: CallCase['attendees'] };
 const answers = (JSON.parse(readFileSync(new URL('answers.json', dir), 'utf8')) as { cases: Entry[] }).cases;
-const caseOf = (a: Entry): CallCase => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(readFileSync(new URL(a.file, dir), 'utf8')) });
+const caseOf = (a: Entry): CallCase => ({ id: a.id, process: a.process, model: (DRAFTS[a.draft] ?? REFUNDS_DRAFTS[a.draft])!(), attendees: a.attendees, passages: readTranscript(readFileSync(new URL(a.file, dir), 'utf8')) });
+/** Every case with hand-written answers: answers.json, and the refunds set's own file (block 4, 10 December 2026). */
+const everyCase: Entry[] = [...answers, ...refundsAnswers()];
 
 /** A gateway that answers from recorded replies, with the server's own quote check. */
 function recorded(replies: Partial<Record<string, (segments: Segment[]) => unknown>>): Ask & { calls: string[] } {
@@ -33,8 +36,8 @@ const qOf = (segments: Segment[], phrase: string) => segments.find(s => s.id.sta
 
 test('every file of the call replay is made up, and every question the call could answer has a hand-written answer', () => {
   for (const f of readdirSync(dir).filter(x => x.endsWith('.txt'))) assert.ok(readFileSync(new URL(f, dir), 'utf8').startsWith(MADE_UP), f);
-  assert.deepEqual(readdirSync(dir).filter(x => x.endsWith('.txt')).sort(), answers.map(a => a.file).sort());
-  for (const a of answers) {
+  assert.deepEqual(readdirSync(dir).filter(x => x.endsWith('.txt')).sort(), everyCase.map(a => a.file).sort());
+  for (const a of everyCase) {
     const c = caseOf(a);
     assert.deepEqual(errorsOf(validateModel(c.model)), [], `${a.id}'s draft is a valid model`);
     const { list, triage } = callList(c);

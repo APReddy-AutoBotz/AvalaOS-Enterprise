@@ -2,7 +2,9 @@
 // to the board. A person edits, selects or rejects each one (with a reason); deriving again never
 // undoes that. Owner, estimate and dates stay empty until the delivery team sets them.
 import React from 'react';
-import type { JourneyStore } from '../store/types.ts';
+import { StoreError, type JourneyStore } from '../store/types.ts';
+import { SaveConflict } from './SaveConflict.tsx';
+import { CHANGED_MEANWHILE, THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import type { Decisions } from '../../domain/assess/decisions.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
@@ -20,6 +22,21 @@ const input = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 
 
 export function WorkItemsStage({ store, processId, workspaceId, model, canEdit, onOpenBoard }: { store: JourneyStore; processId: string; workspaceId: string; model: ProcessModel; canEdit: boolean; onOpenBoard: (projectId: string) => void }) {
   const [stored, setStored] = React.useState<Proposal[] | null>(null);
+  // Two people at once (block 1 of 10 December): when each stored work item was last written, as read; a person's
+  // save names the stamps of the items it changes and is refused whole when one moved on.
+  const [stamps, setStamps] = React.useState<Record<string, string>>({});
+  const [itemConflict, setItemConflict] = React.useState<{ mine: Proposal | null; theirs: Proposal | null } | null>(null);
+  const stampOnce = (list: Proposal[]) => setStamps(Object.fromEntries(list.filter(x => x.updatedAt).map(x => [x.key, x.updatedAt!])));
+  const readOf = (ps: Proposal[]) => Object.fromEntries(ps.map(p => [p.key, stamps[p.key] ?? null]));
+  const keepStamps = (st: Record<string, string> | void) => { if (st) setStamps(cur => ({ ...cur, ...st })); };
+  const refused = (e: unknown) => e instanceof StoreError && e.code === CHANGED_MEANWHILE;
+  /** After a refusal: the list as it stands now, theirs; `mine` is the one work item a person edited, to compare. */
+  const showTheirs = async (mine: Proposal | null) => {
+    const now = await store.listProposals(processId).catch(() => null);
+    if (!now) { setError(messageOf(new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE))); return; }
+    setStored(now); stampOnce(now);
+    setItemConflict({ mine, theirs: mine ? now.find(x => x.key === mine.key) ?? null : null });
+  };
   const [reqs, setReqs] = React.useState<StoredRequirement[] | null>(null);
   const [docSettings, setDocSettings] = React.useState<DocumentSettings>(DEFAULT_DOCUMENT_SETTINGS);
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
@@ -30,7 +47,7 @@ export function WorkItemsStage({ store, processId, workspaceId, model, canEdit, 
     // Reloads the stored proposals; a confirm marks them on the board.
     // People's choices of approach decide which steps become automation work (the same as the documents).
     Promise.all([store.listProposals(processId), store.listRequirements(processId), store.getDocumentSettings(workspaceId), store.getAssessmentDecisions(processId)])
-      .then(([p, r, d, x]) => { setStored(p); setReqs(r); setDocSettings(d); setDecisions(x); }).catch(e => setError(messageOf(e)));
+      .then(([p, r, d, x]) => { setStored(p); stampOnce(p); setReqs(r); setDocSettings(d); setDecisions(x); }).catch(e => setError(messageOf(e)));
   }, [store, processId, workspaceId]);
   React.useEffect(load, [load]);
 
@@ -43,28 +60,35 @@ export function WorkItemsStage({ store, processId, workspaceId, model, canEdit, 
     if (!rec || !derived || !canEdit) return;
     const work: Promise<unknown>[] = [];
     if (derived.register.changed.length) work.push(store.saveRequirements(processId, derived.register.changed));
-    if (rec.changed.length) work.push(store.saveProposals(processId, rec.changed));
+    if (rec.changed.length) work.push(store.saveProposals(processId, rec.changed).then(keepStamps));
     if (work.length) Promise.all(work).then(() => { setStored(rec.proposals.map(plain)); if (derived.register.changed.length) setReqs(derived.register.requirements); }).catch(e => setError(messageOf(e)));
   }, [rec, derived, canEdit, store, processId]);
 
   const save = async (p: Proposal) => {
     setError(null);
     try {
-      await store.saveProposals(processId, [p]);
+      keepStamps(await store.saveProposals(processId, [p], readOf([p])));
       setStored(cur => (cur ?? []).map(x => (x.key === p.key ? p : x)));
-    } catch (e) { setError(e instanceof ProposalError ? e.message : messageOf(e)); }
+      setItemConflict(null);
+    } catch (e) {
+      if (refused(e)) await showTheirs(p);
+      else setError(e instanceof ProposalError ? e.message : messageOf(e));
+    }
   };
   /** Saves several proposals at once (a merge or a split): changed ones are replaced, new ones added. */
   const saveMany = async (ps: Proposal[]) => {
     setError(null);
     try {
-      await store.saveProposals(processId, ps);
+      keepStamps(await store.saveProposals(processId, ps, readOf(ps)));
       setStored(cur => {
         const list = cur ?? [];
         const byKey = new Map(ps.map(x => [x.key, x]));
         return [...list.map(x => byKey.get(x.key) ?? x), ...ps.filter(x => !list.some(l => l.key === x.key))];
       });
-    } catch (e) { setError(e instanceof ProposalError ? e.message : messageOf(e)); }
+    } catch (e) {
+      if (refused(e)) await showTheirs(null);
+      else setError(e instanceof ProposalError ? e.message : messageOf(e));
+    }
   };
   if (!rec || !derived) return error ? <ErrorNote message={error} /> : <Spinner label="Working out the work items" />;
   const rows = rec.proposals;
@@ -83,7 +107,8 @@ export function WorkItemsStage({ store, processId, workspaceId, model, canEdit, 
   const split = (r: Row, input: SplitInput) => saveMany(splitProposal(r, input, crypto.randomUUID()));
   const selectAll = (list: Row[], on: boolean) => {
     const next = list.filter(r => r.state !== 'confirmed' && r.state !== 'rejected').map(r => setSelected(plain(r), on));
-    store.saveProposals(processId, next).then(() => setStored(cur => (cur ?? []).map(x => next.find(n => n.key === x.key) ?? x))).catch(e => setError(messageOf(e)));
+    store.saveProposals(processId, next, readOf(next)).then(st => { keepStamps(st); setStored(cur => (cur ?? []).map(x => next.find(n => n.key === x.key) ?? x)); })
+      .catch(e => (refused(e) ? showTheirs(null) : setError(messageOf(e))));
   };
 
   // One panel per epic: the epic is the heading row, the work under it the rows below, indented by level.
@@ -123,6 +148,12 @@ export function WorkItemsStage({ store, processId, workspaceId, model, canEdit, 
         )}
       </div>
       <ErrorNote message={error} />
+      {itemConflict && (itemConflict.mine ? (
+        <SaveConflict theirsLabel={THEIRS_WORDS.item} onSaveMine={() => void save(itemConflict.mine!)} onTakeTheirs={() => setItemConflict(null)}
+          mine={<ItemText p={itemConflict.mine} />}>
+          {itemConflict.theirs ? <ItemText p={itemConflict.theirs} /> : null}
+        </SaveConflict>
+      ) : <SaveConflict theirsLabel={THEIRS_WORDS.several} onTakeTheirs={() => setItemConflict(null)} />)}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Show" className="inline-flex rounded-lg bg-slate-200/70 p-0.5 text-sm">
           {([['all', 'All'], ['selected', `Selected (${selected.length})`], ['rejected', `Rejected (${rows.filter(r => r.state === 'rejected').length})`]] as const).map(([id, label]) =>
@@ -294,5 +325,17 @@ function SplitForm({ r, onSplit }: { r: Row; onSplit: (r: Row, input: SplitInput
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex gap-2"><Button onClick={go}>Split item</Button><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </fieldset>
+  );
+}
+
+/** A work item's words, for comparing two versions of it. */
+function ItemText({ p }: { p: Proposal }) {
+  return (
+    <div className="space-y-1">
+      <p className="font-medium">{p.title}</p>
+      {p.description && <p className="whitespace-pre-line">{p.description}</p>}
+      {p.acceptance.length > 0 && <ul className="list-disc pl-5">{p.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+      <p className="text-xs text-slate-600">{p.state === 'rejected' ? `Rejected${p.rejectedReason ? `: ${p.rejectedReason}` : ''}` : p.state === 'selected' ? 'Selected' : p.state === 'confirmed' ? 'On the board' : 'Proposed'}</p>
+    </div>
   );
 }

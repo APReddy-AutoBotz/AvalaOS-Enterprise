@@ -81,7 +81,34 @@ test('draw.io HTML labels, UserObject cells, pools and dangling connectors', asy
   assert.deepEqual(g.nodes.map(n => [n.id, n.kind, n.label, n.laneId]), [['s', 'start', '', 'lane'], ['t', 'task', 'Check invoice', 'lane'], ['e', 'end', 'Done', 'lane']]);
   assert.deepEqual(g.edges.map(e => [e.from, e.to, e.label]), [['s', 't', undefined], ['t', 'e', 'ok']]);
   assert.equal(g.warnings.length, 1);
-  assert.equal(labelText('A&amp;nbsp;&lt;i&gt;b&lt;/i&gt;'), 'A b');
+  // labelText takes the attribute as read, its XML escaping already undone once.
+  assert.equal(labelText('A&nbsp;<i>b</i>'), 'A b');
+});
+
+// Round 2 of 10 to 11 December 2026, block 2: a label is unescaped once, so text a person typed between angle
+// brackets stays; tags are taken out of HTML labels only. Fails if the reader undoes the escaping twice again.
+test('draw.io labels: text between angle brackets is kept; tags go only from HTML labels; the sample reads as before', async () => {
+  const xml = `<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+  <mxCell id="lane" value="Clerk &amp;amp; team" style="swimlane;html=1;" vertex="1" parent="1"><mxGeometry/></mxCell>
+  <mxCell id="a" value="Check &amp;lt;b&amp;gt; first" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="lane"><mxGeometry/></mxCell>
+  <mxCell id="b" value="Approve&lt;br&gt;the &lt;b&gt;invoice&lt;/b&gt;" style="rounded=1;html=1;" vertex="1" parent="lane"><mxGeometry/></mxCell>
+  <mxCell id="c" value="Keep a &lt;b&gt; and 2 &lt; 3" style="rounded=1;" vertex="1" parent="lane"><mxGeometry/></mxCell>
+  <UserObject label="Send &amp;lt;draft&amp;gt; to &amp;quot;AP&amp;quot;" tooltip="x" id="d"><mxCell style="rounded=1;html=1;" vertex="1" parent="lane"><mxGeometry/></mxCell></UserObject>
+  <mxCell id="e1" value="Amount &amp;gt;= 5&amp;nbsp;000" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry/></mxCell>
+  <mxCell id="e2" style="html=1;" edge="1" parent="1" source="b" target="c"><mxGeometry/></mxCell>
+  <mxCell id="e2l" value="If &amp;lt;none&amp;gt;" style="edgeLabel;html=1;" vertex="1" connectable="0" parent="e2"><mxGeometry/></mxCell>
+  </root></mxGraphModel></diagram></mxfile>`;
+  const g = await parseDrawio(xml);
+  assert.deepEqual(g.lanes.map(l => l.name), ['Clerk & team']);
+  const label = (id: string) => g.nodes.find(n => n.id === id)?.label;
+  assert.equal(label('a'), 'Check <b> first');
+  assert.equal(label('b'), 'Approve the invoice', 'HTML labels lose their tags and line breaks');
+  assert.equal(label('c'), 'Keep a <b> and 2 < 3', 'a label that is not HTML is plain text, kept as written');
+  assert.equal(label('d'), 'Send <draft> to "AP"');
+  assert.deepEqual(g.edges.map(e => e.label), ['Amount >= 5 000', 'If <none>']);
+  // The sample's own flowchart reads exactly as before the fix: every label of it is HTML with no escaped bracket.
+  const sample = await parseDrawio(readFileSync(new URL('../../eval/corpus/ap-invoice/sources/05-AP-Invoice-AsIs.drawio', import.meta.url), 'utf8'));
+  assert.ok(sample.nodes.some(n => n.label === 'Amount >= INR 5,00,000?'));
 });
 
 test('a Process Model exports to BPMN and imports back to the same graph', () => {

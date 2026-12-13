@@ -100,6 +100,12 @@ export interface CallState {
   use: CallUse;
   /** When the list was built again for a call more than STALE_DAYS old. */
   rebuiltAt?: string;
+  /**
+   * When the analyst pressed "The meeting is over: I am finishing my notes", and the questions marked Asked by then
+   * (round 2 of 11 to 12 December 2026). Read by the call's measure only, to tell the notes typed while people talked
+   * from those finished after; nothing else reads it.
+   */
+  meetingOver?: { at: string; asked: string[] };
   endedAt?: string;
 }
 
@@ -161,8 +167,20 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     ...(str(o.pinned) ? { pinned: str(o.pinned) } : {}),
     ...(readShown(o.shown).length ? { shown: readShown(o.shown) } : {}),
     use: { tokens: num(use.tokens), calls: num(use.calls) },
-    ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}), ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
+    ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}),
+    ...(isObj(o.meetingOver) && isTime(o.meetingOver.at) ? { meetingOver: { at: str(o.meetingOver.at), asked: strs(o.meetingOver.asked) } } : {}),
+    ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
   };
+}
+
+/**
+ * The analyst says the meeting is over and they are finishing their notes: the time, and the questions marked Asked
+ * by then, are kept for the call's measure. Nothing else changes; a second press keeps the first.
+ */
+export function meetingIsOver(s: CallState, at: string): CallState {
+  if (s.meetingOver || s.endedAt) return s;
+  // `changedAt` is not moved, as for the measure's suggestions: a merge keeps the earliest press on its own.
+  return { ...s, meetingOver: { at, asked: [...s.asked] } };
 }
 
 // ---------------------------------------------------------------- two tabs
@@ -201,6 +219,8 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     // Both tabs' suggestions, joined (review chat, 9 December 2026): recording one never moves `changedAt`, so taking
     // the newer tab's list alone dropped the other's.
     ...(base.shown?.length || other.shown?.length ? { shown: mergeShown(base.shown ?? [], other.shown ?? []) } : {}),
+    // The meeting was over from the first tab that said so.
+    ...(base.meetingOver || other.meetingOver ? { meetingOver: [base.meetingOver, other.meetingOver].filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]! } : {}),
   };
 }
 

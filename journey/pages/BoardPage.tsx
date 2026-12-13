@@ -5,15 +5,15 @@
 // linked requirements, and warns when a requirement changed after the item was confirmed; the item
 // itself is never changed for you.
 import React from 'react';
-import type { JourneyStore, Member, Workspace } from '../store/types.ts';
+import type { JourneyStore, Member, RequirementCode, Workspace } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import type { Workspaces } from '../TopBar.tsx';
 import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
-import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
 import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
+import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
@@ -32,7 +32,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
   const [projects, setProjects] = React.useState<Project[] | null>(null);
   const [items, setItems] = React.useState<WorkItem[] | null>(null);
-  const [reqs, setReqs] = React.useState<Record<string, StoredRequirement[]>>({});
+  const [reqs, setReqs] = React.useState<Record<string, RequirementCode[]>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [newName, setNewName] = React.useState('');
@@ -82,9 +82,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     store.listSprints(project.id).then(list => { setSprints(list); setView(defaultView(list)); }).catch(() => { setSprints([]); setView('all'); });
     store.listWorkItems(project.id).then(async list => {
       setItems(list);
-      const procs = [...new Set(list.map(i => i.processId).filter((x): x is string => Boolean(x)))];
-      const all = await Promise.all(procs.map(p => store.listRequirements(p).then(r => [p, r] as const)));
-      setReqs(Object.fromEntries(all));
+      // What the cards show of requirements, for the whole workspace in one read (round 3 of 11 to 12 December 2026).
+      if (list.some(i => i.processId)) setReqs(await store.listRequirementCodes(ws.current.id));
     }).catch(e => setError(troubleOf(e)));
   }, [store, project]);
 
@@ -218,7 +217,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
       <ErrorNote message={open ? null : error} />
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
-      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} /></React.Fragment>}
+      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} />
+        {shownSprint.state !== 'planned' && <SprintFlow store={store} sprint={shownSprint} items={items} />}</React.Fragment>}
       {!projects.length && <EmptyState title="No projects yet">Start a project with New project, then add epics, stories, tasks and bugs to it. Work items confirmed from a process also arrive on a project's board.</EmptyState>}
       {project && !items && <Spinner />}
       {project && items && !items.length && <EmptyState title="Nothing on this board yet">{canEdit ? 'Add an item with New item, bring a board over with Import from Jira, or confirm work items from a process. New items arrive in To do.' : 'Items appear here when the team adds them.'}</EmptyState>}
@@ -341,7 +341,7 @@ function useAutosize(value: string) {
   return ref;
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
   const modal = React.useRef<HTMLElement>(null);
   useModalFocus(modal);
   const [confirming, setConfirming] = React.useState(false);

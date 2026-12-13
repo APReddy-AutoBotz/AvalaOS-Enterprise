@@ -20,6 +20,7 @@ export const SETTINGS = [
   { id: 'ai', label: 'AI' },
   { id: 'documents', label: 'Documents' },
   { id: 'parts', label: 'Parts of Avala OS' },
+  { id: 'content', label: 'Content' },
   { id: 'you', label: 'Your name' },
   { id: 'requests', label: 'Walkthrough requests' },
 ] as const;

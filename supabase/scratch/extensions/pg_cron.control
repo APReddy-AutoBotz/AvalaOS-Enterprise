@@ -1,0 +1,6 @@
+# A stand-in for pg_cron on the scratch database only (supabase/scratch/README.md): it records a schedule and runs nothing.
+comment = 'Stand-in for pg_cron: records schedules, runs nothing'
+default_version = '0.0'
+relocatable = false
+superuser = false
+trusted = true

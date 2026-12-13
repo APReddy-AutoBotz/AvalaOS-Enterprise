@@ -98,6 +98,21 @@ export interface CallMeasure {
     checkThisOne: number; heldBack: number; choicesToPick: number; keptOpen: number; leftWithSomeone: number; wantedFound: number;
     saved: boolean;
   };
+  /**
+   * "The meeting is over: I am finishing my notes" (round 2 of 11 to 12 December 2026): when it was pressed, and the
+   * notes and the questions marked Asked before it and after it. Null when it was not pressed. It answers the owner's
+   * question of whether an analyst keeps up: what was typed while people talked, and what was finished after.
+   */
+  meetingOver: {
+    atSeconds: number;
+    /** Minutes from the press to the end of the call (or to now, when it has not ended). */
+    minutesAfter: number;
+    notesBefore: number; notesAfter: number;
+    charactersBefore: number; charactersAfter: number;
+    /** Notes typed before the press and changed after it. */
+    notesChangedAfter: number;
+    askedBefore: number; askedAfter: number;
+  } | null;
   notInThisFile: string;
 }
 
@@ -161,7 +176,24 @@ export function callMeasure(s: CallState, a: { review: Review; ticked: ReadonlyS
       choicesToPick: a.review.choose.length, keptOpen: a.review.keepOpen.length, leftWithSomeone: a.review.leftWith.length, wantedFound: a.review.wanted.length,
       saved: a.saved,
     },
+    meetingOver: overOf(s, end),
     notInThisFile: MEASURE_WORDS.notInThisFile,
+  };
+}
+
+/** The notes and Asked marks either side of "The meeting is over", by their own times. */
+function overOf(s: CallState, end: string): CallMeasure['meetingOver'] {
+  const o = s.meetingOver;
+  if (!o) return null;
+  const at = Date.parse(o.at);
+  const before = s.notes.filter(n => Date.parse(n.at) <= at), after = s.notes.filter(n => Date.parse(n.at) > at);
+  const chars = (ns: typeof s.notes) => ns.reduce((t, n) => t + n.text.length, 0);
+  const askedThen = new Set(o.asked);
+  return {
+    atSeconds: secondsBetween(s.startedAt, o.at), minutesAfter: Math.round(secondsBetween(o.at, end) / 60),
+    notesBefore: before.length, notesAfter: after.length, charactersBefore: chars(before), charactersAfter: chars(after),
+    notesChangedAfter: before.filter(n => n.editedAt && Date.parse(n.editedAt) > at).length,
+    askedBefore: s.asked.filter(k => askedThen.has(k)).length, askedAfter: s.asked.filter(k => !askedThen.has(k)).length,
   };
 }
 

@@ -297,6 +297,19 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
       out.push(`<text x="${r.label.x}" y="${ly}" font-size="10" font-weight="600" fill="#334155"><title>${esc(e.label)}</title>${ll.map((l, i) => `<tspan x="${r.label!.x}" dy="${i ? 11 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
     }
   }
+  // A label beside a circle or a diamond is kept clear of the next shape in its row (round 2 of 11 to 12 December
+  // 2026: on a big simple flow an end event's name ran into the step beside it); about 5.6 pixels a character.
+  const roomRight = (n: FlowNode, from: number) => {
+    const c = centre(n);
+    let room = Infinity;
+    for (const o of graph.nodes) {
+      if (o.id === n.id) continue;
+      const oc = centre(o), oh = half(o);
+      if (oc.x > c.x && Math.abs(oc.y - c.y) < oh.h + 22) room = Math.min(room, oc.x - oh.w - from - 4);
+    }
+    return room;
+  };
+  const charsBeside = (n: FlowNode, from: number, most: number) => Math.max(8, Math.min(most, Math.floor(roomRight(n, from) / 5.6)));
   // Shapes.
   for (const n of graph.nodes) {
     const c = centre(n);
@@ -304,7 +317,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
       out.push(`<circle cx="${c.x}" cy="${c.y}" r="${EVENT / 2}" fill="#ffffff" stroke="#0F172A" stroke-width="${n.kind === 'end' ? 3.5 : 1.5}"/>`);
       out.push(`<g><title>${esc(n.label)}</title>`);
       // Beside the circle; across the page, under it, where no flow runs.
-      wrap(n.label, 20, 2).forEach((l, i) => out.push(L.across
+      (L.across ? wrap(n.label, 20, 2) : charsBeside(n, c.x + EVENT / 2 + 6, 20) < 20 ? wrap(n.label, charsBeside(n, c.x + EVENT / 2 + 6, 20), 3) : wrap(n.label, 20, 2)).forEach((l, i) => out.push(L.across
         ? `<text x="${c.x}" y="${c.y + EVENT / 2 + 12 + i * 11}" text-anchor="middle" font-size="10" fill="#334155">${esc(l)}</text>`
         : `<text x="${c.x + EVENT / 2 + 6}" y="${c.y + 4 + i * 11}" font-size="10" fill="#334155">${esc(l)}</text>`));
       out.push('</g>');
@@ -314,7 +327,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
       out.push(n.gatewayType === 'parallel'
         ? `<path d="M${c.x - 9},${c.y} H${c.x + 9} M${c.x},${c.y - 9} V${c.y + 9}" stroke="#B45309" stroke-width="3"/>`
         : `<path d="M${c.x - 7},${c.y - 7} L${c.x + 7},${c.y + 7} M${c.x + 7},${c.y - 7} L${c.x - 7},${c.y + 7}" stroke="#B45309" stroke-width="3"/>`);
-      const gl = wrap(n.label, 18, 3);
+      const gl = wrap(n.label, L.across ? 18 : charsBeside(n, c.x + g + 6, 18), 3);
       out.push(`<g><title>${esc(n.label)}</title>`);
       // Beside the diamond; across the page, above and before it, clear of the ways out.
       gl.forEach((l, i) => out.push(L.across

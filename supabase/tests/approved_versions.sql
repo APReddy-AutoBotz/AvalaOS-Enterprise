@@ -42,6 +42,11 @@ create function pg_temp.look(org text) returns jsonb language sql as $$
   select jsonb_build_object('organisation', org, 'font', 'Calibri', 'accent', '002C4B', 'logo', null, 'template', null)
 $$;
 
+-- The helpers a signed-in person's role calls. Functions start closed since migration app_private_execute
+-- (alter default privileges … revoke execute on functions from public), so they are granted here.
+grant execute on function pg_temp.as_user(uuid), pg_temp.as_owner(), pg_temp.approve_revision(uuid, bigint),
+  pg_temp.seen(uuid), pg_temp.kept(int, text), pg_temp.prints(int), pg_temp.look(text) to authenticated;
+
 do $test$
 declare
   approver_u uuid := gen_random_uuid();

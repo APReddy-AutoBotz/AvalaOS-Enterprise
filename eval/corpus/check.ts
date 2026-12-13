@@ -74,10 +74,17 @@ function printCorrected(list: { system: string; interface: string; before: strin
   for (const c of rows) console.log(`  ${c.system}: ${c.interface}, ${c.before} -> ${c.after} (${c.sourceId}: "${c.passage}")`);
 }
 
+/** Questions assembly stored once because an earlier one is the same question (domain/extract/assemble.ts, repeatOf). */
+function printRepeated(list: { question: string; keptAs: string }[] | null | undefined, stored: unknown[] | null | undefined) {
+  const rows = Array.isArray(list) ? list : [];
+  console.log(`Questions stored: ${Array.isArray(stored) ? stored.length : '—'}; left out as the same question: ${rows.length}`);
+  for (const q of rows) console.log(`  "${q.question}" (the same as "${q.keptAs}")`);
+}
+
 const until = Date.now() + 12 * 60_000;
 for (;;) {
   await new Promise(r => setTimeout(r, 15_000));
-  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,input_tokens,output_tokens,updated_at`, { headers });
+  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,repeated:result->report->repeated,stored:result->model->openQuestions,input_tokens,output_tokens,updated_at`, { headers });
   const [row] = r.ok ? await r.json() : [{}];
   if (row?.status === 'done' && flags.has('--record-cutoff')) {
     console.log(`Recorded. Tokens: ${row.input_tokens} in, ${row.output_tokens} out. Read as: ${row.recorded?.read}.`);
@@ -91,6 +98,7 @@ for (;;) {
     await printFactsParts();
     await printTracked();
     printCorrected(row.corrected);
+    printRepeated(row.repeated, row.stored);
     console.log(JSON.stringify(row.score, null, 2));
     break;
   }

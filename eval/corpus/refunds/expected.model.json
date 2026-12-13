@@ -1,0 +1,1244 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Customer refunds (Kestrel Lane Homewares, made up)",
+    "objective": {
+      "value": "Every customer is refunded correctly within five working days of the item coming back.",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "1"
+          },
+          "excerpt": "Every customer is refunded correctly within five working days of the item coming back."
+        }
+      ]
+    },
+    "owner": {
+      "value": "Marta Quinlan, Head of Customer Operations",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": ""
+          },
+          "excerpt": "Process owner: Marta Quinlan, Head of Customer Operations."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:00:06",
+            "speaker": "Marta Quinlan",
+            "lineStart": 5
+          },
+          "excerpt": "I own refunds end to end"
+        }
+      ]
+    },
+    "scopeIn": [
+      {
+        "id": "in-1",
+        "text": "Refunds for items sold online and in the 14 stores",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "Refunds for items sold by Kestrel Lane Homewares online and in its 14 stores."
+          }
+        ]
+      }
+    ],
+    "scopeOut": [
+      {
+        "id": "out-1",
+        "text": "Card chargebacks, handled by the payments team",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "card chargebacks, which the payments team handles"
+          },
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:55",
+              "speaker": "Marta Quinlan",
+              "lineStart": 13
+            },
+            "excerpt": "The payments team owns chargebacks"
+          }
+        ]
+      },
+      {
+        "id": "out-2",
+        "text": "Refunds by marketplace sellers",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "sop",
+            "locator": {
+              "section": "2"
+            },
+            "excerpt": "refunds by marketplace sellers, who refund their own customers"
+          }
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "id": "m-volume",
+        "kind": "volume",
+        "label": "Refund requests a week",
+        "value": 1200,
+        "unit": "requests/week",
+        "period": "week",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:20",
+              "speaker": "Leo Brandt",
+              "lineStart": 7
+            },
+            "excerpt": "We get about 1200 refund requests a week."
+          }
+        ]
+      },
+      {
+        "id": "m-aht",
+        "kind": "handling_time",
+        "label": "Handling time per request",
+        "value": 12,
+        "unit": "minutes",
+        "appliesTo": "process",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:31",
+              "speaker": "Leo Brandt",
+              "lineStart": 9
+            },
+            "excerpt": "Handling one request is about 12 minutes of an agent's time"
+          }
+        ]
+      },
+      {
+        "id": "m-fte",
+        "kind": "fte",
+        "label": "Agents on refunds",
+        "value": 8,
+        "unit": "FTE",
+        "status": "stated",
+        "sources": [
+          {
+            "sourceId": "call-1",
+            "locator": {
+              "timestamp": "00:00:44",
+              "speaker": "Leo Brandt",
+              "lineStart": 11
+            },
+            "excerpt": "Eight agents work on refunds full time."
+          }
+        ]
+      }
+    ]
+  },
+  "roles": [
+    {
+      "id": "r-agent",
+      "name": "Customer service agent",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "agent",
+        "customer service"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "lane-agent"
+          },
+          "excerpt": "Customer service agent"
+        }
+      ]
+    },
+    {
+      "id": "r-warehouse",
+      "name": "Returns warehouse team",
+      "kind": "team",
+      "inScope": true,
+      "aliases": [
+        "warehouse"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "lane-warehouse"
+          },
+          "excerpt": "Returns warehouse team"
+        }
+      ]
+    },
+    {
+      "id": "r-manager",
+      "name": "Store manager",
+      "kind": "person_role",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "lane-manager"
+          },
+          "excerpt": "Store manager"
+        }
+      ]
+    },
+    {
+      "id": "r-payments",
+      "name": "Payments team",
+      "kind": "team",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "lane-payments"
+          },
+          "excerpt": "Payments team"
+        }
+      ]
+    },
+    {
+      "id": "r-finance",
+      "name": "Finance refunds clerk",
+      "kind": "person_role",
+      "inScope": true,
+      "aliases": [
+        "finance"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "lane-finance"
+          },
+          "excerpt": "Finance refunds clerk"
+        }
+      ]
+    },
+    {
+      "id": "r-customer",
+      "name": "Customer",
+      "kind": "external",
+      "inScope": true,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.8"
+          },
+          "excerpt": "The customer service agent tells the customer by email"
+        }
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "id": "sys-salesforce",
+      "name": "Salesforce Service Cloud",
+      "kind": "workflow",
+      "inScope": true,
+      "aliases": [
+        "Service Cloud",
+        "Salesforce"
+      ],
+      "status": "stated",
+      "access": [
+        {
+          "method": "api",
+          "operations": [],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:55",
+                "speaker": "Owen Price",
+                "lineStart": 23
+              },
+              "excerpt": "Service Cloud has an API that we already use for other work, so that one can be used."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.1"
+          },
+          "excerpt": "receives the refund request in Salesforce Service Cloud"
+        }
+      ]
+    },
+    {
+      "id": "sys-adyen",
+      "name": "Adyen",
+      "kind": "portal",
+      "inScope": true,
+      "status": "stated",
+      "access": [
+        {
+          "method": "api",
+          "operations": [
+            "refunds"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:44",
+                "speaker": "Owen Price",
+                "lineStart": 21
+              },
+              "excerpt": "Adyen has an API, live and approved by IT for refunds."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.6"
+          },
+          "excerpt": "The payments team refunds the payment card in Adyen."
+        }
+      ]
+    },
+    {
+      "id": "sys-netsuite",
+      "name": "Oracle NetSuite",
+      "kind": "erp",
+      "inScope": true,
+      "aliases": [
+        "NetSuite"
+      ],
+      "status": "stated",
+      "access": [
+        {
+          "method": "api",
+          "operations": [
+            "credit memos"
+          ],
+          "access": "reported",
+          "status": "stated",
+          "note": "Exists, but not switched on for this account.",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:02:07",
+                "speaker": "Owen Price",
+                "lineStart": 25
+              },
+              "excerpt": "NetSuite has a REST API for credit memos, but it is not switched on for our account."
+            }
+          ]
+        },
+        {
+          "method": "ui",
+          "operations": [
+            "record the refund in the ledger"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:30",
+                "speaker": "Aisha Rahman",
+                "lineStart": 19
+              },
+              "excerpt": "I record every refund in NetSuite, in the ledger, by hand from the Adyen report."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.7"
+          },
+          "excerpt": "records the refund in the ledger in Oracle NetSuite"
+        }
+      ]
+    },
+    {
+      "id": "sys-returns",
+      "name": "Returns portal",
+      "kind": "portal",
+      "inScope": true,
+      "status": "stated",
+      "access": [
+        {
+          "method": "api",
+          "operations": [],
+          "access": "confirmed_absent",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:02:20",
+                "speaker": "Owen Price",
+                "lineStart": 27
+              },
+              "excerpt": "The Returns portal has no API at all."
+            }
+          ]
+        },
+        {
+          "method": "ui",
+          "operations": [
+            "log the item",
+            "record the inspection"
+          ],
+          "access": "confirmed",
+          "status": "stated",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:02:20",
+                "speaker": "Owen Price",
+                "lineStart": 27
+              },
+              "excerpt": "People use its screens."
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.3"
+          },
+          "excerpt": "logs it in the Returns portal"
+        }
+      ]
+    },
+    {
+      "id": "sys-tracker",
+      "name": "Refunds tracker",
+      "kind": "spreadsheet",
+      "inScope": true,
+      "aliases": [
+        "weekly refunds report"
+      ],
+      "status": "stated",
+      "access": [],
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "6"
+          },
+          "excerpt": "The finance refunds clerk reviews the weekly refunds report in the refunds tracker."
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e-start",
+      "kind": "start",
+      "name": "Refund requested",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "e-start"
+          },
+          "excerpt": "Refund requested"
+        }
+      ]
+    },
+    {
+      "id": "e-end",
+      "kind": "end",
+      "name": "Customer refunded",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "e-end"
+          },
+          "excerpt": "Customer refunded"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s-request",
+      "name": "Receive the refund request",
+      "description": "Receive the refund request in Salesforce Service Cloud.",
+      "roleIds": [
+        "r-agent"
+      ],
+      "systemIds": [
+        "sys-salesforce"
+      ],
+      "taskType": "receive",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.1"
+          },
+          "excerpt": "The customer service agent receives the refund request in Salesforce Service Cloud."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-request"
+          },
+          "excerpt": "Receive refund request"
+        }
+      ]
+    },
+    {
+      "id": "s-check",
+      "name": "Check the order and the return window",
+      "description": "Check the order and the return window in Salesforce Service Cloud.",
+      "roleIds": [
+        "r-agent"
+      ],
+      "systemIds": [
+        "sys-salesforce"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-window",
+        "br-window-exception"
+      ],
+      "exceptionIds": [
+        "x-outside-window",
+        "x-marketplace"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.2"
+          },
+          "excerpt": "The customer service agent checks the order and the return window in Salesforce Service Cloud."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-check"
+          },
+          "excerpt": "Check order and return window"
+        }
+      ]
+    },
+    {
+      "id": "s-receive",
+      "name": "Receive the returned item",
+      "description": "Receive the returned item and log it in the Returns portal.",
+      "roleIds": [
+        "r-warehouse"
+      ],
+      "systemIds": [
+        "sys-returns"
+      ],
+      "taskType": "manual",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.3"
+          },
+          "excerpt": "The returns warehouse team receives the returned item and logs it in the Returns portal."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-receive"
+          },
+          "excerpt": "Receive returned item"
+        }
+      ]
+    },
+    {
+      "id": "s-inspect",
+      "name": "Inspect the item",
+      "description": "Inspect the item and record the result in the Returns portal; photograph a damaged item.",
+      "roleIds": [
+        "r-warehouse"
+      ],
+      "systemIds": [
+        "sys-returns"
+      ],
+      "taskType": "manual",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-damaged"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.4"
+          },
+          "excerpt": "The returns warehouse team inspects the item and records the result in the Returns portal."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-inspect"
+          },
+          "excerpt": "Inspect item"
+        }
+      ]
+    },
+    {
+      "id": "s-approve",
+      "name": "Approve a refund above the limit",
+      "description": "A store manager approves a refund above the limit in Salesforce Service Cloud.",
+      "roleIds": [
+        "r-manager"
+      ],
+      "systemIds": [
+        "sys-salesforce"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-approval"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.5"
+          },
+          "excerpt": "A store manager approves a refund above the limit in Salesforce Service Cloud."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-approve"
+          },
+          "excerpt": "Approve refund"
+        }
+      ]
+    },
+    {
+      "id": "s-card",
+      "name": "Refund the payment card",
+      "description": "Refund the payment card in Adyen.",
+      "roleIds": [
+        "r-payments"
+      ],
+      "systemIds": [
+        "sys-adyen"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.6"
+          },
+          "excerpt": "The payments team refunds the payment card in Adyen."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-card"
+          },
+          "excerpt": "Refund payment card"
+        }
+      ]
+    },
+    {
+      "id": "s-credit",
+      "name": "Issue store credit",
+      "description": "Issue store credit in Salesforce Service Cloud when there is no receipt.",
+      "roleIds": [
+        "r-agent"
+      ],
+      "systemIds": [
+        "sys-salesforce"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [
+        "br-no-receipt"
+      ],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.6"
+          },
+          "excerpt": "the customer service agent issues store credit in Salesforce Service Cloud instead"
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-credit"
+          },
+          "excerpt": "Issue store credit"
+        }
+      ]
+    },
+    {
+      "id": "s-ledger",
+      "name": "Record the refund in the ledger",
+      "description": "Record the refund in the ledger in Oracle NetSuite, by hand from the Adyen report.",
+      "roleIds": [
+        "r-finance"
+      ],
+      "systemIds": [
+        "sys-netsuite"
+      ],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.7"
+          },
+          "excerpt": "The finance refunds clerk records the refund in the ledger in Oracle NetSuite."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-ledger"
+          },
+          "excerpt": "Record refund in ledger"
+        }
+      ]
+    },
+    {
+      "id": "s-tell",
+      "name": "Tell the customer",
+      "description": "Tell the customer by email from Salesforce Service Cloud.",
+      "roleIds": [
+        "r-agent"
+      ],
+      "systemIds": [
+        "sys-salesforce"
+      ],
+      "taskType": "send",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.8"
+          },
+          "excerpt": "The customer service agent tells the customer by email from Salesforce Service Cloud on the same day."
+        },
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "t-tell"
+          },
+          "excerpt": "Tell the customer"
+        }
+      ]
+    }
+  ],
+  "gateways": [
+    {
+      "id": "g-limit",
+      "type": "exclusive",
+      "question": "Above the approval limit?",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "g-limit"
+          },
+          "excerpt": "Above the approval limit?"
+        }
+      ]
+    },
+    {
+      "id": "g-receipt",
+      "type": "exclusive",
+      "question": "Receipt?",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "flow",
+          "locator": {
+            "shapeId": "g-receipt"
+          },
+          "excerpt": "Receipt?"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "f-01",
+      "from": "e-start",
+      "to": "s-request"
+    },
+    {
+      "id": "f-02",
+      "from": "s-request",
+      "to": "s-check"
+    },
+    {
+      "id": "f-03",
+      "from": "s-check",
+      "to": "s-receive"
+    },
+    {
+      "id": "f-04",
+      "from": "s-receive",
+      "to": "s-inspect"
+    },
+    {
+      "id": "f-05",
+      "from": "s-inspect",
+      "to": "g-limit"
+    },
+    {
+      "id": "f-06",
+      "from": "g-limit",
+      "to": "s-approve",
+      "label": "Yes"
+    },
+    {
+      "id": "f-07",
+      "from": "g-limit",
+      "to": "g-receipt",
+      "label": "No"
+    },
+    {
+      "id": "f-08",
+      "from": "s-approve",
+      "to": "g-receipt"
+    },
+    {
+      "id": "f-09",
+      "from": "g-receipt",
+      "to": "s-card",
+      "label": "Yes"
+    },
+    {
+      "id": "f-10",
+      "from": "g-receipt",
+      "to": "s-credit",
+      "label": "No"
+    },
+    {
+      "id": "f-11",
+      "from": "s-card",
+      "to": "s-ledger"
+    },
+    {
+      "id": "f-12",
+      "from": "s-credit",
+      "to": "s-ledger"
+    },
+    {
+      "id": "f-13",
+      "from": "s-ledger",
+      "to": "s-tell"
+    },
+    {
+      "id": "f-14",
+      "from": "s-tell",
+      "to": "e-end"
+    }
+  ],
+  "rules": [
+    {
+      "id": "br-window",
+      "name": "Return window",
+      "condition": "The item is returned within 30 days of delivery, or 60 days for anything bought over Christmas",
+      "action": "The item may be refunded",
+      "aliases": [
+        "30-day return window"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "An item may be returned within 30 days of delivery, or 60 days for anything bought over Christmas."
+        }
+      ]
+    },
+    {
+      "id": "br-approval",
+      "name": "Approval limit",
+      "condition": "A refund above 250 pounds (the SOP; the team works to 200 pounds)",
+      "action": "A store manager approves it",
+      "aliases": [
+        "store manager approval"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "A refund above 250 pounds needs the approval of a store manager."
+        }
+      ]
+    },
+    {
+      "id": "br-window-exception",
+      "name": "Exception to the return window",
+      "condition": "A request is outside the return window",
+      "action": "Only a store manager may make an exception",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "Only a store manager may make an exception to the return window."
+        }
+      ]
+    },
+    {
+      "id": "br-no-receipt",
+      "name": "Store credit without a receipt",
+      "condition": "The customer has no receipt",
+      "action": "Give store credit",
+      "aliases": [
+        "no receipt"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "A customer with no receipt is given store credit."
+        }
+      ]
+    },
+    {
+      "id": "br-damaged",
+      "name": "Damaged item",
+      "condition": "The returned item is damaged",
+      "action": "Partial refund, unless it was damaged in delivery: then a full refund",
+      "aliases": [
+        "partial refund"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "3"
+          },
+          "excerpt": "A damaged item gets a partial refund, unless it was damaged in delivery: then a full refund."
+        }
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "x-marketplace",
+      "kind": "business",
+      "name": "Item sold by a marketplace seller",
+      "trigger": "The item was sold by a marketplace seller",
+      "stepIds": [
+        "s-check"
+      ],
+      "handling": "Pass the request to the seller through the Returns portal",
+      "routedToRoleId": "r-agent",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "For an item sold by a marketplace seller, the customer service agent passes the request to the seller through the Returns portal."
+        }
+      ]
+    },
+    {
+      "id": "x-outside-window",
+      "kind": "business",
+      "name": "Request outside the return window",
+      "trigger": "The request is outside the return window",
+      "stepIds": [
+        "s-check"
+      ],
+      "handling": "Ask a store manager, who may make an exception",
+      "routedToRoleId": "r-manager",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "For a request outside the return window, the customer service agent asks a store manager, who may make an exception."
+        }
+      ]
+    }
+  ],
+  "dataObjects": [
+    {
+      "id": "d-request",
+      "name": "Refund request",
+      "format": "Salesforce Service Cloud case",
+      "structured": true,
+      "status": "inferred",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "4.1"
+          },
+          "excerpt": "receives the refund request in Salesforce Service Cloud"
+        }
+      ]
+    },
+    {
+      "id": "d-adyen-report",
+      "name": "Adyen report",
+      "format": "Report",
+      "structured": null,
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:01:30",
+            "speaker": "Aisha Rahman",
+            "lineStart": 19
+          },
+          "excerpt": "by hand from the Adyen report"
+        }
+      ]
+    }
+  ],
+  "painPoints": [
+    {
+      "id": "p-tell-late",
+      "text": "Customers should be told the same day; in practice it can take a week.",
+      "stepIds": [
+        "s-tell"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:02:31",
+            "speaker": "Leo Brandt",
+            "lineStart": 29
+          },
+          "excerpt": "In practice it can take a week."
+        }
+      ]
+    },
+    {
+      "id": "p-ledger-by-hand",
+      "text": "Every refund is keyed into NetSuite by hand from the Adyen report.",
+      "stepIds": [
+        "s-ledger"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:01:30",
+            "speaker": "Aisha Rahman",
+            "lineStart": 19
+          },
+          "excerpt": "I record every refund in NetSuite, in the ledger, by hand from the Adyen report."
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "c-weekly",
+      "text": "The finance refunds clerk reviews the weekly refunds report in the refunds tracker.",
+      "stepIds": [],
+      "ruleIds": [],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "6"
+          },
+          "excerpt": "The finance refunds clerk reviews the weekly refunds report in the refunds tracker."
+        }
+      ]
+    }
+  ],
+  "risks": [],
+  "openQuestions": [
+    {
+      "id": "q-gift-card",
+      "target": {
+        "kind": "meta"
+      },
+      "question": "What happens with a refund for an item bought with a gift card?",
+      "whyItMatters": "Nobody on the call knew.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "gift card"
+      ]
+    },
+    {
+      "id": "q-limit-review",
+      "target": {
+        "kind": "rule",
+        "id": "br-approval"
+      },
+      "question": "Who reviews the approval limit?",
+      "whyItMatters": "Nobody reviews it; it has been the same for years.",
+      "owner": null,
+      "status": "open",
+      "matchKeywords": [
+        "approval limit"
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "k-01",
+      "target": {
+        "kind": "rule",
+        "id": "br-approval",
+        "field": "condition"
+      },
+      "summary": "Approval limit: the SOP says a refund above 250 pounds needs a store manager; the team works to 200 pounds.",
+      "values": [
+        {
+          "value": "Above 250 pounds (SOP)",
+          "sources": [
+            {
+              "sourceId": "sop",
+              "locator": {
+                "section": "3"
+              },
+              "excerpt": "A refund above 250 pounds needs the approval of a store manager."
+            }
+          ]
+        },
+        {
+          "value": "Above 200 pounds (what the team does)",
+          "sources": [
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:08",
+                "speaker": "Leo Brandt",
+                "lineStart": 15
+              },
+              "excerpt": "anything over 200 pounds goes to the store manager"
+            },
+            {
+              "sourceId": "call-1",
+              "locator": {
+                "timestamp": "00:01:21",
+                "speaker": "Marta Quinlan",
+                "lineStart": 17
+              },
+              "excerpt": "Yes, 200 is the limit we work to."
+            }
+          ]
+        }
+      ],
+      "resolution": null,
+      "matchKeywords": [
+        "200",
+        "250"
+      ]
+    }
+  ]
+}
