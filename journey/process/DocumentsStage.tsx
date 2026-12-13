@@ -117,7 +117,8 @@ function BlockView({ b }: { b: Block; key?: React.Key }) {
       </table>
     );
     case 'table': return b.rows.length === 0 ? <p className="text-sm italic text-slate-500">{b.caption}: {b.empty}</p> : (
-      <div className="overflow-x-auto">
+      // A table wider than the window scrolls in its own box, which the keyboard can reach and scroll too.
+      <div className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002C4B]" tabIndex={0} role="region" aria-label={b.caption}>
         <table className="w-full border-collapse text-sm" data-testid="doc-table" data-caption={b.caption}>
           <caption className="caption-top pb-1.5 text-left text-xs font-semibold text-slate-500">{b.caption}</caption>
           <thead><tr>{b.columns.map(c => <th key={c} className="border-b-2 border-slate-300 px-2.5 py-2 text-left align-bottom text-xs font-semibold text-slate-600">{c}</th>)}</tr></thead>
