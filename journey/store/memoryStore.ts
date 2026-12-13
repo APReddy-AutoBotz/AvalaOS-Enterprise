@@ -29,6 +29,7 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { planOf, validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
 import { AI_PROVIDERS, keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { firstMonth, REPORT_MONTHS, type ReadingRow, type UseRow } from '../../domain/ai/useReport.ts';
 import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
@@ -72,6 +73,12 @@ interface State {
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
+  /**
+   * AI use as the database records it (ai_usage, extraction_runs), summed by month. The in-browser store calls no AI,
+   * so these are empty unless a browser test writes them; Settings → AI's report for an admin reads them.
+   */
+  aiUse?: (UseRow & { workspaceId: string })[];
+  readingUse?: (ReadingRow & { workspaceId: string })[];
   needsEmail?: boolean;
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
@@ -839,6 +846,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     // Browser tests only: the platform owner's line about the platform key, when a test set one (standIns.ts).
     async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: options.standIn?.allowance?.() ?? null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
     // The in-browser store has no allowance; a browser test may stand one in (window.__avalaAllowance, standIns.ts).
+    async getAiUseReport(workspaceId, fromMonth) {
+      adminOf(workspaceId);
+      // The database holds to 24 months back, and so does this store.
+      const oldest = firstMonth(new Date(), REPORT_MONTHS - 1).slice(0, 7);
+      const from = fromMonth.slice(0, 7) < oldest ? oldest : fromMonth.slice(0, 7);
+      const strip = <T extends { workspaceId: string; month: string }>(rows: T[] | undefined) =>
+        (rows ?? []).filter(r => r.workspaceId === workspaceId && r.month >= from).map(({ workspaceId: _w, ...r }) => r);
+      return { from, use: strip(state.aiUse), readings: strip(state.readingUse) };
+    },
     async getAiAllowance(workspaceId) { peopleOf(workspaceId); return options.standIn?.allowance?.() ?? null; },
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);

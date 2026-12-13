@@ -15,6 +15,7 @@ import { AiProviderSettings } from './AiProviderSettings.tsx';
 import { KeepFromAiSwitch } from './KeepFromAiSwitch.tsx';
 import { ProviderMeasures } from './ProviderMeasures.tsx';
 import { AiUsagePanel } from './AiUsage.tsx';
+import { AiUseReport } from './AiUseReport.tsx';
 import { DocumentBranding } from './DocumentBranding.tsx';
 import { OrganizationParts } from './OrganizationParts.tsx';
 import { WalkthroughRequests } from './WalkthroughRequests.tsx';
@@ -63,7 +64,7 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
             : section === 'people' ? <PeoplePage store={store} workspace={workspace} />
             : section === 'applications' ? <ApplicationsList store={store} workspace={workspace} />
             : section === 'assessment' ? <AssessmentSettingsPanel store={store} workspace={workspace} />
-            : section === 'ai' ? <><AiProviderSettings store={store} workspace={workspace} /><KeepFromAiSwitch store={store} workspace={workspace} /><AiUsagePanel store={store} workspace={workspace} /><ProviderMeasures store={store} workspace={workspace} /></>
+            : section === 'ai' ? <><AiProviderSettings store={store} workspace={workspace} /><KeepFromAiSwitch store={store} workspace={workspace} /><AiUsagePanel store={store} workspace={workspace} /><AiUseReport store={store} workspace={workspace} /><ProviderMeasures store={store} workspace={workspace} /></>
             : section === 'documents' ? <DocumentBranding store={store} workspace={workspace} />
             : section === 'requests' ? <WalkthroughRequests store={store} />
             : section === 'you' ? <YourName store={store} />
