@@ -816,7 +816,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
-      p.invites = p.invites.filter(i => i.email !== email.trim().toLowerCase());
+      const addr = email.trim().toLowerCase();
+      // As cancel_invite does: the trail records it, by the address, only when there was an invitation to cancel.
+      if (p.invites.some(i => i.email === addr)) p.audit.unshift({ id: uuid(), at: now(), kind: 'invite_cancelled', actor: nameOf(), subject: addr, detail: '' });
+      p.invites = p.invites.filter(i => i.email !== addr);
       save();
     },
     async auditLog(workspaceId) {
