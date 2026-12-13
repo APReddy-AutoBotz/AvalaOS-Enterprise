@@ -2,7 +2,7 @@
 // 2026, after #475's walk of what is said before the first). The process here has had its first reading (the sample),
 // then a person's work on it, each through the edit operations the screens use:
 // - the Process stage by hand: a step renamed, its description changed, a step added, a step taken out, a role added,
-//   an application taken out ("We don't use it"), a step's facts, an application's ways in and whether robots may use
+//   an application taken out ("We don't use it"), each noted as taken out by a person (`takeOut`), a step's facts, an application's ways in and whether robots may use
 //   its screens, an exception routed to a role, a question added;
 // - Closing the gaps, the Questions tab, Discovery and the call's review: a question answered in words or with a value,
 //   one left with a named person, one closed as not needed, who answered and when, a conflict resolved, a difference
@@ -14,20 +14,12 @@
 import type { ProcessModel } from '../../processModel/types.ts';
 import {
   addQuestion, addRole, addStep, addWayIn, answerApiCoverage, answerQuestion, closeQuestions, confirmBrief, decideApproach, deferQuestion, keepWanted,
-  markAnswered, raiseConflict, removeElement, removeStep, resolveConflict, routeException, setBriefFact, setProcessMetric, setProfileFact, setPurpose,
-  setStepTrait, setSystemApi, setSystemRemote, setSystemUiAllowed, setSystemUiStable, setTypicalTrait, updateFact, type OpResult,
+  markAnswered, raiseConflict, resolveConflict, routeException, setBriefFact, setProcessMetric, setProfileFact, setPurpose,
+  setStepTrait, setSystemApi, setSystemRemote, setSystemUiAllowed, setSystemUiStable, setTypicalTrait, takeOut, updateFact, type OpResult,
 } from '../../processModel/patch.ts';
 
 export type Edit = (m: ProcessModel) => OpResult;
-export interface LaterField {
-  name: string; edits: Edit[]; kept: (m: ProcessModel) => unknown;
-  /** Not kept today, and not fixed here because it needs a decision (the report's words): the test marks it to do. */
-  decision?: string;
-}
-
-/** A step or an application a person took out comes back, ticked, while the sources still name it: the model keeps no
- *  record of what a person took out. Advice and words for the owner in claude/long-day-second-chat-13-dec.md. */
-export const TAKEN_OUT = 'Decision for the owner: a later reading offers again, ticked, what a person took out, since nothing records it.';
+export interface LaterField { name: string; edits: Edit[]; kept: (m: ProcessModel) => unknown }
 
 const AT = '2026-12-12T15:00:00.000Z';
 const by = 'u-made-up';
@@ -46,9 +38,9 @@ export const LATER_FIELDS: LaterField[] = [
     edits: [m => addStep(m, { step: { name: 'Made-up: stamp the invoice received', taskType: 'manual' }, after: 's-log' })],
     kept: m => pick(stepNamed(m, 'Made-up: stamp the invoice received'), ['name', 'status']),
   },
-  { name: 'a step taken out by hand', edits: [m => removeStep(m, { stepId: 's-scan' })], kept: m => m.steps.filter(s => s.name === 'Scan paper invoice').length, decision: TAKEN_OUT },
+  { name: 'a step taken out by hand', edits: [m => takeOut(m, { kind: 'step', id: 's-scan', byId: by, at: AT })], kept: m => m.steps.filter(s => s.name === 'Scan paper invoice').length },
   { name: 'a role added by hand', edits: [m => addRole(m, { name: 'Made-up Internal Auditor', kind: 'person_role' })], kept: m => m.roles.filter(r => r.name === 'Made-up Internal Auditor').length },
-  { name: 'an application taken out ("We don\'t use it")', edits: [m => removeElement(m, { kind: 'system', id: 'sys-workday' })], kept: m => m.systems.filter(s => s.name === 'Workday Financials').length, decision: TAKEN_OUT },
+  { name: 'an application taken out ("We don\'t use it")', edits: [m => takeOut(m, { kind: 'system', id: 'sys-workday', byId: by, at: AT })], kept: m => m.systems.filter(s => s.name === 'Workday Financials').length },
   {
     name: 'a step\'s facts',
     edits: [m => setStepTrait(m, { stepId: 's-check', trait: 'judgment', value: false }), m => setStepTrait(m, { stepId: 's-check', trait: 'rulesComplete', value: true })],
