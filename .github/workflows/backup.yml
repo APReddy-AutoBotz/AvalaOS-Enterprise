@@ -10,6 +10,14 @@
 # 2026, which changes nothing here): the dump is only ever stored encrypted (AES-256, gpg), and the log
 # shows totals and table names, never data.
 #
+# The restore rehearsal after the backup (first chat's block D, 12 December 2026): OFF until the owner sets the
+# repository variable REHEARSE_AFTER_BACKUP to `on` (Settings -> Secrets and variables -> Actions -> Variables).
+# When on, the backup also keeps the list of migrations the live database has recorded (migrations.txt: versions
+# and names, no data), and a second job runs "Restore rehearsal" (restore-rehearsal.yml, backup = nightly) on this
+# run's own backup: the same restore, plus the shape compared with a database built from exactly those migrations
+# and the accounts' triggers checked. A failed rehearsal fails this run, so it is reported as a failed backup is.
+# Its log shows names and counts only. Switched off (the variable absent or anything but `on`), nothing changes.
+#
 # Secrets (Settings -> Secrets and variables -> Actions):
 #   SUPABASE_DB_URL     the Session pooler connection string (Supabase: Connect -> Session pooler), with
 #                       the database password; GitHub's runners reach Supabase only over IPv4.
@@ -48,6 +56,8 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      went: ${{ steps.ready.outputs.go }}
     env:
       DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
@@ -90,11 +100,25 @@ jobs:
           done < backup/tables.txt
           echo "Dumped $(wc -l < backup/tables.txt) tables, $(awk '{s+=$2} END {print s}' backup/live-counts.txt) rows."
 
+      - name: The migrations the live database has recorded, for the rehearsal
+        # Only when the rehearsal after the backup is switched on. Versions and names only.
+        if: steps.ready.outputs.go == 'true' && vars.REHEARSE_AFTER_BACKUP == 'on'
+        run: |
+          if $PG psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "
+              select version || ' ' || coalesce(name, '') from supabase_migrations.schema_migrations order by version" > backup/migrations.txt; then
+            echo "The live database has recorded $(wc -l < backup/migrations.txt) migrations."
+          else
+            rm -f backup/migrations.txt
+            echo "::warning::The list of recorded migrations could not be read; the rehearsal compares with every migration of this branch."
+          fi
+
       - name: Encrypt and keep it for 30 days
         if: steps.ready.outputs.go == 'true'
         run: |
           stamp=$(date -u +%Y-%m-%d)
-          tar -C backup -cf "avala-$stamp.tar" app.dump auth.dump live-counts.txt
+          files="app.dump auth.dump live-counts.txt"
+          if [ -f backup/migrations.txt ]; then files="$files migrations.txt"; fi
+          tar -C backup -cf "avala-$stamp.tar" $files
           printf '%s' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
             --symmetric --cipher-algo AES256 --output "avala-$stamp.tar.gpg" "avala-$stamp.tar"
           rm "avala-$stamp.tar"
@@ -139,3 +163,17 @@ jobs:
           done < backup/live-counts.txt
           if [ "$bad" -gt 0 ]; then echo "::error::$bad tables did not come back whole"; exit 1; fi
           echo "Restore check passed: $(wc -l < backup/live-counts.txt) tables, $(awk '{s+=$2} END {print s}' backup/live-counts.txt) rows, all back."
+
+  rehearse:
+    # The restore rehearsal on this run's own backup, once the owner switches it on (see the top of this file).
+    needs: backup
+    if: needs.backup.outputs.went == 'true' && vars.REHEARSE_AFTER_BACKUP == 'on'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/restore-rehearsal.yml
+    with:
+      backup: nightly
+      run_id: ${{ github.run_id }}
+    secrets:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
