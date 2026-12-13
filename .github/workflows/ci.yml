@@ -63,7 +63,8 @@ jobs:
     # (claude/github-actions-rules-10-dec.md, 10 December 2026: push a block when it is finished, not as you go).
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # In the preview "everything together" only: 509 browser tests need more than 20 minutes on two workers.
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
