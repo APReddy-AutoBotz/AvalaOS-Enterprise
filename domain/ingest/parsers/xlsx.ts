@@ -68,7 +68,7 @@ export function excelDate(value: number, shown: Shown, date1904 = false): string
   return shown === 'datetime' ? `${day} ${clock}` : day;
 }
 
-const inlineText = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => xmlUnescape(m[1])).join('');
+const inlineText = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/t>/g)].map(m => xmlUnescape(m[1])).join('');
 
 export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ segments: IngestSegment[]; warnings: string[] }> {
   const zip = openZip(bytes);
@@ -106,7 +106,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     let withValues = 0;
     const noResult: string[] = [];
     const notADate: string[] = [];
-    for (const row of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    for (const row of xml.matchAll(/<row\b([^>]*)(?<!\/)>([\s\S]*?)<\/row>/g)) {
       if (rows >= MAX_ROWS_PER_SHEET) {
         if (/<v>|<is>/.test(row[2])) withValues++;
         continue;

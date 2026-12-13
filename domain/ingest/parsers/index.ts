@@ -5,13 +5,15 @@ import { readDocx } from './docx.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
+import { kindOf, LIMIT_WORDS, limitLine, protectedOffice, READ_LIMITS, ReadLimitError, storedSize } from '../limits.ts';
+import { checkXml } from '../xmlShape.ts';
 import { READER_WORDS } from './words.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
 import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
 import { graphToSegments, type FlowGraph } from '../../flowchart/graph.ts';
 
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILE_BYTES = READ_LIMITS.fileBytes;
 
 export interface ParseOptions {
   /** pdf.js, needed only for PDF files. */
@@ -30,9 +32,25 @@ function textFormat(name: string, text: string): SourceFormat {
 }
 
 export async function parseFile(file: { name: string; bytes: Uint8Array; sourceId: string }, opts: ParseOptions = {}): Promise<ParseResult> {
+  const r = await withinTime(readFile(file, opts), READ_LIMITS.readSeconds * 1000);
+  if (r.status !== 'ok') return r;
+  // A reading the database would refuse is refused here, in plain words (`READ_LIMITS.storedPassages`, `storedBytes`).
+  if (r.segments.length > READ_LIMITS.storedPassages) return { status: 'unsupported', format: r.format, message: LIMIT_WORDS.tooManyPassages(r.segments.length) };
+  if (storedSize(r.segments, READ_LIMITS.storedBytes) > READ_LIMITS.storedBytes) return { status: 'unsupported', format: r.format, message: LIMIT_WORDS.tooMuchText };
+  return r;
+}
+
+/** The reading, or a plain line once `ms` have passed without it ending (`READ_LIMITS.readSeconds`). */
+export async function withinTime(reading: Promise<ParseResult>, ms: number): Promise<ParseResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<ParseResult>(resolve => { timer = setTimeout(() => resolve({ status: 'error', format: 'unknown', message: LIMIT_WORDS.tookTooLong }), ms); });
+  try { return await Promise.race([reading, late]); } finally { clearTimeout(timer); }
+}
+
+async function readFile(file: { name: string; bytes: Uint8Array; sourceId: string }, opts: ParseOptions): Promise<ParseResult> {
   const { name, bytes, sourceId } = file;
   if (bytes.length === 0) return { status: 'empty', format: 'unknown', message: 'The file is empty.' };
-  if (bytes.length > MAX_FILE_BYTES) return { status: 'unsupported', format: 'unknown', message: `Files larger than ${MAX_FILE_BYTES / 1024 / 1024} MB are not supported.` };
+  if (bytes.length > MAX_FILE_BYTES) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.tooLarge };
   const e = ext(name);
 
   try {
@@ -46,6 +64,10 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
     // Visio's older binary format shares the old Office signature: say what to do about it, not "Word or Excel".
     // So is one renamed .vsdx (night of 11 to 12 December 2026, block 3).
     if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
+    // A .docx, .xlsx or .pptx protected with a password or a sensitivity label shares the old Office signature: say so,
+    // not "save it as .docx" (it already is). An old .doc or .xls, renamed or not, keeps the old format's line.
+    const locked = protectedOffice(e, bytes);
+    if (locked) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.protectedOffice(locked) };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
       return { status: 'unsupported', format: 'unknown', message: 'Old Word and Excel formats (.doc, .xls) are not supported. Save the file as .docx or .xlsx.' };
     }
@@ -72,6 +94,10 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
     }
     // Named .vsdx but not a ZIP at all (an image or a text file renamed): not a Visio drawing, rather than "damaged".
     if (e === 'vsdx' || e === 'vsdm') return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.notVisio };
+    // Named .docx or .xlsx but not a ZIP at all (damaged, cut short, or a text file renamed): refused in the same words as
+    // a damaged Word or Excel file, never read as plain text and kept as a source of the wrong kind.
+    if (e === 'docx' || e === 'docm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a Word document') };
+    if (e === 'xlsx' || e === 'xlsm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('an Excel workbook') };
     if (e === 'svg') {
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
@@ -80,6 +106,7 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
     if (text.includes('\u0000')) return { status: 'unsupported', format: 'unknown', message: 'This looks like a binary file, not text.' };
     if (e === 'drawio' || e === 'bpmn' || (e === 'xml' && /<mxfile\b|<mxGraphModel\b|<(\w+:)?definitions\b/.test(text))) {
       const isDrawio = e === 'drawio' || /<mxfile\b|<mxGraphModel\b/.test(text);
+      checkXml(text);
       const graph = isDrawio ? await parseDrawio(text) : parseBpmn(text);
       return flowchartResult(graph, sourceId, isDrawio ? 'drawio' : 'bpmn');
     }
@@ -95,8 +122,11 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
   } catch (err) {
     // pdf.js names a file it cannot open without a password so; its message is not shown.
     if ((err as { name?: string } | null)?.name === 'PasswordException') return { status: 'error', format: 'pdf', message: READER_WORDS.password };
-    const message = err instanceof ZipError ? `The file could not be opened: ${err.message}` : `The file could not be read: ${(err as Error).message}`;
-    return { status: 'error', format: 'unknown', message };
+    // Every other failure is said in plain words, never in the reader's own (`LIMIT_WORDS`): a part past a limit, a
+    // file damaged or cut short, or anything a reader or pdf.js throws on bytes it cannot make sense of.
+    const kind = kindOf(ext(name));
+    if (err instanceof ReadLimitError) return { status: err.kind === 'damaged' ? 'error' : 'unsupported', format: 'unknown', message: limitLine(err.kind, kind) };
+    return { status: 'error', format: 'unknown', message: LIMIT_WORDS.damaged(kind) };
   }
 }
 
