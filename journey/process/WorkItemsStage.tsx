@@ -230,7 +230,7 @@ function ProposalCard({ r, canEdit, head, open, onOpen, onSave, onSplit }: { r: 
   const story = r.type === 'story' ? splitStory(r.description).story : null;
   const run = async (f: () => Proposal) => { setError(null); try { await onSave(f()); setRejecting(false); } catch (e) { setError(e instanceof ProposalError ? e.message : messageOf(e)); } };
   return (
-    <div className={cx('relative px-4 py-3', head && 'bg-slate-50/70', r.state === 'selected' && 'bg-[#F1F6FB]', r.state === 'rejected' && 'opacity-60')} data-testid="proposal" data-type={r.type}>
+    <div className={cx('relative px-4 py-3', head && 'bg-slate-50/70', r.state === 'selected' && 'bg-[#F1F6FB]', r.state === 'rejected' && 'opacity-60')} data-testid="proposal" data-type={r.type} data-state={r.state}>
       {r.state === 'selected' && <span className="absolute inset-y-0 left-0 w-0.5 bg-[#002C4B]" aria-hidden />}
       <div className="flex items-start gap-3">
         {canEdit && !locked && r.state !== 'rejected' ? <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#002C4B]" aria-label={`Select ${r.title}`} checked={r.state === 'selected'} onChange={e => run(() => setSelected(plain(r), e.target.checked))} /> : <span className="w-4 shrink-0" aria-hidden />}

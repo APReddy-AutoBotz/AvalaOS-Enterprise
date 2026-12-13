@@ -23,6 +23,7 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { validateModules } from '../../domain/workspace/modules.ts';
@@ -35,6 +36,8 @@ import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type 
 import { reasonProblem } from '../../domain/docs/versions.ts';
 import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
+import type { ProcessListRead } from './types.ts';
+import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
 import type { StandIn } from './standIns.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
@@ -113,6 +116,8 @@ let lastStamp = '';
 const stampNow = () => { let t = now(); if (t <= lastStamp) t = new Date(Date.parse(lastStamp) + 1).toISOString(); lastStamp = t; return t; };
 /** A save refused because the row changed since it was read (domain/docs/readStamp.ts). */
 const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
+/** A board item's stamp, as the database's touch trigger writes it on every update: always later than the one before. */
+const touchItem = (i: { updatedAt?: string | null }) => { i.updatedAt = new Date(Math.max(Date.now(), i.updatedAt ? Date.parse(i.updatedAt) + 1 : 0)).toISOString(); };
 const strip = ({ processId: _p, model: _m, ...row }: StoredRevision): RevisionRow => row;
 
 export interface MemoryStoreOptions {
@@ -706,6 +711,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
     },
+    async listBoardCards(projectId) {
+      return (await this.listWorkItems(projectId)).map(asCard);
+    },
+    async getWorkItem(itemId) {
+      requireMe();
+      const i = (state.workItems ?? []).find(x => x.id === itemId);
+      return i ? structuredClone(i) : null;
+    },
     async listOwnWorkItems(projectIds, userId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => projectIds.includes(i.projectId) && i.ownerId === userId));
@@ -826,12 +839,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       adminOf(workspaceId);
       return structuredClone(peopleOf(workspaceId).audit);
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       requireMe();
+      // As the database: another page's save counts, and a write that names its reading is refused once the item moved on.
+      if (!demo && readAt) state = { ...state, workItems: load().workItems ?? state.workItems };
       const item = (state.workItems ?? []).find(i => i.id === id);
-      if (!item) throw new StoreError(404, 'Work item not found.');
+      if (!item) throw new StoreError(readAt ? 409 : 404, readAt ? 'Someone else removed this first.' : 'Work item not found.', readAt ? 'GONE' : undefined);
+      if (readAt && (item.updatedAt ?? null) !== readAt) throw changedMeanwhile();
       const before = structuredClone(item);
-      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)), { updatedAt: new Date().toISOString() });
+      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)));
+      touchItem(item);
       logChange(before, item);
       save();
       return structuredClone(item);
@@ -860,7 +877,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!item || !w) throw new StoreError(404, 'Work item not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Deleting needs the editor or admin role.');
       state.workItems = (state.workItems ?? []).filter(i => i.id !== id);
-      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; logChange(before, i); } // as the database: on delete set null
+      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; touchItem(i); logChange(before, i); } // as the database: on delete set null
       state.comments = (state.comments ?? []).filter(c => c.workItemId !== id);
       state.itemEvents = (state.itemEvents ?? []).filter(x => x.workItemId !== id);
       for (const list of Object.values(state.proposals ?? {})) for (const p of list) if (p.workItemId === id) p.workItemId = null;
@@ -954,15 +971,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (sprint.state !== 'active') throw new StoreError(400, 'Only the active sprint can be completed');
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
-      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; logChange(before, i); moved++; }
-      sprint.state = 'closed'; sprint.closedAt = now();
+      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
+      sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
     },
     async deleteSprint(id) {
       requireMe();
       sprintEditable(id);
-      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; logChange(before, i); }
+      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; touchItem(i); logChange(before, i); }
       state.sprints = (state.sprints ?? []).filter(x => x.id !== id);
       save();
     },
@@ -1112,6 +1129,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listProcessFacts(workspaceId) {
+      requireMe();
+      // What each of the store's own reads gives, cut to what the lists use, as process_list_facts does on the server.
+      const out = new Map<string, ProcessListRead>();
+      for (const p of await this.listProcesses(workspaceId)) {
+        const revisions = await this.listRevisions(p.id);
+        const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
+        const history = await this.history(p.id);
+        out.set(p.id, {
+          revisions, model: current ? await this.getModel(current.id) : null, latestModel: revisions[0] ? await this.getModel(revisions[0].id) : null,
+          proposalStates: (await this.listProposals(p.id)).map(x => x.state), decisions: await this.getAssessmentDecisions(p.id),
+          look: await this.getSourceLook(p.id), comments: await this.listSectionComments(p.id),
+          sources: (await this.listSources(p.id)).map(x => ({ key: x.key, createdAt: x.createdAt })),
+          firstEdits: firstEdits(history.edits as HistoryEdit[]),
+        });
+      }
+      return out;
     },
     async listRequirementCodes(workspaceId) {
       requireMe();
