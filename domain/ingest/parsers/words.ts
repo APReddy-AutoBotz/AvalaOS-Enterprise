@@ -5,6 +5,8 @@
 const n = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
 
 export const READER_WORDS = {
+  // Any Office file that is not one inside (no ZIP at all). The same words as a damaged file's line (`LIMIT_WORDS.damaged`).
+  notWhole: (kind: string) => `This file is damaged or cut short, so it could not be read as ${kind}. If it opens normally, save it again and add the new copy.`,
   // Word
   trackedChanges: 'This document has tracked changes that are not accepted yet. It was read as if they were accepted: inserted and moved text is read, deleted text is not.',
   comments: (count: number) => `${n(count, 'comment', 'comments')} in the margin ${count === 1 ? 'was' : 'were'} not read.`,
