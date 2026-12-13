@@ -4,7 +4,7 @@
 import { orderedSteps } from '../processModel/selectors.ts';
 import { closedByPerson, openGapsOf } from '../questions/closedGaps.ts';
 import { DocBuilder, missing, type CellInput, type DocTree } from './tree.ts';
-import type { MetricKind } from '../processModel/types.ts';
+import type { Metric, MetricKind } from '../processModel/types.ts';
 import { buildingSystem, existingSystems, processWords } from '../plan/intended.ts';
 import { robotsBlocked } from '../assess/scoring.ts';
 import { flowMermaid, flowPicture, modeFromScore } from '../flowchart/svg.ts';
@@ -212,6 +212,13 @@ function buildPddAsIs(input: DocInput): DocTree {
     ...m.roles.filter(r => r.inScope).map(r => [r.name, r.kind.replace('_', ' '), String(m.steps.filter(s => s.roleIds.includes(r.id)).length)]),
   ], 'No roles are recorded yet.');
   if (!owner) b.open('The process owner is not named.', { kind: 'meta', field: 'owner' });
+  // What the process covers and what it does not, as the BRD of an assessed process says it (the walk "nothing a
+  // person confirmed is missing", 13 December 2026: a process documented as it is has no BRD, so it was nowhere).
+  if (m.meta.scopeIn.length || m.meta.scopeOut.length) {
+    section('Scope');
+    b.table('In scope', ['Item', 'Source'], m.meta.scopeIn.map(x => [{ text: x.text, status: x.status }, sourceList(x.sources)]), 'Nothing is recorded as in scope.');
+    b.table('Out of scope', ['Item', 'Source'], m.meta.scopeOut.map(x => [{ text: x.text, status: x.status }, sourceList(x.sources)]), 'Nothing is recorded as out of scope.');
+  }
 
   chapter(words.process);
   section('Process overview');
@@ -232,6 +239,17 @@ function buildPddAsIs(input: DocInput): DocTree {
     ['Input data', m.dataObjects.length ? m.dataObjects.map(d => d.name).join(', ') : missing()],
     ['Steps', String(steps.length)],
   ]);
+  // Every other figure the record holds, with what it applies to and its source; none is asked for (same walk).
+  const shown = new Set((['volume', 'handling_time', 'fte', 'exception_rate'] as MetricKind[]).map(k => processMetric(m, k)?.id));
+  const others = m.meta.metrics.filter(x => !shown.has(x.id) && (x.value !== null || x.range) && x.status !== 'unknown');
+  if (others.length) {
+    const appliesTo = (x: Metric) => {
+      const step = x.appliesTo?.startsWith('step:') ? steps.find(s => s.id === x.appliesTo!.slice(5)) : undefined;
+      return step ? `Step ${no(step.id)}: ${step.name}` : 'The process';
+    };
+    b.table('Other figures from the sources', ['Figure', 'Value', 'Applies to', 'Period', 'Source'],
+      others.map(x => [{ text: x.label, status: x.status }, metricText(x), appliesTo(x), x.period ?? '', sourceList(x.sources)]), '');
+  }
   section('Applications used');
   const used = existingSystems(m);
   if (building) b.callout(`${building.name} is what is being built, so it is not listed as an application the process uses.`);
