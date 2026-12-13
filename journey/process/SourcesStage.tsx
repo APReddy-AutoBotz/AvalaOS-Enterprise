@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -95,12 +96,20 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
   const keptOut = active.length - readable.size;
 
+  // Files waiting to be read, and whether a reading of them is under way. A drop while files are being read joins
+  // them and waits its turn: read beside the first, it took keys from the list as it stood, the same as the first's,
+  // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
+  const waiting = React.useRef<File[]>([]);
+  const reading = React.useRef(false);
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    waiting.current.push(...Array.from(files));
+    if (reading.current) return;
+    reading.current = true;
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
-    for (const file of Array.from(files)) {
+    for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
       try {
         const r = await ingestFile(store, workspaceId, file, taken);
@@ -114,6 +123,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
+    reading.current = false;
     setUploading(null);
     setNotes(out);
     if (fileInput.current) fileInput.current.value = '';
@@ -328,9 +338,19 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
   const apply = async () => {
     setBusy(true);
     setError(null);
+    // A refused apply says in plain words what happened and what to do, naming the ticked line that caused it where it
+    // can; what is ticked stays ticked (domain/extract/reviewRefused.ts).
+    let draft: ProcessModel | null = null;
+    const refused = (e: unknown) => {
+      const kind = refusalKind(e);
+      const blocking = kind === 'incomplete' && draft ? blockingChanges(draft, extracted, picked, set.changes).map(c => c.label) : [];
+      setError(refusalLine(kind, { ticks: !set.first, blocking }));
+      setBusy(false);
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(processId);
+        draft = d.model;
         const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', set.first ? 'Model extracted from sources' : `Extraction: ${picked.size} change${picked.size === 1 ? '' : 's'} applied`);
@@ -338,7 +358,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { refused(e); return; }
       }
     }
   };
@@ -374,7 +394,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
                       <span>
                         <Tag tone={c.kind === 'conflict' ? 'warn' : c.kind === 'remove' ? 'danger' : 'neutral'} className="mr-1.5">{KIND_LABEL[c.kind]}</Tag>
                         <span className="font-medium text-slate-900">{c.label}</span>
-                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} Ticking records the difference as a conflict; your value stays.` : c.detail}</span>}
+                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} ${c.asks ? 'Ticking keeps your value and asks which is right.' : 'Ticking records the difference as a conflict; your value stays.'}` : c.detail}</span>}
                       </span>
                     </label>
                   </li>

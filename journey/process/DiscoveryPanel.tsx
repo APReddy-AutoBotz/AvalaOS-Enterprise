@@ -61,6 +61,7 @@ import { cardEnded, cardShown, corrected, discoveryMeasure, MEASURE_WORDS, notic
 import { useDiscoveryOpenHere } from './discoveryOpen.ts';
 import { announceProcessChanged } from '../processChanged.ts';
 import { applyChanges, proposeChanges } from '../../domain/extract/rebase.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { troubleKind, troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, ErrorNote, messageOf, Tag } from '../ui.tsx';
 
@@ -562,18 +563,29 @@ function FirstReading({ store, process, run, lastRead, heldBack, wishes, noticin
   const again = () => void onReadAgain(lastRead.length ? lastRead : active.map(s => s.id)).then(setLimited);
   const start = async () => {
     setSaving(true); setError(null);
+    // A refused start says in plain words what happened, never the merge's or the database's own line
+    // (domain/extract/reviewRefused.ts); nothing was saved, and the reading stays on screen.
+    let tried: { model: ProcessModel; set: ReturnType<typeof proposeChanges>; picked: Set<string> } | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(process.id);
         const set = proposeChanges(d.model, extracted);
-        const next = applyChanges(d.model, extracted, new Set(set.changes.filter(c => c.defaultSelected).map(c => c.id)));
+        const picked = new Set(set.changes.filter(c => c.defaultSelected).map(c => c.id));
+        tried = { model: d.model, set, picked };
+        const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', 'Model extracted from sources');
         setSaving(false);
         onStarted();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setSaving(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) {
+          const kind = refusalKind(e);
+          const blocking = kind === 'incomplete' && tried ? blockingChanges(tried.model, extracted, tried.picked, tried.set.changes).map(c => c.label) : [];
+          setError(refusalLine(kind, { ticks: false, blocking }));
+          setSaving(false);
+          return;
+        }
       }
     }
   };
