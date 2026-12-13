@@ -18,18 +18,18 @@ interface PdfModule { getDocument(src: { data: Uint8Array }): { promise: Promise
 /** What recognises one drawn page. */
 interface Recognizer { recognize(canvas: HTMLCanvasElement, page: number): Promise<RecognizedPage>; done(): Promise<void> }
 
-interface StandInPages { pages: Record<number, { paragraphs: string[]; confidence?: number }>; fail?: boolean }
+interface StandInPages { pages: Record<number, { paragraphs: string[]; confidence?: number }>; /** Pictures inside Word and PowerPoint files, by id. */ pictures?: Record<number, { paragraphs: string[]; confidence?: number }>; fail?: boolean }
 declare global { interface Window { __avalaScanStandIn?: StandInPages; __avalaScanStandInLog?: number[] } }
 
 /** The browser tests' stand-in: what it "recognises" on each page, from the test (only in the test build). */
-function standInRecognizer(s: StandInPages): Recognizer {
+function standInRecognizer(s: StandInPages, which: 'pages' | 'pictures' = 'pages'): Recognizer {
   return {
     async recognize(canvas, page) {
       if (s.fail) throw new Error('Made-up: the engine could not start.');
-      // The page was really drawn: a stand-in must not hide a page pdf.js cannot draw.
+      // The page or picture was really drawn: a stand-in must not hide one the browser cannot draw.
       if (!canvas.width || !canvas.height) throw new Error('The page was not drawn.');
       (window.__avalaScanStandInLog ??= []).push(page);
-      const p = s.pages[page] ?? { paragraphs: [] };
+      const p = (which === 'pictures' ? s.pictures ?? {} : s.pages)[page] ?? { paragraphs: [] };
       const words = p.paragraphs.join(' ').split(/\s+/).filter(Boolean).map(text => ({ text, confidence: p.confidence ?? 92 }));
       return { page, paragraphs: p.paragraphs, words };
     },
@@ -99,6 +99,33 @@ export function browserScanReader(loadPdf: () => Promise<unknown>): ScanReader {
       } finally {
         await recognizer.done();
         await task.destroy();
+      }
+    },
+    // Pictures inside a Word or PowerPoint file (domain/ingest/pictures.ts): each decoded by the browser and drawn,
+    // at twice its size when it is narrower than 1,200 dots, since small print is read better larger.
+    async readPictures(pictures) {
+      const stand = __AVALA_STAND_INS__ ? window.__avalaScanStandIn : undefined;
+      const recognizer = stand ? standInRecognizer(stand, 'pictures') : await tesseractRecognizer();
+      try {
+        const out: RecognizedPage[] = [];
+        for (const p of pictures) {
+          const bitmap = await createImageBitmap(new Blob([p.bytes as BlobPart], { type: p.type }));
+          const scale = bitmap.width < 1200 ? 2 : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width * scale;
+          canvas.height = bitmap.height * scale;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('This browser cannot draw the picture.');
+          context.fillStyle = '#ffffff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close();
+          out.push(await recognizer.recognize(canvas, p.id));
+          canvas.width = 0;
+        }
+        return out;
+      } finally {
+        await recognizer.done();
       }
     },
   };

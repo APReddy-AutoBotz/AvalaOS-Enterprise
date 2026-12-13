@@ -58,6 +58,15 @@ export const READER_WORDS = {
   scanFailed: 'The pages with no text that can be selected could not be read from their scans on this device, so nothing on them was read. Add the file again to try once more, or run OCR on it.',
   scanFailedWhole: 'This PDF looks scanned, and its pages could not be read from their scans on this device. Add it again to try once more, or run OCR on it and upload that.',
   scanTooPoor: 'This PDF looks scanned, and too little of it could be recognised surely to be read: fewer than half of each page\'s words. Run OCR on it, or upload the original document.',
+  // Pictures inside Word and PowerPoint files, read on this device (kept open for the owner; domain/ingest/pictures.ts).
+  pictureLabel: (n: number, sure: number) => `picture ${n}, read from a picture (${sure}% sure)`,
+  picturesRead: (count: number, sure: number) => `${n(count, 'picture was', 'pictures were')} read on this device, nothing sent anywhere to read ${count === 1 ? 'it' : 'them'} (${sure}% of the words recognised surely). Each passage says which picture it came from: check what it says against the picture.`,
+  picturesPoor: (count: number) => `${n(count, 'picture was', 'pictures were')} not read: fewer than half of ${count === 1 ? 'its' : 'their'} words could be recognised surely.`,
+  picturesWordless: (count: number) => `${n(count, 'picture holds', 'pictures hold')} no words to read (a chart or a photo, say): what ${count === 1 ? 'it shows is' : 'they show is'} not in this source.`,
+  picturesCut: (read: number, total: number) => `Only the first ${read.toLocaleString('en-GB')} of the ${total.toLocaleString('en-GB')} pictures to read were read; the others were not. Split the file to read them.`,
+  picturesLeftOut: (count: number) => `${n(count, 'small picture, logo or decoration was', 'small pictures, logos or decorations were')} left out: a picture shown smaller than 4 by 2 cm, with fewer than 300 by 100 dots, or shown 3 or more times in the file, is not read.`,
+  picturesShapes: (count: number) => `${n(count, 'picture drawn as shapes (.emf, .wmf or .svg) was', 'pictures drawn as shapes (.emf, .wmf or .svg) were')} not read.`,
+  picturesFailed: 'The pictures in this file could not be read on this device, so nothing in them was read. Add the file again to try once more.',
   password: 'This PDF is protected with a password, so it cannot be read. Save a copy without the password and upload that.',
   // Transcripts
   noSpeaker: (count: number, of: number) => `${n(count, 'passage', 'passages')} of ${of.toLocaleString('en-GB')} ${count === 1 ? 'names' : 'name'} no speaker, so ${count === 1 ? 'it is' : 'they are'} read without one.`,
