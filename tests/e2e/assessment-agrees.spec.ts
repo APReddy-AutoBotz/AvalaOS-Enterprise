@@ -11,11 +11,10 @@ test('a person\'s choice for a step: the stage, its report and the Portfolio giv
   await expect(page.getByTestId('verdict')).toContainText('RPA');
   const before = (await page.getByTestId('ease-score').textContent())!.trim();
 
-  // A person keeps the first step recommended for rule-based RPA with a person.
-  const rpa = page.getByTestId('assessment-row').filter({ has: page.getByTestId('recommendation').getByText('Rule-based RPA', { exact: true }) }).first();
-  const open = rpa.getByRole('button', { name: /^Assessment of / });
-  const name = (await open.getAttribute('aria-label'))!.replace(/^Assessment of /, '');
-  await open.click();
+  // A person keeps "Raise vendor master request", recommended for rule-based RPA, with a person: of the sample's RPA
+  // steps it is the one whose choice moves the ease (53 to 57; domain/assess/stageViews.test.ts holds all of them).
+  const name = 'Raise vendor master request';
+  await page.getByRole('button', { name: `Assessment of ${name}` }).click();
   const panel = page.getByRole('dialog', { name });
   await panel.getByLabel('Override recommendation').selectOption({ label: 'Keep with a person' });
   await panel.getByLabel('Rationale').fill('Made-up: a second person checks it.');
@@ -27,7 +26,8 @@ test('a person\'s choice for a step: the stage, its report and the Portfolio giv
   // The stage now follows the choice.
   const ease = (await page.getByTestId('ease-score').textContent())!.trim();
   const value = (await page.getByTestId('value').textContent())!.replace(/\s+/g, ' ');
-  expect(ease).not.toBe(before);
+  expect(before).toBe('53');
+  expect(ease).toBe('57');
 
   // Its own report says the same.
   await page.getByRole('button', { name: 'Open the assessment report' }).click();
