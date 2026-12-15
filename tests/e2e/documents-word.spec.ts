@@ -30,7 +30,9 @@ async function wordBody(page: Page, first: string): Promise<string> {
   const r = await parseFile({ name: 'made-up.docx', bytes: new Uint8Array(readFileSync((await download.path())!)), sourceId: 'w' });
   expect(r.status).toBe('ok');
   const lines = r.status === 'ok' ? r.segments.map(s => s.text) : [];
-  const at = lines.findIndex(l => letters(l) === letters(first));
+  // The body starts after the contents: Word may keep the contents' own lines, headings among them, in the file.
+  const toc = lines.findIndex(l => l.startsWith('If the contents are empty'));
+  const at = lines.findIndex((l, i) => i > toc && letters(l) === letters(first));
   expect(at, `the first heading "${first}" is in the Word file`).toBeGreaterThanOrEqual(0);
   return lines.slice(at).join('\n');
 }

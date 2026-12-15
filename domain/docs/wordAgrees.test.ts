@@ -54,7 +54,9 @@ async function wordBody(doc: DocTree, style?: DocxStyle): Promise<string[]> {
   if (r.status !== 'ok') return [];
   const lines = r.segments.map(s => s.text);
   const first = doc.sections[0] ? `${doc.sections[0].number} ${doc.sections[0].title}` : '';
-  const at = lines.findIndex(l => norm(l) === norm(first));
+  // The body starts after the contents: Word may keep the contents' own lines, headings among them, in the file.
+  const toc = lines.findIndex(l => l.startsWith('If the contents are empty'));
+  const at = lines.findIndex((l, i) => i > toc && norm(l) === norm(first));
   assert.ok(at >= 0, `the first heading "${first}" is in the Word file`);
   return lines.slice(at);
 }
