@@ -40,6 +40,7 @@ const REQ_KIND = { business: 'BR', functional: 'FR', non_functional: 'NFR' } as 
 import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import { enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { resetFailure } from '../../domain/auth/reset.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
@@ -197,8 +198,10 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     async signOut() { forgetOnSignOut(); await db.auth.signOut(); },
     async requestPasswordReset(email) {
       const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` });
-      // Only a rate limit is worth telling the person; anything else would say whether the address has an account.
-      if (error && error.status === 429) fail({ message: 'Too many requests. Wait a few minutes and try again.', status: 429 });
+      // Only too many requests and a request that reached nobody are said; any answer Supabase gave would say
+      // whether the address has an account (domain/auth/reset.ts).
+      const said = resetFailure(error);
+      if (said) fail(said);
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
