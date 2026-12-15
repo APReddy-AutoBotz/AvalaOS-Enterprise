@@ -4,6 +4,7 @@ import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { monthStart, USAGE_PAGES, usageMorePages } from '../../domain/ai/usage.ts';
 import { documentSettingsFrom, validateBranding } from '../../domain/docs/branding.ts';
@@ -172,6 +173,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     throw new StoreError(status, message, code, { runId });
   }
 
+  /** Whether a review comment is still there, when a change to it reached no row (deleted meanwhile, or not allowed). */
+  const commentThere = async (id: string) => Boolean((await db.from('document_comments').select('id').eq('id', id).maybeSingle()).data);
   return {
     kind: 'supabase',
     async currentUser() {
@@ -986,20 +989,20 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     async editSectionComment(id, body) {
       const { data, error } = await db.from('document_comments').update({ body }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the person who wrote a comment can change it.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async resolveSectionComment(id, resolved) {
       // The database records when and by whom; the time sent here only says "resolved".
       const { data, error } = await db.from('document_comments').update({ resolved_at: resolved ? new Date().toISOString() : null }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the author or an editor can resolve a comment.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async deleteSectionComment(id) {
       const { data, error } = await db.from('document_comments').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
+      if (!data?.length && await commentThere(id)) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
     },
     async listTestEdits(processId) {
       const { data, error } = await db.from('test_case_edits').select('case_code, fields, set_aside, base_hash, updated_by, updated_at').eq('process_id', processId);
