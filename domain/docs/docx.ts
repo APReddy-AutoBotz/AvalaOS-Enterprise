@@ -2,6 +2,7 @@
 // opening, numbered headings, captioned tables with a repeating header row, header and footer with
 // page numbers, and a draft marking until the revision is approved. The look (font, accent colour,
 // organisation name) comes from a style, so a company's own branding can be applied.
+import { CALLOUT_LEAD, OPEN_LEAD, cellNote } from './words.ts';
 import {
   AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, PageBreak, PageNumber, Packer, Paragraph,
   ShadingType, Table, TableCell, TableOfContents, TableRow, TextRun, WidthType, type IStylesOptions,
@@ -42,12 +43,13 @@ export const DEFAULT_DOCX_STYLE: DocxStyle = { font: 'Calibri', accent: '002C4B'
 const PT = (n: number) => n * 2; // docx sizes are half-points
 const AMBER = 'B45309';
 const GREY = '64748B';
-const STATUS_NOTE: Record<string, string> = { inferred: 'inferred', assumed: 'assumed', typical: 'typical, not confirmed', unknown: 'unknown' };
 
 function cellRuns(c: Cell, size: number, bold = false, color?: string): TextRun[] {
   if (c.missing) return [new TextRun({ text: c.text, italics: true, color: AMBER, size })];
   const runs = [new TextRun({ text: c.text, bold, color, size })];
-  if (c.status && STATUS_NOTE[c.status]) runs.push(new TextRun({ text: ` (${STATUS_NOTE[c.status]})`, italics: true, color: GREY, size: size - 2 }));
+  // The status in the screen's own words (domain/docs/words.ts).
+  const note = cellNote(c);
+  if (note) runs.push(new TextRun({ text: ` (${note})`, italics: true, color: GREY, size: size - 2 }));
   return runs;
 }
 
@@ -75,11 +77,12 @@ function block(b: Block, s: DocxStyle): (Paragraph | Table)[] {
     case 'paragraph': return [new Paragraph({ text: b.text, spacing: { after: 120 } })];
     case 'list': return b.items.map(i => new Paragraph({ text: i, numbering: { reference: 'bullets', level: 0 } }));
     case 'callout': return [new Paragraph({ spacing: { before: 80, after: 120 }, shading: { type: ShadingType.CLEAR, fill: b.tone === 'warning' ? 'FEF3C7' : 'F1F5F9', color: 'auto' },
-      children: [new TextRun({ text: b.tone === 'warning' ? 'Caution. ' : '', bold: true }), new TextRun(b.text)] })];
+      children: [new TextRun({ text: CALLOUT_LEAD[b.tone] ? `${CALLOUT_LEAD[b.tone]} ` : '', bold: true }), new TextRun(b.text)] })];
     case 'rich': return richParas(b.html).map(p => new Paragraph({
       spacing: { after: p.kind === 'li' ? 40 : 120 },
       ...(p.kind === 'li' ? { numbering: { reference: p.ordered ? 'numbers' : 'bullets', level: 0 } } : {}),
-      children: p.runs.map(r => new TextRun({ text: r.text, bold: r.bold || p.kind === 'heading', italics: r.italic })),
+      // A line break the person typed is a break in Word too: a line feed inside a run shows as a space there.
+      children: p.runs.flatMap(r => r.text.split('\n').map((text, i) => new TextRun({ text, ...(i > 0 ? { break: 1 } : {}), bold: r.bold || p.kind === 'heading', italics: r.italic }))),
     }));
     case 'figure': {
       // A map taller than a page: its slices one after another, each at the scale that fits the page's width.
@@ -98,7 +101,7 @@ function block(b: Block, s: DocxStyle): (Paragraph | Table)[] {
       return [caption(b.caption, s), new Paragraph({ spacing: { after: 160 }, children: [new ImageRun({ type: 'png', data: Uint8Array.from(bin, c => c.charCodeAt(0)), transformation: { width: Math.round(b.width * scale), height: Math.round(b.height * scale) } })] })];
     }
     case 'openItem': return [new Paragraph({ spacing: { before: 80, after: 120 }, shading: { type: ShadingType.CLEAR, fill: 'FEF3C7', color: 'auto' },
-      children: [new TextRun({ text: 'Open: ', bold: true, color: AMBER }), new TextRun(b.item.text)] })];
+      children: [new TextRun({ text: `${OPEN_LEAD} `, bold: true, color: AMBER }), new TextRun(b.item.text)] })];
     case 'keyValue': return [caption(b.caption, s), new Table({
       width: { size: 100, type: WidthType.PERCENTAGE }, borders,
       rows: b.rows.map(r => new TableRow({ cantSplit: true, children: [
