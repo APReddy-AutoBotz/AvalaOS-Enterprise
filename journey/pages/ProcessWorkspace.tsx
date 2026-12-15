@@ -392,7 +392,7 @@ function StagePanel({ stage, model, canEdit, busy, onStart, onGo }: { stage: Sta
       return (
         <EmptyState title="No sources yet">
           Sources are what the process model is built from: meeting transcripts (.vtt, .srt or a text export), procedures and policies (Word, PDF, Markdown),
-          trackers (Excel) and flowcharts. Every extracted fact keeps a link back to the sentence it came from.
+          slides (PowerPoint), trackers (Excel) and flowcharts. Every extracted fact keeps a link back to the sentence it came from.
         </EmptyState>
       );
     case 'process':
