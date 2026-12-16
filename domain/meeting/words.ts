@@ -179,7 +179,7 @@ export const CALL_WORDS = {
   reviewNothingYet: 'Nothing to tick in the questions read so far. Save keeps your notes with the process.',
   reviewNotRead: 'Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.',
   /** Part of the end reading failed, and something is listed: the list may miss what the notes not read answer. */
-  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer.',
+  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer. Save keeps all your notes with the process, so they can be read later.',
   /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
   wholeProcessLine: WHOLE_PROCESS_LINE,
   /** The end's noticing call failed (guide note 12). */
@@ -225,6 +225,8 @@ export const CALL_WORDS = {
   stillOpen: 'Still open, by who to ask:',
   sendFiles: 'Send questions to the people who know',
   readIntoDraft: 'Read the notes into the draft',
+  /** The process was approved by someone else while the call ran (overnight plan of 13 December 2026, block 1). */
+  approvedMeanwhile: 'This process was approved while the call ran. What the call saved is in the working draft, not in the approved version: approve again to make it part of the next one.',
   closeWindow: 'Close this window',
 
   // "Ask only", and the meeting's transcript afterwards (12 to 13 December 2026, block 1).

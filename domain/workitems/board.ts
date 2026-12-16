@@ -174,7 +174,8 @@ export function upstreamChanges(item: WorkItem, current: { code: string; stateme
   for (const code of item.requirements) {
     const before = item.snapshot[code] ?? null;
     const now = current.find(r => r.code === code);
-    const after = now && now.state !== 'retired' ? now.statement : null;
+    // A requirement retired, or whose source left the process (a step taken out: 'source_removed'), is gone.
+    const after = now && now.state === 'active' ? now.statement : null;
     if (before === null) continue; // no wording was recorded at confirm time: nothing to compare
     if (after !== before) out.push({ code, before, after });
   }
