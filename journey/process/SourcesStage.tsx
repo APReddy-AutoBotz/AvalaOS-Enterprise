@@ -24,6 +24,7 @@ import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '..
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { BATCH_WORDS, candidates, matchKept, type KeptSource } from '../../domain/ingest/batch.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
+import { keepUnderFreeKey } from '../../domain/workspace/keepFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
 import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
 import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
@@ -135,11 +136,12 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         if (__AVALA_STAND_INS__) { const ms = (window as unknown as { __avalaReadDelayMs?: number }).__avalaReadDelayMs; if (ms) await new Promise(res => setTimeout(res, ms)); }
         const r = await ingestFile(store, workspaceId, file, taken);
         if (!r.ok) { say({ file: file.name, message: r.message ?? '', ok: false }); continue; }
-        const source = r.source!;
-        const compared = await Promise.all(candidates(source, kept).map(async k => ({ source: k, segments: await passagesOf(k.id) })));
-        const match = matchKept(source, compared);
+        const read = r.source!;
+        const compared = await Promise.all(candidates(read, kept).map(async k => ({ source: k, segments: await passagesOf(k.id) })));
+        const match = matchKept(read, compared);
         if (match?.kind === 'same') { say({ file: file.name, message: BATCH_WORDS.same(match.source.title), ok: true, info: true }); continue; }
-        await store.addSource(processId, source);
+        // Someone else adding files to this process may have taken the key meanwhile: the next free one is taken then.
+        const source = await keepUnderFreeKey(read, { add: s => store.addSource(processId, s), keys: async () => (await store.listSources(processId)).map(s => s.key) });
         taken.push(source.key);
         const list = await store.listSources(processId);
         kept = list;
