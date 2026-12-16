@@ -291,7 +291,17 @@ export const askProcess: TaskDefinition = {
  * A failed question in plain words. A server that does not know the task yet (an older `journey-ai`,
  * as on a preview before the release) says so instead of listing its tasks.
  */
-export function askFailure(message: string): string {
-  if (/unknown task|UNKNOWN_TASK/i.test(message)) return 'Ask Avala is not switched on on the server yet. It goes live with the next release; until then questions cannot be answered here.';
+export function askFailure(message: string, code?: string): string {
+  if (/unknown task|UNKNOWN_TASK/i.test(message) || code === 'UNKNOWN_TASK') return 'Ask Avala is not switched on on the server yet. It goes live with the next release; until then questions cannot be answered here.';
+  // The AI's reply itself could not be used (second chat, 16 December 2026): the provider's own words ("Output was
+  // not valid JSON.", "Response incomplete: max_output_tokens.", or a model's refusal) were shown as they came.
+  if (code && code in ASK_REPLY_WORDS) return ASK_REPLY_WORDS[code as keyof typeof ASK_REPLY_WORDS];
   return message;
 }
+
+/** A reply the AI gave that Ask Avala cannot use, in plain words, by the gateway's code. */
+export const ASK_REPLY_WORDS = {
+  INVALID_OUTPUT: 'Ask Avala could not put an answer together this time. Ask again; nothing was saved.',
+  TRUNCATED: 'The answer ran longer than Ask Avala can take. Ask a narrower question, about one step or one source.',
+  REFUSED: 'The AI declined to answer this question. Ask it another way, about the process\'s steps, assessment or sources.',
+} as const;

@@ -35,7 +35,7 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
  * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '12 December 2026', terms: '11 December 2026', security: '12 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '13 December 2026', terms: '11 December 2026', security: '13 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
