@@ -1,6 +1,7 @@
 // The Documents stage: the BRD and PDD of the process, written from the process model and the
 // assessment. Read-only for now; every table follows the model, so correcting a fact in the
 // Process or Assessment stage corrects the documents.
+import { CALLOUT_LEAD, OPEN_LEAD, editsNotShown, editsNotShownLine } from '../../domain/docs/words.ts';
 import { approvedAnswerNote, approvedNote } from '../../domain/docs/approval.ts';
 import { coverageNotice } from '../../domain/assess/coverage.ts';
 import React from 'react';
@@ -109,10 +110,12 @@ function BlockView({ b }: { b: Block; key?: React.Key }) {
     case 'rich': return <div data-testid="edited-text" className="text-sm leading-7 text-slate-800 [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: b.html }} />;
     case 'figure': return <FigureView b={b} />;
     case 'list': return <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-slate-800">{b.items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
-    case 'callout': return <p className={cx('keep rounded-lg px-4 py-2.5 text-sm leading-6', b.tone === 'warning' ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200' : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200')}>{b.text}</p>;
-    case 'openItem': return <p className="keep flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm leading-6 text-amber-900 ring-1 ring-inset ring-amber-200" data-testid="open-item"><span className="font-semibold">Open:</span>{b.item.text}</p>;
+    // A warning says so in words as in Word, not by its colour alone (domain/docs/words.ts).
+    case 'callout': return <p className={cx('keep rounded-lg px-4 py-2.5 text-sm leading-6', b.tone === 'warning' ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200' : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200')}>{CALLOUT_LEAD[b.tone] && <span className="font-semibold">{CALLOUT_LEAD[b.tone]} </span>}{b.text}</p>;
+    case 'openItem': return <p className="keep flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm leading-6 text-amber-900 ring-1 ring-inset ring-amber-200" data-testid="open-item"><span className="font-semibold">{OPEN_LEAD}</span>{b.item.text}</p>;
+    // Its caption is shown, as Word shows it above the table.
     case 'keyValue': return (
-      <table className="w-full border-collapse text-sm"><caption className="sr-only">{b.caption}</caption>
+      <table className="w-full border-collapse text-sm" data-testid="doc-facts"><caption className="caption-top pb-1.5 text-left text-xs font-semibold text-slate-500">{b.caption}</caption>
         <tbody>{b.rows.map(r => <tr key={r.key} className="border-b border-slate-100"><th scope="row" className="w-64 py-2 pr-4 text-left align-top font-semibold text-slate-600">{r.key}</th><td className="py-2 text-slate-900"><CellView c={r.value} /></td></tr>)}</tbody>
       </table>
     );
@@ -652,6 +655,13 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
               <section className="no-print mt-9" data-testid="orphaned-comments">
                 <h3 className="border-b border-slate-200 pb-2 font-display text-lg font-semibold text-slate-900">Comments on sections no longer in this document</h3>
                 <ul className="mt-3 space-y-2 text-sm text-slate-700">{reviewView!.orphaned.map(c => <li key={c.id}><span className="font-semibold">{c.sectionTitle}:</span> {c.body}{c.resolvedAt ? ' (resolved)' : ''}</li>)}</ul>
+              </section>
+            )}
+            {/* A person's edit to a section the document no longer has is kept and said, never dropped from sight (domain/docs/words.ts). */}
+            {editsNotShown(doc, edits).length > 0 && (
+              <section className="no-print mt-9" data-testid="edits-not-shown">
+                <p className="text-sm leading-6 text-slate-700">{editsNotShownLine(editsNotShown(doc, edits).length)}</p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">{editsNotShown(doc, edits).map(g => <li key={g.sectionKey}>“{g.opening}”</li>)}</ul>
               </section>
             )}
           </article>

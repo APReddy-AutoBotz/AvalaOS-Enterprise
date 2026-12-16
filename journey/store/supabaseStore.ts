@@ -4,6 +4,7 @@ import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { monthStart, USAGE_PAGES, usageMorePages } from '../../domain/ai/usage.ts';
 import { documentSettingsFrom, validateBranding } from '../../domain/docs/branding.ts';
@@ -42,6 +43,7 @@ const REQ_KIND = { business: 'BR', functional: 'FR', non_functional: 'NFR' } as 
 import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import { enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { resetFailure } from '../../domain/auth/reset.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
@@ -204,6 +206,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     throw new StoreError(status, message, code, { runId });
   }
 
+  /** Whether a review comment is still there, when a change to it reached no row (deleted meanwhile, or not allowed). */
+  const commentThere = async (id: string) => Boolean((await db.from('document_comments').select('id').eq('id', id).maybeSingle()).data);
   return {
     kind: 'supabase',
     async currentUser() {
@@ -226,8 +230,10 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
     async requestPasswordReset(email) {
       const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` });
-      // Only a rate limit is worth telling the person; anything else would say whether the address has an account.
-      if (error && error.status === 429) fail({ message: 'Too many requests. Wait a few minutes and try again.', status: 429 });
+      // Only too many requests and a request that reached nobody are said; any answer Supabase gave would say
+      // whether the address has an account (domain/auth/reset.ts).
+      const said = resetFailure(error);
+      if (said) fail(said);
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
@@ -1061,20 +1067,20 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     async editSectionComment(id, body) {
       const { data, error } = await db.from('document_comments').update({ body }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the person who wrote a comment can change it.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async resolveSectionComment(id, resolved) {
       // The database records when and by whom; the time sent here only says "resolved".
       const { data, error } = await db.from('document_comments').update({ resolved_at: resolved ? new Date().toISOString() : null }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the author or an editor can resolve a comment.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async deleteSectionComment(id) {
       const { data, error } = await db.from('document_comments').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
+      if (!data?.length && await commentThere(id)) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
     },
     async listTestEdits(processId) {
       const { data, error } = await db.from('test_case_edits').select('case_code, fields, set_aside, base_hash, updated_by, updated_at').eq('process_id', processId);

@@ -3,6 +3,7 @@ import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry, type AuditKind } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { findRecorded, NOT_RECORDED, type RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { documentSettingsFrom, validateBranding, type DocumentSettings } from '../../domain/docs/branding.ts';
@@ -1099,6 +1100,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async editSectionComment(id, body) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (!c || c.authorId !== me.id) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
       if (c.body !== body) { c.body = body; c.editedAt = now(); }
       save();
@@ -1108,7 +1110,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async resolveSectionComment(id, resolved) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
-      if (!c) throw new StoreError(404, 'Comment not found.');
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (c.authorId !== me.id && workspaceOf(c.processId).w.role === 'viewer') throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
       if (resolved !== Boolean(c.resolvedAt)) { c.resolvedAt = resolved ? now() : null; c.resolvedBy = resolved ? me.id : null; }
       save();
@@ -1118,6 +1120,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async deleteSectionComment(id) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) return; // Deleted meanwhile: what the person wanted is done.
       if (!c || (c.authorId !== me.id && workspaceOf(c.processId).w.role !== 'admin')) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
       state.sectionComments = (state.sectionComments ?? []).filter(x => x.id !== id);
       save();
