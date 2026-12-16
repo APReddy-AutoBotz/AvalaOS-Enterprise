@@ -28,6 +28,7 @@ import { useImpactContext } from '../process/ImpactNote.tsx';
 import type { AppList } from '../process/ApplicationOffer.tsx';
 import type { Application } from '../../domain/workspace/applications.ts';
 import { SourcesStage } from '../process/SourcesStage.tsx';
+import { notApprovedWords } from '../../domain/docs/notApproved.ts';
 import { ChooserContext, SourceContext, type Chooser } from '../process/widgets.tsx';
 import { quoteInContext } from '../../domain/workspace/sources.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
@@ -63,7 +64,7 @@ interface Loaded {
 }
 
 /** The owner's words for an approval that did not happen: "Not approved: {why}. The page has been reloaded." */
-const notApproved = (e: unknown) => `Not approved: ${messageOf(e).replace(/[.\s]*$/, '')}. The page has been reloaded.`;
+const notApproved = notApprovedWords;
 
 // Saves that go into the documents (the change record's kinds): after each, where the process stands with its
 // approved versions is read again, so the tag says "unapproved changes" at once, whichever stage saved.
