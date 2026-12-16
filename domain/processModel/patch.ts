@@ -1000,7 +1000,7 @@ export function setFlowStructure(model: ProcessModel, spec: FlowStructure): OpRe
         if (st) {
           if (name && st.name !== name) { st.name = name; st.status = 'user-confirmed'; }
           if (roleId !== undefined && (st.roleIds[0] ?? null) !== roleId) {
-            st.roleIds = roleId ? [roleId, ...st.roleIds.filter(r => r !== roleId)] : st.roleIds.slice(1);
+            st.roleIds = roleId ? [roleId, ...st.roleIds.slice(1).filter(r => r !== roleId)] : st.roleIds.slice(1);
             st.status = 'user-confirmed';
           }
           continue;

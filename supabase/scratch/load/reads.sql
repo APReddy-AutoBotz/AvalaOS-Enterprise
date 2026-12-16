@@ -95,6 +95,8 @@ insert into reads (screen, ord, label, per, q) values
 -- The weekday email's input (journey-notify), every workspace of every organization at once, as the service role.
 insert into reads (screen, ord, label, per, as_service, q) values
 ('Weekday email', 1, 'needs_digest_input', 'once', true, $q$select public.needs_digest_input()$q$);
+-- My work, Processes and the Portfolio in one read (migration process_list_facts; third chat, block 2 of 12 to 13 December 2026).
+insert into reads (screen, ord, label, per, q) values ('The three lists, in one read', 1, 'process_list_facts', 'once', $q$select * from public.process_list_facts('{w}')$q$);
 
 -- What each kind of read runs over, in workspace 1.
 create temp table targets as

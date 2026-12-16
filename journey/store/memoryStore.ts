@@ -1,8 +1,9 @@
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
-import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry } from '../../domain/people/roles.ts';
+import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry, type AuditKind } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { findRecorded, NOT_RECORDED, type RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { documentSettingsFrom, validateBranding, type DocumentSettings } from '../../domain/docs/branding.ts';
@@ -23,11 +24,12 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
-import { validateModules } from '../../domain/workspace/modules.ts';
+import { planOf, validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
-import { keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { AI_PROVIDERS, keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
 import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
@@ -35,6 +37,8 @@ import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type 
 import { reasonProblem } from '../../domain/docs/versions.ts';
 import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
+import type { ProcessListRead } from './types.ts';
+import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
 import type { StandIn } from './standIns.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
@@ -113,6 +117,8 @@ let lastStamp = '';
 const stampNow = () => { let t = now(); if (t <= lastStamp) t = new Date(Date.parse(lastStamp) + 1).toISOString(); lastStamp = t; return t; };
 /** A save refused because the row changed since it was read (domain/docs/readStamp.ts). */
 const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
+/** A board item's stamp, as the database's touch trigger writes it on every update: always later than the one before. */
+const touchItem = (i: { updatedAt?: string | null }) => { i.updatedAt = new Date(Math.max(Date.now(), i.updatedAt ? Date.parse(i.updatedAt) + 1 : 0)).toISOString(); };
 const strip = ({ processId: _p, model: _m, ...row }: StoredRevision): RevisionRow => row;
 
 export interface MemoryStoreOptions {
@@ -218,6 +224,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const all = (state.people ??= {});
     return (all[workspaceId] ??= { members: [{ userId: me.id, name: nameOf(), email: me.email, role: 'admin', job: null, canApprove: true, since: now() }], invites: [], audit: [] });
   };
+  // A line in the audit trail, as the database's triggers write it (migration audit_complete): the change, who, when.
+  const noteAudit = (workspaceId: string, kind: AuditKind, subject = '', detail = '') => {
+    peopleOf(workspaceId).audit.unshift({ id: uuid(), at: now(), kind, actor: nameOf(), subject, detail });
+  };
   const adminOf = (workspaceId: string, strict = true) => {
     peopleOf(workspaceId);
     const w = state.workspaces.find(x => x.id === workspaceId);
@@ -312,7 +322,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
       if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
+      const changed = !same(list[0]!.modules, chosen);
       for (const w of list) w.modules = [...chosen];
+      if (changed) for (const w of list) noteAudit(w.id, 'parts_changed', w.organizationName, planOf(chosen)!.label);
       save();
       return chosen;
     },
@@ -330,6 +342,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const before = (state.settings ?? []).find(x => x.workspaceId === workspaceId)?.assessment;
       state.settings = [...(state.settings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, assessment: valid, updatedBy: me.email, updatedAt: now() }];
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'assessment_changed');
       save();
     },
     async getKeepFromAi(workspaceId) {
@@ -347,6 +360,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (was !== on) {
         state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
         state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        noteAudit(workspaceId, on ? 'keep_from_ai_on' : 'keep_from_ai_off');
         save();
       }
       const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
@@ -366,6 +380,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.documentSettings = [...(state.documentSettings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, settings: valid }];
       if (!same(before?.layouts ?? {}, valid.layouts ?? {})) noteChange(workspaceId, null, 'layout');
       if (before && !same(before.branding, valid.branding)) noteChange(workspaceId, null, 'look');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'documents_changed');
       save();
     },
     async listProcesses(workspaceId) {
@@ -706,6 +721,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
     },
+    async listBoardCards(projectId) {
+      return (await this.listWorkItems(projectId)).map(asCard);
+    },
+    async getWorkItem(itemId) {
+      requireMe();
+      const i = (state.workItems ?? []).find(x => x.id === itemId);
+      return i ? structuredClone(i) : null;
+    },
     async listOwnWorkItems(projectIds, userId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => projectIds.includes(i.projectId) && i.ownerId === userId));
@@ -760,7 +783,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!m) throw new StoreError(404, 'That person is not in this workspace');
       if (leavesNoAdmin(p.members.map(x => ({ userId: x.userId, access: x.role })), userId, null)) throw new StoreError(400, 'a workspace needs at least one admin');
       p.members = p.members.filter(x => x.userId !== userId);
-      for (const i of state.workItems ?? []) if (i.ownerId === userId) i.ownerId = null;
+      // Only this workspace's work, as the server's remove_member does: a person removed from one workspace keeps the
+      // items they own in another (found by the organization's journey, 12 December 2026).
+      const boards = new Set((state.projects ?? []).filter(x => x.workspaceId === workspaceId).map(x => x.id));
+      for (const i of state.workItems ?? []) if (i.ownerId === userId && boards.has(i.projectId)) i.ownerId = null;
       for (const pr of state.processes) if (pr.workspaceId === workspaceId) { if (pr.analystId === userId) pr.analystId = null; if (pr.architectId === userId) pr.architectId = null; if (pr.approverId === userId) pr.approverId = null; }
       p.audit.unshift({ id: uuid(), at: now(), kind: 'removed', actor: nameOf(), subject: m.name, detail: '' });
       save();
@@ -774,10 +800,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!input.apiKey && (!current || current.provider !== choice.provider)) throw new StoreError(422, 'Paste the API key for this provider.');
       const hint = input.apiKey ? keyHint(validateApiKey(input.apiKey)) : current!.keyHint;
       state.ai = { ...(state.ai ?? {}), [workspaceId]: { ...choice, keyHint: hint, updatedAt: now(), lastUsedAt: null, lastTestedAt: null, lastTestOk: null } };
+      noteAudit(workspaceId, 'ai_set', AI_PROVIDERS[choice.provider].label, `model ${choice.model}${!current || hint !== current.keyHint ? ', with a new key' : ''}`);
       save();
     },
     async clearWorkspaceAi(workspaceId) {
       adminOf(workspaceId, true);
+      if (state.ai?.[workspaceId]) noteAudit(workspaceId, 'ai_cleared');
       if (state.ai) delete state.ai[workspaceId];
       save();
     },
@@ -816,19 +844,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
-      p.invites = p.invites.filter(i => i.email !== email.trim().toLowerCase());
+      const addr = email.trim().toLowerCase();
+      // As cancel_invite does: the trail records it, by the address, only when there was an invitation to cancel.
+      if (p.invites.some(i => i.email === addr)) p.audit.unshift({ id: uuid(), at: now(), kind: 'invite_cancelled', actor: nameOf(), subject: addr, detail: '' });
+      p.invites = p.invites.filter(i => i.email !== addr);
       save();
     },
     async auditLog(workspaceId) {
       adminOf(workspaceId);
       return structuredClone(peopleOf(workspaceId).audit);
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       requireMe();
+      // As the database: another page's save counts, and a write that names its reading is refused once the item moved on.
+      if (!demo && readAt) state = { ...state, workItems: load().workItems ?? state.workItems };
       const item = (state.workItems ?? []).find(i => i.id === id);
-      if (!item) throw new StoreError(404, 'Work item not found.');
+      if (!item) throw new StoreError(readAt ? 409 : 404, readAt ? 'Someone else removed this first.' : 'Work item not found.', readAt ? 'GONE' : undefined);
+      if (readAt && (item.updatedAt ?? null) !== readAt) throw changedMeanwhile();
       const before = structuredClone(item);
-      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)), { updatedAt: new Date().toISOString() });
+      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)));
+      touchItem(item);
       logChange(before, item);
       save();
       return structuredClone(item);
@@ -857,7 +892,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!item || !w) throw new StoreError(404, 'Work item not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Deleting needs the editor or admin role.');
       state.workItems = (state.workItems ?? []).filter(i => i.id !== id);
-      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; logChange(before, i); } // as the database: on delete set null
+      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; touchItem(i); logChange(before, i); } // as the database: on delete set null
       state.comments = (state.comments ?? []).filter(c => c.workItemId !== id);
       state.itemEvents = (state.itemEvents ?? []).filter(x => x.workItemId !== id);
       for (const list of Object.values(state.proposals ?? {})) for (const p of list) if (p.workItemId === id) p.workItemId = null;
@@ -905,6 +940,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const v = validateApplication(input, mine, id);
       if (id && !mine.some(a => a.id === id)) throw new StoreError(404, 'Application not found.');
       const app: Application = { id: id ?? uuid(), ...v, updatedAt: now(), updatedBy: me.id };
+      const was = id ? mine.find(a => a.id === id) : undefined;
+      const seen = (a: object) => { const { id: _i, updatedAt: _u, updatedBy: _b, workspaceId: _w, ...rest } = a as Application & { workspaceId?: string }; return rest; };
+      if (!was) noteAudit(workspaceId, 'application_added', app.name);
+      else if (!same(seen(was), seen(app))) noteAudit(workspaceId, 'application_changed', app.name, was.name !== app.name ? was.name : '');
       state.applications = [...(state.applications ?? []).filter(a => a.id !== app.id), { ...app, workspaceId }];
       save();
       return app;
@@ -914,6 +953,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const a = (state.applications ?? []).find(x => x.id === id);
       if (!a) return;
       if (state.workspaces.find(x => x.id === a.workspaceId)?.role === 'viewer') throw new StoreError(403, 'Changing the applications list needs the editor or admin role.');
+      noteAudit(a.workspaceId, 'application_removed', a.name);
       state.applications = (state.applications ?? []).filter(x => x.id !== id);
       save();
     },
@@ -951,15 +991,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (sprint.state !== 'active') throw new StoreError(400, 'Only the active sprint can be completed');
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
-      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; logChange(before, i); moved++; }
-      sprint.state = 'closed'; sprint.closedAt = now();
+      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
+      sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
     },
     async deleteSprint(id) {
       requireMe();
       sprintEditable(id);
-      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; logChange(before, i); }
+      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; touchItem(i); logChange(before, i); }
       state.sprints = (state.sprints ?? []).filter(x => x.id !== id);
       save();
     },
@@ -1060,6 +1100,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async editSectionComment(id, body) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (!c || c.authorId !== me.id) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
       if (c.body !== body) { c.body = body; c.editedAt = now(); }
       save();
@@ -1069,7 +1110,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async resolveSectionComment(id, resolved) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
-      if (!c) throw new StoreError(404, 'Comment not found.');
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (c.authorId !== me.id && workspaceOf(c.processId).w.role === 'viewer') throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
       if (resolved !== Boolean(c.resolvedAt)) { c.resolvedAt = resolved ? now() : null; c.resolvedBy = resolved ? me.id : null; }
       save();
@@ -1079,6 +1120,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async deleteSectionComment(id) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) return; // Deleted meanwhile: what the person wanted is done.
       if (!c || (c.authorId !== me.id && workspaceOf(c.processId).w.role !== 'admin')) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
       state.sectionComments = (state.sectionComments ?? []).filter(x => x.id !== id);
       save();
@@ -1109,6 +1151,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listProcessFacts(workspaceId) {
+      requireMe();
+      // What each of the store's own reads gives, cut to what the lists use, as process_list_facts does on the server.
+      const out = new Map<string, ProcessListRead>();
+      for (const p of await this.listProcesses(workspaceId)) {
+        const revisions = await this.listRevisions(p.id);
+        const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
+        const history = await this.history(p.id);
+        out.set(p.id, {
+          revisions, model: current ? await this.getModel(current.id) : null, latestModel: revisions[0] ? await this.getModel(revisions[0].id) : null,
+          proposalStates: (await this.listProposals(p.id)).map(x => x.state), decisions: await this.getAssessmentDecisions(p.id),
+          look: await this.getSourceLook(p.id), comments: await this.listSectionComments(p.id),
+          sources: (await this.listSources(p.id)).map(x => ({ key: x.key, createdAt: x.createdAt })),
+          firstEdits: firstEdits(history.edits as HistoryEdit[]),
+        });
+      }
+      return out;
     },
     async listRequirementCodes(workspaceId) {
       requireMe();
