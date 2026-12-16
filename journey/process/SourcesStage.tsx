@@ -18,7 +18,7 @@ import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { aiFailureOf } from '../../domain/ai/unavailable.ts';
-import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { allowanceAtStartLine, allowanceStands, archivedSince, archivedSinceLine, type AllowanceRefusal } from '../../domain/extract/afterTrouble.ts';
 import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
@@ -137,6 +137,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // The month's allowance found used up at a press of "Read N sources": the button stays unpressable and the line stays
+  // until the month ends, or the page is opened again (an admin may have raised the allowance meanwhile).
+  const [allowanceOut, setAllowanceOut] = React.useState<AllowanceRefusal | null>(null);
+  const allowanceLine = allowanceStands(allowanceOut, new Date().toISOString());
   // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
   const pressing = React.useRef(false);
   const [readingAs, setReadingAs] = React.useState(false);
@@ -162,7 +166,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     } catch (e) {
       const under = runUnderWay(e);
       // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
+      const at = new Date().toISOString();
+      if (under) { setFollowing(true); setRun(queued(under)); }
+      else if (aiFailureOf(e) === 'allowance') setAllowanceOut({ at, line: allowanceAtStartLine(troubleWords(e), nextMonthName(at)) });
+      else setError(troubleWords(e));
     }
   };
 
@@ -189,6 +196,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     <div className="space-y-6">
       <p className="sr-only" role="status" data-testid="sources-said">{said}</p>
       <ErrorNote message={error} />
+      <ErrorNote message={allowanceLine} />
       {canEdit && (
         <div
           onDragOver={e => { e.preventDefault(); if (!dropping) setDropping(true); }}
@@ -281,15 +289,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       )}
 
       {canEdit && active.length > 0 && (
-        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} sources={sources}
+        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} allowanceOut={allowanceLine !== null} sources={sources}
           onApplied={() => { onModelChanged(); goToProcess(); }} />
       )}
     </div>
   );
 }
 
-function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, sources = [] }: {
+function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, allowanceOut = false, sources = [] }: {
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
+  /** A reading was refused for the month's allowance: pressing again would be refused the same way. */
+  allowanceOut?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
   /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
@@ -306,7 +316,7 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
             Nothing is added to the process until you bring it in; what you have confirmed is never overwritten.
           </p>
         </div>
-        <Button onClick={onExtract} disabled={!store.aiAvailable || !chosenCount || Boolean(running)}>
+        <Button onClick={onExtract} disabled={!store.aiAvailable || !chosenCount || Boolean(running) || allowanceOut}>
           {running ? STATUS_TEXT[run!.status] : `Read ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
         </Button>
       </div>
