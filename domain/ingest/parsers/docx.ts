@@ -10,6 +10,7 @@ import { leadingSection, SegmentBuilder, type IngestSegment } from '../segment.t
 import type { SourceLocator } from '../../processModel/types.ts';
 import { READER_WORDS } from './words.ts';
 import { wordTurns } from './wordTranscript.ts';
+import type { Picture, PictureRef } from '../pictures.ts';
 
 interface StyleInfo { name: string; basedOn?: string; numId?: string; ilvl?: number; outline?: number }
 interface Level { start: number; fmt: string; text: string }
@@ -17,7 +18,7 @@ interface Level { start: number; fmt: string; text: string }
 /** Visible text of a paragraph or cell fragment. */
 function runText(xml: string): string {
   let out = '';
-  const re = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>|<w:cr\/>|<w:noBreakHyphen\/>/g;
+  const re = /<w:t(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>|<w:cr\/>|<w:noBreakHyphen\/>/g;
   for (const m of xml.matchAll(re)) {
     if (m[1] !== undefined) out += xmlUnescape(m[1]);
     else if (m[0] === '<w:tab/>') out += '\t';
@@ -30,7 +31,7 @@ function runText(xml: string): string {
 function parseStyles(xml: string | null): Map<string, StyleInfo> {
   const styles = new Map<string, StyleInfo>();
   if (!xml) return styles;
-  for (const m of xml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+  for (const m of xml.matchAll(/<w:style\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:style>/g)) {
     const id = attr(m[1], 'styleId');
     if (!id) continue;
     const body = m[2];
@@ -52,9 +53,9 @@ function parseNumbering(xml: string | null) {
   const abstract = new Map<string, Map<number, Level>>();
   const nums = new Map<string, { abstractId: string; startOverride: Map<number, number> }>();
   if (!xml) return { abstract, nums };
-  for (const m of xml.matchAll(/<w:abstractNum\b([^>]*)>([\s\S]*?)<\/w:abstractNum>/g)) {
+  for (const m of xml.matchAll(/<w:abstractNum\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:abstractNum>/g)) {
     const levels = new Map<number, Level>();
-    for (const l of m[2].matchAll(/<w:lvl\b([^>]*)>([\s\S]*?)<\/w:lvl>/g)) {
+    for (const l of m[2].matchAll(/<w:lvl\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:lvl>/g)) {
       const ilvl = Number(attr(l[1], 'ilvl'));
       const start = Number(attr(/<w:start\b[^>]*>/.exec(l[2])?.[0] ?? '', 'val') ?? 1);
       const fmt = attr(/<w:numFmt\b[^>]*>/.exec(l[2])?.[0] ?? '', 'val') ?? 'decimal';
@@ -63,9 +64,9 @@ function parseNumbering(xml: string | null) {
     }
     abstract.set(attr(m[1], 'abstractNumId') ?? '', levels);
   }
-  for (const m of xml.matchAll(/<w:num\b([^>]*)>([\s\S]*?)<\/w:num>/g)) {
+  for (const m of xml.matchAll(/<w:num\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:num>/g)) {
     const startOverride = new Map<number, number>();
-    for (const o of m[2].matchAll(/<w:lvlOverride\b([^>]*)>([\s\S]*?)<\/w:lvlOverride>/g)) {
+    for (const o of m[2].matchAll(/<w:lvlOverride\b([^>]*)(?<!\/)>([\s\S]*?)<\/w:lvlOverride>/g)) {
       const s = /<w:startOverride\b[^>]*>/.exec(o[2]);
       if (s) startOverride.set(Number(attr(o[1], 'ilvl')), Number(attr(s[0], 'val')));
     }
@@ -151,13 +152,13 @@ function children(xml: string, name: string): string[] {
   return out;
 }
 
-export interface DocxReading { segments: IngestSegment[]; warnings: string[]; pictures: number }
+export interface DocxReading { segments: IngestSegment[]; warnings: string[]; pictures: number; /** With `pictures: true`: each picture with its bytes and its place (domain/ingest/pictures.ts). */ found?: Picture[] }
 
 export async function parseDocx(bytes: Uint8Array, sourceId: string): Promise<IngestSegment[]> {
   return (await readDocx(bytes, sourceId)).segments;
 }
 
-export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<DocxReading> {
+export async function readDocx(bytes: Uint8Array, sourceId: string, opts: { pictures?: boolean } = {}): Promise<DocxReading> {
   const zip = openZip(bytes);
   const raw = await zip.readText('word/document.xml');
   if (raw === null) throw new Error('This file has no Word document body.');
@@ -222,6 +223,17 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
   };
 
   const b = new SegmentBuilder(sourceId);
+  // Each picture where it sits: after the passages read before it (domain/ingest/pictures.ts).
+  const placed: (Omit<PictureRef, 'part'> & { rel: string })[] = [];
+  const notePictures = (xml: string, at: SourceLocator) => {
+    for (const m of xml.matchAll(/<w:drawing\b[\s\S]*?<\/w:drawing>|<w:pict\b[\s\S]*?<\/w:pict>/g)) {
+      const rel = attr(/<a:blip\b[^>]*>/.exec(m[0])?.[0] ?? '', 'r:embed') ?? attr(/<v:imagedata\b[^>]*>/.exec(m[0])?.[0] ?? '', 'r:id');
+      if (!rel) continue;
+      const ext = /<wp:extent\b[^>]*>/.exec(m[0])?.[0];
+      const cx = ext ? Number(attr(ext, 'cx')) : undefined, cy = ext ? Number(attr(ext, 'cy')) : undefined;
+      placed.push({ rel, after: b.segments.length, at, ...(Number.isFinite(cx) && Number.isFinite(cy) ? { cx, cy } : {}) });
+    }
+  };
   let section: string | undefined;
   let heading: string | undefined;
   let paragraphNo = 0;
@@ -249,6 +261,7 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
       const l = loc();
       l.cell = `${name}, row ${rowNo}`;
       b.add('table_row', cells.join(' | '), l);
+      if (opts.pictures) notePictures(row, l);
       for (const t of inside) readTable(t, `inside table ${no}, row ${rowNo}`);
     }
   };
@@ -279,6 +292,7 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
         b.add('paragraph', full, loc());
       }
     }
+    if (opts.pictures) notePictures(xml, loc());
     // A text box's own paragraphs, after the paragraph that holds it.
     for (const box of boxes) readBlocks(box.slice(box.indexOf('>') + 1));
   };
@@ -295,5 +309,17 @@ export async function readDocx(bytes: Uint8Array, sourceId: string): Promise<Doc
   // A file with the shape of a meeting transcript is still read as a Word document; the line offers the person the
   // reading as a transcript (wordTranscript.ts). Nothing is read as one without their press.
   if (wordTurns(b.segments)) warnings.unshift(READER_WORDS.looksLikeTranscript);
-  return { segments: b.segments, warnings, pictures };
+  let found: Picture[] | undefined;
+  if (opts.pictures && placed.length) {
+    const rels = new Map([...((await zip.readText('word/_rels/document.xml.rels')) ?? '').matchAll(/<Relationship\b[^>]*>/g)].map(m => [attr(m[0], 'Id') ?? '', attr(m[0], 'Target') ?? '']));
+    found = [];
+    for (const p of placed) {
+      const target = rels.get(p.rel);
+      if (!target || /^https?:/i.test(target)) continue;
+      const part = target.startsWith('/') ? target.slice(1) : `word/${target.replace(/^\.\//, '')}`;
+      const bytes = await zip.read(part);
+      if (bytes) found.push({ part, after: p.after, at: p.at, ...(p.cx !== undefined ? { cx: p.cx, cy: p.cy } : {}), bytes });
+    }
+  }
+  return { segments: b.segments, warnings, pictures, ...(found ? { found } : {}) };
 }

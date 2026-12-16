@@ -24,6 +24,19 @@ test('the first extraction into an empty model is taken whole, keeping the proce
   assert.deepEqual({ ...next, meta: { ...next.meta, name: gold().meta.name } }, gold());
 });
 
+// Found by the journey test of 12 December 2026 (eval/journeys, tests/e2e/journey-decided.spec.ts): a process added
+// as "already decided" holds the approach and its reason before any reading; the first reading kept "decided" and
+// dropped the approach, so the model was refused as invalid and the process could not be started from its sources.
+test('the first reading keeps an approach already decided, with its reason and who decided', async () => {
+  const { decideApproach } = await import('../processModel/patch.ts');
+  const before = decideApproach(empty('Invoices'), { approach: 'rpa', reason: 'One RPA platform for every process', by: 'u-1', at: '2026-12-12T10:00:00.000Z' }).model;
+  const next = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.equal(validateModel(next).valid, true);
+  assert.deepEqual(next.meta.purpose, before.meta.purpose);
+  assert.deepEqual(next.meta.decidedApproach, before.meta.decidedApproach);
+  assert.equal(next.steps.length, gold().steps.length);
+});
+
 // Found while planning package B (23 November 2026): "Tell us in your own words" writes whether the work is
 // done today and what the team has in mind into the brief before the first reading; with no application
 // typed the model is still empty, and the first reading used to replace the brief with nothing.
@@ -231,4 +244,116 @@ test('the not-ticked line counts both kinds, and says nothing when every questio
   const c = (detail: string) => ({ id: detail, kind: 'add' as const, element: 'question' as const, label: '', detail, defaultSelected: false });
   assert.equal(notTickedLine({ changes: [c(QUESTION_DETAIL['offer-whole']), c(QUESTION_DETAIL['offer-element'])] }),
     '1 new question about the process as a whole and 1 new question about something already asked about are not ticked: tick the ones to keep.');
+});
+
+// Found by the walk of everything said before a first reading (12 December 2026, `beforeFirstReading.test.ts`): a value a
+// person confirmed with nothing quoted (the owner changed in The brief, an application typed in "Tell us in your own
+// words") was put in a conflict with no quote on its side, so the model was refused as invalid and the whole reading
+// with it. The value stays, and the difference is asked.
+test('a reading that differs from a value a person confirmed with nothing quoted keeps the value and asks which is right', () => {
+  const owner = 'Made-up Head of Payables';
+  const before = updateFact(empty('Invoices'), { target: { kind: 'meta', field: 'owner' }, value: owner }).model;
+  const set = proposeChanges(before, gold());
+  const change = set.changes.find(c => c.id === 'conflict:meta:owner')!;
+  assert.equal(change.asks, true);
+  const next = applyChanges(before, gold(), defaults(set));
+  assert.equal(validateModel(next).valid, true);
+  assert.equal(next.meta.owner.value, owner);
+  assert.equal(next.conflicts.filter(k => k.target.kind === 'meta' && k.target.field === 'owner').length, 0);
+  const asked = next.openQuestions.filter(q => q.target.kind === 'meta' && q.target.field === 'owner' && q.question.includes(owner));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!.question, /^Process owner: you confirmed "Made-up Head of Payables"; the sources say "Meera Iyer, Manager - Accounts Payable"\. Which is right\?$/);
+  assert.ok(asked[0]!.raisedBy?.excerpt, 'the question quotes what the sources say');
+  // Reading the same sources again asks it once only.
+  const again = applyChanges(next, gold(), defaults(proposeChanges(next, gold())));
+  assert.equal(again.openQuestions.filter(q => q.question === asked[0]!.question).length, 1);
+  // An application typed by name, which the reading names with another kind, the same.
+  let typed = empty('Invoices');
+  for (const op of ownWordsEdits({ doneToday: '', inMind: [], apps: ['SAP S/4HANA'] })) typed = op(typed).model;
+  const read = applyChanges(typed, gold(), defaults(proposeChanges(typed, gold())));
+  assert.equal(validateModel(read).valid, true);
+  assert.equal(read.systems.filter(s => s.name === 'SAP S/4HANA').length, 1);
+  // A confirmed value that quotes its source still makes a conflict, as before.
+  const quoted = gold();
+  quoted.meta.owner = { value: owner, status: 'user-confirmed', sources: gold().meta.owner.sources };
+  const withQuote = applyChanges(quoted, gold(), defaults(proposeChanges(quoted, gold())));
+  assert.equal(withQuote.conflicts.filter(k => k.target.kind === 'meta' && k.target.field === 'owner').length, 1);
+});
+
+// Found by the same walk: the Assessment stage's inputs are there for a process with no step, and the first reading
+// dropped what a person answered there for the process as a whole.
+test('the first reading keeps the change expected and the answers for a typical step', async () => {
+  const { setProfileFact, setTypicalTrait } = await import('../processModel/patch.ts');
+  let before = setProfileFact(empty('Invoices'), { fact: 'processChange', value: 'minor' }).model;
+  before = setProfileFact(before, { fact: 'systemChange', value: 'major' }).model;
+  before = setTypicalTrait(before, { trait: 'judgment', value: false }).model;
+  assert.equal(proposeChanges(before, gold()).first, true);
+  const next = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.deepEqual(next.meta.profile, before.meta.profile);
+  // A reading's own profile, if one ever comes, keeps what the person did not answer.
+  const read = gold();
+  read.meta.profile = { typical: { rulesComplete: { value: true, status: 'stated', sources: read.steps[0]!.sources.slice(0, 1) } } };
+  const both = applyChanges(before, read, defaults(proposeChanges(before, read)));
+  assert.equal(both.meta.profile?.typical?.judgment?.value, false);
+  assert.equal(both.meta.profile?.typical?.rulesComplete?.value, true);
+  assert.equal(both.meta.profile?.processChange?.value, 'minor');
+});
+
+// Found by the walk of a later reading (12 December 2026, `afterLaterReading.test.ts`): a person's answer that SAP's
+// API does one step's work was taken as an answer about every API, so reading the same sources again dropped every
+// API they name, the purchase order API confirmed by them among them.
+test('a person\'s answer that an API does one step\'s work keeps the APIs the sources name through a later reading', async () => {
+  const { answerApiCoverage } = await import('../processModel/patch.ts');
+  const before = answerApiCoverage(gold(), { systemId: 'sys-sap', covers: ['s-post'], notCovers: [] }).model;
+  const apis = (m: ProcessModel) => m.systems.find(s => s.id === 'sys-sap')!.access.filter(a => a.method === 'api');
+  assert.equal(apis(before).length, apis(gold()).length + 1);
+  const after = applyChanges(before, gold(), defaults(proposeChanges(before, gold())));
+  assert.deepEqual(apis(after), apis(before));
+  assert.ok(apis(after).some(a => a.name === 'API_PURCHASEORDER_PROCESS_SRV' && a.access === 'confirmed'));
+  // An answer about the API as a whole still covers every API way in, as before.
+  const { setSystemApi } = await import('../processModel/patch.ts');
+  const whole = setSystemApi(gold(), { systemId: 'sys-sap', access: 'confirmed_absent' }).model;
+  const read = applyChanges(whole, gold(), defaults(proposeChanges(whole, gold())));
+  assert.ok(apis(read).every(a => a.access === 'confirmed_absent' && a.status === 'user-confirmed'));
+});
+
+// What a person took out stays out (built at the owner's request on #480's advice, 12 December 2026; whether it goes in is his to say): the process keeps a note of it,
+// a later reading offers it unticked with when it was taken out, and ticking it brings it back and clears the note.
+test('what a person took out is offered unticked by a later reading; ticked, it comes back and its note goes', async () => {
+  const { takeOut, addStep } = await import('../processModel/patch.ts');
+  const AT = '2026-12-12T16:00:00.000Z';
+  let before = takeOut(gold(), { kind: 'step', id: 's-scan', byId: 'u-made-up', at: AT }).model;
+  before = takeOut(before, { kind: 'system', id: 'sys-workday', byId: null, at: AT }).model;
+  assert.deepEqual(before.meta.takenOut, [
+    { kind: 'step', name: 'Scan paper invoice', byId: 'u-made-up', at: AT },
+    { kind: 'system', name: 'Workday Financials', byId: null, at: AT },
+  ]);
+  assert.equal(validateModel(before).valid, true);
+
+  const set = proposeChanges(before, gold());
+  const step = set.changes.find(c => c.kind === 'add' && c.label === 'Scan paper invoice')!;
+  const app = set.changes.find(c => c.kind === 'add' && c.label === 'Workday Financials')!;
+  for (const c of [step, app]) {
+    assert.equal(c.defaultSelected, false, c.label);
+    assert.equal(c.detail, 'You took this out on 12 December 2026; the sources still name it. Tick it to bring it back.');
+  }
+  // As ticked by default: both stay out, and the notes stay.
+  const kept = applyChanges(before, gold(), defaults(set));
+  assert.equal(kept.steps.some(s => s.name === 'Scan paper invoice'), false);
+  assert.equal(kept.systems.some(s => s.name === 'Workday Financials'), false);
+  assert.deepEqual(kept.meta.takenOut, before.meta.takenOut);
+  // The step ticked: it comes back, its note goes, the application's stays.
+  const back = applyChanges(before, gold(), new Set([...defaults(set), step.id]));
+  assert.equal(back.steps.filter(s => s.name === 'Scan paper invoice').length, 1);
+  assert.deepEqual(back.meta.takenOut, [before.meta.takenOut![1]]);
+  assert.equal(validateModel(back).valid, true);
+  // Both ticked: no note left at all.
+  const both = applyChanges(before, gold(), new Set([...defaults(set), step.id, app.id]));
+  assert.equal(both.meta.takenOut, undefined);
+  // Added back by hand: the note goes in the same edit.
+  const byHand = addStep(before, { step: { name: 'scan paper  invoice', taskType: 'manual' } }).model;
+  assert.deepEqual(byHand.meta.takenOut?.map(x => x.name), ['Workday Financials']);
+  // Taken out twice under the same name: one note, the latest.
+  const again = takeOut(byHand, { kind: 'step', id: byHand.steps.find(s => s.name === 'scan paper  invoice')!.id, byId: 'u-other', at: '2026-12-13T09:00:00.000Z' }).model;
+  assert.deepEqual(again.meta.takenOut?.filter(x => x.kind === 'step'), [{ kind: 'step', name: 'scan paper  invoice', byId: 'u-other', at: '2026-12-13T09:00:00.000Z' }]);
 });

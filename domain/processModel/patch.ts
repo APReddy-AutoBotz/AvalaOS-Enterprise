@@ -5,7 +5,7 @@
 // Edits made through these operations are a person's decisions: the element they touch becomes
 // 'user-confirmed' and keeps the sources it already had.
 import { applyPatch, diff, type JsonPatchOp } from './jsonPatch.ts';
-import type { AccessMethodKind, AccessStatus, AnsweredHow, ChangeLevel, Conflict, ElementTarget, Fact, Flow, MetricKind, ProcessBrief, ProcessModel, ProcessProfile, RaisedBy, Role, SourceRef, Step, StepTraits, SystemRef, TypicalTraits } from './types.ts';
+import type { AccessMethodKind, AccessStatus, AnsweredHow, ChangeLevel, Conflict, ElementTarget, Fact, Flow, MetricKind, ProcessBrief, ProcessModel, ProcessProfile, RaisedBy, Role, SourceRef, Step, StepTraits, SystemRef, TakenOut, TypicalTraits } from './types.ts';
 import { isProcessLevel, metricNumber, processMetricSlot } from './selectors.ts';
 import { errorsOf, validateModel, type ValidationIssue } from './validate.ts';
 import { mergeApplication, type Application } from '../workspace/applications.ts';
@@ -138,6 +138,7 @@ export function addStep(model: ProcessModel, args: { step: StepInput; after?: st
     };
     m.steps.push(step);
     attach(m, stepId, args.after, args.before);
+    clearTakenOut(m, 'step', step.name);
   });
   return { ...result, stepId };
 }
@@ -272,6 +273,7 @@ export function addRole(model: ProcessModel, args: { name: string; kind: Role['k
   const result = commit(model, m => {
     roleId = newId(m, 'r');
     m.roles.push({ id: roleId, name, kind: args.kind, inScope: args.kind !== 'external', status: 'user-confirmed', sources: [] });
+    clearTakenOut(m, 'role', name);
   });
   return { ...result, roleId };
 }
@@ -285,6 +287,7 @@ export function addSystem(model: ProcessModel, args: { name: string; kind: Syste
   const result = commit(model, m => {
     systemId = newId(m, 'sys');
     m.systems.push({ id: systemId, name, kind: args.kind, inScope: true, access: [], status: 'user-confirmed', sources: [] });
+    clearTakenOut(m, 'system', name);
   });
   return { ...result, systemId };
 }
@@ -295,6 +298,7 @@ export function addRule(model: ProcessModel, args: { name: string; condition: st
   const result = commit(model, m => {
     ruleId = newId(m, 'br');
     m.rules.push({ id: ruleId, name: args.name.trim(), condition: args.condition.trim(), action: args.action.trim(), status: 'user-confirmed', sources: [] });
+    clearTakenOut(m, 'rule', args.name.trim());
   });
   return { ...result, ruleId };
 }
@@ -304,7 +308,12 @@ export function removeElement(model: ProcessModel, args: { kind: 'role' | 'syste
   const { kind, id } = args;
   const list = { role: model.roles, system: model.systems, rule: model.rules, exception: model.exceptions, data: model.dataObjects }[kind];
   if (!list.some(x => x.id === id)) throw new ModelOpError('NOT_FOUND', `No ${kind} with id ${id}.`);
-  return commit(model, m => {
+  return commit(model, m => takeOutElement(m, kind, id));
+}
+
+/** Takes a role, system, rule, exception or data object out of a working copy, with every reference to it. */
+function takeOutElement(m: ProcessModel, kind: 'role' | 'system' | 'rule' | 'exception' | 'data', id: string): void {
+  {
     const drop = (ids: string[]) => ids.filter(x => x !== id);
     if (kind === 'role') {
       m.roles = m.roles.filter(x => x.id !== id);
@@ -326,7 +335,38 @@ export function removeElement(model: ProcessModel, args: { kind: 'role' | 'syste
     const about = (t: ElementTarget) => t.kind === kind && t.id === id;
     m.openQuestions = m.openQuestions.filter(q => !about(q.target));
     m.conflicts = m.conflicts.filter(c => !about(c.target));
+  }
+}
+
+/**
+ * A person takes a step, role, application, rule, exception or data object out of the process (the Process stage's
+ * Delete), as `removeStep` and `removeElement` do, and the process keeps a note of it: its kind, its name, who by id and
+ * when (`meta.takenOut`). A later reading that still finds it offers it unticked. Built at the owner's request
+ * (12 December 2026) on the second chat's advice in #480; whether it goes in is still his to say. The removals a
+ * reading proposes use `removeStep` and `removeElement`, which keep no note.
+ */
+export function takeOut(model: ProcessModel, args: { kind: TakenOut['kind']; id: string; byId: string | null; at: string }): OpResult {
+  const { kind, id } = args;
+  const list = { step: model.steps, role: model.roles, system: model.systems, rule: model.rules, exception: model.exceptions, data: model.dataObjects }[kind] as { id: string; name: string }[];
+  const name = list.find(x => x.id === id)?.name;
+  if (name === undefined) throw new ModelOpError('NOT_FOUND', `No ${kind} with id ${id}.`);
+  return commit(model, m => {
+    if (kind === 'step') takeOutStep(m, id);
+    else takeOutElement(m, kind, id);
+    const others = (m.meta.takenOut ?? []).filter(x => !(x.kind === kind && sameName(x.name, name)));
+    m.meta.takenOut = [...others, { kind, name, byId: args.byId, at: args.at }];
   });
+}
+
+/** Names compared as a person reads them: letter case and spacing aside. */
+const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** A person adds back by hand what they took out: its note goes (in the same edit as the adding). */
+function clearTakenOut(m: ProcessModel, kind: TakenOut['kind'], name: string): void {
+  if (!m.meta.takenOut) return;
+  const left = m.meta.takenOut.filter(x => !(x.kind === kind && sameName(x.name, name)));
+  if (left.length) m.meta.takenOut = left;
+  else delete m.meta.takenOut;
 }
 
 /** Records an open question about one element or field, for example a gap someone wants tracked. */
@@ -960,7 +1000,7 @@ export function setFlowStructure(model: ProcessModel, spec: FlowStructure): OpRe
         if (st) {
           if (name && st.name !== name) { st.name = name; st.status = 'user-confirmed'; }
           if (roleId !== undefined && (st.roleIds[0] ?? null) !== roleId) {
-            st.roleIds = roleId ? [roleId, ...st.roleIds.filter(r => r !== roleId)] : st.roleIds.slice(1);
+            st.roleIds = roleId ? [roleId, ...st.roleIds.slice(1).filter(r => r !== roleId)] : st.roleIds.slice(1);
             st.status = 'user-confirmed';
           }
           continue;

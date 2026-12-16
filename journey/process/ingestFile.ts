@@ -4,13 +4,14 @@
 import { DEMO_FILES_NOTE } from '../../domain/site/demo.ts';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { parseFile } from '../../domain/ingest/parsers/index.ts';
+import { browserScanReader } from './scanReader.ts';
 import type { PdfJs } from '../../domain/ingest/parsers/pdf.ts';
 import { graphToSegments } from '../../domain/flowchart/graph.ts';
 import { readingToGraph } from '../../domain/flowchart/vision.ts';
 import { formatFromName, FORMAT_LABEL, sourceKey, titleFromFileName, type StoredFormat } from '../../domain/workspace/sources.ts';
 import type { JourneyStore, NewSource } from '../store/types.ts';
 
-export const ACCEPT = '.vtt,.srt,.txt,.md,.docx,.pdf,.xlsx,.drawio,.bpmn,.vsdx,.xml,.png,.jpg,.jpeg,.webp';
+export const ACCEPT = '.vtt,.srt,.txt,.md,.docx,.pptx,.eml,.pdf,.xlsx,.drawio,.bpmn,.vsdx,.xml,.png,.jpg,.jpeg,.webp';
 const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
 
 let pdfjs: Promise<PdfJs> | null = null;
@@ -32,7 +33,8 @@ export type IngestResult = { ok: true; source: NewSource; message?: undefined } 
 export async function ingestFile(store: JourneyStore, workspaceId: string, file: File, takenKeys: string[]): Promise<IngestResult> {
   const key = sourceKey(formatFromName(file.name), takenKeys);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const r = await parseFile({ name: file.name, bytes, sourceId: key }, { pdfjs: loadPdfJs });
+  // A PDF's scanned pages are read on this device (journey/process/scanReader.ts; kept open for the owner).
+  const r = await parseFile({ name: file.name, bytes, sourceId: key }, { pdfjs: loadPdfJs, scan: browserScanReader(loadPdfJs) });
   const base = { key, title: titleFromFileName(file.name), fileName: file.name, byteSize: bytes.length };
 
   if (r.status === 'ok') {

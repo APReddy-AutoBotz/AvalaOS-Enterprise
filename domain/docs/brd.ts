@@ -61,7 +61,7 @@ export function buildBrd(input: DocInput): DocTree {
   const steps = orderedSteps(m);
   const building = buildingSystem(m);
   const apps = existingSystems(m).length;
-  b.paragraph(`${words.intended ? 'Nothing of this is done today. The intended process has' : 'Today the process has'} ${steps.length} steps carried out by ${m.roles.filter(r => r.inScope).length} roles across ${apps} ${apps === 1 ? 'application' : 'applications'}${building ? `, besides ${building.name}, which is being built` : ''}. It handles ${metricCell(m, 'volume').text.toLowerCase() === 'not provided' ? 'a volume that is not yet stated' : metricCell(m, 'volume').text}. The step-by-step detail is in the PDD section "Detailed As-Is steps".`);
+  b.paragraph(`${words.intended ? 'Nothing of this is done today. The intended process has' : 'Today the process has'} ${steps.length} steps carried out by ${m.roles.filter(r => r.inScope).length} roles across ${apps} ${apps === 1 ? 'application' : 'applications'}${building ? `, besides ${building.name}, which is being built` : ''}. It handles ${metricCell(m, 'volume').text.toLowerCase() === 'not provided' ? 'a volume that is not yet stated' : metricCell(m, 'volume').text}. The step-by-step detail is in the PDD section "${words.steps}".`);
 
   b.section('7', 'Business requirements', 1);
   if (input.requirements) {

@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -16,8 +17,13 @@ import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
+import { aiFailureOf } from '../../domain/ai/unavailable.ts';
+import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { BATCH_WORDS, candidates, matchKept, type KeptSource } from '../../domain/ingest/batch.ts';
+import type { IngestSegment } from '../../domain/ingest/segment.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
 import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
 import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
@@ -52,7 +58,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 }) {
   const [sources, setSources] = React.useState<SourceRow[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [notes, setNotes] = React.useState<{ file: string; message: string; ok: boolean }[]>([]);
+  // One note per file, in the order dropped, each as its file is read (kept open: many files at once). `info` marks a
+  // file not added on purpose (the same file again); `earlier` offers to archive the earlier copy of a newer one.
+  const [notes, setNotes] = React.useState<{ file: string; message: string; ok: boolean; info?: boolean; earlier?: { id: string; title: string } }[]>([]);
+  const [progress, setProgress] = React.useState<{ at: number; total: number; name: string } | null>(null);
   const [dropping, setDropping] = React.useState(false);
   const [uploading, setUploading] = React.useState<string | null>(null);
   const [run, setRun] = React.useState<ExtractionRow | null>(null);
@@ -95,30 +104,73 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
   const keptOut = active.length - readable.size;
 
+  // Files waiting to be read, and whether a reading of them is under way. A drop while files are being read joins
+  // them and waits its turn: read beside the first, it took keys from the list as it stood, the same as the first's,
+  // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
+  const waiting = React.useRef<File[]>([]);
+  const reading = React.useRef(false);
+  const counted = React.useRef({ done: 0, total: 0 });
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    const dropped = Array.from(files);
+    waiting.current.push(...dropped);
+    counted.current.total += dropped.length;
+    if (fileInput.current) fileInput.current.value = '';
+    if (reading.current) { setProgress(p => (p ? { ...p, total: counted.current.total } : p)); return; }
+    reading.current = true;
+    counted.current = { done: 0, total: dropped.length };
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
-    for (const file of Array.from(files)) {
+    // The sources kept, and the passages of those compared so far, to tell the same file again or a newer copy.
+    let kept: KeptSource[] = sources ?? [];
+    const passages = new Map<string, IngestSegment[]>();
+    const passagesOf = async (id: string) => { if (!passages.has(id)) passages.set(id, await store.getSourceSegments(id)); return passages.get(id)!; };
+    const say = (note: typeof notes[number]) => { out.push(note); setNotes([...out]); };
+    for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
+      setProgress({ at: counted.current.done + 1, total: counted.current.total, name: file.name });
       try {
+        // The browser tests may slow each file down, to act on the page while files are read (test build only).
+        if (__AVALA_STAND_INS__) { const ms = (window as unknown as { __avalaReadDelayMs?: number }).__avalaReadDelayMs; if (ms) await new Promise(res => setTimeout(res, ms)); }
         const r = await ingestFile(store, workspaceId, file, taken);
-        if (!r.ok) { out.push({ file: file.name, message: r.message ?? '', ok: false }); continue; }
+        if (!r.ok) { say({ file: file.name, message: r.message ?? '', ok: false }); continue; }
         const source = r.source!;
+        const compared = await Promise.all(candidates(source, kept).map(async k => ({ source: k, segments: await passagesOf(k.id) })));
+        const match = matchKept(source, compared);
+        if (match?.kind === 'same') { say({ file: file.name, message: BATCH_WORDS.same(match.source.title), ok: true, info: true }); continue; }
         await store.addSource(processId, source);
         taken.push(source.key);
+        const list = await store.listSources(processId);
+        kept = list;
+        setSources(list);
+        const row = list.find(x => x.key === source.key);
+        if (row) passages.set(row.id, source.segments);
+        if (match?.kind === 'newer') { say({ file: file.name, message: BATCH_WORDS.newer(match.source.title), ok: true, earlier: { id: match.source.id, title: match.source.title } }); continue; }
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
-        out.push({ file: file.name, message: `Added: ${what}.`, ok: true });
+        say({ file: file.name, message: `Added: ${what}.`, ok: true });
       } catch (e) {
-        out.push({ file: file.name, message: troubleWords(e), ok: false });
+        say({ file: file.name, message: troubleWords(e), ok: false });
+      } finally {
+        counted.current.done += 1;
       }
     }
+    reading.current = false;
     setUploading(null);
-    setNotes(out);
-    if (fileInput.current) fileInput.current.value = '';
+    setProgress(null);
     await load();
     onSourcesChanged();
+  };
+  // The earlier copy of a file just added, archived at the person's press; the note says so.
+  const archiveEarlier = async (i: number) => {
+    const n = notes[i];
+    if (!n?.earlier) return;
+    try {
+      await store.archiveSource(n.earlier.id);
+      setNotes(all => all.map((x, k) => (k === i ? { ...x, message: BATCH_WORDS.archived(n.earlier!.title), earlier: undefined } : x)));
+      await load();
+      onSourcesChanged();
+    } catch (e) { setError(troubleWords(e)); }
   };
 
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
@@ -127,6 +179,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
   const pressing = React.useRef(false);
   const [readingAs, setReadingAs] = React.useState(false);
+  // What a press of "Read it as one" or its way back did, said where a screen reader reads it out; and the button that
+  // takes the press back, which gets the focus once the list is drawn again (the pressed button is gone by then).
+  const [said, setSaid] = React.useState('');
+  const focusNext = React.useRef<{ title: string; testid: string } | null>(null);
+  React.useEffect(() => {
+    const f = focusNext.current;
+    if (!f) return;
+    // Only a source kept shows these buttons; one that is still disabled (the press not yet over) waits for the next drawing.
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(`[data-testid="source-row"] [data-testid="${f.testid}"]`)].filter(b => !b.disabled);
+    const target = buttons.find(b => b.closest<HTMLElement>('[data-testid="source-row"]')?.dataset.title === f.title) ?? (buttons.length === 1 ? buttons[0] : undefined);
+    if (target) { target.focus(); focusNext.current = null; }
+  });
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -136,7 +200,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
+      // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
     }
   };
 
@@ -149,6 +214,11 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     try {
       const refused = await how(store, processId, row, sources ?? []);
       if (refused) setError(refused);
+      else {
+        const asTranscript = how === readAsTranscript;
+        setSaid(asTranscript ? `${row.title} is read as a meeting transcript now; its reading as a Word document is archived.` : `${row.title} is read as a Word document again; its reading as a transcript is archived.`);
+        focusNext.current = { title: row.title, testid: asTranscript ? 'read-as-document' : 'read-as-transcript' };
+      }
       await load();
       onSourcesChanged();
     } catch (e) { setError(troubleWords(e)); }
@@ -156,6 +226,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 
   return (
     <div className="space-y-6">
+      <p className="sr-only" role="status" data-testid="sources-said">{said}</p>
       <ErrorNote message={error} />
       {canEdit && (
         <div
@@ -170,23 +241,39 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), slides (PowerPoint), emails (saved as .eml), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
-            <label className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60]', uploading && 'pointer-events-none opacity-50')}>
-              {uploading ? `Reading ${uploading}…` : 'Choose files'}
+            {/* Files chosen while others are read join the end (kept open: many files at once). */}
+            <label data-testid="choose-files" className="inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] focus-within:ring-2 focus-within:ring-[#FFBC03] focus-within:ring-offset-2">
+              {uploading ? 'Add more files' : 'Choose files'}
               <input ref={fileInput} type="file" multiple accept={ACCEPT} className="sr-only" aria-label="Upload source files" onChange={e => upload(e.target.files)} />
             </label>
           </div>
+          {progress && (
+            <div className="mt-4" data-testid="upload-progress">
+              <p className="text-sm text-slate-700" role="status">{BATCH_WORDS.progress(progress.at, progress.total, progress.name)}</p>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                <div className="h-full rounded-full bg-[#002C4B] transition-[width]" style={{ width: `${Math.round(((progress.at - 1) / Math.max(1, progress.total)) * 100)}%` }} />
+              </div>
+            </div>
+          )}
           {notes.length > 0 && (
             <ul className="mt-4 space-y-1.5 border-t border-slate-200 pt-3" aria-live="polite">
+              {!progress && notes.length > 1 && <li data-testid="upload-done" className="text-sm font-semibold text-slate-900">{BATCH_WORDS.done(notes.filter(n => n.ok && !n.info).length, notes.length)}</li>}
               {notes.map((n, i) => (
                 <li key={i} data-testid="upload-note" className="flex items-start gap-2 text-sm text-slate-700">
-                  <span className={cx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white', n.ok ? 'bg-emerald-600' : 'bg-red-600')} aria-hidden>
-                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5">{n.ok ? <path d="M2.8 6.3 5 8.4l4.2-4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /> : <path d="m3.2 3.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}</svg>
+                  <span className={cx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white', n.info ? 'bg-slate-500' : n.ok ? 'bg-emerald-600' : 'bg-red-600')} aria-hidden>
+                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5">{n.info ? <path d="M3 6h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /> : n.ok ? <path d="M2.8 6.3 5 8.4l4.2-4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /> : <path d="m3.2 3.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}</svg>
                   </span>
-                  <span><span className="font-semibold text-slate-900">{n.file}:</span> <span className={n.ok ? undefined : 'text-red-800'}>{n.message}</span></span>
+                  <span>
+                    <span className="font-semibold text-slate-900">{n.file}:</span> <span className={n.ok ? undefined : 'text-red-800'}>{n.message}</span>
+                    {n.earlier && (
+                      <button type="button" data-testid="archive-earlier" aria-label={`${BATCH_WORDS.archiveEarlier}: ${n.earlier.title}`}
+                        className="ml-2 font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => archiveEarlier(i)}>{BATCH_WORDS.archiveEarlier}</button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -211,7 +298,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
           {canEdit && keptOut > 0 && <p data-testid="kept-sources" className="border-b border-slate-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{KEPT_SOURCES_LINE}</p>}
           <ul className="divide-y divide-slate-100">
             {sources.map(s => (
-              <li key={s.id} data-testid="source-row" className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
+              <li key={s.id} data-testid="source-row" data-title={s.title} className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
                 {canEdit && (s.archived ? <span className="w-4" aria-hidden /> : (
                   <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)} disabled={!readable.has(s.id)}
                     onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSelected(n); }} />
@@ -229,18 +316,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
                       <span>{READER_WORDS.looksLikeTranscript}</span>
                       {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
-                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                        data-testid="read-as-transcript" aria-label={`Read it as one: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
                     </p>
                   )}
                   {chosenTranscript(s) && canEdit && (
                     <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
-                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                      aria-label={`Read it as a Word document again: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
                   )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
+                  <button type="button" aria-label={`Archive ${s.title}`} className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
@@ -260,8 +347,8 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
-  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
-  sources?: readonly { id: string; title: string }[];
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
+  sources?: readonly { id: string; key: string; title: string; archived: boolean }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -285,7 +372,14 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
       {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
-      {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
+      {run?.status === 'done' && run.model && (() => {
+        // A source archived after the reading read it: the review still offers what came from it, and says so.
+        const archived = archivedSinceLine(archivedSince(run.model, sources));
+        return <>
+          {archived && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="archived-since">{archived}</p>}
+          <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />
+        </>;
+      })()}
     </section>
   );
 }
@@ -328,9 +422,19 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
   const apply = async () => {
     setBusy(true);
     setError(null);
+    // A refused apply says in plain words what happened and what to do, naming the ticked line that caused it where it
+    // can; what is ticked stays ticked (domain/extract/reviewRefused.ts).
+    let draft: ProcessModel | null = null;
+    const refused = (e: unknown) => {
+      const kind = refusalKind(e);
+      const blocking = kind === 'incomplete' && draft ? blockingChanges(draft, extracted, picked, set.changes).map(c => c.label) : [];
+      setError(refusalLine(kind, { ticks: !set.first, blocking }));
+      setBusy(false);
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(processId);
+        draft = d.model;
         const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', set.first ? 'Model extracted from sources' : `Extraction: ${picked.size} change${picked.size === 1 ? '' : 's'} applied`);
@@ -338,7 +442,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { refused(e); return; }
       }
     }
   };
@@ -374,7 +478,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
                       <span>
                         <Tag tone={c.kind === 'conflict' ? 'warn' : c.kind === 'remove' ? 'danger' : 'neutral'} className="mr-1.5">{KIND_LABEL[c.kind]}</Tag>
                         <span className="font-medium text-slate-900">{c.label}</span>
-                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} Ticking records the difference as a conflict; your value stays.` : c.detail}</span>}
+                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} ${c.asks ? 'Ticking keeps your value and asks which is right.' : 'Ticking records the difference as a conflict; your value stays.'}` : c.detail}</span>}
                       </span>
                     </label>
                   </li>
