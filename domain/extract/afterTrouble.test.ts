@@ -28,4 +28,7 @@ test('an archived source the reading quotes is named above the review; one it do
   assert.equal(archivedSinceLine(['Exceptions deep dive']), '"Exceptions deep dive" was archived after this reading. What the reading took from it is still in the changes below. Read your sources again to leave it out.');
   assert.equal(archivedSinceLine(['A', 'B', 'C']), '"A", "B" and "C" were archived after this reading. What the reading took from them is still in the changes below. Read your sources again to leave them out.');
   assert.equal(archivedSinceLine([]), null);
+  // Away from the Sources stage (Discovery's update), the line says where the sources are read again.
+  assert.equal(archivedSinceLine(['A'], 'elsewhere'), '"A" was archived after this reading. What the reading took from it is still in the changes below. Read your sources again on the Sources stage to leave it out.');
+  assert.equal(archivedSinceLine([], 'elsewhere'), null);
 });
