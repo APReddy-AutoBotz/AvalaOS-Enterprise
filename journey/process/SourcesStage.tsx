@@ -22,6 +22,7 @@ import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../do
 import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { keepUnderFreeKey } from '../../domain/workspace/keepFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
 import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
 import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
@@ -117,8 +118,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       try {
         const r = await ingestFile(store, workspaceId, file, taken);
         if (!r.ok) { out.push({ file: file.name, message: r.message ?? '', ok: false }); continue; }
-        const source = r.source!;
-        await store.addSource(processId, source);
+        // Someone else adding files to this process may have taken the key meanwhile: the next free one is taken then.
+        const source = await keepUnderFreeKey(r.source!, { add: s => store.addSource(processId, s), keys: async () => (await store.listSources(processId)).map(s => s.key) });
         taken.push(source.key);
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
         out.push({ file: file.name, message: `Added: ${what}.`, ok: true });

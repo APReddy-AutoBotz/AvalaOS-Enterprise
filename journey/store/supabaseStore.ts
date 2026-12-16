@@ -56,6 +56,7 @@ import { allPages as readAllPages, type PageRead } from '../../domain/store/allP
 import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
 import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
+import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -481,6 +482,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         file_name: input.fileName.slice(0, 300), format: input.format, kind: input.kind, segments: input.segments, inferred: input.inferred,
         warnings: input.warnings.slice(0, 50), byte_size: input.byteSize,
       }).select(SOURCE_COLUMNS).single();
+      // Another source took the key first (the table keeps one per process): said by its code, not the database's words.
+      if (error?.code === '23505') throw new StoreError(409, SOURCE_KEY_TAKEN_WORDS, SOURCE_KEY_TAKEN);
       if (error) fail(error);
       return { ...toSource(data), segmentCount: input.segments.length };
     },
