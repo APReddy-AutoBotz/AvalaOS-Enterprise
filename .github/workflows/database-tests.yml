@@ -62,6 +62,25 @@ jobs:
             cut -d' ' -f1 "$RUNNER_TEMP/shape.txt" | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
           node --test supabase/scratch/compare-shape.test.mjs
 
+      - name: The trial project's tool builds the same database
+        # supabase/trial/trial.mjs, which builds the trial project (workflow "Trial project"), run here on a database
+        # with only the stand-ins: every migration through it, then the shape compared with the build above, then the
+        # made-up fill for a made-up owner, twice. Its unit tests too.
+        run: |
+          set -euo pipefail
+          node --test supabase/trial/trial.test.mjs
+          createdb avala_trial
+          psql -X -q -v ON_ERROR_STOP=1 -d avala_trial -f supabase/scratch/stand-ins.sql >/dev/null
+          psql -X -q -d avala_trial -c "grant create on database avala_trial to postgres"
+          LOCAL_DB=avala_trial node supabase/trial/trial.mjs migrate | tail -1
+          psql -X -At -v ON_ERROR_STOP=1 -d avala_trial -f supabase/scratch/shape.sql > "$RUNNER_TEMP/shape-trial.txt"
+          node supabase/scratch/compare-shape.mjs "$RUNNER_TEMP/shape.txt" "$RUNNER_TEMP/shape-trial.txt"
+          owner=$(psql -X -At -d avala_trial -c "insert into auth.users (id, email, invited_at, email_confirmed_at) values (gen_random_uuid(), 'trial-owner@example.test', now(), now()) returning id" | head -1)
+          TRIAL_OWNER="$owner" LOCAL_DB=avala_trial node supabase/trial/trial.mjs fill
+          TRIAL_OWNER="$owner" LOCAL_DB=avala_trial node supabase/trial/trial.mjs fill
+          LOCAL_DB=avala_trial node supabase/trial/trial.mjs status | tee -a "$GITHUB_STEP_SUMMARY"
+          LOCAL_DB=avala_trial node supabase/trial/trial.mjs status | grep -q "Holds: 1 organizations, 2 workspaces, 2 processes, 6 accounts"
+
       - name: A broken test turns it red
         # The same run on a copy of one test with one check turned round must fail; if it passes, the check
         # above could pass a broken test too.

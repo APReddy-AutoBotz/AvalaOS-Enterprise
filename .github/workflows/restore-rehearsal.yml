@@ -15,7 +15,11 @@
 #   a backup with the nightly job's own steps under a throwaway passphrase, restores it (must pass), then two
 #   damaged backups, one missing a table and one missing a trigger (each must fail).
 # backup = nightly: the encrypted backup a run of "Nightly database backup" kept (give its run id), opened with the
-#   secret BACKUP_PASSPHRASE. Its first run waits for the owner's yes.
+#   secret BACKUP_PASSPHRASE. Its first run waits for the owner's yes. Called by that job itself after each backup
+#   once the owner sets the variable REHEARSE_AFTER_BACKUP to `on` (backup.yml). When the backup holds the list of
+#   migrations the live database had recorded (migrations.txt), the reference is built from exactly those
+#   (supabase/scratch/live-reference.sh: this branch's files, and `next`'s for any this branch lacks), since the live
+#   database can be ahead of `main` and behind `next`; without the list, from every migration of this branch.
 #
 # What it does not prove: a restore into Supabase itself (its real accounts service, Vault, grants put back). The
 # runbook claude/runbook-restore-from-backup-10-dec.md says how, and what to check there.
@@ -33,6 +37,17 @@ on:
         description: 'For nightly: the id of the "Nightly database backup" run whose backup to restore'
         required: false
         default: ''
+  workflow_call:
+    inputs:
+      backup:
+        type: string
+        default: nightly
+      run_id:
+        type: string
+        default: ''
+    secrets:
+      BACKUP_PASSPHRASE:
+        required: false
 
 permissions:
   contents: read
@@ -70,6 +85,7 @@ jobs:
           echo "PATH=$bin:$PATH" >> "$GITHUB_ENV"
 
       - name: Build the reference from the migrations
+        if: inputs.backup == 'made-up'
         run: BUILD_ONLY=1 SHAPE_OUT="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/run.sh
 
       - name: Made-up backups, written the nightly way
@@ -109,13 +125,48 @@ jobs:
           if [ -z "$PASSPHRASE" ]; then echo "::error::The secret BACKUP_PASSPHRASE is not set."; exit 1; fi
 
       - uses: actions/download-artifact@v4
+        # Called by the backup itself, the backup is this run's own artifact: read it from the run, not the API.
         if: inputs.backup == 'nightly'
         with:
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id != format('{0}', github.run_id) && inputs.run_id || '' }}
+          github-token: ${{ inputs.run_id != format('{0}', github.run_id) && github.token || '' }}
           pattern: avala-database-*
           path: ${{ runner.temp }}/nightly
           merge-multiple: true
+
+      - name: The migrations the backup's database had recorded
+        if: inputs.backup == 'nightly'
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          file=$(ls "$RUNNER_TEMP"/nightly/avala-*.tar.gpg | head -1)
+          printf '%s' "$PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt "$file" > "$RUNNER_TEMP/backup.tar"
+          if tar -tf "$RUNNER_TEMP/backup.tar" | grep -qx 'migrations.txt'; then
+            tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/backup.tar" migrations.txt
+            echo "LIVE_LIST=$RUNNER_TEMP/migrations.txt" >> "$GITHUB_ENV"
+            echo "The backup's database had recorded $(wc -l < "$RUNNER_TEMP/migrations.txt") migrations."
+          else
+            echo "::notice::This backup holds no list of recorded migrations; the reference is every migration of this branch."
+          fi
+          rm -f "$RUNNER_TEMP/backup.tar"
+
+      - uses: actions/checkout@v4
+        # `next`'s migrations, for any the live database has recorded that this branch does not hold yet.
+        if: inputs.backup == 'nightly' && env.LIVE_LIST != ''
+        with:
+          ref: next
+          path: next-tree
+          sparse-checkout: supabase/migrations
+
+      - name: Build the reference from the migrations the backup's database had recorded
+        if: inputs.backup == 'nightly'
+        run: |
+          if [ -n "${LIVE_LIST:-}" ]; then
+            OTHER_DIR="$GITHUB_WORKSPACE/next-tree/supabase/migrations" SHAPE_OUT="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/live-reference.sh "$LIVE_LIST"
+          else
+            BUILD_ONLY=1 SHAPE_OUT="$RUNNER_TEMP/ref-shape.txt" supabase/scratch/run.sh
+          fi
 
       - name: The nightly backup comes back whole
         if: inputs.backup == 'nightly'

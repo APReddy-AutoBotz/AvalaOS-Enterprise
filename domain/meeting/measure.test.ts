@@ -58,7 +58,7 @@ test('the file holds numbers and kinds only: no note, name, question, key, title
 
 test('the call, its notes and its readings, in numbers; per 30 minutes from the minutes it ran', () => {
   const m = callMeasure(call(), { review, ticked: new Set(), saved: true, provider: null, at: at(99 * 60) });
-  assert.deepEqual(m.call, { plannedMinutes: 30, minutes: 25, people: { business: 2, it: 1, finance: 0 }, provider: 'platform' });
+  assert.deepEqual(m.call, { plannedMinutes: 30, minutes: 25, people: { business: 2, it: 1, finance: 0 }, provider: 'platform', askOnly: false });
   assert.deepEqual(m.notes, { count: 3, spoken: 1, characters: call().notes.reduce((t, n) => t + n.text.length, 0) });
   assert.deepEqual(m.readings, { count: 4, tokens: 42_000, calls: 12, perThirtyMinutes: { tokens: 50_400, calls: 14.4 } });
   assert.equal(callMeasure(call(), { review, ticked: new Set(), saved: true, provider: undefined, at: T0 }).call.provider, 'not known');
