@@ -3,6 +3,7 @@ import type { ParseResult, SourceFormat } from '../segment.ts';
 import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
 import { readDocx } from './docx.ts';
 import { parsePptx } from './pptx.ts';
+import { parseEml } from './eml.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
@@ -67,6 +68,8 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     // A .docx, .xlsx or .pptx protected with a password or a sensitivity label shares the old Office signature: say so,
     // not "save it as .docx" (it already is). An old .doc or .xls, renamed or not, keeps the old format's line.
+    // Outlook's own .msg shares the old Office signature: say how to save it as an email Avala OS reads, not "Word or Excel".
+    if (e === 'msg') return { status: 'unsupported', format: 'unknown', message: READER_WORDS.outlookMsg };
     const locked = protectedOffice(e, bytes);
     if (locked) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.protectedOffice(locked) };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
@@ -111,6 +114,13 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
 
+    // An email saved as a file (kept open for the owner): the message and the thread it quotes (parsers/eml.ts).
+    if (e === 'eml') {
+      const r = parseEml(bytes, sourceId);
+      if (r.ok) return { status: 'ok', format: 'eml', segments: r.segments, warnings: r.warnings };
+      const refused = r as Extract<typeof r, { ok: false }>;
+      return { status: refused.status, format: refused.status === 'empty' ? 'eml' : 'unknown', message: refused.message };
+    }
     const text = new TextDecoder('utf-8').decode(bytes);
     if (text.includes('\u0000')) return { status: 'unsupported', format: 'unknown', message: 'This looks like a binary file, not text.' };
     if (e === 'drawio' || e === 'bpmn' || (e === 'xml' && /<mxfile\b|<mxGraphModel\b|<(\w+:)?definitions\b/.test(text))) {
