@@ -79,6 +79,21 @@ test('axe finds nothing on Discovery\'s first reading, each kind of card, where 
     await card.getByRole('button', { name: 'Skip' }).click();
     await expect(question).not.toHaveText(q);
   }
+  // Skipped round once, Discovery offers the questions that can wait (Discovery at size): go on, and scan theirs.
+  const canWait = discovery.getByTestId('discovery-can-wait');
+  await expect(canWait).toBeVisible();
+  await axe(page, '[data-testid="discovery-can-wait"]', 'can wait');
+  await canWait.getByRole('button', { name: /^Go on with the / }).click();
+  const later: string[] = [];
+  for (let i = 0; i < 80; i++) {
+    const q = (await question.textContent())!;
+    if (later.includes(q)) break;
+    later.push(q);
+    const kind = (await card.getAttribute('data-kind'))!;
+    if (!kinds.has(kind)) { kinds.add(kind); await axe(page, '[data-testid="discovery-card"]', `card ${kind}`); }
+    await card.getByRole('button', { name: 'Skip' }).click();
+    await expect(question).not.toHaveText(q);
+  }
   expect([...kinds].sort()).toEqual(expect.arrayContaining(['change', 'choose', 'figure', 'waits', 'ways', 'words']));
 
   await discovery.getByRole('button', { name: 'Where discovery stands' }).click();
