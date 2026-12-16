@@ -34,8 +34,11 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * the twenty-second release's own commit sets UPDATED.privacy to its date. The security page changes with it too
  * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
  * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
+ * The privacy page changes again with the meeting's transcript a call keeps in the browser until it is saved or
+ * discarded (#446, train C): its date is null until the day of the twenty-third release. Terms and security do not
+ * change with that release, so their dates stand.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '13 December 2026', terms: '11 December 2026', security: '13 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: '11 December 2026', security: '13 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -95,7 +98,7 @@ const privacy: TrustPage = {
     {
       id: 'browser', title: 'Cookies and browser storage',
       body: [
-        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, the notes of a call you have not saved yet, answers typed into "Answer several from notes" until you save or discard them, and, for a Discovery session, the numbers that measure how it went (counts and times, never its words). These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call\'s notes not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
+        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, the notes of a call you have not saved yet, a meeting\'s transcript added to a call until you save or discard it, answers typed into "Answer several from notes" until you save or discard them, and, for a Discovery session, the numbers that measure how it went (counts and times, never its words). These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser; so does what you add yourself to a call there, its notes or a transcript, unless you save or discard it. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
       ],
     },
     {
