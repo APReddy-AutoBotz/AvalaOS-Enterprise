@@ -24,14 +24,19 @@ import type { SourceLocator, SourceRef } from '../../domain/processModel/types.t
 import { emptyModel } from '../../domain/processModel/empty.ts';
 import { askFacts, readAnswer, type Passage } from '../../domain/assistant/ask.ts';
 import { answerParts } from '../../domain/docs/answeredQuestions.ts';
+import { workbook } from '../../domain/ingest/fixtures/excel/build.ts';
+import { pptx } from '../../domain/ingest/fixtures/pptx/build.ts';
+import { eml, THREAD } from '../../domain/ingest/fixtures/eml/build.ts';
+import { png, pptxWithPictures, wordWithPictures } from '../../domain/ingest/fixtures/pictures/build.ts';
+import type { RecognizedPage, ScanReader } from '../../domain/ingest/scan.ts';
 import { CASES } from './cases.ts';
 
 const pdfjs = () => import('pdfjs-dist/legacy/build/pdf.mjs') as Promise<any>;
 const root = new URL('../../', import.meta.url);
 const bytesOf = (path: string) => new Uint8Array(fs.readFileSync(new URL(path, root)));
 
-async function read(name: string, bytes: Uint8Array, sourceId: string): Promise<IngestSegment[]> {
-  const r = await parseFile({ name, bytes, sourceId }, { pdfjs });
+async function read(name: string, bytes: Uint8Array, sourceId: string, scan?: ScanReader): Promise<IngestSegment[]> {
+  const r = await parseFile({ name, bytes, sourceId }, { pdfjs, ...(scan ? { scan } : {}) });
   assert.equal(r.status, 'ok', `${name}: ${r.status !== 'ok' ? r.message : ''}`);
   return r.status === 'ok' ? r.segments : [];
 }
@@ -108,7 +113,18 @@ const BPMN = `<?xml version="1.0" encoding="UTF-8"?>
 const enc = (s: string) => new TextEncoder().encode(s);
 
 /** One made-up file per reader on next, by the name it would be added with. */
-const READERS: { reader: string; name: string; bytes: () => Uint8Array }[] = [
+/**
+ * The new readers' stand-in for what reads on the device (the scan engine): each scanned page and each picture
+ * "recognised" as made-up words, sure, so their passages are kept and labelled as read from a scan or a picture.
+ */
+const page = (n: number, paragraphs: string[]): RecognizedPage => ({ page: n, paragraphs, words: paragraphs.join(' ').split(/\s+/).map(text => ({ text, confidence: 94 })) });
+const DEVICE: ScanReader = {
+  async readPages(_bytes, wanted) { return wanted.map(n => page(n, [`Made-up scanned page ${n}: the clerk’s “three-way match” comes first.`, 'Then the AP Team Lead approves the invoice.'])); },
+  async readPictures(pics) { return pics.map(p => page(p.id, [`Made-up screenshot ${p.id}: Enter supplier invoice`, 'Supplier  Amount  Due date'])); },
+};
+const SHOT = png(800, 400);
+
+const READERS: { reader: string; name: string; bytes: () => Uint8Array; scan?: ScanReader }[] = [
   { reader: 'meeting transcript (.vtt)', name: 'call.vtt', bytes: () => bytesOf('eval/corpus/ap-invoice/sources/01-discovery-call-2026-10-06.vtt') },
   { reader: 'meeting transcript (.srt)', name: 'call.srt', bytes: () => bytesOf('eval/corpus/ap-invoice/sources/02-exceptions-deep-dive-2026-10-09.srt') },
   { reader: 'meeting transcript (.txt)', name: 'call.txt', bytes: () => bytesOf('eval/discovery/d1-expense-claims.txt') },
@@ -117,6 +133,18 @@ const READERS: { reader: string; name: string; bytes: () => Uint8Array }[] = [
   { reader: 'Word', name: 'sop.docx', bytes: () => bytesOf('eval/corpus/refunds/sources/01-SOP-CS-RF-003-customer-refunds.docx') },
   { reader: 'PDF with text', name: 'sop.pdf', bytes: () => bytesOf('domain/ingest/fixtures/text-sop.pdf') },
   { reader: 'Excel', name: 'tracker.xlsx', bytes: () => bytesOf('domain/ingest/fixtures/tracker.xlsx') },
+  { reader: 'Excel, made up as companies keep it', name: 'raci.xlsx', bytes: () => workbook([
+    { name: 'RACI', rows: [['Step', 'AP Clerk', 'AP Team Lead', 'Finance Controller'], ['Log invoice', 'R', 'A', null], ['Approve non-PO invoice', null, 'R', 'A']] },
+    { name: 'Q1 & Q2 (draft)', rows: [['Made-up note: the clerk’s “three-way match” comes first.']] },
+  ]) },
+  { reader: 'PowerPoint (#491)', name: 'deck.pptx', bytes: () => pptx([
+    { title: 'Made-up invoice process', body: ['The clerk logs the invoice.', 'The AP Team Lead approves it.'], notes: ['Say that “three-way match” comes first.'] },
+    { title: 'Exceptions', table: [['Exception', 'Who'], ['No goods receipt', 'Buyer']] },
+  ]) },
+  { reader: 'email (#505)', name: 'thread.eml', bytes: () => eml({ from: 'Made-up Clerk <clerk@example.com>', subject: 'Made-up: invoices without a goods receipt', body: THREAD }) },
+  { reader: 'scanned PDF read on the device (#517)', name: 'scanned.pdf', bytes: () => bytesOf('domain/ingest/fixtures/scanned.pdf'), scan: DEVICE },
+  { reader: 'pictures inside Word (#521)', name: 'sop.docx', bytes: () => wordWithPictures(['Made-up SOP: enter the supplier invoice.', { pic: 'shot.png' }, 'Then post it.'], { 'shot.png': SHOT }), scan: DEVICE },
+  { reader: 'pictures inside PowerPoint (#521)', name: 'deck.pptx', bytes: () => pptxWithPictures([{ title: 'Enter the invoice', body: ['As the screen shows.'], pictures: [{ pic: 'shot.png' }] }], { 'shot.png': SHOT }), scan: DEVICE },
   { reader: 'draw.io', name: 'flow.drawio', bytes: () => bytesOf('eval/corpus/refunds/sources/02-Refunds-AsIs.drawio') },
   { reader: 'BPMN', name: 'flow.bpmn', bytes: () => enc(BPMN) },
   { reader: 'Visio', name: 'flow.vsdx', bytes: () => bytesOf('domain/flowchart/fixtures/visio/cross-functional.vsdx') },
@@ -149,7 +177,7 @@ function readingOf(segments: IngestSegment[]): SourceRef[] {
 
 for (const r of READERS) {
   test(`${r.reader}: every quote a reading keeps is the passage's own words, at the place named on every screen`, async () => {
-    const segments = await read(r.name, r.bytes(), 'src-1');
+    const segments = await read(r.name, r.bytes(), 'src-1', r.scan);
     assert.ok(segments.length > 0);
     const refs = readingOf(segments);
     // Every passage with words gives its quote (a passage of one or two words gives them all).
@@ -167,7 +195,7 @@ for (const r of READERS) {
 
 test('Ask Avala: a cited passage shows its own opening words and its own place, for every reader', async () => {
   for (const r of READERS) {
-    const segments = await read(r.name, r.bytes(), 'src-1');
+    const segments = await read(r.name, r.bytes(), 'src-1', r.scan);
     const passages: Passage[] = segments.map(s => ({ sourceKey: 'src-1', sourceTitle: 'Made-up source', locator: s.locator, text: s.text }));
     // A question made of a passage's words, so the passage is among those sent.
     for (const s of segments.filter(x => /[a-z]{4,}/i.test(x.text)).slice(0, 6)) {
@@ -198,7 +226,7 @@ test('Ask Avala: a cited passage shows its own opening words and its own place, 
 
 test('an answered question keeps its quote word for word, as the documents show it, for every reader', async () => {
   for (const r of READERS) {
-    const segments = await read(r.name, r.bytes(), 'doc-1');
+    const segments = await read(r.name, r.bytes(), 'doc-1', r.scan);
     for (const s of segments.filter(x => x.text.trim()).slice(0, 8)) {
       // As Ask Avala's suggestion is kept (domain/questions/interview.ts) and as a call's answer is (meeting/review.ts).
       const flat = s.text.replace(/\s+/g, ' ').trim();
