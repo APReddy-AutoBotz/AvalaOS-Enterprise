@@ -1,4 +1,5 @@
 // Small editing controls for the Process stage.
+import { STATUS_NOTE } from '../../domain/docs/words.ts';
 import React from 'react';
 import type { FactStatus, SourceLocator, SourceRef } from '../../domain/processModel/types.ts';
 import type { QuoteInContext } from '../../domain/workspace/sources.ts';
@@ -19,11 +20,11 @@ import { cx } from '../ui.tsx';
 
 const STATUS: Record<FactStatus, { label: string; tone: string; title: string }> = {
   stated: { label: 'From sources', tone: 'bg-sky-100 text-sky-900', title: 'Said or written in a source' },
-  inferred: { label: 'Inferred', tone: 'bg-violet-100 text-violet-900', title: 'Read from the sources but not said outright; check it' },
+  inferred: { label: STATUS_NOTE.inferred!, tone: 'bg-violet-100 text-violet-900', title: 'Read from the sources but not said outright; check it' },
   'user-confirmed': { label: 'Confirmed', tone: 'bg-emerald-100 text-emerald-900', title: 'Set or confirmed by a person' },
-  assumed: { label: 'Assumption', tone: 'bg-amber-100 text-amber-900', title: 'A working assumption to confirm' },
-  typical: { label: 'Typical, not confirmed', tone: 'bg-orange-100 text-orange-900', title: 'From a typical process Avala OS offers as a start; not a fact until your people confirm it' },
-  unknown: { label: 'Unknown', tone: 'bg-slate-200/70 text-slate-700', title: 'Known to be missing' },
+  assumed: { label: STATUS_NOTE.assumed!, tone: 'bg-amber-100 text-amber-900', title: 'A working assumption to confirm' },
+  typical: { label: STATUS_NOTE.typical!, tone: 'bg-orange-100 text-orange-900', title: 'From a typical process Avala OS offers as a start; not a fact until your people confirm it' },
+  unknown: { label: STATUS_NOTE.unknown!, tone: 'bg-slate-200/70 text-slate-700', title: 'Known to be missing' },
 };
 
 export function StatusBadge({ status }: { status: FactStatus }) {

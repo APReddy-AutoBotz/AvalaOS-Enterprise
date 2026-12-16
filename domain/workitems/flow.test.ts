@@ -74,6 +74,11 @@ test('the sprint\'s cycle time: the middle value and the range of what is known,
   ]);
   assert.deepEqual(cycleLines(sprintCycleTime(SPRINT, [])), ['No finished work in this sprint has a cycle time yet.']);
   assert.equal(daysText(0.44), '0.4 days');
+  // Work done within the hour reads as such, never "0 days"; nothing at all is still 0.
+  assert.equal(daysText(0.001), 'less than 0.1 days');
+  assert.equal(daysText(0.049), 'less than 0.1 days');
+  assert.equal(daysText(0.05), '0.1 days');
+  assert.equal(daysText(0), '0 days');
 });
 
 test('burndown: by day, with work that joined and work that left; the last point is just before completion', () => {
