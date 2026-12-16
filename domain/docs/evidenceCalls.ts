@@ -6,7 +6,7 @@
 // stored for it and nothing is sent to AI. People on the call are counted by kind, never named; who saved the call is
 // the name in the title, never an email address.
 import type { ProcessModel } from '../processModel/types.ts';
-import { readCallNotesTitle, readCallSourceFacts, readCallSummary, callMinutes, type CallLine } from '../meeting/words.ts';
+import { readCallNotesTitle, readCallSourceFacts, readCallSummary, readCallTitle, callMinutes, type CallLine } from '../meeting/words.ts';
 import { answerParts } from './answeredQuestions.ts';
 import type { Cell, DocBuilder } from './tree.ts';
 
@@ -40,6 +40,10 @@ export interface CallBlock {
    */
   answered: number | null;
   left: number | null;
+  /** A call asked without notes ("Ask only"), read from History's line for its Save; its `key` is its transcript's, or empty. */
+  askedOnly?: true;
+  /** The key the meeting's transcript was kept under, when the call kept one. */
+  transcript?: string;
 }
 
 /** A call's notes: an answering session's key (`ans-N`) whose title is the call's own. */
@@ -57,8 +61,15 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
     .map(s => ({ s, t: callOf(s) }))
     .filter((x): x is { s: CallSourceRow; t: NonNullable<ReturnType<typeof callOf>> } => x.t !== null)
     .sort((a, z) => a.s.createdAt.localeCompare(z.s.createdAt) || a.s.key.localeCompare(z.s.key, undefined, { numeric: true }));
-  const keys = new Set(found.map(x => x.s.key));
   const lines = (history ?? []).map(h => readCallSummary(h.summary)).filter((l): l is CallLine => l !== null);
+  // Calls asked without notes (block 3 of the review of 12 December 2026's second pass): read from History's line,
+  // each once by its title. Their answers quote the meeting's transcript, which ties them to the call.
+  const asked = [...new Map(lines.filter(l => l.asked && readCallTitle(l.asked)).map(l => [l.asked!, l])).values()];
+  // Which call a quoted source belongs to: a call's notes are its own; a transcript the call's History line names is its.
+  const callOfKey = new Map<string, string>(found.map(x => [x.s.key, x.s.key]));
+  for (const l of lines) if (l.transcript && l.notes) { const n = found.find(x => x.s.title === l.notes); if (n) callOfKey.set(l.transcript, n.s.key); }
+  for (const l of asked) if (l.transcript) callOfKey.set(l.transcript, askedKey(l));
+  const callCount = found.length + asked.length;
 
   const answered = new Map<string, number>(), left = new Map<string, number>(), times = new Map<string, Set<string>>();
   const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
@@ -68,9 +79,10 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
   for (const q of m.openQuestions) {
     if (q.status === 'answered' && onCall(q.answeredHow)) {
       const from = answerParts(q.answer).from;
-      if (from && keys.has(from)) {
-        add(answered, from);
-        if (q.answeredAt) { const t = times.get(from) ?? new Set<string>(); t.add(q.answeredAt); times.set(from, t); }
+      const call = from ? callOfKey.get(from) : undefined;
+      if (call) {
+        add(answered, call);
+        if (q.answeredAt) { const t = times.get(call) ?? new Set<string>(); t.add(q.answeredAt); times.set(call, t); }
       } else if (q.answeredHow === 'call') rest.push({ at: q.answeredAt, kind: 'answered', onCall: true });
     } else if (q.status === 'deferred' && q.answeredAt) rest.push({ at: q.answeredAt, kind: 'left', onCall: q.answeredHow === 'call' });
   }
@@ -79,7 +91,8 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
     const byTime = r.at ? [...times].filter(([, t]) => t.has(r.at!)).map(([k]) => k) : [];
     // With only one call, what a call recorded is that call's: an answer, and since block 2 of 10 December 2026 a
     // question left with someone whose record says a call left it.
-    const key = byTime.length === 1 ? byTime[0] : r.onCall && found.length === 1 ? found[0]!.s.key : null;
+    const only = callCount === 1 ? (found[0]?.s.key ?? askedKey(asked[0]!)) : null;
+    const key = byTime.length === 1 ? byTime[0] : r.onCall && only ? only : null;
     if (key) add(r.kind === 'answered' ? answered : left, key);
     else if (r.kind === 'answered') untied++;
     else untiedLeft++;
@@ -96,7 +109,7 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
     if (needsLine.filter(x => x.s.title === title).length <= 1) return same[0] ?? null;
     return same.length && same.every(l => JSON.stringify(l) === JSON.stringify(same[0])) ? same[0]! : null;
   };
-  const calls = found.map(({ s, t }) => {
+  const calls: CallBlock[] = found.map(({ s, t }) => {
     const kept = readCallSourceFacts(s.fileName);
     const line = kept?.nothingRecorded ? null : lineFor(s.title);
     return {
@@ -106,16 +119,38 @@ export function callBlocks(m: ProcessModel, sources: readonly CallSourceRow[], h
     nothingRecorded: Boolean(kept?.nothingRecorded),
     answered: noTime(s.key) && untied ? null : answered.get(s.key) ?? 0,
     left: noTime(s.key) && untiedLeft ? null : left.get(s.key) ?? 0,
+    ...(line?.transcript ? { transcript: line.transcript } : {}),
   };
   });
+  for (const l of asked) {
+    const t = readCallTitle(l.asked!)!;
+    const k = askedKey(l);
+    const transcript = l.transcript ? sources.find(x => x.key === l.transcript) : undefined;
+    calls.push({
+      key: l.transcript ?? '', title: l.asked!, archived: Boolean(transcript?.archived), by: t.by, day: t.day, start: t.start, end: t.end, minutes: callMinutes(t.start, t.end),
+      line: l, facts: l.facts, nothingRecorded: false,
+      answered: noTime(k) && untied ? null : answered.get(k) ?? 0,
+      left: noTime(k) && untiedLeft ? null : left.get(k) ?? 0,
+      askedOnly: true, ...(l.transcript ? { transcript: l.transcript } : {}),
+    });
+  }
+  // In the order the calls were held: by day, then start; calls of the same day and start keep the order they had.
+  const dayOf = (d: string) => Date.parse(d) || 0;
+  calls.sort((a, b) => dayOf(a.day) - dayOf(b.day) || a.start.localeCompare(b.start));
   return { calls, untied };
 }
+
+/** The key a call asked without notes is counted under: its title, which no source key can be. */
+const askedKey = (l: CallLine) => `asked:${l.asked}`;
 
 /** The words of the section (for the owner). */
 export const CALLS_WORDS = {
   title: 'Calls',
   intro: (answeredSection: string) => `Each call whose notes were saved: when it was, who saved it, what was planned and who took part, and what it recorded. The answers themselves are listed under "Questions answered" (section ${answeredSection}). Times are as the person who saved the call wrote them, on their own clock. People on a call are counted by kind, never named.`,
   none: 'No call\'s notes were saved.',
+  /** Said after the intro when a call asked without notes is listed (block 3 of 12 December 2026's second pass). */
+  askedIntro: 'A call asked without notes ("Ask only") is listed from History\'s line for its Save: its notes are "None", and the meeting\'s transcript is named when one was kept.',
+  askedNotes: (transcript: string | undefined) => `None: asked without notes${transcript ? `; the meeting's transcript is kept as ${transcript}` : ''}`,
   /** Save had nothing to record in the process: the notes were kept, and no edit was written. */
   nothingRecorded: 'Nothing in the process; the notes were kept as a source',
   saveCounts: (l: CallLine) => `${plural(l.answers, 'answer')}, ${plural(l.kept, 'question')} kept open, ${l.left} left with someone, ${plural(l.wanted, 'change')} wanted kept`,
@@ -137,11 +172,13 @@ export function callsSection(b: DocBuilder, number: string, answeredSection: str
   b.section(number, CALLS_WORDS.title, 1);
   if (!calls.length) { b.paragraph(CALLS_WORDS.none); return; }
   b.paragraph(CALLS_WORDS.intro(answeredSection));
+  if (calls.some(c => c.askedOnly)) b.paragraph(CALLS_WORDS.askedIntro);
   for (const c of calls) {
     b.keyValue(c.title, [
       ['When', `${c.day}, ${c.start} to ${c.end} (${plural(c.minutes, 'minute')})`],
       ['Saved by', savedBy(c.by)],
-      ['Notes', `${c.key}${c.archived ? ', archived' : ''}`],
+      ['Notes', c.askedOnly ? `${CALLS_WORDS.askedNotes(c.transcript)}${c.archived ? ', archived' : ''}` : `${c.key}${c.archived ? ', archived' : ''}`],
+      ...(c.transcript && !c.askedOnly ? [['Meeting transcript', c.transcript] as [string, string]] : []),
       ['Planned, and who took part', c.facts ?? missing()],
       ['Recorded at Save', c.line ? CALLS_WORDS.saveCounts(c.line) : c.nothingRecorded ? CALLS_WORDS.nothingRecorded : missing()],
       ['Answered on this call, as the record stands', told(c.answered)],

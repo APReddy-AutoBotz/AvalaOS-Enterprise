@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { allowanceAtStartLine, archivedSince, archivedSinceLine, quotedKeys } from './afterTrouble.ts';
+
+const gold = () => JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+
+test('the allowance used up at a reading\'s start: the server\'s line, then that nothing was read and what still works', () => {
+  assert.equal(
+    allowanceAtStartLine('This workspace has used its AI allowance for the month.', 'January'),
+    'This workspace has used its AI allowance for the month. Nothing was read, and your sources are kept. Until it starts again on 1 January, you can still edit the process by hand and answer its questions by typing or choosing.',
+  );
+  assert.match(allowanceAtStartLine('Used up', 'May'), /^Used up\. Nothing was read/);
+});
+
+test('a reading quotes the sources its excerpts name, anywhere in the model', () => {
+  assert.deepEqual([...quotedKeys(gold())].sort(), ['call-1', 'call-2', 'call-3', 'flow', 'sop']);
+  assert.deepEqual([...quotedKeys({ steps: [{ sources: [{ sourceId: 'a' }] }] })], [], 'a source id with no excerpt is not a quote');
+});
+
+test('an archived source the reading quotes is named above the review; one it does not quote, or a source kept, is not', () => {
+  const sources = [
+    { key: 'call-1', title: 'Discovery call', archived: false },
+    { key: 'call-2', title: 'Exceptions deep dive', archived: true },
+    { key: 'doc-9', title: 'Not quoted', archived: true },
+  ];
+  assert.deepEqual(archivedSince(gold(), sources), ['Exceptions deep dive']);
+  assert.equal(archivedSinceLine(['Exceptions deep dive']), '"Exceptions deep dive" was archived after this reading. What the reading took from it is still in the changes below. Read your sources again to leave it out.');
+  assert.equal(archivedSinceLine(['A', 'B', 'C']), '"A", "B" and "C" were archived after this reading. What the reading took from them is still in the changes below. Read your sources again to leave them out.');
+  assert.equal(archivedSinceLine([]), null);
+});

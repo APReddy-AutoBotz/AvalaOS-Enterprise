@@ -1,0 +1,94 @@
+# The trial project (long day of 12 to 13 December 2026, first chat, block 4; plan
+# claude/plan-second-supabase-project-11-dec.md and the runbook claude/runbook-trial-project-12-dec.md in the owner's
+# project): a second Supabase project built from this repository's migrations, holding made-up content only, for
+# previews and for migrations tried for real before live.
+#
+# Run by hand only ("Run workflow"), from the branch whose migrations and functions it should take:
+#   status            what the trial project holds: migrations recorded against the files, counts
+#   migrate           apply every migration file it has not recorded, in file order (supabase/trial/trial.mjs)
+#   fill              the made-up content (supabase/trial/fill.sql) for the owner's own account id on the trial project
+#   deploy-functions  deploy the five functions (or one) to the trial project, never to live
+#
+# It needs the repository variable SUPABASE_TRIAL_PROJECT_REF (the trial project's reference: public, like live's) and
+# the SUPABASE_ACCESS_TOKEN secret deploying already uses. Until the variable is set it says so and does nothing.
+# Every step refuses live's reference, and trial.mjs refuses a database that was not made as the trial project.
+name: Trial project
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do on the trial project
+        type: choice
+        options: [status, migrate, fill, deploy-functions]
+        default: status
+      owner_account:
+        description: For fill only, the id of your own account on the trial project (Authentication, Users)
+        default: ''
+      function:
+        description: For deploy-functions only, one function, or all
+        type: choice
+        options: [all, journey-ai, journey-extract, journey-invite, journey-notify, journey-inquiry]
+        default: all
+
+concurrency:
+  group: trial-project
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      TRIAL_PROJECT_REF: ${{ vars.SUPABASE_TRIAL_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: The trial project is set up and is not live
+        id: ready
+        run: |
+          set -euo pipefail
+          if [ -z "$TRIAL_PROJECT_REF" ]; then
+            echo "::warning::SUPABASE_TRIAL_PROJECT_REF is not set, so nothing was done. The runbook says how to set it."
+            echo "go=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is not set."; exit 1
+          fi
+          # refusedRef in trial.mjs: a project reference, and never live's.
+          node -e "import('./supabase/trial/trial.mjs').then(m => { const why = m.refusedRef(process.env.TRIAL_PROJECT_REF); if (why) { console.log('::error::' + why); process.exit(1); } })"
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Status, migrate or fill
+        if: steps.ready.outputs.go == 'yes' && github.event.inputs.action != 'deploy-functions'
+        env:
+          ACTION: ${{ github.event.inputs.action }}
+          TRIAL_OWNER: ${{ github.event.inputs.owner_account }}
+        run: |
+          node supabase/trial/trial.mjs "$ACTION"
+          [ "$ACTION" = "status" ] || node supabase/trial/trial.mjs status
+
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.go == 'yes' && github.event.inputs.action == 'deploy-functions'
+        with:
+          version: latest
+
+      - name: Deploy the functions to the trial project
+        if: steps.ready.outputs.go == 'yes' && github.event.inputs.action == 'deploy-functions'
+        env:
+          ONLY: ${{ github.event.inputs.function }}
+        run: |
+          set -euo pipefail
+          fns="journey-ai journey-extract journey-invite journey-notify journey-inquiry"
+          if [ -n "$ONLY" ] && [ "$ONLY" != "all" ]; then fns="$ONLY"; fi
+          echo "Deploying to the trial project: $fns (from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7})"
+          for fn in $fns; do
+            supabase functions deploy "$fn" --project-ref "$TRIAL_PROJECT_REF" --no-verify-jwt --use-api --yes
+          done

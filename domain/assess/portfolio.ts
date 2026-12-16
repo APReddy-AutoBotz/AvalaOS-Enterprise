@@ -18,6 +18,8 @@ export interface PortfolioRow {
   hours: number | null;
   /** True when the hours are a calculated range, false when only an upper bound. */
   exact: boolean;
+  /** The lower end of a calculated range (`exact`), so a list writes the range the Assessment page writes. */
+  low?: number | null;
   quadrant: Quadrant | null;
   possible: Quadrant[];
   readiness: ReadinessState;
@@ -46,7 +48,7 @@ export function buildPortfolio(items: { id: string; name: string; assessment: Pr
     const months = pb.computable && pb.value!.months.best !== null ? { best: pb.value!.months.best, worst: pb.value!.months.worst } : null;
     return {
       id, name, rank: 0, lead: a.lead, verdict: a.verdict, fit: a.automationFit, ease: p.ease?.score ?? null,
-      hours: p.value.computable ? p.value.value!.hours[1] : null, exact: p.value.computable ? p.value.value!.exact : false,
+      hours: p.value.computable ? p.value.value!.hours[1] : null, low: p.value.computable ? p.value.value!.hours[0] : null, exact: p.value.computable ? p.value.value!.exact : false,
       quadrant: p.placement.placed ? p.placement.quadrant! : null, possible: p.placement.possible,
       readiness: p.readiness.state, inputsKnown: p.inputs.share, payback: months,
     } as PortfolioRow;
@@ -74,6 +76,8 @@ export interface ProcessCard {
   /** Upper end of the hours a year automation could take; null when not known. */
   hours: number | null;
   exact: boolean;
+  /** The lower end of a calculated range (`exact`), so a list writes the range the Assessment page writes. */
+  low?: number | null;
   /** Steps people do today; for work not done today, the intended steps. */
   steps: number;
   /** Work not done today (part C): the hours are what it would take by hand. */
@@ -91,7 +95,7 @@ export function processCard(a: ProcessAssessment): ProcessCard | null {
   const v = a.priority.value, c = a.counts;
   return {
     lead: a.lead, fit: a.automationFit, steps: a.assessed, intended: a.intended,
-    hours: v.computable ? v.value!.hours[1] : null, exact: v.computable ? v.value!.exact : false,
+    hours: v.computable ? v.value!.hours[1] : null, low: v.computable ? v.value!.hours[0] : null, exact: v.computable ? v.value!.exact : false,
     split: { rules: c.rpa + c.api, ai: c.ai_assist + c.agent, people: c.human },
     ...(a.coverageNarrowed?.steps ? { narrowed: a.coverageNarrowed.steps } : {}),
     ...(apiHeldText(a, 'card') ? { apiHeld: apiHeldText(a, 'card')! } : {}),
@@ -102,4 +106,17 @@ export function processCard(a: ProcessAssessment): ProcessCard | null {
 export function cardTotals(cards: (ProcessCard | null)[]): { assessed: number; hours: number } {
   const have = cards.filter((c): c is ProcessCard => c !== null);
   return { assessed: have.length, hours: have.reduce((t, c) => t + (c.hours ?? 0), 0) };
+}
+
+/**
+ * The hours a year as the Assessment page's Value writes them (valueText): a calculated range, or "Up to" its upper
+ * end. A list wrote only the upper end of a calculated range, so a card said "6,000" where the page said
+ * "4,800–6,000" (overnight plan of 13 December 2026, third chat, block 4). Null when not known.
+ */
+export function hoursFigure(h: { hours: number | null; low?: number | null; exact: boolean }): string | null {
+  if (h.hours === null) return null;
+  if (!h.exact) return `Up to ${Math.round(h.hours).toLocaleString('en')}`;
+  const fmt = (n: number) => (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(1));
+  const low = h.low ?? h.hours;
+  return Math.round(low) === Math.round(h.hours) ? fmt(low) : `${fmt(low)}–${fmt(h.hours)}`;
 }

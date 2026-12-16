@@ -27,6 +27,11 @@ export const READER_WORDS = {
   noSlideText: 'No text was found on the slides or in their notes.',
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,
+  hiddenRowsCols: (sheet: string, rows: number[], cols: string[]) => {
+    const some = <T,>(xs: T[]) => (xs.length > 6 ? `${xs.slice(0, 6).join(', ')} and ${xs.length - 6} more` : xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : `${xs[0]}`);
+    const what = [rows.length ? `${rows.length === 1 ? 'row' : 'rows'} ${some(rows)}` : '', cols.length ? `${cols.length === 1 ? 'column' : 'columns'} ${some(cols)}` : ''].filter(Boolean).join(' and ');
+    return `Sheet "${sheet}": ${what} ${rows.length + cols.length === 1 ? 'is' : 'are'} hidden in Excel, so ${rows.length + cols.length === 1 ? 'it was' : 'they were'} not read.`;
+  },
   tooManyRows: (sheet: string, rows: number, read: number) => `Sheet "${sheet}" has ${n(rows, 'row', 'rows')} with values; the first ${read.toLocaleString('en-GB')} were read and the other ${(rows - read).toLocaleString('en-GB')} were not.`,
   noSavedResult: (sheet: string, cells: string[]) => `Sheet "${sheet}": ${n(cells.length, 'cell holds a formula', 'cells hold formulas')} with no saved result (${cells.slice(0, 5).join(', ')}${cells.length > 5 ? ', …' : ''}), so ${cells.length === 1 ? 'it was' : 'they were'} not read. Open the file in Excel, save it and upload it again to read ${cells.length === 1 ? 'it' : 'them'}.`,
   notADate: (sheet: string, cells: string[]) => `Sheet "${sheet}": ${n(cells.length, 'cell is', 'cells are')} formatted as a date or time but ${cells.length === 1 ? 'holds a number' : 'hold numbers'} Excel cannot show as one (${cells.slice(0, 5).join(', ')}${cells.length > 5 ? ', …' : ''}), so ${cells.length === 1 ? 'it was' : 'they were'} read as the stored ${cells.length === 1 ? 'number' : 'numbers'}.`,
