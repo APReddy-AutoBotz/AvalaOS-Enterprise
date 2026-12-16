@@ -119,7 +119,7 @@ test('xlsx: visible rows with cell ranges; hidden sheets and uncached formulas a
   assert.deepEqual(r.segments.map(s => [s.locator.cell, s.text]), [
     ['Tracker!A1:E1', 'Vendor | Invoice no | Amount | Status | Posted'],
     ['Tracker!A2:E2', 'Shree Castings | SC/2026/0412 | 184500 | Waiting GR | FALSE'],
-    ['Tracker!A4:G4', 'Deccan Logistics | DL-7781 | 52000.5 | Posted | TRUE | note & check'],
+    ['Tracker!A4:G4', 'Deccan Logistics | DL-7781 | 52000.5 | Posted | TRUE | | note & check'],
   ]);
   assert.deepEqual(r.warnings, ['Hidden sheet "Rates" was not read.']);
   assert.ok(!r.segments.some(s => s.text.includes('secret')));
