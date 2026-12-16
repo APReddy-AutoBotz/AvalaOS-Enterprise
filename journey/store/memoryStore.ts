@@ -1058,15 +1058,17 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       workspaceOf(processId);
       return structuredClone((state.docEdits ?? {})[processId] ?? []);
     },
-    async saveDocumentEdit(processId, edit, readAt?: ReadAt) {
+    async saveDocumentEdit(processId, edit, readAt?: ReadAt, wasKey?: string) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Editing documents needs the editor or admin role.');
       if (!demo) state = { ...state, docEdits: load().docEdits ?? state.docEdits };
       state.docEdits ??= {};
-      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey);
+      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === (wasKey ?? edit.sectionKey));
       if (movedOn(readAt, was?.updatedAt ?? null)) throw changedMeanwhile();
-      if (!was || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
-      const list = (state.docEdits[processId] ?? []).filter(e => !(e.docType === edit.docType && e.sectionKey === edit.sectionKey));
+      // Renamed over another row: the database's unique key refuses it (one edit per process, document and key).
+      if (wasKey && wasKey !== edit.sectionKey && (state.docEdits[processId] ?? []).some(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey)) throw changedMeanwhile();
+      if (!was || was.sectionKey !== edit.sectionKey || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
+      const list = (state.docEdits[processId] ?? []).filter(e => e !== was);
       const at = stampNow();
       list.push({ ...structuredClone(edit), updatedBy: state.me?.email, updatedAt: at });
       state.docEdits[processId] = list;

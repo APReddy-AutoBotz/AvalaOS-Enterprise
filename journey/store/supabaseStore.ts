@@ -1017,7 +1017,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (error) fail(error);
       return (data ?? []).map((r: any): SectionEdit => ({ docType: r.doc_type, sectionKey: r.section_key, html: r.html, baseHash: r.base_hash, updatedBy: r.updated_by, updatedAt: r.updated_at }));
     },
-    async saveDocumentEdit(processId, edit, readAt) {
+    async saveDocumentEdit(processId, edit, readAt, was) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
       const me = (await db.auth.getUser()).data.user?.id;
@@ -1036,7 +1036,8 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         if (error) fail(error);
         return at;
       }
-      const { data, error } = await db.from('document_edits').update(row).eq('process_id', processId).eq('doc_type', edit.docType).eq('section_key', edit.sectionKey).eq('updated_at', readAt).select('updated_at');
+      const { data, error } = await db.from('document_edits').update(row).eq('process_id', processId).eq('doc_type', edit.docType).eq('section_key', was ?? edit.sectionKey).eq('updated_at', readAt).select('updated_at');
+      if (takenMeanwhile(error)) throw changedMeanwhile();
       if (error) fail(error);
       if (!data?.length) throw changedMeanwhile();
       return at;
