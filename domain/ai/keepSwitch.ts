@@ -40,7 +40,7 @@ export function keepStateLine(s: KeepSetting, nameOf: (id: string) => string | n
 }
 
 /**
- * The privacy page's sentence (choice 7 of the plan), prepared now and added only by the release's own commit that
- * carries the switch, with `UPDATED.privacy` set to that day. Not shown anywhere before then.
+ * The privacy page's sentence (choice 7 of the plan), in its "AI processing" section since the twenty-second release's
+ * own commit, which set `UPDATED.privacy` to that day. `domain/site/trust.ts` shows it from here, so it is written once.
  */
 export const KEEP_PRIVACY_SENTENCE = 'A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls. The documents it uploads are still read, and so is the process record its people have saved.';

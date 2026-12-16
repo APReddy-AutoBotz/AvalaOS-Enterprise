@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -16,6 +17,9 @@ import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
+import { aiFailureOf } from '../../domain/ai/unavailable.ts';
+import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
@@ -95,12 +99,20 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
   const keptOut = active.length - readable.size;
 
+  // Files waiting to be read, and whether a reading of them is under way. A drop while files are being read joins
+  // them and waits its turn: read beside the first, it took keys from the list as it stood, the same as the first's,
+  // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
+  const waiting = React.useRef<File[]>([]);
+  const reading = React.useRef(false);
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    waiting.current.push(...Array.from(files));
+    if (reading.current) return;
+    reading.current = true;
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
-    for (const file of Array.from(files)) {
+    for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
       try {
         const r = await ingestFile(store, workspaceId, file, taken);
@@ -114,6 +126,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
+    reading.current = false;
     setUploading(null);
     setNotes(out);
     if (fileInput.current) fileInput.current.value = '';
@@ -127,6 +140,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
   const pressing = React.useRef(false);
   const [readingAs, setReadingAs] = React.useState(false);
+  // What a press of "Read it as one" or its way back did, said where a screen reader reads it out; and the button that
+  // takes the press back, which gets the focus once the list is drawn again (the pressed button is gone by then).
+  const [said, setSaid] = React.useState('');
+  const focusNext = React.useRef<{ title: string; testid: string } | null>(null);
+  React.useEffect(() => {
+    const f = focusNext.current;
+    if (!f) return;
+    // Only a source kept shows these buttons; one that is still disabled (the press not yet over) waits for the next drawing.
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(`[data-testid="source-row"] [data-testid="${f.testid}"]`)].filter(b => !b.disabled);
+    const target = buttons.find(b => b.closest<HTMLElement>('[data-testid="source-row"]')?.dataset.title === f.title) ?? (buttons.length === 1 ? buttons[0] : undefined);
+    if (target) { target.focus(); focusNext.current = null; }
+  });
   const extract = async () => {
     setError(null);
     const queued = (id: string) => ({ id, status: 'queued' as const, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), model: null });
@@ -136,7 +161,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
+      // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
     }
   };
 
@@ -149,6 +175,11 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     try {
       const refused = await how(store, processId, row, sources ?? []);
       if (refused) setError(refused);
+      else {
+        const asTranscript = how === readAsTranscript;
+        setSaid(asTranscript ? `${row.title} is read as a meeting transcript now; its reading as a Word document is archived.` : `${row.title} is read as a Word document again; its reading as a transcript is archived.`);
+        focusNext.current = { title: row.title, testid: asTranscript ? 'read-as-document' : 'read-as-transcript' };
+      }
       await load();
       onSourcesChanged();
     } catch (e) { setError(troubleWords(e)); }
@@ -156,6 +187,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 
   return (
     <div className="space-y-6">
+      <p className="sr-only" role="status" data-testid="sources-said">{said}</p>
       <ErrorNote message={error} />
       {canEdit && (
         <div
@@ -174,7 +206,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
-            <label className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60]', uploading && 'pointer-events-none opacity-50')}>
+            <label data-testid="choose-files" className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] focus-within:ring-2 focus-within:ring-[#FFBC03] focus-within:ring-offset-2', uploading && 'pointer-events-none opacity-50')}>
               {uploading ? `Reading ${uploading}…` : 'Choose files'}
               <input ref={fileInput} type="file" multiple accept={ACCEPT} className="sr-only" aria-label="Upload source files" onChange={e => upload(e.target.files)} />
             </label>
@@ -211,7 +243,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
           {canEdit && keptOut > 0 && <p data-testid="kept-sources" className="border-b border-slate-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{KEPT_SOURCES_LINE}</p>}
           <ul className="divide-y divide-slate-100">
             {sources.map(s => (
-              <li key={s.id} data-testid="source-row" className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
+              <li key={s.id} data-testid="source-row" data-title={s.title} className={cx('flex flex-wrap items-center gap-3 px-4 py-3', s.archived && 'opacity-60')}>
                 {canEdit && (s.archived ? <span className="w-4" aria-hidden /> : (
                   <input type="checkbox" className="h-4 w-4 accent-[#002C4B]" aria-label={`Use ${s.title} for extraction`} checked={chosen.has(s.id)} disabled={!readable.has(s.id)}
                     onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(s.id); else n.delete(s.id); setSelected(n); }} />
@@ -229,18 +261,18 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-700" data-testid="looks-like-transcript">
                       <span>{READER_WORDS.looksLikeTranscript}</span>
                       {canEdit && <button type="button" className="font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-50"
-                        disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
+                        data-testid="read-as-transcript" aria-label={`Read it as one: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsTranscript)}>Read it as one</button>}
                     </p>
                   )}
                   {chosenTranscript(s) && canEdit && (
                     <button type="button" className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 disabled:cursor-wait disabled:opacity-50" data-testid="read-as-document"
-                      disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
+                      aria-label={`Read it as a Word document again: ${s.title}`} disabled={readingAs} onClick={() => readAs(s, readAsDocument)}>Read it as a Word document again</button>
                   )}
                 </div>
                 <span className="hidden w-28 whitespace-nowrap text-right text-sm tabular-nums text-slate-700 sm:block">{s.segmentCount} passages</span>
                 <span className="hidden w-28 text-right text-xs text-slate-500 sm:block" title={when(s.createdAt)}>{ago(s.createdAt)}</span>
                 {canEdit && <span className="w-16 text-right">{!s.archived && (
-                  <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
+                  <button type="button" aria-label={`Archive ${s.title}`} className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={async () => { try { await store.archiveSource(s.id); await load(); onSourcesChanged(); } catch (e) { setError(troubleWords(e)); } }}>Archive</button>
                 )}</span>}
               </li>
             ))}
@@ -260,8 +292,8 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
-  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
-  sources?: readonly { id: string; title: string }[];
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
+  sources?: readonly { id: string; key: string; title: string; archived: boolean }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -285,7 +317,14 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
       {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
-      {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
+      {run?.status === 'done' && run.model && (() => {
+        // A source archived after the reading read it: the review still offers what came from it, and says so.
+        const archived = archivedSinceLine(archivedSince(run.model, sources));
+        return <>
+          {archived && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="archived-since">{archived}</p>}
+          <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />
+        </>;
+      })()}
     </section>
   );
 }
@@ -328,9 +367,19 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
   const apply = async () => {
     setBusy(true);
     setError(null);
+    // A refused apply says in plain words what happened and what to do, naming the ticked line that caused it where it
+    // can; what is ticked stays ticked (domain/extract/reviewRefused.ts).
+    let draft: ProcessModel | null = null;
+    const refused = (e: unknown) => {
+      const kind = refusalKind(e);
+      const blocking = kind === 'incomplete' && draft ? blockingChanges(draft, extracted, picked, set.changes).map(c => c.label) : [];
+      setError(refusalLine(kind, { ticks: !set.first, blocking }));
+      setBusy(false);
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(processId);
+        draft = d.model;
         const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', set.first ? 'Model extracted from sources' : `Extraction: ${picked.size} change${picked.size === 1 ? '' : 's'} applied`);
@@ -338,7 +387,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { refused(e); return; }
       }
     }
   };
@@ -374,7 +423,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
                       <span>
                         <Tag tone={c.kind === 'conflict' ? 'warn' : c.kind === 'remove' ? 'danger' : 'neutral'} className="mr-1.5">{KIND_LABEL[c.kind]}</Tag>
                         <span className="font-medium text-slate-900">{c.label}</span>
-                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} Ticking records the difference as a conflict; your value stays.` : c.detail}</span>}
+                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} ${c.asks ? 'Ticking keeps your value and asks which is right.' : 'Ticking records the difference as a conflict; your value stays.'}` : c.detail}</span>}
                       </span>
                     </label>
                   </li>

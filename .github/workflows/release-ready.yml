@@ -1,0 +1,45 @@
+# The check "Release ready" (review chat's evening notes, 12 December 2026, "Next blocks", first chat, block 3): on a
+# pull request into main, what the review chat checked by hand before each release, in one summary a person reads.
+#   - the way-back branch (claude/functions-before-<which>-release) stands at main's head;
+#   - no commit message in the release carries [deploy], [call-replay, [ask-eval or [facts-replay;
+#   - the dates the release sets are set (the same rule as "Release dates set");
+#   - which of the server functions load a changed file (the import walk);
+#   - which migration files are not in supabase/recorded-migrations.txt, the list the live database recorded.
+# Read-only: it reads the repository and its branch names, with no secret, and never reaches the live database.
+# It never blocks a merge by itself: the job always passes, and what needs a look is in its summary and notices.
+# Made the way back after it ran? Re-run the job: it reads the branches again.
+# Rules: domain/site/releaseReady.ts; the script: scripts/release-ready.ts.
+name: Release ready
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  release-ready:
+    name: Release ready (read it, it never blocks)
+    # A draft pull request into main is only a Netlify preview; it runs nothing until it is marked ready.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && github.base_ref == 'main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the branches named as a way back
+        # If they cannot be read, no file: the summary then says the way back was not read, never that it is missing.
+        run: git ls-remote --heads origin 'claude/functions-before-*' > "$RUNNER_TEMP/branches.txt" || rm -f "$RUNNER_TEMP/branches.txt"
+      - name: Write the summary
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/release-ready.ts "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/branches.txt"

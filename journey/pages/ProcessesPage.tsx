@@ -14,7 +14,7 @@ import { namedOn, openOn } from '../../domain/work/home.ts';
 import { cardTotals } from '../../domain/assess/portfolio.ts';
 import { DEFAULT_SETTINGS, type AssessmentSettings } from '../../domain/assess/settings.ts';
 import { initials } from '../../domain/workitems/board.ts';
-import { loadProcessFacts, STATUS_TONE, versionRows, type LoadedFacts } from '../processFacts.ts';
+import { loadProcessFacts, loadWorkspaceFacts, STATUS_TONE, versionRows, type LoadedFacts } from '../processFacts.ts';
 import { DUTY, Figures, hrs, OpenChip, People, StatusPill, StepSplit } from '../processCard.tsx';
 import { Portfolio } from './Portfolio.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
@@ -69,7 +69,11 @@ function ProcessList({ store, nav, workspace, eyebrow }: { store: JourneyStore; 
       if (!live) return;
       setSettings(lines);
       setProcesses(list);
-      // Where each process stands, who is named, what is open and what its assessment says, read after the page shows.
+      // Where each process stands, who is named, what is open and what its assessment says, read after the page shows:
+      // every process in one read where the database has it (block 2 of 12 to 13 December 2026), else one at a time.
+      const all = list.length ? await loadWorkspaceFacts(store, workspace.id, list, lines, versions) : [];
+      if (!live) return;
+      if (all) { setFacts(Object.fromEntries(all.map(f => [f.id, f]))); return; }
       list.forEach(p => loadProcessFacts(store, p, lines, versions.get(p.id)).then(f => { if (live) setFacts(cur => ({ ...cur, [p.id]: f })); }).catch(() => {}));
     })().catch(e => { if (live) setError(troubleOf(e)); });
     store.listMembers(workspace.id).then(m => { if (live) setMembers(m); }).catch(() => {});
