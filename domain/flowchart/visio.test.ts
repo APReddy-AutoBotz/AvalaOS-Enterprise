@@ -95,9 +95,12 @@ test('the database accepts the format the browser stores: the migration lists it
     return readFileSync(new URL(found[0]!, dir), 'utf8');
   };
   const before = migration('_process_sources.sql');
-  const now = migration('_process_sources_vsdx.sql');
+  const vsdx = migration('_process_sources_vsdx.sql');
+  // The newest list: PowerPoint's (kept open for the owner, overnight plan of 12 to 13 December 2026).
+  const now = migration('_process_sources_pptx.sql');
   const list = (sql: string) => [...(/format in \(([^)]*)\)/.exec(sql)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(m => m[1]!);
   const formats: string[] = Object.keys(FORMAT_LABEL);
   assert.deepEqual(list(now).sort(), formats.sort());
-  assert.deepEqual(list(now).filter(f => f !== 'vsdx').sort(), list(before).sort());
+  assert.deepEqual(list(now).filter(f => f !== 'pptx').sort(), list(vsdx).sort());
+  assert.deepEqual(list(vsdx).filter(f => f !== 'vsdx').sort(), list(before).sort());
 });
