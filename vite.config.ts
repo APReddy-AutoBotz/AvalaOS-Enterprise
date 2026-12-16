@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { CSP_HEADER, cspHeadersFile, cspPolicy } from './domain/site/csp.ts';
 import { CSP_REPORT_PATH } from './tests/e2e/cspReports.ts';
+import { pageWeightReport, type BuiltAsset, type BuiltChunk } from './domain/site/pageWeight.ts';
 
 // The site's content security policy (domain/site/csp.ts), built from the build's own settings: written into
 // the built site as Netlify's `_headers` file, so the live site and every preview are sent it.
@@ -89,6 +90,40 @@ function ocrFiles(): Plugin {
   };
 }
 
+// What each page downloads (13 December 2026, domain/site/pageWeight.ts): the code and styles each page needs to
+// open, whether the heavy readers stay out until used, and a soft budget. Printed by the build, read in CI's log;
+// over the budget it says so as a warning and the build goes on.
+function pageWeight(): Plugin {
+  return {
+    name: 'avala-page-weight',
+    apply: 'build',
+    enforce: 'post',
+    // After the files are written, so every style sheet is in the bundle.
+    writeBundle(_options, bundle) {
+      const gz = (s: string | Uint8Array) => zlib.gzipSync(s).length;
+      const chunks: BuiltChunk[] = [];
+      const assets: BuiltAsset[] = [];
+      for (const f of Object.values(bundle)) {
+        if (f.type === 'chunk') {
+          chunks.push({
+            fileName: f.fileName, bytes: Buffer.byteLength(f.code), gzip: gz(f.code),
+            facade: f.facadeModuleId ? path.relative(__dirname, f.facadeModuleId).split(path.sep).join('/') : null,
+            isEntry: f.isEntry, imports: f.imports ?? [], dynamicImports: f.dynamicImports ?? [],
+            css: [...((f as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata?.importedCss ?? [])],
+            modules: Object.fromEntries(Object.entries(f.modules ?? {}).map(([id, m]) => [id, m?.renderedLength ?? 0])),
+          });
+        } else if (f.fileName.endsWith('.css')) {
+          const source = typeof f.source === 'string' ? f.source : Buffer.from(f.source);
+          assets.push({ fileName: f.fileName, bytes: typeof source === 'string' ? Buffer.byteLength(source) : source.length, gzip: gz(source) });
+        }
+      }
+      const { lines, warnings } = pageWeightReport(chunks, assets);
+      for (const l of lines) console.log(l);
+      for (const w of warnings) console.log(process.env.GITHUB_ACTIONS ? `::warning title=Page weight::${w}` : `Page weight: ${w}`);
+    },
+  };
+}
+
 // The site's one build: index.html is the entry; the journey, the homepage and the demo are reached from it.
 
 export default defineConfig(({ mode }) => {
@@ -105,7 +140,7 @@ export default defineConfig(({ mode }) => {
       allowedHosts: ['avalaos.com'],
       headers: { [CSP_HEADER]: cspReports ? `${policy}; report-uri ${CSP_REPORT_PATH}` : policy },
     },
-    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), ocrFiles()],
+    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), ocrFiles(), pageWeight()],
     // The build of Avala OS a kept version records beside its inputs (package 14): Netlify's commit, else "local".
     // Not a secret. It lets the Documents page say a release changed the text only when the inputs prove it.
     // The browser tests' stand-in for AI tasks (journey/store/standIns.ts) is built in only for the test build,
