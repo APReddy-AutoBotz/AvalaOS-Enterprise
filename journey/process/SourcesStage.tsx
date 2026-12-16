@@ -5,6 +5,7 @@ import React from 'react';
 import { applyChanges, notTickedLine, proposeChanges, type ChangeSet, type ProposedChange } from '../../domain/extract/rebase.ts';
 import { readingWhen, REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { failedLine, isStalled } from '../../domain/extract/failure.ts';
+import { blockingChanges, refusalKind, refusalLine } from '../../domain/extract/reviewRefused.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
 import { deepEqual, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -16,6 +17,9 @@ import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
+import { aiFailureOf } from '../../domain/ai/unavailable.ts';
+import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
@@ -95,12 +99,20 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   const chosen = new Set([...(selected ?? readable)].filter(id => readable.has(id)));
   const keptOut = active.length - readable.size;
 
+  // Files waiting to be read, and whether a reading of them is under way. A drop while files are being read joins
+  // them and waits its turn: read beside the first, it took keys from the list as it stood, the same as the first's,
+  // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
+  const waiting = React.useRef<File[]>([]);
+  const reading = React.useRef(false);
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    waiting.current.push(...Array.from(files));
+    if (reading.current) return;
+    reading.current = true;
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
-    for (const file of Array.from(files)) {
+    for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
       try {
         const r = await ingestFile(store, workspaceId, file, taken);
@@ -114,6 +126,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
         out.push({ file: file.name, message: troubleWords(e), ok: false });
       }
     }
+    reading.current = false;
     setUploading(null);
     setNotes(out);
     if (fileInput.current) fileInput.current.value = '';
@@ -148,7 +161,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
+      // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
     }
   };
 
@@ -188,7 +202,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), slides (PowerPoint), emails (saved as .eml), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
@@ -278,8 +292,8 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
-  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
-  sources?: readonly { id: string; title: string }[];
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
+  sources?: readonly { id: string; key: string; title: string; archived: boolean }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -303,7 +317,14 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
       {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
-      {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
+      {run?.status === 'done' && run.model && (() => {
+        // A source archived after the reading read it: the review still offers what came from it, and says so.
+        const archived = archivedSinceLine(archivedSince(run.model, sources));
+        return <>
+          {archived && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="archived-since">{archived}</p>}
+          <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />
+        </>;
+      })()}
     </section>
   );
 }
@@ -346,9 +367,19 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
   const apply = async () => {
     setBusy(true);
     setError(null);
+    // A refused apply says in plain words what happened and what to do, naming the ticked line that caused it where it
+    // can; what is ticked stays ticked (domain/extract/reviewRefused.ts).
+    let draft: ProcessModel | null = null;
+    const refused = (e: unknown) => {
+      const kind = refusalKind(e);
+      const blocking = kind === 'incomplete' && draft ? blockingChanges(draft, extracted, picked, set.changes).map(c => c.label) : [];
+      setError(refusalLine(kind, { ticks: !set.first, blocking }));
+      setBusy(false);
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const d = await store.startDraft(processId);
+        draft = d.model;
         const next = applyChanges(d.model, extracted, picked);
         const patch = coarsePatch(d.model, next);
         if (patch.length) await store.savePatch(d.revisionId, d.seq, patch, 'extraction', set.first ? 'Model extracted from sources' : `Extraction: ${picked.size} change${picked.size === 1 ? '' : 's'} applied`);
@@ -356,7 +387,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
         onApplied();
         return;
       } catch (e) {
-        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { setError(troubleWords(e)); setBusy(false); return; }
+        if (!(e instanceof StoreError && e.status === 409) || attempt === 1) { refused(e); return; }
       }
     }
   };
@@ -392,7 +423,7 @@ export function ChangeReview({ store, processId, extracted, finishedAt, onApplie
                       <span>
                         <Tag tone={c.kind === 'conflict' ? 'warn' : c.kind === 'remove' ? 'danger' : 'neutral'} className="mr-1.5">{KIND_LABEL[c.kind]}</Tag>
                         <span className="font-medium text-slate-900">{c.label}</span>
-                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} Ticking records the difference as a conflict; your value stays.` : c.detail}</span>}
+                        {c.detail && <span className="block text-xs text-slate-500">{c.kind === 'conflict' ? `${c.detail} ${c.asks ? 'Ticking keeps your value and asks which is right.' : 'Ticking records the difference as a conflict; your value stays.'}` : c.detail}</span>}
                       </span>
                     </label>
                   </li>
