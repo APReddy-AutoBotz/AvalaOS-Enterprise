@@ -19,8 +19,11 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { WorkItem } from '../../domain/workitems/board.ts';
+import { asCard, CARD_PAGE } from '../../domain/workitems/cards.ts';
 
 const ITEM_COLUMNS = 'id, project_id, parent_id, item_type, title, description, acceptance_criteria, status, priority, owner_id, estimate_hours, start_date, due_date, process_id, step_ids, details, updated_at, sort_order, labels, sprint_id';
+/** What a board's card reads (block 3 of 12 to 13 December 2026): every column but the description and the acceptance criteria. */
+const CARD_COLUMNS = ITEM_COLUMNS.split(', ').filter(c => c !== 'description' && c !== 'acceptance_criteria').join(', ');
 const itemFrom = (r: any): WorkItem => ({
   id: r.id, projectId: r.project_id, parentId: r.parent_id, type: r.item_type, title: r.title, description: r.description, acceptance: r.acceptance_criteria ?? [],
   status: r.status, priority: r.priority, ownerId: r.owner_id, estimateHours: r.estimate_hours === null ? null : Number(r.estimate_hours), startDate: r.start_date, dueDate: r.due_date,
@@ -40,6 +43,7 @@ const REQ_KIND = { business: 'BR', functional: 'FR', non_functional: 'NFR' } as 
 import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import { enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { resetFailure } from '../../domain/auth/reset.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
@@ -49,6 +53,8 @@ import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
+import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
+import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
@@ -108,6 +114,26 @@ const toRevision = (r: Record<string, any>): RevisionRow => ({
   id: r.id, revNo: r.rev_no ?? r.revNo, state: r.state, seq: Number(r.edit_seq ?? r.seq ?? 0), modelHash: r.model_hash ?? r.modelHash ?? null,
   basedOn: r.based_on ?? r.basedOn ?? null, createdAt: r.created_at ?? r.createdAt, updatedAt: r.updated_at ?? r.updatedAt ?? null, approvedAt: r.approved_at ?? r.approvedAt ?? null, approvedBy: r.approved_by ?? r.approvedBy ?? null,
 });
+/** Processes a page of `process_list_facts` asks for: each brings its current model, so a page stays a few megabytes. */
+const PROCESS_FACTS_PAGE = 50;
+/** One process's row of `process_list_facts`, read as the store's own reads read each part (block 2 of 12 to 13 December 2026). */
+const processListFrom = (f: ProcessListRow): ProcessListRead => {
+  const revisions = (f.revisions ?? []).map(toRevision);
+  const look = f.look;
+  return {
+    revisions, model: f.model ?? null, latestModel: f.latest_model ?? (revisions.length ? f.model ?? null : null),
+    proposalStates: (f.proposal_states ?? []).map(x => (x === 'edited' ? 'proposed' : x) as ProcessListRead['proposalStates'][number]),
+    decisions: decisionsFromEntries(f.assessment?.overrides),
+    // As getSourceLook reads its row.
+    look: look ? {
+      look: look.look && typeof look.look === 'object' && typeof (look.look as any).sources === 'string' ? look.look as any : null,
+      dismissed: Array.isArray(look.dismissed) ? look.dismissed.filter((k: unknown): k is string => typeof k === 'string') : [], version: Number(look.version),
+    } : null,
+    comments: (f.comments ?? []).map(sectionCommentFrom),
+    sources: (f.sources ?? []).map(x => ({ key: x.source_key, createdAt: x.created_at })),
+    firstEdits: (f.first_edits ?? []).map(e => ({ origin: e.origin, summary: e.summary, createdAt: e.createdAt })),
+  };
+};
 const toProcess = (p: Record<string, any>): ProcessRow => ({ id: p.id, workspaceId: p.workspace_id, name: p.name, description: p.description ?? '', updatedAt: p.updated_at, analystId: p.analyst_id ?? null, architectId: p.architect_id ?? null, approverId: p.approver_id ?? null });
 const toSource = (r: Record<string, any>): SourceRow => ({
   id: r.id, key: r.source_key, title: r.title, fileName: r.file_name ?? '', format: r.format, kind: r.kind ?? '', inferred: Boolean(r.inferred),
@@ -145,6 +171,13 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     if (error) fail(error);
     return (data as any).look;
   }
+
+  /**
+   * Models held in the page's memory by their revision's hash, for the one read (domain/store/processList.ts,
+   * `withKeptModels`): a workspace's last read's models, for the last few workspaces read. Never written to storage.
+   */
+  const held = new Map<string, Map<string, KeptModel>>();
+  const HELD_WORKSPACES = 3;
 
   /** Every row of a read, page by page (domain/store/allPages.ts): the next page after the rows received, to an empty page. */
   const allPages = <T,>(page: PageRead<T>, size?: number) => readAllPages(page, e => fail(e as Parameters<typeof fail>[0]), size);
@@ -194,11 +227,13 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (error) fail({ message: /database error|invitation/i.test(error.message) ? 'Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it.' : error.message, status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
-    async signOut() { forgetOnSignOut(); await db.auth.signOut(); },
+    async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
     async requestPasswordReset(email) {
       const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` });
-      // Only a rate limit is worth telling the person; anything else would say whether the address has an account.
-      if (error && error.status === 429) fail({ message: 'Too many requests. Wait a few minutes and try again.', status: 429 });
+      // Only too many requests and a request that reached nobody are said; any answer Supabase gave would say
+      // whether the address has an account (domain/auth/reset.ts).
+      const said = resetFailure(error);
+      if (said) fail(said);
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
@@ -565,6 +600,30 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       const by = groupBy(rows, r => r.process_id as string);
       return Object.fromEntries(Object.entries(by).map(([p, rs]) => [p, rs.map(r => ({ code: r.code, statement: r.statement, state: r.state }))]));
     },
+    async listProcessFacts(workspaceId) {
+      // Not there until the migration process_list_facts is applied: the database answers that it has no such function
+      // (PGRST202), and the lists read each process as before.
+      let missing = false;
+      let rows: any[];
+      // The models this page already holds for the workspace, as they were when the read began: a read that ends
+      // meanwhile replaces what is held, never what this read puts back.
+      const kept: KeptModels = held.get(workspaceId) ?? new Map();
+      const keptArg = keptArgument(kept);
+      try {
+        // A function returning rows answers a list, as a table does; supabase-js types an rpc's answer as one row or a list.
+        // With nothing held, `kept` is not sent, so the call is the same as before this change.
+        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId, ...(kept.size ? { kept: keptArg } : {}) }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
+          if ((e as { code?: string } | null)?.code === 'PGRST202') { missing = true; throw e; }
+          return fail(e as Parameters<typeof fail>[0]);
+        }, PROCESS_FACTS_PAGE);
+      } catch (e) { if (missing) return null; throw e; }
+      // Put back the models left out; a process whose model cannot be put back is left out of the map, so it is read alone.
+      const whole = rows.map(r => ({ id: r.id as string, row: withKeptModels(r.facts as ProcessListRow, kept) }));
+      held.delete(workspaceId);
+      held.set(workspaceId, keepFrom(whole.flatMap(w => (w.row ? [w.row] : []))));
+      while (held.size > HELD_WORKSPACES) held.delete(held.keys().next().value as string);
+      return new Map(whole.flatMap((w): [string, ProcessListRead][] => (w.row ? [[w.id, processListFrom(w.row)]] : [])));
+    },
     async listProjects(workspaceId) {
       const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
       if (error) fail(error);
@@ -581,9 +640,18 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       return data as { created: number; skipped: number };
     },
     async listWorkItems(projectId) {
-      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order');
+      // Page by page, so a board past the server's 1,000 rows a request is read whole (block 3 of 12 to 13 December 2026).
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to));
+      return rows.map(itemFrom);
+    },
+    async listBoardCards(projectId) {
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(CARD_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to), CARD_PAGE);
+      return rows.map(r => asCard(itemFrom({ ...r, description: '', acceptance_criteria: [] })));
+    },
+    async getWorkItem(itemId) {
+      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('id', itemId).maybeSingle();
       if (error) fail(error);
-      return (data ?? []).map(itemFrom);
+      return data ? itemFrom(data) : null;
     },
     async listOwnWorkItems(projectIds, userId) {
       if (!projectIds.length) return [];
@@ -733,7 +801,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (error) fail(error);
       return (data ?? []) as AuditEntry[];
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       const row: Record<string, unknown> = {};
       if (e.title !== undefined) row.title = e.title;
       if (e.description !== undefined) row.description = e.description;
@@ -746,9 +814,19 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       if (e.parentId !== undefined) row.parent_id = e.parentId;
       if (e.labels !== undefined) row.labels = e.labels;
       if (e.sprintId !== undefined) row.sprint_id = e.sprintId;
-      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+      if (!readAt) {
+        const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+        if (error) fail(error);
+        return itemFrom(data);
+      }
+      // Written only while the stamp the page read still stands (delivery_work_items_touch moves it on every update).
+      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).eq('updated_at', readAt).select(ITEM_COLUMNS);
       if (error) fail(error);
-      return itemFrom(data);
+      if (data?.length) return itemFrom(data[0]);
+      const { data: still } = await db.from('delivery_work_items').select('id, updated_at').eq('id', id).maybeSingle();
+      if (!still) throw new StoreError(409, 'Someone else removed this first.', 'GONE');
+      if (still.updated_at !== readAt) throw changedMeanwhile();
+      throw new StoreError(403, 'Changing an item needs the editor or admin role.');
     },
     async createWorkItem(projectId, n) {
       const { data: project, error: e1 } = await db.from('delivery_projects').select('workspace_id').eq('id', projectId).single();

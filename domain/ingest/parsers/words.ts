@@ -5,6 +5,8 @@
 const n = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
 
 export const READER_WORDS = {
+  // Any Office file that is not one inside (no ZIP at all). The same words as a damaged file's line (`LIMIT_WORDS.damaged`).
+  notWhole: (kind: string) => `This file is damaged or cut short, so it could not be read as ${kind}. If it opens normally, save it again and add the new copy.`,
   // Word
   trackedChanges: 'This document has tracked changes that are not accepted yet. It was read as if they were accepted: inserted and moved text is read, deleted text is not.',
   comments: (count: number) => `${n(count, 'comment', 'comments')} in the margin ${count === 1 ? 'was' : 'were'} not read.`,
@@ -18,6 +20,11 @@ export const READER_WORDS = {
   onlyPictures: 'This Word document holds pictures but no text, so nothing could be read (it may be a scan). Run OCR on it, or upload the original document.',
   // Excel
   hiddenSheet: (name: string) => `Hidden sheet "${name}" was not read.`,
+  hiddenRowsCols: (sheet: string, rows: number[], cols: string[]) => {
+    const some = <T,>(xs: T[]) => (xs.length > 6 ? `${xs.slice(0, 6).join(', ')} and ${xs.length - 6} more` : xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : `${xs[0]}`);
+    const what = [rows.length ? `${rows.length === 1 ? 'row' : 'rows'} ${some(rows)}` : '', cols.length ? `${cols.length === 1 ? 'column' : 'columns'} ${some(cols)}` : ''].filter(Boolean).join(' and ');
+    return `Sheet "${sheet}": ${what} ${rows.length + cols.length === 1 ? 'is' : 'are'} hidden in Excel, so ${rows.length + cols.length === 1 ? 'it was' : 'they were'} not read.`;
+  },
   tooManyRows: (sheet: string, rows: number, read: number) => `Sheet "${sheet}" has ${n(rows, 'row', 'rows')} with values; the first ${read.toLocaleString('en-GB')} were read and the other ${(rows - read).toLocaleString('en-GB')} were not.`,
   noSavedResult: (sheet: string, cells: string[]) => `Sheet "${sheet}": ${n(cells.length, 'cell holds a formula', 'cells hold formulas')} with no saved result (${cells.slice(0, 5).join(', ')}${cells.length > 5 ? ', …' : ''}), so ${cells.length === 1 ? 'it was' : 'they were'} not read. Open the file in Excel, save it and upload it again to read ${cells.length === 1 ? 'it' : 'them'}.`,
   notADate: (sheet: string, cells: string[]) => `Sheet "${sheet}": ${n(cells.length, 'cell is', 'cells are')} formatted as a date or time but ${cells.length === 1 ? 'holds a number' : 'hold numbers'} Excel cannot show as one (${cells.slice(0, 5).join(', ')}${cells.length > 5 ? ', …' : ''}), so ${cells.length === 1 ? 'it was' : 'they were'} read as the stored ${cells.length === 1 ? 'number' : 'numbers'}.`,
