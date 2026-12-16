@@ -8,6 +8,7 @@ import { emptyModel } from '../processModel/empty.ts';
 import { assessProcess } from '../assess/process.ts';
 import { emptyDecisions } from '../assess/decisions.ts';
 import { buildPdd } from '../docs/pdd.ts';
+import { toMarkdown } from '../docs/markdown.ts';
 import { triage } from '../questions/triage.ts';
 import { planQuestions } from '../questions/firstList.ts';
 import { firstListCounts } from '../questions/counts.ts';
@@ -300,4 +301,15 @@ test('documented as it is: a question in free words about automation is not aske
   assert.ok(triage(m, assessProcess(m)).items.some(i => i.question === 'Where should automation be applied, if at all?'));
   // A question tied to a fact is never touched by the words.
   assert.equal(asksQuestion(asked, { target: { kind: 'step', id: asked.steps[0]!.id, field: 'roleIds' }, question: 'Who does "Automate the posting"?' }), true);
+});
+
+// Found by the walk "nothing a person confirmed is missing" (13 December 2026): a process documented as it is has no
+// BRD, so its scope and every figure but the overview's four were in no document.
+test('the as-is PDD keeps the scope and every figure the record holds', () => {
+  const m = asIs(gold());
+  const pdd = toMarkdown(buildPdd(input(m)));
+  assert.match(pdd, /### 1\.4 Scope/);
+  assert.match(pdd, /Payment run \(F110\), performed by Treasury/);
+  assert.match(pdd, /\| Share of invoices against a PO \| 80 % \| The process \|/);
+  assert.match(pdd, /\| Share of paper invoices \| 10 to 15 % \| Step 2: Scan paper invoice \|/);
 });

@@ -88,7 +88,7 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose, canEdit 
           <h2 className="font-display text-lg font-semibold text-slate-900">History</h2>
           <Button ref={closeRef} variant="ghost" onClick={onClose}>Close</Button>
         </div>
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-sm">
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#002C4B]" tabIndex={0} role="region" aria-label="History: revisions and edits">
           <ErrorNote message={error} />
           {putBackDone && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-900" role="status" data-testid="put-back-done">{putBackDone}</p>}
           {!data && !error && <Spinner />}

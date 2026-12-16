@@ -25,7 +25,7 @@ import { logReason, monitorSend, watchServer } from '../../../domain/site/server
 import { commentLines, digestFacts, namedNeeds, needsDigest, type AssignedItem, type DigestProcessRow } from '../../../domain/work/digest.ts';
 import type { OpenComment } from '../../../domain/work/home.ts';
 import type { AccessLevel, Job } from '../../../domain/people/roles.ts';
-import { budgetFrom, startAnother, workspaceList } from '../../../domain/work/digestRun.ts';
+import { budgetFrom, doneEarlier, runOrder, runStateFrom, startAnother, workspaceList } from '../../../domain/work/digestRun.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SUPABASE_URL = env('SUPABASE_URL');
@@ -101,26 +101,33 @@ async function digest(): Promise<Response> {
     await sendFor(await rpc('needs_digest_input', {}), ctx, totals, () => true);
     return reply(200, { ok: true, ...totals });
   }
+  // Since migration digest_resume: where the runs are. The run starts after the workspace the last one finished and
+  // goes round, leaving out those finished today, so every workspace takes its turn and none is read twice in a
+  // morning. While it is not there, `state` is null and every run starts at the first workspace, as before.
+  const state = runStateFrom(await rpcIfThere('needs_digest_run_state', {}));
+  const order = runOrder(workspaces, state);
   // A person is started only while the run has time left; what was done is recorded at once, so the next run
   // reads what was left (the rest of a workspace and those after it) and sends nothing twice.
   const inTime = () => startAnother(startedAt, Date.now(), budgetMs);
   let done = 0;
-  for (const workspace of workspaces) {
+  for (const workspace of order) {
     if (!inTime()) break;
-    const finished = await sendFor(await rpc('needs_digest_input_for', { target_workspace: workspace }), ctx, totals, inTime);
+    const { finished, people } = await sendFor(await rpc('needs_digest_input_for', { target_workspace: workspace }), ctx, totals, inTime, doneEarlier(state, workspace));
+    if (state) await rpc('needs_digest_run_note', { target_workspace: workspace, workspace_done: finished, people });
     if (!finished) break;
     done++;
   }
-  const left = workspaces.length - done;
-  if (left > 0) console.warn('digest stopped for time', { workspaces: workspaces.length, left });
-  return reply(200, { ok: true, ...totals, workspaces: workspaces.length, left });
+  const left = order.length - done;
+  if (left > 0) console.warn('digest stopped for time', { workspaces: workspaces.length, today: order.length, left });
+  return reply(200, { ok: true, ...totals, workspaces: workspaces.length, ...(state ? { today: order.length } : {}), left });
 }
 
 /**
  * One read's emails (every workspace's, or one workspace's), then what each person has now is recorded. Stops
- * before a person once `inTime` says no, records those done, and answers false (not every person was done).
+ * before a person once `inTime` says no, records those done, and answers whether every person was done, with the
+ * people done in this run. People in `skip` were done by an earlier run this morning: left as they are.
  */
-async function sendFor(input: any, ctx: RunContext, totals: Totals, inTime: () => boolean): Promise<boolean> {
+async function sendFor(input: any, ctx: RunContext, totals: Totals, inTime: () => boolean, skip: Set<string> = new Set()): Promise<{ finished: boolean; people: string[] }> {
   const { resendKey, site, from } = ctx;
   const people: PersonRow[] = input.people ?? [];
   // The questions as My work counts them; the model and the look are not kept past this point.
@@ -130,10 +137,13 @@ async function sendFor(input: any, ctx: RunContext, totals: Totals, inTime: () =
   const seen = new Map<string, string[]>((input.seen ?? []).map((s: any) => [`${s.userId}:${s.workspaceId}`, s.keys ?? []]));
 
   const record: { userId: string; workspaceId: string; keys: string[]; sent: boolean }[] = [];
+  const doneNow: string[] = [];
   let reached = 0;
   for (const p of people) {
+    if (skip.has(String(p.userId).toLowerCase())) { reached++; continue; }
     if (!inTime()) break;
     reached++;
+    doneNow.push(p.userId);
     const mine = processes.filter(x => x.workspaceId === p.workspaceId);
     const needs = namedNeeds({ userId: p.userId, access: p.access, job: p.job, canApprove: p.canApprove }, mine);
     const assigned = assignedRows.filter(a => a.workspaceId === p.workspaceId && a.ownerId === p.userId);
@@ -164,9 +174,9 @@ async function sendFor(input: any, ctx: RunContext, totals: Totals, inTime: () =
     }
     await sleep(600); // within Resend's rate limit
   }
-  totals.people += reached;
+  totals.people += reached - people.slice(0, reached).filter(p => skip.has(String(p.userId).toLowerCase())).length;
   totals.recorded += Number(await rpc('needs_digest_record', { entries: record })) || 0;
-  return reached === people.length;
+  return { finished: reached === people.length, people: doneNow };
 }
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).

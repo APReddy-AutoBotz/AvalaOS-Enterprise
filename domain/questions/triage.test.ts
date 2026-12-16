@@ -189,3 +189,23 @@ test('the process-wide gaps ask about the process as a whole, and notes are read
   assert.match(sent, /Who owns this process as a whole\?/);
   assert.match(sent, /What is the objective of this process as a whole\?/);
 });
+
+// Found by the walk from an answer to the documents (13 December 2026): on a process whose approach is already decided,
+// "Not known, ask someone" on a step's fact stored the question as left with someone, and the choice was asked again
+// as if nobody had been asked, the stored question listed apart in words.
+test('a decided step\'s fact left with someone stays with them, asked once, and is still answered by a choice', async () => {
+  const { decideApproach } = await import('../processModel/patch.ts');
+  const { buildAnswer } = await import('./answer.ts');
+  const m = decideApproach(JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8')) as ProcessModel, { approach: 'rpa', reason: 'Made-up: one RPA platform', by: null, at: '2026-12-13T00:00:00.000Z' }).model;
+  const item = triage(m, assessProcess(m)).items.find(i => i.kind === 'choice')!;
+  assert.ok(item, 'a decided process asks a step\'s fact by a choice');
+  const left = deferQuestion(m, { questionIds: [], owner: 'Made-up SAP Basis lead', gap: { target: item.target, question: item.question } }).model;
+  const items = triage(left, assessProcess(left)).items;
+  const same = items.filter(i => i.target.kind === item.target.kind && i.target.id === item.target.id && i.target.field === item.target.field);
+  assert.equal(same.length, 1, 'asked once');
+  assert.deepEqual([same[0]!.kind, same[0]!.deferred, same[0]!.assignedTo], ['choice', true, 'Made-up SAP Basis lead']);
+  // The person it was left with answers by the choice: the fact is set and the stored question closed.
+  const answered = buildAnswer(same[0]!, left, { pick: same[0]!.choices![0]![0] })!.op(left).model;
+  assert.ok(answered.openQuestions.filter(q => same[0]!.questionIds.includes(q.id)).every(q => q.status === 'answered'));
+  assert.equal(triage(answered, assessProcess(answered)).items.some(i => i.key === same[0]!.key), false);
+});

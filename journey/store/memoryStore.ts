@@ -1,8 +1,9 @@
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
-import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry } from '../../domain/people/roles.ts';
+import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry, type AuditKind } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { findRecorded, NOT_RECORDED, type RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { documentSettingsFrom, validateBranding, type DocumentSettings } from '../../domain/docs/branding.ts';
@@ -27,9 +28,9 @@ import type { Project, WorkItem } from '../../domain/workitems/board.ts';
 import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
-import { validateModules } from '../../domain/workspace/modules.ts';
+import { planOf, validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
-import { keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { AI_PROVIDERS, keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
 import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
@@ -225,6 +226,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const all = (state.people ??= {});
     return (all[workspaceId] ??= { members: [{ userId: me.id, name: nameOf(), email: me.email, role: 'admin', job: null, canApprove: true, since: now() }], invites: [], audit: [] });
   };
+  // A line in the audit trail, as the database's triggers write it (migration audit_complete): the change, who, when.
+  const noteAudit = (workspaceId: string, kind: AuditKind, subject = '', detail = '') => {
+    peopleOf(workspaceId).audit.unshift({ id: uuid(), at: now(), kind, actor: nameOf(), subject, detail });
+  };
   const adminOf = (workspaceId: string, strict = true) => {
     peopleOf(workspaceId);
     const w = state.workspaces.find(x => x.id === workspaceId);
@@ -319,7 +324,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
       if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
+      const changed = !same(list[0]!.modules, chosen);
       for (const w of list) w.modules = [...chosen];
+      if (changed) for (const w of list) noteAudit(w.id, 'parts_changed', w.organizationName, planOf(chosen)!.label);
       save();
       return chosen;
     },
@@ -337,6 +344,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const before = (state.settings ?? []).find(x => x.workspaceId === workspaceId)?.assessment;
       state.settings = [...(state.settings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, assessment: valid, updatedBy: me.email, updatedAt: now() }];
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'assessment_changed');
       save();
     },
     async getKeepFromAi(workspaceId) {
@@ -354,6 +362,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (was !== on) {
         state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
         state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        noteAudit(workspaceId, on ? 'keep_from_ai_on' : 'keep_from_ai_off');
         save();
       }
       const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
@@ -373,6 +382,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.documentSettings = [...(state.documentSettings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, settings: valid }];
       if (!same(before?.layouts ?? {}, valid.layouts ?? {})) noteChange(workspaceId, null, 'layout');
       if (before && !same(before.branding, valid.branding)) noteChange(workspaceId, null, 'look');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'documents_changed');
       save();
     },
     async listProcesses(workspaceId) {
@@ -784,7 +794,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!m) throw new StoreError(404, 'That person is not in this workspace');
       if (leavesNoAdmin(p.members.map(x => ({ userId: x.userId, access: x.role })), userId, null)) throw new StoreError(400, 'a workspace needs at least one admin');
       p.members = p.members.filter(x => x.userId !== userId);
-      for (const i of state.workItems ?? []) if (i.ownerId === userId) i.ownerId = null;
+      // Only this workspace's work, as the server's remove_member does: a person removed from one workspace keeps the
+      // items they own in another (found by the organization's journey, 12 December 2026).
+      const boards = new Set((state.projects ?? []).filter(x => x.workspaceId === workspaceId).map(x => x.id));
+      for (const i of state.workItems ?? []) if (i.ownerId === userId && boards.has(i.projectId)) i.ownerId = null;
       for (const pr of state.processes) if (pr.workspaceId === workspaceId) { if (pr.analystId === userId) pr.analystId = null; if (pr.architectId === userId) pr.architectId = null; if (pr.approverId === userId) pr.approverId = null; }
       p.audit.unshift({ id: uuid(), at: now(), kind: 'removed', actor: nameOf(), subject: m.name, detail: '' });
       save();
@@ -798,10 +811,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!input.apiKey && (!current || current.provider !== choice.provider)) throw new StoreError(422, 'Paste the API key for this provider.');
       const hint = input.apiKey ? keyHint(validateApiKey(input.apiKey)) : current!.keyHint;
       state.ai = { ...(state.ai ?? {}), [workspaceId]: { ...choice, keyHint: hint, updatedAt: now(), lastUsedAt: null, lastTestedAt: null, lastTestOk: null } };
+      noteAudit(workspaceId, 'ai_set', AI_PROVIDERS[choice.provider].label, `model ${choice.model}${!current || hint !== current.keyHint ? ', with a new key' : ''}`);
       save();
     },
     async clearWorkspaceAi(workspaceId) {
       adminOf(workspaceId, true);
+      if (state.ai?.[workspaceId]) noteAudit(workspaceId, 'ai_cleared');
       if (state.ai) delete state.ai[workspaceId];
       save();
     },
@@ -840,7 +855,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
-      p.invites = p.invites.filter(i => i.email !== email.trim().toLowerCase());
+      const addr = email.trim().toLowerCase();
+      // As cancel_invite does: the trail records it, by the address, only when there was an invitation to cancel.
+      if (p.invites.some(i => i.email === addr)) p.audit.unshift({ id: uuid(), at: now(), kind: 'invite_cancelled', actor: nameOf(), subject: addr, detail: '' });
+      p.invites = p.invites.filter(i => i.email !== addr);
       save();
     },
     async auditLog(workspaceId) {
@@ -933,6 +951,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const v = validateApplication(input, mine, id);
       if (id && !mine.some(a => a.id === id)) throw new StoreError(404, 'Application not found.');
       const app: Application = { id: id ?? uuid(), ...v, updatedAt: now(), updatedBy: me.id };
+      const was = id ? mine.find(a => a.id === id) : undefined;
+      const seen = (a: object) => { const { id: _i, updatedAt: _u, updatedBy: _b, workspaceId: _w, ...rest } = a as Application & { workspaceId?: string }; return rest; };
+      if (!was) noteAudit(workspaceId, 'application_added', app.name);
+      else if (!same(seen(was), seen(app))) noteAudit(workspaceId, 'application_changed', app.name, was.name !== app.name ? was.name : '');
       state.applications = [...(state.applications ?? []).filter(a => a.id !== app.id), { ...app, workspaceId }];
       save();
       return app;
@@ -942,6 +964,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const a = (state.applications ?? []).find(x => x.id === id);
       if (!a) return;
       if (state.workspaces.find(x => x.id === a.workspaceId)?.role === 'viewer') throw new StoreError(403, 'Changing the applications list needs the editor or admin role.');
+      noteAudit(a.workspaceId, 'application_removed', a.name);
       state.applications = (state.applications ?? []).filter(x => x.id !== id);
       save();
     },
@@ -1088,6 +1111,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async editSectionComment(id, body) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (!c || c.authorId !== me.id) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
       if (c.body !== body) { c.body = body; c.editedAt = now(); }
       save();
@@ -1097,7 +1121,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async resolveSectionComment(id, resolved) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
-      if (!c) throw new StoreError(404, 'Comment not found.');
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (c.authorId !== me.id && workspaceOf(c.processId).w.role === 'viewer') throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
       if (resolved !== Boolean(c.resolvedAt)) { c.resolvedAt = resolved ? now() : null; c.resolvedBy = resolved ? me.id : null; }
       save();
@@ -1107,6 +1131,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async deleteSectionComment(id) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) return; // Deleted meanwhile: what the person wanted is done.
       if (!c || (c.authorId !== me.id && workspaceOf(c.processId).w.role !== 'admin')) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
       state.sectionComments = (state.sectionComments ?? []).filter(x => x.id !== id);
       save();
