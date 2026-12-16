@@ -205,3 +205,25 @@ test('the gateway accepts an image only for image tasks', () => {
   assert.equal(validateRequest({ workspaceId: ws, task: 'readFlowchart', image: `data:image/png;base64,${'A'.repeat(10_000_001)}` }, TASKS).code, 'TOO_LARGE');
   assert.equal(validateRequest({ workspaceId: ws, task: 'participants', image: img }, TASKS).code, 'INVALID_REQUEST');
 });
+
+// Found by the third chat's read-back of the maps (#478, 12 December 2026): a decision drawn with draw.io's BPMN
+// gateway (its BPMN library's diamond) was read as a step. The file is made up: a refund with an exclusive gateway,
+// a parallel split and join, and the older BPMN gateway shape.
+test('draw.io\'s BPMN gateway is read as a decision, a parallel one as parallel, as the BPMN reader reads them', async () => {
+  const file = readFileSync(new URL('./fixtures/bpmn-gateways.drawio', import.meta.url), 'utf8');
+  const g = await parseDrawio(file);
+  const node = (id: string) => g.nodes.find(n => n.id === id)!;
+  assert.deepEqual([node('decide').kind, node('decide').gatewayType], ['gateway', 'exclusive']);
+  assert.deepEqual([node('split').kind, node('split').gatewayType], ['gateway', 'parallel']);
+  assert.deepEqual([node('join').kind, node('join').gatewayType], ['gateway', 'parallel']);
+  assert.deepEqual([node('older').kind, node('older').gatewayType], ['gateway', 'exclusive']);
+  for (const id of ['check', 'pay', 'tell', 'plain']) assert.deepEqual([node(id).kind, node(id).gatewayType], ['task', undefined], id);
+  assert.deepEqual([node('start').kind, node('end').kind], ['start', 'end']);
+  // The decision's passage says so, with its two ways out, as a rhombus's does.
+  const seg = graphToSegments(g, 'flow-1').find(s => s.locator?.shapeId === 'decide')!;
+  assert.equal(seg.text, 'Within 30 days?\nDecision.\nNext: Yes → Decision; No → Made-up: refuse the refund.');
+  assert.equal(seg.kind, 'heading');
+  // A plain rhombus keeps no gateway type, as before.
+  const rhombus = await parseDrawio(file.replace('shape=mxgraph.bpmn.gateway2;gwType=exclusive;', 'rhombus;'));
+  assert.deepEqual([rhombus.nodes.find(n => n.id === 'decide')!.kind, rhombus.nodes.find(n => n.id === 'decide')!.gatewayType], ['gateway', undefined]);
+});

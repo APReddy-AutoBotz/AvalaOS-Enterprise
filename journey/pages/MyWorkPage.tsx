@@ -20,7 +20,7 @@ import type { StageId } from '../../domain/workspace/route.ts';
 import { Button, CARD, cx, EmptyState, ErrorNote, troubleOf, PageHead, Spinner, Tag, TypeGlyph } from '../ui.tsx';
 import { has, stagesFor } from '../../domain/workspace/modules.ts';
 import { openGaps } from '../process/openGaps.ts';
-import { loadProcessFacts, versionRows, type LoadedFacts } from '../processFacts.ts';
+import { loadProcessFacts, loadWorkspaceFacts, versionRows, type LoadedFacts } from '../processFacts.ts';
 import { cardLine, DUTY, Figures, hrs, People, Pill, StatusPill } from '../processCard.tsx';
 import { SetNameLine } from './YourName.tsx';
 
@@ -62,7 +62,9 @@ export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneySt
         // The person's own board items only (round 3 of 11 to 12 December 2026), where it read every item of every board.
         const items = userId ? await store.listOwnWorkItems(projects.map(p => p.id), userId) : [];
         const versions = assess ? await versionRows(store, workspace.id) : new Map();
-        const facts = await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
+        // Every process in one read where the database has it (block 2 of 12 to 13 December 2026), else one at a time.
+        const facts = !processes.length ? [] : (await loadWorkspaceFacts(store, workspace.id, processes, settings, versions))
+          ?? await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
         if (live) setData({ facts, items, names: new Map(members.map(m => [m.userId, m.name])) });
       } catch (e) { if (live) setError(troubleOf(e)); }
     })();
