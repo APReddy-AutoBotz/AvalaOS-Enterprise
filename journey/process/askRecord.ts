@@ -18,8 +18,10 @@ export async function loadAskRecord(store: JourneyStore, p: { processId: string;
     store.listRequirements(processId).catch(() => []), store.listProjects(workspaceId).catch(() => []), store.listMembers(workspaceId).catch(() => []),
   ]);
   const items = (await Promise.all(projects.map(x => store.listWorkItems(x.id).catch(() => [])))).flat().filter(i => i.processId === processId);
-  // With the workspace keeping a person's own words away from the AI, their sources are not among the passages (#383).
-  const read = await sourcesToRead(store, workspaceId, sources);
+  // An archived source is not read, as no reading, look or brief reads one (second chat, 16 December 2026: Ask
+  // Avala alone read and cited them). With the workspace keeping a person's own words away from the AI, their
+  // sources are not among the passages either (#383).
+  const read = await sourcesToRead(store, workspaceId, sources.filter(s => !s.archived));
   const passages: Passage[] = (await Promise.all(read.map(async s => (await store.getSourceSegments(s.id).catch(() => []))
     .map(seg => ({ sourceKey: s.key, sourceTitle: s.title, locator: seg.locator, text: seg.text }))))).flat();
   const name = (id: string | null) => (id ? members.find(m => m.userId === id)?.name ?? null : null);

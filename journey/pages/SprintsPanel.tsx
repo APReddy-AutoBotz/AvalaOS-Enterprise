@@ -46,6 +46,12 @@ export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const { open } = sprintSummary(sprint, items);
+  // Escape closes it, as the Sprints dialog does (found by the keyboard test of 12 December 2026); not while completing.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/25 px-4 py-24" onClick={onClose}>
       <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Complete ${sprint.name}`} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="complete-sprint">

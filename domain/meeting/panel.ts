@@ -52,6 +52,8 @@ export const unread = (s: CallState): CallNote[] => s.notes.filter(n => !s.read.
  * a minute has passed since the last reading (unless the analyst pressed "Read now").
  */
 export function readingDue(s: CallState, now: string, manual = false, waiting?: { list: BriefItem[]; triage: Triage }): boolean {
+  // "Ask only": there are no notes to read during the call.
+  if (s.askOnly) return false;
   if (!roomDuringCall(s.use, CALLS_A_READING, s.minutes)) return false;
   if (waiting && catchUpAllowed(s, now) && panelLine(s, waiting.list, waiting.triage, now) === 'checking') return true;
   if (!unread(s).length) return false;
@@ -212,7 +214,11 @@ export function noteOf(notes: CallNote[], excerpt: string): CallNote | undefined
   return e ? notes.find(n => norm(n.text).includes(e)) : undefined;
 }
 
-function mergeFound(s: CallState, items: TriageItem[], ids: Map<string, string>, data: unknown, notes: CallNote[], model: ProcessModel, at: string): Found[] {
+/**
+ * The answers a reading found, joined to those the call holds, each quoting the line of `notes` it came from (the
+ * call's notes, or the transcript's lines, `transcriptNotes`).
+ */
+export function mergeFound(s: CallState, items: TriageItem[], ids: Map<string, string>, data: unknown, notes: CallNote[], model: ProcessModel, at: string): Found[] {
   const findings = ((data as { answers?: NoteFinding[] } | null)?.answers) ?? [];
   const found = [...s.found];
   for (const p of proposalsFrom(model, items, ids, findings)) {
@@ -322,7 +328,7 @@ function readyToSuggest(s: CallState, card: Card, owner: QOwner, t: Triage): boo
  * Whether the next question waits for its notes to be read: not when readings cannot run, not once the cap stops the
  * minute readings, nor after a reading's answer call failed.
  */
-const gateOn = (s: CallState, readings: Readings): boolean => readings === 'ok' && !capReachedDuringCall(s.use, s.minutes) && !s.lastFailed;
+const gateOn = (s: CallState, readings: Readings): boolean => readings === 'ok' && !s.askOnly && !capReachedDuringCall(s.use, s.minutes) && !s.lastFailed;
 
 /** The suggestion with its inferred answer, when the notes give one only by inference. */
 function withConfirm(s: CallState, sug: Suggestion, t: Triage): Suggestion {
@@ -379,6 +385,8 @@ export function nextQuestion(s: CallState, list: BriefItem[], t: Triage, now: st
 export function panelLine(s: CallState, list: BriefItem[], t: Triage, now: string, readings: Readings = 'ok'): 'allowance' | 'noAi' | 'kept' | 'capped' | 'failed' | 'checking' | null {
   // "allowance": CALL_WORDS.allowanceUsed; "noAi": CALL_WORDS.noAiDemo (only the demo has no AI); "kept": the workspace
   // keeps notes away from the AI, CALL_WORDS.keptPanel (night of 11 to 12 December 2026, block 1). All: the list's order.
+  // "Ask only": the list's order, by the analyst's own choice; the panel needs no line for it.
+  if (s.askOnly) return null;
   if (readings !== 'ok') return readings;
   if (capReachedDuringCall(s.use, s.minutes)) return 'capped';
   if (s.lastFailed) return 'failed';
@@ -462,15 +470,7 @@ export function applyEndNotice(s: CallState, prep: { notes: CallNote[]; notice: 
  * "Read the other N" (readiness plan 5.4): the next at most 60 of the rest, in the same order, within the cap.
  */
 export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: BriefItem[]; triage: Triage }, skip: ReadonlySet<string> = new Set()): EndPrep {
-  const t = ctx.triage;
-  const all: TriageItem[] = [];
-  const keys = new Set<string>();
-  const push = (it: TriageItem | null) => { if (it && !keys.has(it.key) && !isStated(s, it.key) && !skip.has(it.key)) { keys.add(it.key); all.push(it); } };
-  const byKey = (k: string) => ctx.list.find(x => x.card.key === k);
-  for (const k of [...s.asked].reverse()) { const x = byKey(k); if (x) push(readingItemFor(x.card, x.owner, t)); const r = s.raised.find(y => y.card.key === k); if (r) push(readingItemFor(r.card, r.owner, t)); }
-  for (const x of ctx.list) push(readingItemFor(x.card, x.owner, t));
-  for (const r of s.raised.filter(y => y.state !== 'answered')) push(readingItemFor(r.card, r.owner, t));
-  for (const it of [...t.items].filter(y => !y.deferred).sort((a, b) => (a.group === 'decides' ? 0 : 1) - (b.group === 'decides' ? 0 : 1))) push(plainItem(it));
+  const all = endQuestions(s, ctx, skip);
   const cap = READING_LIMITS.endBatch * READING_LIMITS.endBatches;
   const picked = all.slice(0, cap);
   const text = s.notes.map(n => flat(n.text)).join('\n\n');
@@ -481,6 +481,24 @@ export function prepareEnd(s: CallState, ctx: { model: ProcessModel; list: Brief
     batches.push({ items, ...notesSegments(ctx.model, items, text) });
   }
   return { batches, total: all.length, read: batches.reduce((n, b) => n + b.items.length, 0) };
+}
+
+/**
+ * Every open question to read at the end, the most decisive first: those asked and not answered (the latest asked
+ * first), the list, the questions raised from the notes, the analyst's own, then every other open question in the
+ * record. None the notes already state, none in `skip`. Shared by the end reading and the transcript's.
+ */
+export function endQuestions(s: CallState, ctx: { list: BriefItem[]; triage: Triage }, skip: ReadonlySet<string> = new Set()): TriageItem[] {
+  const t = ctx.triage;
+  const all: TriageItem[] = [];
+  const keys = new Set<string>();
+  const push = (it: TriageItem | null) => { if (it && !keys.has(it.key) && !isStated(s, it.key) && !skip.has(it.key)) { keys.add(it.key); all.push(it); } };
+  const byKey = (k: string) => ctx.list.find(x => x.card.key === k);
+  for (const k of [...s.asked].reverse()) { const x = byKey(k); if (x) push(readingItemFor(x.card, x.owner, t)); const r = s.raised.find(y => y.card.key === k); if (r) push(readingItemFor(r.card, r.owner, t)); }
+  for (const x of ctx.list) push(readingItemFor(x.card, x.owner, t));
+  for (const r of s.raised.filter(y => y.state !== 'answered')) push(readingItemFor(r.card, r.owner, t));
+  for (const it of [...t.items].filter(y => !y.deferred).sort((a, b) => (a.group === 'decides' ? 0 : 1) - (b.group === 'decides' ? 0 : 1))) push(plainItem(it));
+  return all;
 }
 
 /** The questions an end reading read, by key: skipped by the next "Read the other N". */
