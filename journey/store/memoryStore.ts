@@ -14,7 +14,8 @@ import { DEFAULT_SETTINGS, settingsFrom, validateSettings, type AssessmentSettin
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { hashModel } from '../../domain/processModel/hash.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
-import { applyPatch } from '../../domain/processModel/jsonPatch.ts';
+import { applyPatch, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { validateModel, errorsOf } from '../../domain/processModel/validate.ts';
 import { StoreError, type WorkspaceAi, type Draft, type EditRow, type JourneyStore, type Me, type Person, type Invite, type RoleChoice, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
@@ -55,7 +56,8 @@ interface State {
   workspaces: Workspace[];
   processes: ProcessRow[];
   revisions: StoredRevision[];
-  edits: (EditRow & { processId: string })[];
+  /** `patch` kept with each edit since the put-back from History (night plan 3 of 13 December 2026), as the database keeps it. */
+  edits: (EditRow & { processId: string; patch?: JsonPatchOp[] })[];
   sources: (SourceRow & { processId: string; segments: IngestSegment[] })[];
   assessments?: { processId: string; revisionId: string; decisions: Decisions; result: unknown; /** When the row was last written, as the database stamps it (block 1 of 10 December). */ updatedAt?: string }[];
   requirements?: Record<string, StoredRequirement[]>;
@@ -413,6 +415,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       return state.revisions.filter(r => r.processId === processId).sort((a, b) => b.revNo - a.revNo).map(strip);
     },
     async getModel(revisionId) { requireMe(); return state.revisions.find(r => r.id === revisionId)?.model ?? null; },
+    async modelBefore(revisionId, seq) {
+      requireMe();
+      readDraftsAgain();
+      const rev = state.revisions.find(r => r.id === revisionId);
+      if (!rev) return null;
+      const base = rev.basedOn ? state.revisions.find(r => r.id === rev.basedOn)?.model : emptyModel(state.processes.find(p => p.id === rev.processId)?.name ?? '');
+      if (!base) return null;
+      return stateBefore(base, state.edits.filter(e => e.revisionId === revisionId).map(e => ({ seq: e.seq, patch: e.patch ?? null })), seq);
+    },
     async startDraft(processId) {
       requireMe();
       // What another tab saved counts, as on the server: the drafts are read again first (two people, readiness 1.4).
@@ -447,7 +458,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       rev.model = next;
       rev.seq += 1;
       rev.modelHash = hashModel(next);
-      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length });
+      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length, patch });
       // As the database does: an edit moves the draft's own time; the process row's moves when the process itself changes.
       rev.updatedAt = now();
       save();
@@ -1311,7 +1322,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       return {
         revisions: await this.listRevisions(processId),
-        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, ...e }) => e),
+        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, patch: _patch, ...e }) => e),
       };
     },
   };
