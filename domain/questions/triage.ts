@@ -220,8 +220,14 @@ export function triage(m: ProcessModel, a: ProcessAssessment): Triage {
       seen.add(q.key);
       const target: ElementTarget = q.target.kind === 'trait' ? { kind: 'step', id: q.target.stepId, field: `traits.${q.target.trait}` } : { kind: 'system', id: q.target.systemId, field: 'uiStable' };
       const n = a.steps.filter(x => x.decided?.status === 'unknown' && x.decided.questions.some(y => y.key === q.key)).length;
-      asked.push({ key: `decided:${q.key}`, question: q.question, target, questionIds: [], kind: 'choice', choices: choicesFor(q.target.kind === 'trait' ? q.target.trait : 'uiStable'),
-        assignedTo: null, deferred: false, group: 'decides', owner: q.target.kind === 'screens' ? 'it' : 'business', uses: n,
+      // A question already stored for the same fact (left with someone with "Not known, ask someone", or asked by a
+      // person) is this choice: it takes it over, so the fact is asked once and stays with whoever it was left with.
+      // Before, the stored question was listed apart and the choice asked again as if nobody had been asked (found by
+      // the walk from an answer to the documents, 13 December 2026).
+      const mine = stored.filter(x => x.target.kind === target.kind && x.target.id === target.id && x.target.field === target.field);
+      for (const x of mine) { const at = asked.findIndex(i => i.key === x.id); if (at >= 0) asked.splice(at, 1); }
+      asked.push({ key: `decided:${q.key}`, question: q.question, target, questionIds: mine.map(x => x.id), kind: 'choice', choices: choicesFor(q.target.kind === 'trait' ? q.target.trait : 'uiStable'),
+        assignedTo: mine.find(x => x.owner)?.owner ?? null, deferred: mine.length > 0 && mine.every(x => x.status === 'deferred'), group: 'decides', owner: q.target.kind === 'screens' ? 'it' : 'business', uses: n,
         affects: [`Settles whether ${label} can do ${n} ${n === 1 ? 'step' : 'steps'}`] });
     }
   }

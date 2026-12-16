@@ -86,7 +86,7 @@ export function AskPanel({ store, workspaceId, subject, about, stages = STAGE_OR
       const answer = readAnswer(r.data, facts);
       setTurns(t => t.map((x, i) => (i === t.length - 1 ? { ...x, answer, recorded: r.recorded } : x)));
     } catch (x) {
-      const line = askFailure(troubleWords(x));
+      const line = askFailure(troubleWords(x), typeof (x as { code?: unknown })?.code === 'string' ? (x as { code: string }).code : undefined);
       setTurns(t => t.map((y, i) => (i === t.length - 1 ? { ...y, error: line } : y)));
       // The question goes back into the box, unless something else has been typed there since (overnight plan of
       // 9 December 2026: what the person typed stays in the box).

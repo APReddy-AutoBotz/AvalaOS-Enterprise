@@ -138,8 +138,9 @@ test('Excel, dates and times: shown as the cell’s format shows them, from the 
       { ref: 'A1', text: 'Received' }, { ref: 'B1', number: 46357, style: 1 }, { ref: 'C1', number: 46357.395833333336, style: 2 },
       { ref: 'D1', number: 0.125, style: 3 }, { ref: 'E1', number: 0.6875, style: 4 }, { ref: 'F1', number: 1.5, style: 5 }, { ref: 'G1', number: 45000 },
     ] }] }));
-  // 46357 is 1 December 2026; a percentage and a plain number stay as stored.
-  assert.equal(r1.segments[0].text, 'Received | 2026-12-01 | 2026-12-01 09:30 | 0.125 | 16:30 | 36:00 | 45000');
+  // 46357 is 1 December 2026; a plain number stays as stored. A percentage reads as Excel shows it, "12.50%", since
+  // 13 December 2026 (#527: a tolerance of 2% read "0.02"); before, it stayed as stored.
+  assert.equal(r1.segments[0].text, 'Received | 2026-12-01 | 2026-12-01 09:30 | 12.50% | 16:30 | 36:00 | 45000');
   const in1904 = await ok('mac.xlsx', xlsx({ date1904: true, cellXfs: [0, 14], sheets: [{ name: 'Log', cells: [{ ref: 'A1', number: 44895, style: 1 }] }] }));
   assert.equal(in1904.segments[0].text, '2026-12-01', 'a workbook from the 1904 date system counts from 1 January 1904');
   assert.equal(excelDate(1, 'date'), '1900-01-01');
