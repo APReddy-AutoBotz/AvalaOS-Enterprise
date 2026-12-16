@@ -17,6 +17,9 @@ import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
+import { aiFailureOf } from '../../domain/ai/unavailable.ts';
+import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
@@ -158,7 +161,8 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       setRun(queued(runId));
     } catch (e) {
       const under = runUnderWay(e);
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(troubleWords(e));
+      // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
+      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
     }
   };
 
@@ -288,8 +292,8 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
-  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`). */
-  sources?: readonly { id: string; title: string }[];
+  /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
+  sources?: readonly { id: string; key: string; title: string; archived: boolean }[];
 }) {
   const running = run && run.status !== 'done' && run.status !== 'failed';
   return (
@@ -313,7 +317,14 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
       {running && <p role="status" className="text-sm text-slate-600">{STATUS_TEXT[run!.status]} This takes a few minutes; you can leave this page and come back.</p>}
       {running && following && <p className="text-sm text-slate-600" data-testid="reading-under-way">{IN_PROGRESS_LINE}</p>}
       {run?.status === 'failed' && <><ErrorNote message={failedLine(run.error)} /><ReadSoFarNote readSoFar={run.readSoFar} sources={sources} /></>}
-      {run?.status === 'done' && run.model && <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />}
+      {run?.status === 'done' && run.model && (() => {
+        // A source archived after the reading read it: the review still offers what came from it, and says so.
+        const archived = archivedSinceLine(archivedSince(run.model, sources));
+        return <>
+          {archived && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="archived-since">{archived}</p>}
+          <ChangeReview store={store} processId={processId} extracted={run.model} finishedAt={run.updatedAt} onApplied={onApplied} />
+        </>;
+      })()}
     </section>
   );
 }
