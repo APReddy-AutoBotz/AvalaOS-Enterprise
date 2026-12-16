@@ -84,8 +84,8 @@ begin
     (ws, pa, 'call-1', 'Made-up call', 'call.vtt', 'vtt', 'Meeting transcript', '[{"id":"call-1:1","text":"Made up."}]', false, '[]', 10, e_u, t0 + interval '1 minute');
 
   -- 1. Who may call it: signed-in people, never visitors.
-  if not has_function_privilege('authenticated', 'public.process_list_facts(uuid)', 'execute') then raise exception 'TEST FAIL 1a: signed-in people cannot call it'; end if;
-  if has_function_privilege('anon', 'public.process_list_facts(uuid)', 'execute') then raise exception 'TEST FAIL 1b: visitors can call it'; end if;
+  if not has_function_privilege('authenticated', 'public.process_list_facts(uuid, jsonb)', 'execute') then raise exception 'TEST FAIL 1a: signed-in people cannot call it'; end if;
+  if has_function_privilege('anon', 'public.process_list_facts(uuid, jsonb)', 'execute') then raise exception 'TEST FAIL 1b: visitors can call it'; end if;
   passed := passed + 1;
 
   -- 2. One row a process of the workspace, the archived one left out as listProcesses leaves it out, in the order of
@@ -114,6 +114,12 @@ begin
     if rec.facts -> 'model' is distinct from coalesce(want, 'null'::jsonb) then raise exception 'TEST FAIL 3b (%): the current model', rec.id; end if;
     want := case when latest is distinct from cur then (select model from public.process_model_revisions where id = latest) end;
     if rec.facts -> 'latest_model' is distinct from coalesce(want, 'null'::jsonb) then raise exception 'TEST FAIL 3c (%): the latest model %', rec.id, rec.facts -> 'latest_model'; end if;
+    -- Which revisions those are, and nothing left out when the browser holds nothing.
+    if rec.facts -> 'model_revision' is distinct from coalesce(to_jsonb(cur), 'null'::jsonb)
+       or rec.facts -> 'latest_revision' is distinct from coalesce(case when latest is distinct from cur then to_jsonb(latest) end, 'null'::jsonb) then
+      raise exception 'TEST FAIL 3q (%): the revisions named % and %', rec.id, rec.facts -> 'model_revision', rec.facts -> 'latest_revision';
+    end if;
+    if rec.facts -> 'model_kept' <> 'false'::jsonb or rec.facts -> 'latest_kept' <> 'false'::jsonb then raise exception 'TEST FAIL 3r (%): a model left out unasked', rec.id; end if;
     want := (select coalesce(json_agg(t.state), '[]')::jsonb from (select derivation_key, state, sort_order from public.work_item_proposals where process_id = rec.id and derivation_key is not null order by sort_order) t);
     if rec.facts -> 'proposal_states' is distinct from want then raise exception 'TEST FAIL 3d (%): proposals % against %', rec.id, rec.facts -> 'proposal_states', want; end if;
     want := (select to_jsonb(t) from (select overrides from public.assessments where process_id = rec.id order by updated_at desc limit 1) t);
@@ -181,6 +187,40 @@ begin
   execute 'set local role authenticated';
   if (select array_agg(id) from (select id from public.process_list_facts(ws) order by id offset 0 limit 2) a) || (select array_agg(id) from (select id from public.process_list_facts(ws) order by id offset 2 limit 2) b)
      is distinct from (select array_agg(id order by id) from public.process_list_facts(ws)) then raise exception 'TEST FAIL 6: pages missed or repeated a row'; end if;
+  execute 'reset role';
+  passed := passed + 1;
+
+  -- 7. Models kept in the browser by their hash: a model is left out only when the browser names its revision with the
+  -- same hash; with another hash, with no hash on the revision, or with nothing held, it is sent; nothing else changes.
+  perform set_config('request.jwt.claims', as_e, true);
+  execute 'set local role authenticated';
+  -- B's approved model held with its hash: left out, and said so.
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(rb1, 'hb')) where id = pb;
+  if got -> 'model' <> 'null'::jsonb or got -> 'model_kept' <> 'true'::jsonb or got ->> 'model_revision' <> rb1::text then raise exception 'TEST FAIL 7a: B held %', got; end if;
+  -- Held with another hash (the model changed since): sent.
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(rb1, 'h-old')) where id = pb;
+  if got -> 'model' -> 'meta' ->> 'name' is distinct from 'B1' or got -> 'model_kept' <> 'false'::jsonb then raise exception 'TEST FAIL 7b: B held with another hash %', got; end if;
+  -- A's working draft has no hash: sent whatever the browser says, as is A's latest (the same revision).
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(ra3, 'h3', ra2, 'h2')) where id = pa;
+  if got -> 'model' -> 'meta' ->> 'name' is distinct from 'A3' or got -> 'model_kept' <> 'false'::jsonb then raise exception 'TEST FAIL 7c: A''s draft with no hash %', got; end if;
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(ra3, null)) where id = pa;
+  if got -> 'model' -> 'meta' ->> 'name' is distinct from 'A3' then raise exception 'TEST FAIL 7d: A''s draft held as null %', got; end if;
+  -- D's latest model, the Portfolio's, held with its hash: left out, and said so; with no current model.
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(rd1, 'hd')) where id = pd;
+  if got -> 'latest_model' <> 'null'::jsonb or got -> 'latest_kept' <> 'true'::jsonb or got ->> 'latest_revision' <> rd1::text or got -> 'model_revision' <> 'null'::jsonb then raise exception 'TEST FAIL 7e: D held %', got; end if;
+  -- Held for another process's revision: nothing changes for this one.
+  select facts into got from public.process_list_facts(ws, jsonb_build_object(rd1, 'hb')) where id = pb;
+  if got -> 'model' -> 'meta' ->> 'name' is distinct from 'B1' then raise exception 'TEST FAIL 7f: B left out for another''s hash %', got; end if;
+  -- Every hash held at once: every row is the same as with nothing held, but for the models left out; and null holds nothing.
+  f := (select jsonb_object_agg(r.id, r.model_hash) from public.process_model_revisions r where r.workspace_id = ws and r.model_hash is not null);
+  for rec in select a.id, a.facts as held, b.facts as plain from public.process_list_facts(ws, f) a join public.process_list_facts(ws) b using (id) loop
+    if rec.held - 'model' - 'latest_model' - 'model_kept' - 'latest_kept' is distinct from rec.plain - 'model' - 'latest_model' - 'model_kept' - 'latest_kept' then
+      raise exception 'TEST FAIL 7g (%): more than the models changed', rec.id;
+    end if;
+    if (rec.held -> 'model' = 'null'::jsonb) <> (rec.held -> 'model_kept' = 'true'::jsonb or rec.plain -> 'model' = 'null'::jsonb) then raise exception 'TEST FAIL 7h (%): model_kept says otherwise', rec.id; end if;
+  end loop;
+  if (select count(*) from public.process_list_facts(ws, f) where facts -> 'model_kept' = 'true'::jsonb or facts -> 'latest_kept' = 'true'::jsonb) <> 2 then raise exception 'TEST FAIL 7i: B and D are not the two left out'; end if;
+  if (select jsonb_agg(facts order by id) from public.process_list_facts(ws, null)) is distinct from (select jsonb_agg(facts order by id) from public.process_list_facts(ws)) then raise exception 'TEST FAIL 7j: null holds something'; end if;
   execute 'reset role';
   passed := passed + 1;
 

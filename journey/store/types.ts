@@ -449,9 +449,22 @@ export interface JourneyStore {
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;
+  /**
+   * A board's cards (block 3 of 12 to 13 December 2026): its items in `listWorkItems`'s order, each without its
+   * description and acceptance criteria ('' and []), which only an item's panel shows. Read in pages.
+   */
+  listBoardCards(projectId: string): Promise<WorkItem[]>;
+  /** One item whole, for its panel; null when it is gone or not visible. */
+  getWorkItem(itemId: string): Promise<WorkItem | null>;
   /** A person's own items on the given boards, as `listWorkItems` gives them (round 3: My work read every item). */
   listOwnWorkItems(projectIds: string[], userId: string): Promise<WorkItem[]>;
-  updateWorkItem(id: string, edit: WorkItemEdit): Promise<WorkItem>;
+  /**
+   * Writes the fields `edit` names. With `readAt`, the item's stamp as the page read it (the database keeps one on every
+   * item, `delivery_work_items_touch`), the write happens only while the stamp still matches: when someone changed the
+   * item first it is refused as CHANGED_MEANWHILE (409), and GONE when it was deleted (two people at once, review of the
+   * late evening of 12 December 2026). Without it, as before.
+   */
+  updateWorkItem(id: string, edit: WorkItemEdit, readAt?: string | null): Promise<WorkItem>;
   /** An item a person adds by hand (checked by validateNewItem); editors and admins. */
   createWorkItem(projectId: string, item: ReturnType<typeof validateNewItem>): Promise<WorkItem>;
   /** Deletes an item for good; the items directly under it stay, without a parent. Editors and admins. */

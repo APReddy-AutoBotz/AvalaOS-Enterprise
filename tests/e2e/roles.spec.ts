@@ -5,6 +5,7 @@
 // gate is removed (for example `canEdit` made true shows "Add process" to a viewer).
 import { test, expect, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
+import { check, visit, type Who } from './rolesSweep.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const setRole = (page: Page, role: 'admin' | 'editor' | 'viewer') => page.evaluate(({ KEY, role }) => {
@@ -61,3 +62,24 @@ for (const role of ['admin', 'editor', 'viewer'] as const) {
     if (!o.saveDocuments) await expect(page.getByLabel('Organization name')).toBeDisabled();
   });
 }
+
+// Roles on every screen (the first chat's block 5, night of 12 to 13 December 2026). The tests above check one action
+// per screen of the first chat's own screens; here every screen of the product is swept (rolesSweep.ts), on the
+// demo's sample, where every stage has content, as four people: an admin who can approve, an editor, a viewer, and an admin of another
+// workspace who opens this one's addresses. On each screen the sweep lists every control a person can use that
+// would change something (a button, a field, a switch), by its name. Then:
+// - a viewer is offered none, apart from what the database lets every member do (comment, ask, their own name);
+// - an editor is offered, screen by screen, exactly what the admin is offered, apart from what only an admin may do
+//   (the database's rules: People, the workspace's settings, deleting a project, deleting others' comments) and
+//   approving (can_approve);
+// - the other workspace's admin is offered nothing on this workspace's process, board or items;
+// - nobody but an approver is offered Approve.
+// Every difference is listed at the end of the run, so one run shows them all. Made-up content only.
+test('every screen offers each role exactly what the database allows it', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const at: Partial<Record<Who, Record<string, string[]>>> = {};
+  for (const who of ['admin', 'editor', 'viewer', 'outsider'] as const) at[who] = await visit(browser, who, test.info().project.use.baseURL);
+  const problems = check(at as Record<Who, Record<string, string[]>>);
+  test.info().attach('controls by role and screen', { body: JSON.stringify(at, null, 1), contentType: 'application/json' });
+  expect(problems, problems.join('\n')).toEqual([]);
+});

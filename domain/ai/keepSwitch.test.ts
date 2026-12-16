@@ -43,8 +43,9 @@ test('no line promises that nothing a person types is sent: the record and Ask A
   }
 });
 
-test('the privacy sentence is prepared, not yet on the privacy page', async () => {
-  const { readFileSync } = await import('node:fs');
-  const trust = readFileSync(new URL('../site/trust.ts', import.meta.url), 'utf8');
-  assert.ok(!trust.includes('stop the AI reading what people type'), 'added by the release\'s own commit only');
+test('the privacy page says it, in its AI section, from the release that carries the switch', async () => {
+  // The twenty-second release's own commit put it there. Taking it out, or moving it to another section, fails this.
+  const { TRUST } = await import('../site/trust.ts');
+  const ai = TRUST.privacy.sections.find(s => s.id === 'ai')!;
+  assert.equal(ai.body.filter(b => b === KEEP_PRIVACY_SENTENCE).length, 1);
 });
