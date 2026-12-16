@@ -2,6 +2,7 @@
 // A comment belongs to a document type and a section key, and keeps the section's title as written,
 // so a comment whose section has since gone (renamed by a layout, or dropped) can still be read.
 import type { DocTree, DocType } from './tree.ts';
+import { sectionFor } from './commentPlace.ts';
 
 export interface SectionComment {
   id: string;
@@ -39,11 +40,11 @@ export interface ReviewView {
 /** The comments on one document, placed by section; resolved ones are counted apart. */
 export function reviewOf(doc: Pick<DocTree, 'type' | 'sections'>, comments: SectionComment[]): ReviewView {
   const mine = comments.filter(c => c.docType === doc.type).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const keys = new Set(doc.sections.map(s => s.id));
   const bySection = new Map<string, SectionComment[]>();
   const orphaned: SectionComment[] = [];
   for (const c of mine) {
-    if (keys.has(c.sectionKey)) bySection.set(c.sectionKey, [...(bySection.get(c.sectionKey) ?? []), c]);
+    const at = sectionFor(c, doc.sections);
+    if (at) bySection.set(at, [...(bySection.get(at) ?? []), c]);
     else orphaned.push(c);
   }
   return { bySection, orphaned, open: mine.filter(c => !c.resolvedAt).length, resolved: mine.filter(c => c.resolvedAt).length };

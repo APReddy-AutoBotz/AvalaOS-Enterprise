@@ -9,6 +9,7 @@ import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { ModelOpError, type OpResult } from '../../domain/processModel/patch.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
 import { answeredIn, historyLine, stampAnswered, type Op } from '../../domain/questions/answered.ts';
+import { editedMeanwhile, editedMeanwhileLine } from '../../domain/processModel/editedMeanwhile.ts';
 
 export type ModelOp = (m: ProcessModel) => OpResult;
 
@@ -86,6 +87,7 @@ export function useModelEditor(store: JourneyStore, processId: string, initial: 
           // the person is shown it, rather than a second answer written over the first.
           const taken = answeredMeanwhile(seen, d.model, edit);
           if (taken.length) { setError(meanwhileLine(taken, answeringCount(seen, edit))); setModel(d.model); return false; }
+          const moved = editedMeanwhile(seen, d.model, edit); if (moved.length) { setError(editedMeanwhileLine(moved)); setModel(d.model); return false; }
           continue;
         }
         setError(failed(e));

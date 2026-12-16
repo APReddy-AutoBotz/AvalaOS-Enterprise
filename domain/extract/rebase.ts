@@ -32,6 +32,11 @@ export interface ProposedChange {
   label: string;
   detail: string;
   defaultSelected: boolean;
+  /**
+   * A conflict whose confirmed value quotes nothing (a person's word in The brief or "Tell us in your own words"):
+   * ticked, it keeps the value and asks which is right, since a conflict quotes both sides.
+   */
+  asks?: true;
 }
 
 export interface ChangeSet {
@@ -135,6 +140,8 @@ const show = (v: unknown) => (Array.isArray(v) ? v.map(showItem).join('; ') || '
 const accessKey = (a: Any) => `${a.method}|${norm(String(a.name ?? ''))}`;
 /** Ways in a person stated or recorded as an assumption: never replaced by a reading. */
 const keptAccess = (a: Any) => a.status === 'user-confirmed' || a.status === 'assumed';
+/** A person's answer that the API does named steps' work (`answerApiCoverage`), not an answer about the API as a whole. */
+const stepCoverage = (a: Any) => a.method === 'api' && !a.name && a.status === 'user-confirmed' && Array.isArray(a.operations) && a.operations.length > 0 && !(a.sources ?? []).length;
 /**
  * The extracted element as it would land on the current one: for an application, the ways in a person
  * gave stay as they are and the reading's same ways in are left out. Other kinds are unchanged.
@@ -143,9 +150,14 @@ function landing(element: ElementKind, current: Any, extracted: Any): Any {
   if (element !== 'system' || !Array.isArray(current.access)) return extracted;
   const kept = (current.access as Any[]).filter(keptAccess);
   if (!kept.length) return extracted;
-  const keys = new Set(kept.map(accessKey));
+  // A person's answer that the API does certain steps' work (answerApiCoverage: no name, the steps' names as its
+  // operations) is about those steps only: it is not the same way in as an unnamed API the sources name, and it is not
+  // an answer about every API. Before, re-reading the same sources dropped every API they name (found by the walk of
+  // a later reading, 12 December 2026).
+  const said = kept.filter(a => !stepCoverage(a));
+  const keys = new Set(said.map(accessKey));
   // A person's answer about the API covers every API way in (setSystemApi sets them all), named or not.
-  const apiKept = kept.some(a => a.method === 'api');
+  const apiKept = said.some(a => a.method === 'api');
   const fresh = ((extracted.access ?? []) as Any[]).filter(a => !keys.has(accessKey(a)) && !(apiKept && a.method === 'api'));
   // In the current order: a kept way in stays where it is, a read one takes the place of its match, new ones go last.
   const used = new Set<Any>();
@@ -249,7 +261,7 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
       if (!diffs.length) { unchanged++; continue; }
       const detail = diffs.map(f => changeText(f, c[f], mapped[f], showField)).join('; ');
       if (c.status === 'user-confirmed') {
-        changes.push({ id: `conflict:${k.element}:${cid}`, kind: 'conflict', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail: `You confirmed this; the sources now say otherwise. ${detail}`, defaultSelected: true });
+        changes.push({ id: `conflict:${k.element}:${cid}`, kind: 'conflict', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail: `You confirmed this; the sources now say otherwise. ${detail}`, defaultSelected: true, ...(c.sources?.length ? {} : { asks: true as const }) });
       } else {
         changes.push({ id: `update:${k.element}:${cid}`, kind: 'update', element: k.element, currentId: cid, extractedId: e.id, label: k.name(c), detail, defaultSelected: true });
       }
@@ -263,7 +275,7 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
   for (const f of ['objective', 'owner'] as const) {
     const c = current.meta[f], e = extracted.meta[f];
     if (e.value === null || norm(String(c.value ?? '')) === norm(String(e.value))) continue;
-    if (c.status === 'user-confirmed') changes.push({ id: `conflict:meta:${f}`, kind: 'conflict', element: 'meta', currentId: f, label: `Process ${f}`, detail: `You confirmed "${show(c.value)}"; the sources say "${show(e.value)}".`, defaultSelected: true });
+    if (c.status === 'user-confirmed') changes.push({ id: `conflict:meta:${f}`, kind: 'conflict', element: 'meta', currentId: f, label: `Process ${f}`, detail: `You confirmed "${show(c.value)}"; the sources say "${show(e.value)}".`, defaultSelected: true, ...(c.sources.length ? {} : { asks: true as const }) });
     else changes.push({ id: `update:meta:${f}`, kind: 'update', element: 'meta', currentId: f, label: `Process ${f}`, detail: `${show(c.value)} → ${show(e.value)}`, defaultSelected: true });
   }
   // Questions and conflicts from the extraction that are new.
@@ -293,12 +305,23 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     next.meta.name = current.meta.name;
     // What a person wants from the process is theirs, given before the first reading: it stays.
     if (current.meta.purpose) next.meta.purpose = clone(current.meta.purpose);
+    // With it, the approach already decided and its reason (found by the journey test of 12 December 2026: a process
+    // added as "already decided" kept "decided" without its approach, so the first reading was refused as invalid and
+    // "Start the process from this" could not start it).
+    if (current.meta.decidedApproach) next.meta.decidedApproach = clone(current.meta.decidedApproach);
     // So is the brief as it stood: the lines given in "Tell us in your own words" (whether the work is done
     // today, what the team has in mind) or read when a person asked. A reading brings no brief of its own
     // today; if one ever does, the lines already there win, as adoptBrief keeps a person's lines.
     if (current.meta.brief) next.meta.brief = { ...(next.meta.brief ?? {}), ...clone(current.meta.brief) };
     // And what a person kept as wanted in future, in a discovery session (package B): a reading never brings it.
     if (current.meta.wanted?.length) next.meta.wanted = clone(current.meta.wanted);
+    // And what a person said of the process as a whole on the Assessment stage's inputs, which a process with no step
+    // shows: the change expected and the answers for a typical step (found by the walk of everything said before a first
+    // reading, 12 December 2026). A reading brings none today; if one ever does, a person's answers win.
+    if (current.meta.profile) {
+      const read = next.meta.profile ?? {}, mine = clone(current.meta.profile);
+      next.meta.profile = { ...read, ...mine, ...(read.typical || mine.typical ? { typical: { ...(read.typical ?? {}), ...(mine.typical ?? {}) } } : {}) };
+    }
     return checked(next);
   }
   let next = clone(current);
@@ -381,7 +404,23 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     if (k.target.id) { const id = map.get(k.target.id); if (!id) continue; k.target.id = id; }
     next.conflicts.push({ ...k, id: newId(next, 'k') });
   }
-  for (const k of conflicts) next.conflicts.push({ ...k, id: newId(next, 'k') });
+  for (const k of conflicts) {
+    const [mine, read] = k.values;
+    if (mine!.sources.length) { next.conflicts.push({ ...k, id: newId(next, 'k') }); continue; }
+    // A value a person confirmed with nothing quoted (The brief, the applications typed in "Tell us in your own words")
+    // cannot stand in a conflict, which quotes both sides: the model was refused as invalid, and with it the whole
+    // reading (found by the walk of everything said before a first reading, 12 December 2026). The value stays, and the
+    // difference is asked as a question, as Discovery asks an answer against such a value (`answerAgainstConfirmed`).
+    const label = k.summary.replace(/: confirmed value differs from the sources$/, '');
+    const question = `${label}: you confirmed "${mine!.value}"; the sources say "${read!.value}". Which is right?`.slice(0, 400);
+    const sameTarget = (t: ElementTarget) => t.kind === k.target.kind && t.id === k.target.id && t.field === k.target.field;
+    if (next.openQuestions.some(q => q.status === 'open' && sameTarget(q.target) && q.question === question)) continue;
+    const quote = read!.sources[0];
+    next.openQuestions.push({
+      id: newId(next, 'q'), target: k.target, question, whyItMatters: 'A value a person confirmed is never overwritten by a reading.', owner: null, status: 'open',
+      ...(quote ? { raisedBy: { excerpt: quote.excerpt, sourceId: quote.sourceId, ...(quote.locator ? { locator: quote.locator } : {}) } } : {}),
+    });
+  }
 
   // 5. Agreeing matches gain the new sources without asking.
   for (const k of KINDS) {
