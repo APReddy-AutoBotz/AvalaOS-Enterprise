@@ -99,17 +99,16 @@ begin
   exception when sqlstate 'P0001' then null; end;
   passed := passed + 1;
 
-  -- 5. An old invitation: nothing ends an invitation but its use or its cancelling. One sent 400 days ago is still
-  --    taken up. This states today's rule; whether an invitation should end is the owner's choice (the first chat's
-  --    report of 16 December 2026), not a fault.
+  -- 5. An invitation sent 13 days ago is still taken up. That it ends after 14 days is held by the test of the
+  --    migration that ends it (invite_ends).
   perform set_config('request.jwt.claims', json_build_object('sub', admin_u, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   perform public.invite_member(ws, old, 'viewer', null, false);
   execute 'reset role';
-  update public.workspace_invites set created_at = now() - interval '400 days' where workspace_id = ws and email = old;
+  update public.workspace_invites set created_at = now() - interval '13 days' where workspace_id = ws and email = old;
   insert into auth.users (id, email, aud, role, email_confirmed_at) values (old_u, old, 'authenticated', 'authenticated', now());
   select count(*) into n from public.workspace_members where workspace_id = ws and user_id = old_u;
-  if n <> 1 then raise exception 'FAILED 5: an invitation 400 days old was not taken up (the rule changed: update this test and the report)'; end if;
+  if n <> 1 then raise exception 'FAILED 5: an invitation 13 days old was not taken up'; end if;
   passed := passed + 1;
 
   -- 6. A first sign-in: the account's name comes from the provider's full name, else from the address; with no
@@ -184,10 +183,8 @@ begin
   execute 'reset role';
   passed := passed + 1;
 
-  -- 9. An account whose address is not confirmed yet (invited to one workspace, waiting for its email's link):
-  --    it joins nothing on its own. An admin of another workspace who invites the same address adds it at once.
-  --    This states today's rule; it is safe while Supabase gives no session before the address is confirmed
-  --    (the first chat's report of 16 December 2026 says why and what would change it), not a fault.
+  -- 9. An account whose address is not confirmed yet joins nothing, and joins as invited once it is confirmed. That
+  --    an admin of another workspace who invites it waits too is held by invite_waits_for_confirmation's test.
   perform set_config('request.jwt.claims', json_build_object('sub', admin_u, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   perform public.invite_member(ws, 'waiting-' || sfx || '@example.test', 'viewer', null, false);
@@ -195,11 +192,9 @@ begin
   insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'waiting-' || sfx || '@example.test', 'authenticated', 'authenticated');
   select count(*) into n from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'waiting-' || sfx || '@example.test';
   if n <> 0 then raise exception 'FAILED 9a: an unconfirmed address joined'; end if;
-  perform set_config('request.jwt.claims', json_build_object('sub', admin_u, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  r := public.invite_member(ws2, 'waiting-' || sfx || '@example.test', 'viewer', null, false);
-  execute 'reset role';
-  if r ->> 'state' <> 'member' then raise exception 'FAILED 9b: the rule changed (%): update this test and the report', r; end if;
+  update auth.users set email_confirmed_at = now() where email = 'waiting-' || sfx || '@example.test';
+  select count(*) into n from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'waiting-' || sfx || '@example.test' and m.workspace_id = ws and m.role = 'viewer';
+  if n <> 1 then raise exception 'FAILED 9b: not joined once the address was confirmed'; end if;
   passed := passed + 1;
 
   raise exception 'ALL_TESTS_PASSED (% groups)', passed;
