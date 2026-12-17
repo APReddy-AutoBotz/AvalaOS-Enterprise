@@ -3,19 +3,21 @@
 // secret. It writes the summary to the file named by GITHUB_STEP_SUMMARY (else prints it) and always ends with
 // exit code 0: it never blocks a merge. Rules: domain/site/releaseReady.ts.
 //
-//   node scripts/release-ready.ts <base sha> <head sha> [branches file]
+//   node scripts/release-ready.ts <base sha> <head sha> [branches file] [token answer file]
 //
 // The branches file holds `git ls-remote --heads origin` lines ("<sha>\trefs/heads/<name>"); without it, the way
-// back is said to be not read.
+// back is said to be not read. The token answer file holds what Supabase answered the workflow about the deploy's
+// token ("unset", a status code, or "000"); without it, the token is said to be not asked.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { functionsTouched, migrationsAgainstRecord, readRecorded, readySummary, walk, type Branch, type Commit } from '../domain/site/releaseReady.ts';
 import { releaseDatesReport } from '../domain/site/releaseDates.ts';
+import { readAnswer, readyRow } from '../domain/site/deployToken.ts';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const [base, head, branchesFile] = process.argv.slice(2);
+const [base, head, branchesFile, tokenFile] = process.argv.slice(2);
 
 function main(): void {
   if (!base || !head) throw new Error('Give the base and head commits.');
@@ -60,7 +62,13 @@ function main(): void {
     } catch { branches = null; }
   }
 
+  // The token's answer, as the workflow wrote it (a status code, "unset" or "000"); no file: not asked.
+  let tokenText: string | null = null;
+  if (tokenFile) { try { tokenText = fs.readFileSync(tokenFile, 'utf8'); } catch { tokenText = null; } }
+  const token = readyRow(tokenText === null ? null : readAnswer(tokenText), 'SUPABASE_ACCESS_TOKEN');
+
   const { markdown, lookAt } = readySummary({
+    token,
     base, head, mainSha: base, commits, branches,
     dates: releaseDatesReport(),
     functions,
