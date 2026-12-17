@@ -239,7 +239,7 @@ export interface JourneyStore {
   listMembers(workspaceId: string): Promise<Member[]>;
   /** Everyone in a workspace with their role, and pending invitations (admins only). */
   listPeople(workspaceId: string): Promise<{ members: Person[]; invites: Invite[] }>;
-  /** Admins only. Someone with an account joins at once; otherwise the invitation waits for their sign-up. */
+  /** Admins only. Someone with a confirmed account joins at once; otherwise the invitation waits for their sign-up or their confirmation. */
   invitePerson(workspaceId: string, email: string, role: RoleChoice): Promise<{ state: 'member' | 'invited' }>;
   /** Admins only. The last admin cannot be demoted. */
   changePerson(workspaceId: string, userId: string, role: RoleChoice): Promise<void>;

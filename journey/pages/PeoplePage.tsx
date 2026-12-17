@@ -50,7 +50,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
       const r = await store.invitePerson(workspace.id, addr, choice(role));
       setEmail('');
       if (r.state === 'member') { setNotice(`${addr} is in the workspace as ${role.label}.`); return; }
-      const saved = `Invitation saved for ${addr}. They get the ${role.label} role when they sign up with this address.`;
+      const saved = `Invitation saved for ${addr}. They get the ${role.label} role when they sign up with this address and confirm it.`;
       try {
         await store.sendInviteEmail(workspace.id, addr);
         setNotice(`${saved} We emailed them the invitation.`);
@@ -111,7 +111,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             </label>
             <Button type="submit" disabled={busy || !email.trim()}>Add person</Button>
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">{ROLES.find(r => r.key === roleKey)!.summary} Sign-up is by invitation: someone without an account joins when they sign up with this address.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{ROLES.find(r => r.key === roleKey)!.summary} Sign-up is by invitation: someone without an account joins when they sign up with this address and confirm it.</p>
           <div className="mt-2" aria-live="polite">{notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}<ErrorNote message={error} /></div>
         </form>
       ) : (
