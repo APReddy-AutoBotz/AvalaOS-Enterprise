@@ -24,6 +24,9 @@ import type { SourceLocator, SourceRef } from '../../domain/processModel/types.t
 import { emptyModel } from '../../domain/processModel/empty.ts';
 import { askFacts, readAnswer, type Passage } from '../../domain/assistant/ask.ts';
 import { answerParts } from '../../domain/docs/answeredQuestions.ts';
+import { workbook } from '../../domain/ingest/fixtures/excel/build.ts';
+import { pptx } from '../../domain/ingest/fixtures/pptx/build.ts';
+import { eml, THREAD } from '../../domain/ingest/fixtures/eml/build.ts';
 import { CASES } from './cases.ts';
 
 const pdfjs = () => import('pdfjs-dist/legacy/build/pdf.mjs') as Promise<any>;
@@ -117,6 +120,15 @@ const READERS: { reader: string; name: string; bytes: () => Uint8Array }[] = [
   { reader: 'Word', name: 'sop.docx', bytes: () => bytesOf('eval/corpus/refunds/sources/01-SOP-CS-RF-003-customer-refunds.docx') },
   { reader: 'PDF with text', name: 'sop.pdf', bytes: () => bytesOf('domain/ingest/fixtures/text-sop.pdf') },
   { reader: 'Excel', name: 'tracker.xlsx', bytes: () => bytesOf('domain/ingest/fixtures/tracker.xlsx') },
+  { reader: 'Excel, made up as companies keep it', name: 'raci.xlsx', bytes: () => workbook([
+    { name: 'RACI', rows: [['Step', 'AP Clerk', 'AP Team Lead', 'Finance Controller'], ['Log invoice', 'R', 'A', null], ['Approve non-PO invoice', null, 'R', 'A']] },
+    { name: 'Q1 & Q2 (draft)', rows: [['Made-up note: the clerk’s “three-way match” comes first.']] },
+  ]) },
+  { reader: 'PowerPoint (#491)', name: 'deck.pptx', bytes: () => pptx([
+    { title: 'Made-up invoice process', body: ['The clerk logs the invoice.', 'The AP Team Lead approves it.'], notes: ['Say that “three-way match” comes first.'] },
+    { title: 'Exceptions', table: [['Exception', 'Who'], ['No goods receipt', 'Buyer']] },
+  ]) },
+  { reader: 'email (#505)', name: 'thread.eml', bytes: () => eml({ from: 'Made-up Clerk <clerk@example.com>', subject: 'Made-up: invoices without a goods receipt', body: THREAD }) },
   { reader: 'draw.io', name: 'flow.drawio', bytes: () => bytesOf('eval/corpus/refunds/sources/02-Refunds-AsIs.drawio') },
   { reader: 'BPMN', name: 'flow.bpmn', bytes: () => enc(BPMN) },
   { reader: 'Visio', name: 'flow.vsdx', bytes: () => bytesOf('domain/flowchart/fixtures/visio/cross-functional.vsdx') },

@@ -3,6 +3,8 @@
 // lie about their size, nesting a thousand deep, a file cut short, random bytes. They hold no real content.
 import { deflateRawSync } from 'node:zlib';
 import { docx, p, tbl, xlsx, pdf, type XlsxCell } from '../awkward/build.ts';
+import { pptx } from '../pptx/build.ts';
+import { eml, longChain, nestedParts } from '../eml/build.ts';
 
 export interface ZipEntry { name: string; data: Uint8Array | string; /** Stored as is (0) or deflated (8). */ method?: 0 | 8; /** The size the directory declares, when it should lie. */ declared?: number }
 
@@ -162,9 +164,26 @@ export const HOSTILE: Record<string, HostileCase> = {
   // Random bytes under each name.
   // Named .docx or .xlsx but no ZIP at all: damaged as far as anyone can tell, in the damaged file's own words (agreed with
   // #470, which refuses a text file so named the same way, 12 December 2026).
-  ...Object.fromEntries(['docx', 'xlsx', 'pdf', 'vtt', 'srt', 'txt', 'drawio', 'bpmn', 'vsdx'].map(e => [`Random bytes named .${e}`, {
+  ...Object.fromEntries(['docx', 'xlsx', 'pptx', 'eml', 'pdf', 'vtt', 'srt', 'txt', 'drawio', 'bpmn', 'vsdx'].map(e => [`Random bytes named .${e}`, {
     file: () => [`random.${e}`, randomBytes(200_000)] as [string, Uint8Array],
-    status: e === 'pdf' || e === 'docx' || e === 'xlsx' ? 'error' : 'unsupported',
-    ...(e === 'docx' ? { says: /damaged or cut short, so it could not be read as a Word document/ } : e === 'xlsx' ? { says: /damaged or cut short, so it could not be read as an Excel workbook/ } : {}),
+    status: e === 'pdf' || e === 'docx' || e === 'xlsx' || e === 'pptx' ? 'error' : 'unsupported',
+    ...(e === 'docx' ? { says: /damaged or cut short, so it could not be read as a Word document/ } : e === 'xlsx' ? { says: /damaged or cut short, so it could not be read as an Excel workbook/ } : e === 'pptx' ? { says: /damaged or cut short, so it could not be read as a PowerPoint presentation/ } : {}),
   }])),
+  // PowerPoint (kept open for the owner): cut short, a slide that unpacks to 100 MB, groups nested a thousand deep, a
+  // slide of three hundred thousand paragraphs.
+  'PowerPoint, cut short': { file: () => ['cut.pptx', cutShort(pptx(Array.from({ length: 40 }, (_, i) => ({ title: `Made-up slide ${i + 1}`, body: ['Made-up words.'] }))))], status: 'error', says: /damaged or cut short, so it could not be read as a PowerPoint presentation/ },
+  'PowerPoint, one slide of 100 MB': { file: () => ['huge.pptx', pptx([{ title: 'Made-up', raw: `<!--${air(100)}-->` }])], status: 'unsupported', says: /unpacks to far more than its own size/ },
+  'PowerPoint, groups nested a thousand deep': { file: () => ['nested.pptx', pptx([{ title: 'Made-up', raw: nestedXml('p:grpSp', 1001) }])], status: 'unsupported', says: /nests its parts more than 1,000 deep/ },
+  'PowerPoint, three hundred thousand paragraphs': { file: () => ['paragraphs.pptx', pptx([{ title: 'Made-up', body: Array.from({ length: 300_000 }, () => 'Made-up line.') }])], status: 'unsupported', says: /passages; a source holds at most 5,000/ },
+  // Email (kept open for the owner): cut short, a body past what a source keeps, three hundred thousand paragraphs, parts
+  // nested a thousand deep, a hundred thousand parts, a reply chain quoted two thousand deep, and a header with no end.
+  'Email, cut short': { file: () => ['cut.eml', cutShort(eml({ parts: [{ type: 'text/plain', body: 'Made-up words before the cut.' }, { type: 'application/pdf', encoding: 'base64', disposition: 'attachment; filename="made-up.pdf"', body: 'QUJD'.repeat(50_000) }] }))], status: 'ok' },
+  'Email, a body of 24 MB': { file: () => ['huge.eml', eml({ body: 'word '.repeat(4_800_000) })], status: 'unsupported', says: /more text than one source can keep/ },
+  'Email, three hundred thousand paragraphs': { file: () => ['paragraphs.eml', eml({ body: 'Made-up line.\n\n'.repeat(300_000) })], status: 'unsupported', says: /gives 300,001 passages/ },
+  'Email, parts nested a thousand deep': { file: () => ['nested.eml', nestedParts(1000)], status: 'unsupported', says: /far more parts, or parts inside parts, than a mail program writes/ },
+  'Email, a hundred thousand parts': { file: () => ['parts.eml', eml({ parts: Array.from({ length: 100_000 }, () => ({ type: 'text/plain', body: 'x' })) })], status: 'unsupported', says: /far more parts, or parts inside parts, than a mail program writes/ },
+  'Email, a reply chain quoted two thousand deep': { file: () => ['chain.eml', longChain(2000)], status: 'ok' },
+  'Email, formatted only, 20 MB of tags never closed': { file: () => ['tags.eml', eml({ type: 'text/html', body: `<p>Made-up words.</p>${'<style<a <!--'.repeat(1_500_000)}` })], status: 'ok' },
+  'Email, 40 levels deep around a body of 23 MB': { file: () => ['deep-huge.eml', nestedParts(40, 'x'.repeat(23_000_000))], status: 'unsupported', says: /more text than one source can keep/ },
+  'Email, a header of 20 MB with no end': { file: () => ['header.eml', new TextEncoder().encode(`Subject: ${'x'.repeat(20_000_000)}`)], status: 'empty' },
 };

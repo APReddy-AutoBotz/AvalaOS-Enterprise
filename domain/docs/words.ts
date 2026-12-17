@@ -7,7 +7,7 @@
 // colour said it.
 import type { FactStatus } from '../processModel/types.ts';
 import type { Block, Cell, DocTree } from './tree.ts';
-import { richParas, type SectionEdit } from './edits.ts';
+import { editsOn, richParas, type SectionEdit } from './edits.ts';
 
 /** A cell's status in words, where the status is worth saying: as the screen's badge says it. */
 export const STATUS_NOTE: Record<FactStatus, string | null> = {
@@ -50,11 +50,12 @@ export function bodyLines(doc: DocTree): string[] {
 /**
  * A person's edits to sections the document no longer has (a process now documented as it is, say). The edit is
  * kept, and comes back if the section does; until then the Documents stage says so, with the edit's first words,
- * rather than dropping it from sight.
+ * rather than dropping it from sight. `on` is the edit each section shows (`editsOn`), read from the document as the
+ * builder made it when a company's layout has since renamed its sections.
  */
-export function editsNotShown(doc: DocTree, edits: SectionEdit[]): { sectionKey: string; opening: string }[] {
-  const here = new Set(doc.sections.map(s => s.id));
-  return edits.filter(e => e.docType === doc.type && !here.has(e.sectionKey)).map(e => {
+export function editsNotShown(doc: DocTree, edits: SectionEdit[], on: ReadonlyMap<string, SectionEdit> = editsOn(doc, edits)): { sectionKey: string; opening: string }[] {
+  const shown = new Set(doc.sections.map(s => on.get(s.id)));
+  return edits.filter(e => e.docType === doc.type && !shown.has(e)).map(e => {
     const text = richParas(e.html).map(p => p.runs.map(r => r.text).join('')).join(' ').replace(/\s+/g, ' ').trim();
     return { sectionKey: e.sectionKey, opening: text.length > 80 ? `${text.slice(0, 80).replace(/\s+\S*$/, '')}…` : text };
   });

@@ -4,6 +4,7 @@
 // screens are committed to public/marketing/tour/ when the tour is refreshed.
 // How each picture is made from these screens (sizes and crops): AGENTS.md, "Homepage".
 import fs from 'node:fs';
+import { approveFirst } from './helpers.ts';
 import { test, expect, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -188,7 +189,7 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await snap(page, 'flows-2');
 
   await page.mouse.wheel(0, -5000);
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await approveFirst(page);
   await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1');
 
   await stage(page, 'Work items');
