@@ -55,6 +55,7 @@ import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
 import { EXTRACTION_COLUMNS, EXTRACTION_USE_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { IF_YOURS_ENDED } from '../../domain/people/inviteEnds.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
 import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
 import type { ProcessListRead } from './types.ts';
@@ -228,7 +229,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async signUp(email, password) {
       const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/work` } });
-      if (error) fail({ message: /database error|invitation/i.test(error.message) ? 'Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it.' : error.message, status: error.status ?? 400 });
+      if (error) fail({ message: /database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message, status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
     async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },

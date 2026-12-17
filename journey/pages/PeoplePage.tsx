@@ -3,8 +3,10 @@
 import React from 'react';
 import type { Invite, JourneyStore, Person, Workspace } from '../store/types.ts';
 import { ROLES, describeAudit, roleOf, validateEmail, type AuditEntry, type RoleDef } from '../../domain/people/roles.ts';
+import { inviteEnded, inviteLine, sentAgainWords } from '../../domain/people/inviteEnds.ts';
 import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, troubleOf, when } from '../ui.tsx';
 
+const day = (d: Date) => d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 const choice = (r: RoleDef) => ({ access: r.access, job: r.job, canApprove: r.canApprove });
 
 function RoleSelect({ value, onChange, disabled, label }: { value: string; onChange: (key: RoleDef['key']) => void; disabled?: boolean; label: string }) {
@@ -90,8 +92,8 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
                 <li key={i.email} className="flex flex-wrap items-center gap-3 py-2">
                   <span className="min-w-0 flex-1 basis-full truncate text-sm text-slate-800 sm:basis-0">{i.email}</span>
                   <Tag tone="warn">{roleOf({ access: i.role, canApprove: i.canApprove, job: i.job }).label}</Tag>
-                  <span className="text-xs text-slate-500">{ago(i.at)}</span>
-                  <Button variant="ghost" disabled={busy} aria-label={`Email the invitation to ${i.email} again`} onClick={() => run(() => store.sendInviteEmail(workspace.id, i.email), `Invitation emailed again to ${i.email}.`)}>Send again</Button>
+                  <span className={cx('text-xs', inviteEnded(i.at) ? 'basis-full text-amber-800 sm:basis-auto sm:max-w-xs' : 'text-slate-500')}>{inviteEnded(i.at) ? '' : `Sent ${ago(i.at)}. `}{inviteLine(i.at, day)}</span>
+                  <Button variant="ghost" disabled={busy} aria-label={`Email the invitation to ${i.email} again`} onClick={() => run(() => store.sendInviteEmail(workspace.id, i.email), sentAgainWords(i.email))}>Send again</Button>
                   <Button variant="ghost" disabled={busy} onClick={() => run(() => store.cancelInvite(workspace.id, i.email))}>Cancel</Button>
                 </li>
               ))}
