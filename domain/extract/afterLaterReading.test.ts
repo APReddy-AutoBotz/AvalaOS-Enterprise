@@ -30,7 +30,7 @@ const apply = (before: ProcessModel, read: ProcessModel) => {
 
 for (const [reading, read] of Object.entries(READINGS)) {
   for (const f of LATER_FIELDS) {
-    test(`${reading}: ${f.name} survives it`, f.decision ? { todo: f.decision } : {}, () => {
+    test(`${reading}: ${f.name} survives it`, () => {
       const before = withLaterEdits(gold(), f.edits);
       assert.notDeepEqual(f.kept(before), f.kept(gold()), 'the edit changed something');
       const after = apply(before, read());
@@ -42,8 +42,7 @@ for (const [reading, read] of Object.entries(READINGS)) {
 
   test(`${reading}: everything a person did, at once, survives it`, () => {
     // An approach decided and "documented as it is" exclude each other: the last one given stands, as on screen.
-    // What waits for a decision is left out here; it is marked to do above.
-    const fields = LATER_FIELDS.filter(f => !f.decision);
+    const fields = LATER_FIELDS;
     const before = withLaterEdits(gold(), fields.flatMap(f => f.edits));
     const after = apply(before, read());
     assert.equal(validateModel(after).valid, true);

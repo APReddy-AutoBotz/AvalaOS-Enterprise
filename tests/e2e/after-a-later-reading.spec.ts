@@ -12,8 +12,7 @@ import type { ProcessModel } from '../../domain/processModel/types.ts';
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8')) as ProcessModel;
 const CALL = 'eval/corpus/ap-invoice/sources/01-discovery-call-2026-10-06.vtt';
-// Waiting for a decision (marked to do in the domain walk): left out here.
-const FIELDS = LATER_FIELDS.filter(f => !f.decision);
+const FIELDS = LATER_FIELDS;
 const before = withLaterEdits(gold, FIELDS.flatMap(f => f.edits));
 // The later reading brings one more rule, so its review has a change to apply whatever the person did.
 const reading = (() => {
