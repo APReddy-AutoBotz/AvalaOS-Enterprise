@@ -12,6 +12,20 @@ export function allowanceAtStartLine(serverLine: string, month: string): string 
   return `${said} Nothing was read, and your sources are kept. Until it starts again on 1 ${month}, you can still edit the process by hand and answer its questions by typing or choosing.`;
 }
 
+/** A reading refused at its start for the month's allowance: when, and the line the person was shown. */
+export interface AllowanceRefusal { at: string; line: string }
+
+/**
+ * The line of a refusal that still stands: the allowance is counted by calendar month in UTC, as the server counts it
+ * (`allowanceStopped` in domain/assistant/sourceLook.ts), so a refusal stands until that month ends. While it stands
+ * every further press would be refused the same way, so the button cannot be pressed and the line stays beside it.
+ */
+export function allowanceStands(refusal: AllowanceRefusal | null, now: string): string | null {
+  if (!refusal) return null;
+  const month = (iso: string) => new Date(iso).toISOString().slice(0, 7);
+  return month(refusal.at) === month(now) ? refusal.line : null;
+}
+
 /** Every source key a reading quotes, anywhere in its model: each `sourceId` beside an excerpt. */
 export function quotedKeys(model: unknown): Set<string> {
   const keys = new Set<string>();
