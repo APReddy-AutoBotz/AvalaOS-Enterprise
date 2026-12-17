@@ -4,10 +4,14 @@
 // narrative changes after the edit, the section needs review until the person keeps theirs or takes
 // the update.
 import type { Block, DocTree, DocType, Section } from './tree.ts';
+import { editKey, placeEdits } from './editPlace.ts';
+import { SOURCE_REMOVED } from './sectionNames.ts';
 
+/** `sectionKey` is what the edit was written on (`editKey` in editPlace.ts): a requirement's code, a unit's title, else the section's id. */
 export interface SectionEdit { docType: DocType; sectionKey: string; html: string; baseHash: string; updatedBy?: string; updatedAt?: string }
 export type SectionState = 'generated' | 'edited' | 'needs_review';
-export interface SectionStatus { state: SectionState; openItems: number; generatedHtml: string; hash: string }
+/** `key` is what an edit to the section is saved under; `edit` the one it shows, whose own key may be from before. */
+export interface SectionStatus { state: SectionState; openItems: number; generatedHtml: string; hash: string; key: string; edit?: SectionEdit }
 
 const isNarrative = (b: Block) => b.kind === 'paragraph' || b.kind === 'list' || b.kind === 'callout';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -104,21 +108,31 @@ export function richMarkdown(html: string): string {
   }).join('\n').trim();
 }
 
+const EMPTY = hashText('');
+
+/** The edit each section of this document shows, by section id (editPlace.ts). Give the document as the builder made it. */
+export function editsOn(doc: DocTree, edits: SectionEdit[]): Map<string, SectionEdit> {
+  const removed = doc.sections.find(s => s.title === SOURCE_REMOVED)?.blocks.find(b => b.kind === 'table');
+  const gone = new Set((removed?.kind === 'table' ? removed.rows : []).map(r => hashText(`<p>${esc(r[1]?.text ?? '')}</p>`)));
+  return placeEdits(doc.type, doc.sections.map(s => ({ id: s.id, title: s.title, hash: hashText(narrativeHtml(s)) })), edits, { empty: EMPTY, gone });
+}
+
 /**
  * The document with each edit in place of its section's narrative, and every section's status.
- * Sections are matched by their builder id, so an edit follows its section through a renamed or
- * reordered layout.
+ * An edit follows what it was written on (editPlace.ts), and its section through a renamed or
+ * reordered layout, which is applied after this.
  */
 export function applyEdits(doc: DocTree, edits: SectionEdit[]): { doc: DocTree; status: Record<string, SectionStatus> } {
   const status: Record<string, SectionStatus> = {};
-  const mine = new Map(edits.filter(e => e.docType === doc.type).map(e => [e.sectionKey, e]));
+  const mine = editsOn(doc, edits);
   const sections = doc.sections.map(s => {
     const generatedHtml = narrativeHtml(s);
     const hash = hashText(generatedHtml);
     const openItems = s.blocks.filter(b => b.kind === 'openItem').length;
     const e = mine.get(s.id);
-    if (!e) { status[s.id] = { state: 'generated', openItems, generatedHtml, hash }; return s; }
-    status[s.id] = { state: e.baseHash === hash ? 'edited' : 'needs_review', openItems, generatedHtml, hash };
+    const key = editKey(s);
+    if (!e) { status[s.id] = { state: 'generated', openItems, generatedHtml, hash, key }; return s; }
+    status[s.id] = { state: e.baseHash === hash ? 'edited' : 'needs_review', openItems, generatedHtml, hash, key, edit: e };
     const first = s.blocks.findIndex(isNarrative);
     const rest = s.blocks.filter(b => !isNarrative(b));
     const at = first < 0 ? 0 : s.blocks.slice(0, first).filter(b => !isNarrative(b)).length;
@@ -141,9 +155,9 @@ export function savesNothing(html: string, opened: string, state: SectionState):
 
 /** An edit to save: sanitised, against the generated narrative it replaces. */
 export function newEdit(docType: DocType, section: Section, html: string): SectionEdit {
-  return makeEdit(docType, section.id, html, hashText(narrativeHtml(section)));
+  return makeEdit(docType, editKey(section), html, hashText(narrativeHtml(section)));
 }
-/** The same, from a section's status (its hash is of the generated narrative shown beside the edit). */
+/** The same, from a section's status (its key, and its hash of the generated narrative shown beside the edit). */
 export function makeEdit(docType: DocType, sectionKey: string, html: string, baseHash: string): SectionEdit {
   const clean = sanitizeHtml(html);
   if (!richParas(clean).length) throw new EditError('Write something, or use the generated text.');

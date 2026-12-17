@@ -336,7 +336,7 @@ test('the lines a person sees are plain: no file’s words, no internal names, e
   const lines = [
     W.trackedChanges, W.comments(1), W.comments(2), W.notes(1), W.notes(3), W.headersFooters, W.pictures(1), W.pictures(4), W.onlyPictures,
     W.hiddenSheet('Rates'), W.tooManyRows('Cases', 20_000, 5000), W.noSavedResult('Totals', ['B1']), W.noSavedResult('Totals', ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']),
-    W.merged('Plan', ['A1:B1']), W.notADate('Log', ['A1']), W.notADate('Log', ['A1', 'B1']), W.pageWithoutText([2]), W.pageWithoutText([2, 3, 4, 5, 6, 7, 8]), W.twoColumns([1]), W.twoColumns([1, 3]),
+    W.errorCells('Calc', ['C3']), W.errorCells('Calc', ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']), W.merged('Plan', ['A1:B1']), W.notADate('Log', ['A1']), W.notADate('Log', ['A1', 'B1']), W.pageWithoutText([2]), W.pageWithoutText([2, 3, 4, 5, 6, 7, 8]), W.twoColumns([1]), W.twoColumns([1, 3]),
     W.formFields(1, 0), W.formFields(3, 2), W.password, W.noSpeaker(1, 3), W.noSpeaker(2, 3), W.timesBack('00:41:08', '00:00:02'), W.together(1), W.together(2),
   ];
   assert.equal(new Set(lines.map(l => l.split(' ')[0])).size > 5, true);
