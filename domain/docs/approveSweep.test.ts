@@ -2,7 +2,7 @@
 // keeps versions by the database's rules and in its order of checks:
 // - each way an approval is refused: a person without approval rights (an editor, a viewer), nothing changed since the
 //   latest version, someone editing the record or a document while the window is open, someone approving first;
-// - open conflicts, which are not a refusal (a finding named below);
+// - open conflicts, which are not a refusal (the window and the evidence pack name them since 17 December 2026);
 // - what History, each document, the evidence pack and the board show afterwards;
 // - a second version after the record changed.
 // Every refusal changes nothing and reads in plain words. The demo's made-up sample, as the page does it.
@@ -18,7 +18,6 @@ import { toMarkdown } from './markdown.ts';
 import { troubleWords } from '../site/trouble.ts';
 import { diff } from '../processModel/jsonPatch.ts';
 import type { ProcessModel } from '../processModel/types.ts';
-import { approvalCountsLine } from '../questions/approvalCounts.ts';
 import { planWork } from '../workitems/plan.ts';
 import { upstreamChanges } from '../workitems/board.ts';
 
@@ -114,7 +113,7 @@ test('two approvers at once: the second is refused, in plain words, and version 
   assert.deepEqual((await store.listVersions(p.id)).map(v => v.number), [2, 1]);
 });
 
-test('a finding: open conflicts are no refusal, and neither the window nor the kept documents name them', async () => {
+test('open conflicts are no refusal: the window names them, and the kept evidence pack records them', async () => {
   const { store, ws, p } = await open();
   const rev = (await store.listRevisions(p.id)).find(r => r.state === 'approved')!;
   const model = (await store.getModel(rev.id))!;
@@ -130,14 +129,10 @@ test('a finding: open conflicts are no refusal, and neither the window nor the k
   const draft = (await store.getModel((await store.listRevisions(p.id)).find(r => r.state === 'working')?.id ?? rev.id))!;
   const summaries = draft.conflicts.filter(c => !c.resolution).map(c => c.summary);
   assert.ok(summaries.length > 0);
-  const line = approvalCountsLine(prepared.counts) ?? '';
-  for (const s of summaries) assert.ok(!line.includes(s), 'the window does not name an open conflict');
+  assert.deepEqual(prepared.conflicts.map(c => c.summary), summaries, 'the window names each one');
   await approvePrepared(store, p.id, prepared, 'Made-up: approved with a conflict open');
   const kept = (await store.getVersion((await store.listVersions(p.id))[0]!.id)).kept;
-  for (const [doc, d] of Object.entries(kept.documents)) {
-    const md = toMarkdown(d!);
-    for (const s of summaries) assert.ok(!md.includes(s), `${doc} does not name the open conflict`);
-  }
+  for (const s of summaries) assert.ok(toMarkdown(kept.documents.evidence!).includes(s), 'the evidence pack records it');
 });
 
 test('afterwards: History, every document and the evidence pack say version 2; the board is as it was, and marks what changed upstream', async () => {

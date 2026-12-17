@@ -352,6 +352,12 @@ export interface JourneyStore {
   /** A version's kept documents, refused when kept in a format this release cannot read. */
   getVersion(versionId: string): Promise<KeptVersion>;
   history(processId: string): Promise<{ revisions: RevisionRow[]; edits: EditRow[] }>;
+  /**
+   * The model as it was just before edit `seq` of a revision, rebuilt from the record: the revision's starting point
+   * and each earlier edit's patch, in order (`stateBefore`). Null when it cannot be rebuilt exactly. Put back from
+   * History (night plan 3 of 13 December 2026, kept open for the owner).
+   */
+  modelBefore(revisionId: string, seq: number): Promise<ProcessModel | null>;
 
   /** Sources of a process, oldest first, without their content. Archived ones are included and marked. */
   listSources(processId: string): Promise<SourceRow[]>;
