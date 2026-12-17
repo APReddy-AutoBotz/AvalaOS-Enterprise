@@ -66,10 +66,8 @@ const LEFT_OUT: Rule[] = [
 
 /** Found by the walk and not fixed: each changes the demo's approved version 1, so each is the owner's call (see the pull request). */
 const GAPS: Rule[] = [
-  {
-    kinds: ['conflict'], when: m => m.conflicts.some(c => !c.resolution),
-    why: 'Where the sources disagree and no person has chosen, no document says so: the PDD and the BRD show one of the values as if the sources agreed.',
-  },
+  // An open conflict is in the evidence pack since 17 December 2026 (openConflicts.ts). The PDD and the BRD still show
+  // one of its values without saying that the sources disagree.
   {
     kinds: ['way in note'], when: m => !asIs(m),
     why: 'A way in\'s note (what enabling it needs, for example) is in no document: the interfaces tables have no column for it.',

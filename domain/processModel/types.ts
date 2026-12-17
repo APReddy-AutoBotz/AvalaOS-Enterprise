@@ -149,6 +149,22 @@ export interface ProcessMeta {
    * requirement. Kept here, beside the brief, because the released site ignores a new entry of `meta`.
    */
   wanted?: WantedStatement[];
+  /**
+   * What a person took out of the process on the Process stage: its kind, its name, who by id and when. A later reading
+   * that still finds it offers it unticked, and ticking it brings it back and clears its entry (domain/extract/rebase.ts).
+   * Kept here, beside the brief, because the released site ignores a new entry of `meta`; the database's own check of
+   * a model reads only the keys it names (supabase/tests/model_taken_out.sql).
+   */
+  takenOut?: TakenOut[];
+}
+
+/** One thing a person took out of the process (`ProcessMeta.takenOut`). */
+export interface TakenOut {
+  kind: 'step' | 'role' | 'system' | 'rule' | 'exception' | 'data';
+  name: string;
+  /** Who took it out, by id; null where the person's id is not known. */
+  byId: string | null;
+  at: string;
 }
 
 /** A statement of what should happen in future: in the person's words with its quote, or as a person edited it. */

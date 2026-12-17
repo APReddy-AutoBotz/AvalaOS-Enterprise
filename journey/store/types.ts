@@ -422,7 +422,8 @@ export interface JourneyStore {
   listDocumentEdits(processId: string): Promise<SectionEdit[]>;
   /** Saves an edit (one per section); editors and admins only. */
   /** `readAt`: when the section's edit was last written as the person read it (null: none); refused with `CHANGED_MEANWHILE` when it moved on. Returns the new stamp. */
-  saveDocumentEdit(processId: string, edit: SectionEdit, readAt?: ReadAt): Promise<string | void>;
+  /** `was`: the key the edit read is stored under, when that is not the one it is saved under now (domain/docs/editPlace.ts): the same row, renamed in the one write. */
+  saveDocumentEdit(processId: string, edit: SectionEdit, readAt?: ReadAt, was?: string): Promise<string | void>;
   /** Removes an edit, so the section shows the generated text again ("take update"). `readAt` as for a save. */
   removeDocumentEdit(processId: string, docType: SectionEdit['docType'], sectionKey: string, readAt?: ReadAt): Promise<void>;
 

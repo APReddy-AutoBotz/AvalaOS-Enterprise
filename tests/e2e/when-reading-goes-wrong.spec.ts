@@ -109,6 +109,17 @@ test('the month\'s allowance used up: nothing read, nothing started, the sources
   expect(after).toEqual({ ...before, readings: [] });
   await expect(page.getByTestId('change-review')).toHaveCount(0);
 
+  // Pressing again would be refused the same way for the rest of the month, so the button cannot be pressed, and the
+  // line stays beside it whatever else is done on the page (16 December 2026, rule 24): here another source is added.
+  await expect(page.getByRole('button', { name: 'Read 1 source' })).toBeDisabled();
+  await page.getByLabel('Upload source files').setInputFiles([DEEP_DIVE]);
+  await expect(page.getByTestId('source-row')).toHaveCount(2, { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Read 2 sources' })).toBeDisabled();
+  await expect(page.getByRole('alert').filter({ hasText: ALLOWANCE })).toHaveText(line);
+  // Opened again, the page asks once more: an admin may have raised the allowance meanwhile.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Read 2 sources' })).toBeEnabled({ timeout: 20_000 });
+
   // What the line says still works: a question answered without the AI, here set aside for a named person.
   await page.goto(`${processUrl}/assessment`);
   await page.getByTestId('questions-line').getByRole('button', { name: 'Answer them' }).click();

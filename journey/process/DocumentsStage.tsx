@@ -48,7 +48,7 @@ import type { Member } from '../store/types.ts';
 import { deriveRequirements } from '../../domain/requirements/derive.ts';
 import { reconcile, type StoredRequirement } from '../../domain/requirements/register.ts';
 import { RequirementsPanel } from './RequirementsPanel.tsx';
-import { applyEdits, EditError, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
+import { applyEdits, EditError, editsOn, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
 import { changedSections, type SectionChange } from '../../domain/docs/changes.ts';
 import { shapeInEffect } from '../../domain/flowchart/shape.ts';
 import { viewDecisions } from './mapShape.ts';
@@ -270,7 +270,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
 
   // The approved versions kept so far: the evidence pack lists them, and so does the list of versions below.
   const [versions, setVersions] = React.useState<VersionRow[]>([]);
-  const built = React.useMemo<{ doc: DocTree; status: Record<string, SectionStatus> } | null>(() => {
+  const built = React.useMemo<{ doc: DocTree; raw: DocTree; status: Record<string, SectionStatus> } | null>(() => {
     if (!decisions || !assessment) return null;
     const input = { model, assessment, decisions: decisions ?? emptyDecisions(), sources: sources.filter(s => !s.archived).map(s => ({ key: s.key, title: s.title })), revision, requirements: register?.requirements, names: nameById };
     if (type === 'evidence') {
@@ -286,14 +286,16 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.
         versions: versions.map(v => ({ number: v.number, revNo: evidenceRecord.revisions.find(r => r.id === v.revisionId)?.revNo ?? null, approvedAt: v.approvedAt, approvedByName: v.approvedByName, reason: v.reason, keptAt: v.keptAt, keptByName: v.keptByName })),
       });
-      return { doc, status: {} };
+      return { doc, raw: doc, status: {} };
     }
     const raw = type === 'brd' ? buildBrd(input) : type === 'pdd' ? buildPdd(input) : type === 'frd' ? buildFrd(input) : type === 'agent' ? buildAgent(input) : type === 'tests' ? buildTests(input, testEdits) : sddReady ? buildSdd(input) : null;
     if (!raw) return null;
     const edited = applyEdits(raw, edits);
-    return { doc: applyLayout(edited.doc, docSettings.layouts[type]), status: edited.status };
+    return { doc: applyLayout(edited.doc, docSettings.layouts[type]), raw, status: edited.status };
   }, [type, model, decisions, assessment, sources, revision, docSettings, register, sddReady, edits, testEdits, evidenceRecord, comments, members, nameById, versions]);
   const doc = built?.doc ?? null;
+  // Read from the document as built: a company's layout may rename a section, never what an edit was written on.
+  const notShown = React.useMemo(() => (built ? editsNotShown(built.doc, edits, editsOn(built.raw, edits)) : []), [built, edits]);
   const scrolled = React.useRef(false);
   React.useEffect(() => {
     if (scrolled.current || !doc || typeof location === 'undefined' || !location.hash) return;
@@ -372,20 +374,22 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   const review = built ? Object.values<SectionStatus>(built.status).filter(s => s.state === 'needs_review').length : 0;
 
   // Two people at once (block 1 of 10 December): a save names when the section's edit was last written, as read.
-  const readAtOf = (sectionKey: string) => edits.find(x => x.docType === type && x.sectionKey === sectionKey)?.updatedAt ?? null;
+  // The sections below go by their id in this document; the edit each shows, and the key one is saved under, by what it
+  // was written on (domain/docs/editPlace.ts), so a step taken out never hands a person's words to another requirement.
+  const shownOn = (id: string): SectionEdit | null => built?.status[id]?.edit ?? null;
   const [conflict, setConflict] = React.useState<{ sectionKey: string; html?: string; hash?: string; theirs: SectionEdit | null; removing?: boolean } | null>(null);
   const refusedMeanwhile = (x: unknown) => x instanceof StoreError && x.code === CHANGED_MEANWHILE;
   const showTheirs = async (c: { sectionKey: string; html?: string; hash?: string; removing?: boolean }) => {
     const now = await store.listDocumentEdits(processId).catch(() => null);
     if (now) setEdits(now);
-    setConflict({ ...c, theirs: (now ?? []).find(x => x.docType === type && x.sectionKey === c.sectionKey) ?? null });
+    setConflict({ ...c, theirs: (now && built ? editsOn(built.raw, now).get(c.sectionKey) : null) ?? null });
   };
-  const saveEdit = async (sectionKey: string, html: string, hash: string, readAt = readAtOf(sectionKey)) => {
+  const saveEdit = async (sectionKey: string, html: string, hash: string, was = shownOn(sectionKey)) => {
     setEditBusy(true); setError(null);
     try {
-      const e = makeEdit(type, sectionKey, html, hash);
-      const at = await store.saveDocumentEdit(processId, e, readAt);
-      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
+      const e = makeEdit(type, built?.status[sectionKey]?.key ?? sectionKey, html, hash);
+      const at = await store.saveDocumentEdit(processId, e, was?.updatedAt ?? null, was && was.sectionKey !== e.sectionKey ? was.sectionKey : undefined);
+      setEdits(cur => [...cur.filter(x => !(x.docType === type && (x.sectionKey === e.sectionKey || x.sectionKey === was?.sectionKey))), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
       setEditing(null);
       setConflict(null);
     } catch (x) {
@@ -393,11 +397,12 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       else setError(x instanceof EditError ? x.message : messageOf(x));
     } finally { setEditBusy(false); }
   };
-  const takeUpdate = async (sectionKey: string, readAt = readAtOf(sectionKey)) => {
+  const takeUpdate = async (sectionKey: string, was = shownOn(sectionKey)) => {
     setError(null);
     try {
-      await store.removeDocumentEdit(processId, type, sectionKey, readAt);
-      setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)));
+      const key = was?.sectionKey ?? built?.status[sectionKey]?.key ?? sectionKey;
+      await store.removeDocumentEdit(processId, type, key, was?.updatedAt ?? null);
+      setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === key)));
       setConflict(null);
     } catch (x) {
       if (refusedMeanwhile(x)) await showTheirs({ sectionKey, removing: true });
@@ -445,7 +450,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
       {conflict && (
         <SaveConflict theirsLabel={conflict.theirs ? THEIRS_WORDS.section : THEIRS_WORDS.removedSection} busy={editBusy}
-          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs?.updatedAt ?? null) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs?.updatedAt ?? null))}
+          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs))}
           onTakeTheirs={() => { setConflict(null); setEditing(null); }}>
           {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: conflict.theirs.html }} />}
         </SaveConflict>
@@ -607,7 +612,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
             </header>
             {doc.sections.map(s => {
               const st = built!.status[s.id];
-              const mine = edits.find(e => e.docType === type && e.sectionKey === s.id);
+              const mine = st?.edit;
               const editable = canEdit && st && type !== 'tests' && !s.id.startsWith('c-') && !/^Open (gaps|questions)|Open design decisions/.test(s.title);
               const head = (
                 <span className="flex flex-wrap items-center gap-2">
@@ -658,10 +663,10 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
               </section>
             )}
             {/* A person's edit to a section the document no longer has is kept and said, never dropped from sight (domain/docs/words.ts). */}
-            {editsNotShown(doc, edits).length > 0 && (
+            {notShown.length > 0 && (
               <section className="no-print mt-9" data-testid="edits-not-shown">
-                <p className="text-sm leading-6 text-slate-700">{editsNotShownLine(editsNotShown(doc, edits).length)}</p>
-                <ul className="mt-2 space-y-1 text-sm text-slate-700">{editsNotShown(doc, edits).map(g => <li key={g.sectionKey}>“{g.opening}”</li>)}</ul>
+                <p className="text-sm leading-6 text-slate-700">{editsNotShownLine(notShown.length)}</p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">{notShown.map(g => <li key={g.sectionKey}>{/^s-/.test(g.sectionKey) ? null : <span className="font-semibold">{g.sectionKey}: </span>}“{g.opening}”</li>)}</ul>
               </section>
             )}
           </article>

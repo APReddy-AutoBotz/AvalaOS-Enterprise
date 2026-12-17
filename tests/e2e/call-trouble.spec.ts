@@ -5,7 +5,7 @@
 // The AI is stood in for by recorded replies (journey/store/standIns.ts); everything here is made up for Avala OS.
 import fs from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { keyTroubleWords } from '../../domain/ai/refused.ts';
 
@@ -164,7 +164,7 @@ test('the process approved by someone else while the call ran: Save keeps the no
 
   // Meanwhile, in the main window, the process is approved as it stands.
   await page.goto(`${processUrl}/process`);
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1', { timeout: 30_000 });
   const approved = (await memory(page)).revisions.find((r: { state: string }) => r.state === 'approved');
   expect(clerkDoesMatch(approved.model)).toBe(false);
