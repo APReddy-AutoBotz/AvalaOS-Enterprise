@@ -61,3 +61,5 @@
 20261211020000 workspace_key_leaves_vault
 20261211030000 process_sources_vsdx
 20261211120000 keep_from_ai_who
+20261213012000 process_sources_pptx
+20261213022000 process_sources_eml
