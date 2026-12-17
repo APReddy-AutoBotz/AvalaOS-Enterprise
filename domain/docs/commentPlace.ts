@@ -11,9 +11,8 @@
 // A comment on a requirement that moved in the list follows it to its new place. Any other comment that does not
 // stay is listed with those whose section is gone, under the title it was written on.
 import { CASE_KIND_LABEL } from './tests.ts';
+import { REQUIREMENT, UNIT } from './sectionNames.ts';
 
-const REQUIREMENT = /^((?:BR|FR|NFR)-\d+)(?=\s|$)/;
-const UNIT = /^AU-\d+(?=\s|$)/;
 const KINDS = new Set<string>(Object.values(CASE_KIND_LABEL));
 
 /** True when a comment written on a section titled `written` belongs to the section titled `now` at the same key. */

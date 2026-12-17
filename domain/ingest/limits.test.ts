@@ -126,7 +126,8 @@ test('a .docx, .xlsx or .pptx protected with a password or a label gets its own 
     assert.deepEqual(await read(`made-up.${e}`, locked), ['unsupported', LIMIT_WORDS.protectedOffice(app)], e);
   }
   assert.equal(LIMIT_WORDS.protectedOffice('Word'), 'This Word file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.');
-  assert.equal(LIMIT_WORDS.protectedOffice('PowerPoint'), 'This PowerPoint file is protected with a password or a sensitivity label, and PowerPoint files are not read here. Save it as a PDF without the protection, if your organization allows it, and add the PDF.');
+  // PowerPoint files are read since the reader of the overnight plan of 12 to 13 December 2026 (kept open for the owner).
+  assert.equal(LIMIT_WORDS.protectedOffice('PowerPoint'), 'This PowerPoint file is protected with a password or a sensitivity label, so it cannot be read. Save a copy without the protection, if your organization allows it, and add that copy.');
   // An old .doc or .xls, named so or renamed .docx, keeps the old format's line; so does a protected one named .doc.
   for (const name of ['made-up.doc', 'made-up.xls', 'made-up.docx', 'made-up.xlsx']) assert.deepEqual(await read(name, oldWord), ['unsupported', OLD], name);
   assert.deepEqual(await read('made-up.doc', locked), ['unsupported', OLD]);

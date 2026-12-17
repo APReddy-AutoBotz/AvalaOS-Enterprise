@@ -18,10 +18,13 @@ import type { ExtractionRow, JourneyStore, SourceRow } from '../store/types.ts';
 import { StoreError } from '../store/types.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { aiFailureOf } from '../../domain/ai/unavailable.ts';
-import { allowanceAtStartLine, archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
+import { allowanceAtStartLine, allowanceStands, archivedSince, archivedSinceLine, type AllowanceRefusal } from '../../domain/extract/afterTrouble.ts';
 import { nextMonthName } from '../../domain/meeting/words.ts';
 import { ago, Button, cx, EmptyState, ErrorNote, messageOf, Tag, when } from '../ui.tsx';
 import { ACCEPT, ingestFile } from './ingestFile.ts';
+import { BATCH_WORDS, candidates, matchKept, type KeptSource } from '../../domain/ingest/batch.ts';
+import type { IngestSegment } from '../../domain/ingest/segment.ts';
+import { keepUnderFreeKey } from '../../domain/workspace/keepFile.ts';
 import { pressOnce, readAsDocument, readAsTranscript } from './readAs.ts';
 import { chosenTranscript, offersTranscript } from '../../domain/ingest/readAs.ts';
 import { READER_WORDS } from '../../domain/ingest/parsers/words.ts';
@@ -56,7 +59,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
 }) {
   const [sources, setSources] = React.useState<SourceRow[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [notes, setNotes] = React.useState<{ file: string; message: string; ok: boolean }[]>([]);
+  // One note per file, in the order dropped, each as its file is read (kept open: many files at once). `info` marks a
+  // file not added on purpose (the same file again); `earlier` offers to archive the earlier copy of a newer one.
+  const [notes, setNotes] = React.useState<{ file: string; message: string; ok: boolean; info?: boolean; earlier?: { id: string; title: string } }[]>([]);
+  const [progress, setProgress] = React.useState<{ at: number; total: number; name: string } | null>(null);
   const [dropping, setDropping] = React.useState(false);
   const [uploading, setUploading] = React.useState<string | null>(null);
   const [run, setRun] = React.useState<ExtractionRow | null>(null);
@@ -104,39 +110,78 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
   // and the store refused one of the two (overnight plan 2 of 13 December 2026, rule 24).
   const waiting = React.useRef<File[]>([]);
   const reading = React.useRef(false);
+  const counted = React.useRef({ done: 0, total: 0 });
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
-    waiting.current.push(...Array.from(files));
-    if (reading.current) return;
+    const dropped = Array.from(files);
+    waiting.current.push(...dropped);
+    counted.current.total += dropped.length;
+    if (fileInput.current) fileInput.current.value = '';
+    if (reading.current) { setProgress(p => (p ? { ...p, total: counted.current.total } : p)); return; }
     reading.current = true;
+    counted.current = { done: 0, total: dropped.length };
     setError(null);
     const out: typeof notes = [];
     const taken = (sources ?? []).map(s => s.key);
+    // The sources kept, and the passages of those compared so far, to tell the same file again or a newer copy.
+    let kept: KeptSource[] = sources ?? [];
+    const passages = new Map<string, IngestSegment[]>();
+    const passagesOf = async (id: string) => { if (!passages.has(id)) passages.set(id, await store.getSourceSegments(id)); return passages.get(id)!; };
+    const say = (note: typeof notes[number]) => { out.push(note); setNotes([...out]); };
     for (let file = waiting.current.shift(); file; file = waiting.current.shift()) {
       setUploading(file.name);
+      setProgress({ at: counted.current.done + 1, total: counted.current.total, name: file.name });
       try {
+        // The browser tests may slow each file down, to act on the page while files are read (test build only).
+        if (__AVALA_STAND_INS__) { const ms = (window as unknown as { __avalaReadDelayMs?: number }).__avalaReadDelayMs; if (ms) await new Promise(res => setTimeout(res, ms)); }
         const r = await ingestFile(store, workspaceId, file, taken);
-        if (!r.ok) { out.push({ file: file.name, message: r.message ?? '', ok: false }); continue; }
-        const source = r.source!;
-        await store.addSource(processId, source);
+        if (!r.ok) { say({ file: file.name, message: r.message ?? '', ok: false }); continue; }
+        const read = r.source!;
+        const compared = await Promise.all(candidates(read, kept).map(async k => ({ source: k, segments: await passagesOf(k.id) })));
+        const match = matchKept(read, compared);
+        if (match?.kind === 'same') { say({ file: file.name, message: BATCH_WORDS.same(match.source.title), ok: true, info: true }); continue; }
+        // Someone else adding files to this process may have taken the key meanwhile: the next free one is taken then.
+        const source = await keepUnderFreeKey(read, { add: s => store.addSource(processId, s), keys: async () => (await store.listSources(processId)).map(s => s.key) });
         taken.push(source.key);
+        const list = await store.listSources(processId);
+        kept = list;
+        setSources(list);
+        const row = list.find(x => x.key === source.key);
+        if (row) passages.set(row.id, source.segments);
+        if (match?.kind === 'newer') { say({ file: file.name, message: BATCH_WORDS.newer(match.source.title), ok: true, earlier: { id: match.source.id, title: match.source.title } }); continue; }
         const what = source.format === 'image' ? 'read from the image; check what was read' : `${source.segments.length} passages`;
-        out.push({ file: file.name, message: `Added: ${what}.`, ok: true });
+        say({ file: file.name, message: `Added: ${what}.`, ok: true });
       } catch (e) {
-        out.push({ file: file.name, message: troubleWords(e), ok: false });
+        say({ file: file.name, message: troubleWords(e), ok: false });
+      } finally {
+        counted.current.done += 1;
       }
     }
     reading.current = false;
     setUploading(null);
-    setNotes(out);
-    if (fileInput.current) fileInput.current.value = '';
+    setProgress(null);
     await load();
     onSourcesChanged();
+  };
+  // The earlier copy of a file just added, archived at the person's press; the note says so.
+  const archiveEarlier = async (i: number) => {
+    const n = notes[i];
+    if (!n?.earlier) return;
+    try {
+      await store.archiveSource(n.earlier.id);
+      setNotes(all => all.map((x, k) => (k === i ? { ...x, message: BATCH_WORDS.archived(n.earlier!.title), earlier: undefined } : x)));
+      await load();
+      onSourcesChanged();
+    } catch (e) { setError(troubleWords(e)); }
   };
 
   // A reading someone else started, which this page follows: a second one was refused meanwhile (one at a time
   // per process, domain/extract/startLimit.ts).
   const [following, setFollowing] = React.useState(false);
+  // The month's allowance found used up at a press of "Read N sources": the button stays unpressable and the line stays
+  // until the month ends, or the page is opened again (an admin may have raised the allowance meanwhile).
+  const [allowanceOut, setAllowanceOut] = React.useState<AllowanceRefusal | null>(null);
+  const allowanceLine = allowanceStands(allowanceOut, new Date().toISOString());
   // Kept with the other hooks, above the early return while sources load (pressOnce, readAs below).
   const pressing = React.useRef(false);
   const [readingAs, setReadingAs] = React.useState(false);
@@ -162,7 +207,10 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     } catch (e) {
       const under = runUnderWay(e);
       // The month's allowance used up: nothing was read; the line says the sources are kept and what still works.
-      if (under) { setFollowing(true); setRun(queued(under)); } else setError(aiFailureOf(e) === 'allowance' ? allowanceAtStartLine(troubleWords(e), nextMonthName(new Date().toISOString())) : troubleWords(e));
+      const at = new Date().toISOString();
+      if (under) { setFollowing(true); setRun(queued(under)); }
+      else if (aiFailureOf(e) === 'allowance') setAllowanceOut({ at, line: allowanceAtStartLine(troubleWords(e), nextMonthName(at)) });
+      else setError(troubleWords(e));
     }
   };
 
@@ -189,6 +237,7 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
     <div className="space-y-6">
       <p className="sr-only" role="status" data-testid="sources-said">{said}</p>
       <ErrorNote message={error} />
+      <ErrorNote message={allowanceLine} />
       {canEdit && (
         <div
           onDragOver={e => { e.preventDefault(); if (!dropping) setDropping(true); }}
@@ -202,23 +251,39 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
             <div className="min-w-0 flex-1 basis-56">
               <h3 className="text-sm font-semibold text-slate-900">Add sources</h3>
               <p className="mt-0.5 max-w-3xl text-sm leading-6 text-slate-600">
-                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
+                Drop files here, or choose them. Meeting transcripts (.vtt, .srt, .txt), procedures (Word, PDF, Markdown), slides (PowerPoint), emails (saved as .eml), trackers (Excel) and flowcharts (draw.io, BPMN, Visio, or an image).
                 Files are read in your browser; only the text and where it came from is stored.
               </p>
             </div>
-            <label data-testid="choose-files" className={cx('inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] focus-within:ring-2 focus-within:ring-[#FFBC03] focus-within:ring-offset-2', uploading && 'pointer-events-none opacity-50')}>
-              {uploading ? `Reading ${uploading}…` : 'Choose files'}
+            {/* Files chosen while others are read join the end (kept open: many files at once). */}
+            <label data-testid="choose-files" className="inline-flex cursor-pointer items-center rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] focus-within:ring-2 focus-within:ring-[#FFBC03] focus-within:ring-offset-2">
+              {uploading ? 'Add more files' : 'Choose files'}
               <input ref={fileInput} type="file" multiple accept={ACCEPT} className="sr-only" aria-label="Upload source files" onChange={e => upload(e.target.files)} />
             </label>
           </div>
+          {progress && (
+            <div className="mt-4" data-testid="upload-progress">
+              <p className="text-sm text-slate-700" role="status">{BATCH_WORDS.progress(progress.at, progress.total, progress.name)}</p>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                <div className="h-full rounded-full bg-[#002C4B] transition-[width]" style={{ width: `${Math.round(((progress.at - 1) / Math.max(1, progress.total)) * 100)}%` }} />
+              </div>
+            </div>
+          )}
           {notes.length > 0 && (
             <ul className="mt-4 space-y-1.5 border-t border-slate-200 pt-3" aria-live="polite">
+              {!progress && notes.length > 1 && <li data-testid="upload-done" className="text-sm font-semibold text-slate-900">{BATCH_WORDS.done(notes.filter(n => n.ok && !n.info).length, notes.length)}</li>}
               {notes.map((n, i) => (
                 <li key={i} data-testid="upload-note" className="flex items-start gap-2 text-sm text-slate-700">
-                  <span className={cx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white', n.ok ? 'bg-emerald-600' : 'bg-red-600')} aria-hidden>
-                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5">{n.ok ? <path d="M2.8 6.3 5 8.4l4.2-4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /> : <path d="m3.2 3.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}</svg>
+                  <span className={cx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white', n.info ? 'bg-slate-500' : n.ok ? 'bg-emerald-600' : 'bg-red-600')} aria-hidden>
+                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5">{n.info ? <path d="M3 6h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /> : n.ok ? <path d="M2.8 6.3 5 8.4l4.2-4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /> : <path d="m3.2 3.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}</svg>
                   </span>
-                  <span><span className="font-semibold text-slate-900">{n.file}:</span> <span className={n.ok ? undefined : 'text-red-800'}>{n.message}</span></span>
+                  <span>
+                    <span className="font-semibold text-slate-900">{n.file}:</span> <span className={n.ok ? undefined : 'text-red-800'}>{n.message}</span>
+                    {n.earlier && (
+                      <button type="button" data-testid="archive-earlier" aria-label={`${BATCH_WORDS.archiveEarlier}: ${n.earlier.title}`}
+                        className="ml-2 font-medium text-[#002C4B] underline decoration-[#FFBC03] decoration-2 underline-offset-4" onClick={() => archiveEarlier(i)}>{BATCH_WORDS.archiveEarlier}</button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -281,15 +346,17 @@ export function SourcesStage({ store, processId, workspaceId, canEdit, onModelCh
       )}
 
       {canEdit && active.length > 0 && (
-        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} sources={sources}
+        <ExtractionPanel store={store} run={run} chosenCount={chosen.size} chosenIds={[...chosen]} workspaceId={workspaceId} onExtract={extract} processId={processId} following={following} allowanceOut={allowanceLine !== null} sources={sources}
           onApplied={() => { onModelChanged(); goToProcess(); }} />
       )}
     </div>
   );
 }
 
-function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, sources = [] }: {
+function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId, onExtract, processId, onApplied, following = false, allowanceOut = false, sources = [] }: {
   store: JourneyStore; run: ExtractionRow | null; chosenCount: number; onExtract: () => void; processId: string; onApplied: () => void; following?: boolean;
+  /** A reading was refused for the month's allowance: pressing again would be refused the same way. */
+  allowanceOut?: boolean;
   /** The ticked sources and the workspace, for the line on what the reading will use (`ReadingEstimate`). */
   chosenIds?: readonly string[]; workspaceId?: string;
   /** The process's sources, to name those a failed reading had read (`ReadSoFarNote`) and those archived since (`archivedSince`). */
@@ -306,7 +373,7 @@ function ExtractionPanel({ store, run, chosenCount, chosenIds = [], workspaceId,
             Nothing is added to the process until you bring it in; what you have confirmed is never overwritten.
           </p>
         </div>
-        <Button onClick={onExtract} disabled={!store.aiAvailable || !chosenCount || Boolean(running)}>
+        <Button onClick={onExtract} disabled={!store.aiAvailable || !chosenCount || Boolean(running) || allowanceOut}>
           {running ? STATUS_TEXT[run!.status] : `Read ${chosenCount} source${chosenCount === 1 ? '' : 's'}`}
         </Button>
       </div>

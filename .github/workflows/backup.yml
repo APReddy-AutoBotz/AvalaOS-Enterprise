@@ -40,10 +40,10 @@ on:
   schedule:
     - cron: '41 20 * * *' # 02:11 in India, a quiet hour
   workflow_dispatch:
-  # To try a change to this job before it reaches main (scheduled runs happen only from main).
-  push:
-    branches: ['claude/**']
-    paths: ['.github/workflows/backup.yml']
+  # Never on a push. Every run reads the live database and keeps a copy of it, and until 17 December 2026 a push to
+  # a claude/ branch that changed this file started one: taking `next` into older branches started seventeen on
+  # 16 December. To try a change before it reaches main (scheduled runs happen only from main), start it by hand on
+  # its branch, on the owner's yes. domain/site/backupStarts.test.ts holds this list.
 
 concurrency:
   group: database-backup
