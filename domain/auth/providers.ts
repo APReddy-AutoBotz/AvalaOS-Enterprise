@@ -22,6 +22,14 @@ export function enabledProviders(settings: unknown): ProviderId[] {
 /** Microsoft must be asked for the email address; Supabase needs it to match the invitation. */
 export const providerScopes = (id: ProviderId): string | undefined => (id === 'azure' ? 'email' : undefined);
 
+/**
+ * What every provider is asked for besides: to let the person choose the account each time. Without it, a
+ * browser signed in to one account is sent straight back with that one, and a person whose Avala OS account
+ * is another can never pick it (found by the owner, 17 December 2026). Google and Microsoft both take it;
+ * Supabase passes it on to them.
+ */
+export const CHOOSE_ACCOUNT: { prompt: string } = { prompt: 'select_account' };
+
 const INVITE_ONLY = 'Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again.';
 
 /**
