@@ -161,10 +161,35 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     const { plan } = questionPlan(proc.process.id, proc.model!, undefined, look, dismissed);
     return plan.now.length + plan.found.length;
   }, [proc, look, dismissed]);
+  // The tab an arrow key reached takes the focus once the panel is drawn with that tab open: each view draws a panel of
+  // its own, so the tabs are drawn anew. Only the drawing of that view takes it: an effect still waiting from the drawing
+  // before the key (React runs it just before the next drawing) would take it on the old tabs, which the next drawing
+  // removes, and the focus was lost (CI, 13 December 2026: "Questions" open but not focused).
+  const tabFocus = React.useRef<{ at: number; view: string } | null>(null);
+  React.useEffect(() => {
+    const want = tabFocus.current;
+    if (!want || want.view !== view) return;
+    tabFocus.current = null;
+    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[want.at]?.focus();
+  });
+  const views: readonly ('ask' | 'interview' | 'suggestions' | 'discovery')[] = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] : ['ask', 'interview', 'suggestions'];
+  // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
+  // still reaches each of them (second pass of 12 December 2026, the second chat's screens by keyboard).
+  const onTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = views.indexOf(view);
+    const to = e.key === 'ArrowRight' ? (at + 1) % views.length : e.key === 'ArrowLeft' ? (at - 1 + views.length) % views.length : e.key === 'Home' ? 0 : e.key === 'End' ? views.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setStart(null);
+    setView(views[to]!);
+    // The same view again draws nothing anew: its tab is focused here, and nothing waits for a drawing.
+    tabFocus.current = views[to] === view ? null : { at: to, view: views[to]! };
+    (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to])?.focus();
+  };
   const tabs = proc && (
-    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200">
+    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200" onKeyDown={onTabKey}>
       {/* A viewer gets no Discovery tab (plan, decision 3); on a process with no steps the panel says who can start it. */}
-      {(disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] as const : ['ask', 'interview', 'suggestions'] as const).map(v => (
+      {views.map(v => (
         <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => { setStart(null); setView(v); }}
           className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === v ? 'border-[#E69F00] text-[#002C4B]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           {v === 'ask' ? 'Ask' : v === 'interview' ? `Questions${openCount ? ` (${openCount})` : ''}` : v === 'suggestions' ? 'Suggestions' : 'Discovery'}

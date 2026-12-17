@@ -119,7 +119,7 @@ test('xlsx: visible rows with cell ranges; hidden sheets and uncached formulas a
   assert.deepEqual(r.segments.map(s => [s.locator.cell, s.text]), [
     ['Tracker!A1:E1', 'Vendor | Invoice no | Amount | Status | Posted'],
     ['Tracker!A2:E2', 'Shree Castings | SC/2026/0412 | 184500 | Waiting GR | FALSE'],
-    ['Tracker!A4:G4', 'Deccan Logistics | DL-7781 | 52000.5 | Posted | TRUE | note & check'],
+    ['Tracker!A4:G4', 'Deccan Logistics | DL-7781 | 52000.5 | Posted | TRUE | | note & check'],
   ]);
   assert.deepEqual(r.warnings, ['Hidden sheet "Rates" was not read.']);
   assert.ok(!r.segments.some(s => s.text.includes('secret')));
@@ -162,4 +162,19 @@ test('segments: long text is split, ids are stable and the gateway accepts the p
   assert.equal(v.ok, true, 'message' in v ? v.message : '');
   assert.equal(locatorLabel({ timestamp: '00:04:34', speaker: 'Meera Iyer' }), '00:04:34, Meera Iyer');
   assert.equal(locatorLabel({ page: 2, lineStart: 4, lineEnd: 5, section: '6.3' }), 'p. 2, section 6.3, lines 4-5');
+});
+
+test('a file named .docx or .xlsx that is not one inside is refused, not read as plain text and kept', async () => {
+  const text = new TextEncoder().encode('not a Word file at all, made up');
+  const cases: { name: string; kind: string }[] = [
+    { name: 'a.docx', kind: 'a Word document' }, { name: 'a.docm', kind: 'a Word document' },
+    { name: 'a.xlsx', kind: 'an Excel workbook' }, { name: 'a.xlsm', kind: 'an Excel workbook' },
+  ];
+  for (const { name, kind } of cases) {
+    const r = await parse(name, text);
+    assert.equal(r.status, 'error', name);
+    assert.equal((r as { message: string }).message, `This file is damaged or cut short, so it could not be read as ${kind}. If it opens normally, save it again and add the new copy.`, name);
+  }
+  // The same words named .txt are still read as text.
+  assert.equal((await parse('a.txt', text)).status, 'ok');
 });

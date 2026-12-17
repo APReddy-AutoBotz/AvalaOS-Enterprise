@@ -28,6 +28,7 @@ import { useImpactContext } from '../process/ImpactNote.tsx';
 import type { AppList } from '../process/ApplicationOffer.tsx';
 import type { Application } from '../../domain/workspace/applications.ts';
 import { SourcesStage } from '../process/SourcesStage.tsx';
+import { notApprovedWords } from '../../domain/docs/notApproved.ts';
 import { AssessmentStage } from '../process/AssessmentStage.tsx';
 import { FlowsStage } from '../process/FlowsStage.tsx';
 import { WorkItemsStage } from '../process/WorkItemsStage.tsx';
@@ -57,7 +58,7 @@ interface Loaded {
 }
 
 /** The owner's words for an approval that did not happen: "Not approved: {why}. The page has been reloaded." */
-const notApproved = (e: unknown) => `Not approved: ${messageOf(e).replace(/[.\s]*$/, '')}. The page has been reloaded.`;
+const notApproved = notApprovedWords;
 
 // Saves that go into the documents (the change record's kinds): after each, where the process stands with its
 // approved versions is read again, so the tag says "unapproved changes" at once, whichever stage saved.
@@ -175,7 +176,8 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
     try {
       const prepared = await prepareApproval(store, processId, workspaceId, mode);
       if (!prepared) { await load(); return; }
-      if (prepared.number === 1) {
+      // Version 1 asks nothing, unless conflicts are still open: the window then names them (the owner, 17 December 2026).
+      if (prepared.number === 1 && !prepared.conflicts.length) {
         // Keeping an earlier approval as version 1 asks once, saying whose approval it records (pull request 4).
         const a = prepared.approved;
         if (prepared.mode === 'keep' && a && !window.confirm(keepFirstQuestion(a.revNo, longDate(a.approvedAt), a.approverName ?? UNNAMED_APPROVER))) return;
@@ -392,7 +394,7 @@ function StagePanel({ stage, model, canEdit, busy, onStart, onGo }: { stage: Sta
       return (
         <EmptyState title="No sources yet">
           Sources are what the process model is built from: meeting transcripts (.vtt, .srt or a text export), procedures and policies (Word, PDF, Markdown),
-          trackers (Excel) and flowcharts. Every extracted fact keeps a link back to the sentence it came from.
+          slides (PowerPoint), emails (saved as .eml), trackers (Excel) and flowcharts. Every extracted fact keeps a link back to the sentence it came from.
         </EmptyState>
       );
     case 'process':

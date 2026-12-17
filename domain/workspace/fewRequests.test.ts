@@ -183,7 +183,8 @@ test('the Supabase store against a recording stand-in: the requests before and a
     'download, board comments and history': [800, 5],
     "download, the sources' text": [90, 60],
     'a board, requirement codes': [15, 2],
-    'My work, the work items': [2, 2],
+    // Each board's whole read is paged too since block 3 of 12 to 13 December 2026, so a board past 1,000 is read whole.
+    'My work, the work items': [4, 2],
   });
   // Every paged read ends its order with the id, so a page boundary never misses or repeats a row.
   const ordered = (table: string) => net.urls.filter(u => u.pathname.endsWith(`/${table}`) && u.searchParams.has('offset')).map(u => u.searchParams.get('order'));

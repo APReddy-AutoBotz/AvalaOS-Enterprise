@@ -6,6 +6,7 @@ import { NFR_TOPICS } from '../requirements/derive.ts';
 import { criterionText, PRIORITY_LABEL, type Requirement } from '../requirements/register.ts';
 import { processWords } from '../plan/intended.ts';
 import { DocBuilder, missing, type DocTree } from './tree.ts';
+import { SOURCE_REMOVED } from './sectionNames.ts';
 import { controlOf, decidedIn, ACCESS_TEXT, sourceList, type DocInput } from './common.ts';
 
 export function buildFrd(input: DocInput): DocTree {
@@ -55,7 +56,7 @@ export function buildFrd(input: DocInput): DocTree {
     if (!r.priority) b.note(`What is the priority of ${r.code} (${r.title})?`);
   }
   if (removed.length) {
-    b.section(`3.${fr.length + 1}`, 'Requirements whose source was removed');
+    b.section(`3.${fr.length + 1}`, SOURCE_REMOVED);
     b.table('Source removed', ['ID', 'Requirement', 'Edited'], removed.map(r => [r.code, r.statement, r.edited ? 'Yes' : 'No']), '');
     b.callout('These requirements came from steps, rules or exceptions no longer in the process. Retire them, or keep them if they still apply.', 'warning');
   }

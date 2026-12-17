@@ -8,6 +8,7 @@ import type { ElementTarget } from '../processModel/types.ts';
 import type { Proposal } from '../questions/notes.ts';
 import type { QOwner } from '../questions/triage.ts';
 import type { Card } from '../discovery/card.ts';
+import type { IngestSegment } from '../ingest/segment.ts';
 import { NO_CALL_USE, type CallUse } from './limits.ts';
 import { CALL_WORDS, clock, day } from './words.ts';
 import { mergeShown, readShown, type Shown } from './measure.ts';
@@ -55,6 +56,27 @@ export interface Raised {
 
 export interface Wanted { excerpt: string; noteId: string }
 
+/**
+ * The meeting's transcript, added after the call (12 to 13 December 2026, block 1): a transcript file, or a Word file
+ * read as one, kept on this device with the call until Save, which keeps it as a source of the process. Its passages
+ * are kept as the file was read; their key is the one free at Save. The questions read against it, by key, and what
+ * reading it cost are its own, so the call's own cap and measure are not mixed with it.
+ */
+export interface CallTranscript {
+  title: string;
+  fileName: string;
+  /** How the source is stored: as its file's format (a Word file read as a transcript stays `docx`). */
+  format: 'vtt' | 'srt' | 'transcript_txt' | 'docx';
+  kind: string;
+  warnings: string[];
+  byteSize: number;
+  segments: IngestSegment[];
+  addedAt: string;
+  readKeys: string[];
+  readings: number;
+  use: CallUse;
+}
+
 export interface CallState {
   version: 1;
   processId: string;
@@ -68,6 +90,12 @@ export interface CallState {
   notes: CallNote[];
   /** Ids of notes removed, so a merge with another tab does not bring them back. */
   removed: string[];
+  /**
+   * The words in the notes box not yet added as a note (the overnight plan of 13 December 2026, third chat, block 1):
+   * kept as they are typed, so a tab closed, reloaded or crashed mid-sentence loses nothing, and added as the last note
+   * at End. Never read by the AI before then.
+   */
+  draft?: string;
   /** Ids of notes read by a reading that came back. */
   read: string[];
   /**
@@ -106,16 +134,36 @@ export interface CallState {
    * from those finished after; nothing else reads it.
    */
   meetingOver?: { at: string; asked: string[] };
+  /**
+   * "Ask only" (12 to 13 December 2026, block 1; the owner's question of 11 December: an analyst cannot type and run a
+   * meeting): the panel shows the next question large, with Asked, Skip and "Someone else knows", and no notes box;
+   * nothing is read during the call and the questions follow the list's order. The answers come from the meeting's
+   * transcript, added afterwards.
+   */
+  askOnly?: true;
+  transcript?: CallTranscript;
+  /**
+   * The transcript added after the call was saved: this is the call as saved, with its notes and what Save recorded
+   * taken out, so Save then writes the transcript and the answers found in it only.
+   */
+  afterSave?: { savedAt: string };
   endedAt?: string;
 }
 
-export function newCall(a: { processId: string; at: string; attendees: Attendee[]; minutes: CallLength; arranged?: CallState['arranged']; own?: OwnQuestion[] }): CallState {
+export function newCall(a: { processId: string; at: string; attendees: Attendee[]; minutes: CallLength; arranged?: CallState['arranged']; own?: OwnQuestion[]; askOnly?: boolean }): CallState {
   return {
     version: 1, processId: a.processId, startedAt: a.at, changedAt: a.at, attendees: a.attendees, minutes: a.minutes,
     arranged: a.arranged ?? { order: [], leftOut: [] }, own: a.own ?? [], notes: [], removed: [], read: [], readThrough: {}, lastReadAt: null, readings: 0,
     found: [], raised: [], wanted: [], asked: [], skipped: [], leftWith: [], dismissed: [], followUpsInRow: 0, use: { ...NO_CALL_USE },
+    ...(a.askOnly ? { askOnly: true as const } : {}),
   };
 }
+
+/** The transcript's lines as the found answers name them: `t:1`, `t:2` … in the order of its passages with words. */
+export const transcriptLineId = (i: number): string => `t:${i + 1}`;
+const transcriptIds = (t: CallTranscript | undefined): string[] => (t ? t.segments.filter(x => x.text.trim()).map((_, i) => transcriptLineId(i)) : []);
+/** Every id an answer found may quote: the notes' and the transcript's lines. */
+export const quotableIds = (s: Pick<CallState, 'notes' | 'transcript'>): Set<string> => new Set([...s.notes.map(n => n.id), ...transcriptIds(s.transcript)]);
 
 // ---------------------------------------------------------------- reading it back
 
@@ -140,7 +188,9 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     id: str(n.id), at: str(n.at), text: str(n.text).slice(0, CALL_LIMITS.noteChars),
     ...(str(n.speaker) ? { speaker: str(n.speaker).slice(0, 120) } : {}), ...(n.spoken === true ? { spoken: true } : {}), ...(isTime(n.editedAt) ? { editedAt: str(n.editedAt) } : {}),
   }));
-  const ids = new Set(notes.map(n => n.id));
+  const transcript = readTranscript(o.transcript);
+  const ids = quotableIds({ notes, transcript });
+  const noteIds = new Set(notes.map(n => n.id));
   const isCard = (c: unknown): c is Card => isObj(c) && Boolean(str(c.key)) && Boolean(str(c.question)) && isObj(c.target) && isObj(c.origin);
   const isProposal = (f: Record<string, unknown>) => str(f.itemKey) && str(f.question) && str(f.quote) && ids.has(str(f.noteId)) && isObj(f.answer) && (f.certainty === 'stated' || f.certainty === 'inferred');
   const minutes = (CALL_LENGTHS as readonly number[]).includes(o.minutes as number) ? (o.minutes as CallLength) : 30;
@@ -152,24 +202,48 @@ export function readCall(raw: unknown, processId: string): CallState | null {
     minutes,
     arranged: { order: strs(arranged.order), leftOut: strs(arranged.leftOut) },
     own: objs(o.own).filter(q => str(q.key) && str(q.question).trim()).map(q => ({ key: str(q.key), question: str(q.question).trim().slice(0, 200) })),
-    notes, removed: strs(o.removed), read: strs(o.read).filter(id => ids.has(id)),
+    notes, removed: strs(o.removed), read: strs(o.read).filter(id => noteIds.has(id)),
     readThrough: Object.fromEntries(Object.entries(isObj(o.readThrough) ? o.readThrough : {}).map(([k, v]) => [k, Math.min(Math.floor(num(v)), notes.length)] as const).filter(([k, v]) => k && v > 0)),
     ...(isTime(o.lastCatchUpAt) ? { lastCatchUpAt: str(o.lastCatchUpAt) } : {}), ...(o.lastFailed === true ? { lastFailed: true } : {}),
     lastReadAt: isTime(o.lastReadAt) ? str(o.lastReadAt) : null, readings: num(o.readings),
     found: objs(o.found).filter(isProposal).map(f => f as unknown as Found),
-    raised: objs(o.raised).filter(r => isCard(r.card) && ids.has(str(r.noteId)) && ['held', 'ready', 'answered'].includes(str(r.state))).map(r => ({
+    raised: objs(o.raised).filter(r => isCard(r.card) && noteIds.has(str(r.noteId)) && ['held', 'ready', 'answered'].includes(str(r.state))).map(r => ({
       card: r.card as Card, noteId: str(r.noteId), owner: owner(r.owner), state: r.state as Raised['state'], heldAt: num(r.heldAt), heldSince: isTime(r.heldSince) ? str(r.heldSince) : str(o.startedAt),
     })),
-    wanted: objs(o.wanted).filter(w => str(w.excerpt) && ids.has(str(w.noteId))).map(w => ({ excerpt: str(w.excerpt), noteId: str(w.noteId) })),
+    wanted: objs(o.wanted).filter(w => str(w.excerpt) && noteIds.has(str(w.noteId))).map(w => ({ excerpt: str(w.excerpt), noteId: str(w.noteId) })),
     asked: strs(o.asked), skipped: strs(o.skipped),
     leftWith: objs(o.leftWith).filter(l => str(l.key) && str(l.name).trim()).map(l => ({ key: str(l.key), name: str(l.name).trim().slice(0, 120) })),
     dismissed: strs(o.dismissed), followUpsInRow: num(o.followUpsInRow) ? 1 : 0,
     ...(str(o.pinned) ? { pinned: str(o.pinned) } : {}),
+    ...(str(o.draft).trim() ? { draft: str(o.draft).slice(0, CALL_LIMITS.noteChars) } : {}),
     ...(readShown(o.shown).length ? { shown: readShown(o.shown) } : {}),
     use: { tokens: num(use.tokens), calls: num(use.calls) },
     ...(isTime(o.rebuiltAt) ? { rebuiltAt: str(o.rebuiltAt) } : {}),
     ...(isObj(o.meetingOver) && isTime(o.meetingOver.at) ? { meetingOver: { at: str(o.meetingOver.at), asked: strs(o.meetingOver.asked) } } : {}),
+    ...(o.askOnly === true ? { askOnly: true as const } : {}),
+    ...(transcript ? { transcript } : {}),
+    ...(isObj(o.afterSave) && isTime(o.afterSave.savedAt) ? { afterSave: { savedAt: str(o.afterSave.savedAt) } } : {}),
     ...(isTime(o.endedAt) ? { endedAt: str(o.endedAt) } : {}),
+  };
+}
+
+const TRANSCRIPT_FORMATS: readonly CallTranscript['format'][] = ['vtt', 'srt', 'transcript_txt', 'docx'];
+const SEGMENT_KINDS = ['heading', 'paragraph', 'list_item', 'table_row', 'cue'];
+
+/** A transcript kept with the call, read without trusting it; undefined when it is not one. */
+function readTranscript(x: unknown): CallTranscript | undefined {
+  if (!isObj(x) || !TRANSCRIPT_FORMATS.includes(x.format as CallTranscript['format']) || !isTime(x.addedAt)) return undefined;
+  const segments = objs(x.segments).filter(g => str(g.id) && SEGMENT_KINDS.includes(str(g.kind)) && typeof g.text === 'string').map(g => ({
+    id: str(g.id), sourceId: str(g.sourceId) || 'transcript', kind: g.kind as IngestSegment['kind'], text: str(g.text),
+    locator: isObj(g.locator) ? (Object.fromEntries(Object.entries(g.locator).filter(([, v]) => typeof v === 'string' || typeof v === 'number')) as IngestSegment['locator']) : {},
+    ...(typeof g.level === 'number' ? { level: g.level } : {}),
+  }));
+  if (!segments.some(g => g.text.trim())) return undefined;
+  const use = isObj(x.use) ? x.use : {};
+  return {
+    title: str(x.title).slice(0, 200), fileName: str(x.fileName).slice(0, 200), format: x.format as CallTranscript['format'], kind: str(x.kind),
+    warnings: strs(x.warnings), byteSize: num(x.byteSize), segments, addedAt: str(x.addedAt), readKeys: strs(x.readKeys), readings: num(x.readings),
+    use: { tokens: num(use.tokens), calls: num(use.calls) },
   };
 }
 
@@ -203,6 +277,9 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
   }
   const notes = [...byId.values()].filter(n => !removed.includes(n.id)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
   const ids = new Set(notes.map(n => n.id));
+  // The transcript of the copy changed last; else the other's. An answer may quote it.
+  const transcript = base.transcript ?? other.transcript;
+  const quotable = quotableIds({ notes, transcript });
   const byKey = <T>(xs: T[], key: (x: T) => string) => { const m = new Map<string, T>(); for (const x of xs) if (!m.has(key(x))) m.set(key(x), x); return [...m.values()]; };
   return {
     ...base, notes, removed,
@@ -210,7 +287,7 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     readThrough: mergedReadThrough(base, other, notes),
     lastReadAt: later(base.lastReadAt ?? undefined, other.lastReadAt ?? undefined) ?? null,
     readings: Math.max(base.readings, other.readings),
-    found: byKey([...base.found, ...other.found], f => f.itemKey).filter(f => ids.has(f.noteId)),
+    found: byKey([...base.found, ...other.found], f => f.itemKey).filter(f => quotable.has(f.noteId)),
     raised: byKey([...base.raised, ...other.raised], r => r.card.key).filter(r => ids.has(r.noteId)),
     wanted: byKey([...base.wanted, ...other.wanted], w => w.excerpt).filter(w => ids.has(w.noteId)),
     asked: union(base.asked, other.asked), skipped: union(base.skipped, other.skipped), dismissed: union(base.dismissed, other.dismissed),
@@ -220,6 +297,8 @@ export function mergeCalls(mine: CallState, theirs: CallState): CallState {
     // the newer tab's list alone dropped the other's.
     ...(base.shown?.length || other.shown?.length ? { shown: mergeShown(base.shown ?? [], other.shown ?? []) } : {}),
     // The meeting was over from the first tab that said so.
+    ...(transcript ? { transcript } : {}),
+    ...(base.askOnly || other.askOnly ? { askOnly: true as const } : {}),
     ...(base.meetingOver || other.meetingOver ? { meetingOver: [base.meetingOver, other.meetingOver].filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]! } : {}),
   };
 }
@@ -268,7 +347,25 @@ export function addNote(s: CallState, n: { id: string; at: string; text: string;
   if (!text) return 'empty';
   if (s.notes.length >= CALL_LIMITS.notes || total(s.notes) + text.length > CALL_LIMITS.chars) return 'full';
   const note: CallNote = { id: n.id, at: n.at, text, ...(n.speaker?.trim() ? { speaker: n.speaker.trim().slice(0, 120) } : {}), ...(n.spoken ? { spoken: true } : {}) };
-  return { ...s, notes: [...s.notes, note], changedAt: n.at };
+  // The box's words are now a note: the box's kept copy goes.
+  const { draft: _box, ...rest } = s;
+  return { ...rest, notes: [...s.notes, note], changedAt: n.at };
+}
+
+/** The words in the notes box as they are typed, kept with the call (an empty box keeps none). */
+export function keepDraft(s: CallState, text: string): CallState {
+  const { draft: _was, ...rest } = s;
+  return text.trim() ? { ...rest, draft: text.slice(0, CALL_LIMITS.noteChars) } : rest;
+}
+
+/**
+ * At End: the words still in the notes box become the last note, so nothing typed is lost. The call as it was when the
+ * box is empty, or when the notes are full (the panel already said so when the words were added, and they stay kept).
+ */
+export function addDraftAtEnd(s: CallState, at: string): CallState {
+  if (!s.draft?.trim()) return s;
+  const r = addNote(s, { id: `n-${Date.parse(at)}-box`, at, text: s.draft });
+  return typeof r === 'string' ? s : r;
 }
 
 /**
@@ -307,6 +404,7 @@ export const callAgeDays = (s: CallState, now: string): number => Math.max(0, Ma
 /** The line on opening the call page with an unfinished call. */
 export function unfinishedLine(s: CallState, now: string, timeZone?: string): string {
   const when = `${day(s.startedAt, timeZone)} at ${clock(s.startedAt, timeZone)}`;
+  if (s.afterSave) return CALL_WORDS.unfinishedAfterSave(when);
   const days = callAgeDays(s, now);
   return days >= STALE_DAYS ? CALL_WORDS.unfinishedOld(when, days) : CALL_WORDS.unfinished(when);
 }
