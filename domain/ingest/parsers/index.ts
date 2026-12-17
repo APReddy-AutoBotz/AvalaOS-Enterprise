@@ -2,6 +2,8 @@
 import type { ParseResult, SourceFormat } from '../segment.ts';
 import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, parseVtt, transcriptWarnings, type CueNotes } from './text.ts';
 import { readDocx } from './docx.ts';
+import { parsePptx } from './pptx.ts';
+import { parseEml } from './eml.ts';
 import { parseXlsx } from './xlsx.ts';
 import { parsePdf, type PdfJs } from './pdf.ts';
 import { ZipError } from '../zip.ts';
@@ -66,6 +68,8 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     if (e === 'vsd' || ((e === 'vsdx' || e === 'vsdm') && startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]))) return { status: 'unsupported', format: 'unknown', message: VISIO_WORDS.oldFormat };
     // A .docx, .xlsx or .pptx protected with a password or a sensitivity label shares the old Office signature: say so,
     // not "save it as .docx" (it already is). An old .doc or .xls, renamed or not, keeps the old format's line.
+    // Outlook's own .msg shares the old Office signature: say how to save it as an email Avala OS reads, not "Word or Excel".
+    if (e === 'msg') return { status: 'unsupported', format: 'unknown', message: READER_WORDS.outlookMsg };
     const locked = protectedOffice(e, bytes);
     if (locked) return { status: 'unsupported', format: 'unknown', message: LIMIT_WORDS.protectedOffice(locked) };
     if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
@@ -74,13 +78,18 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
       if (e === 'xlsx' || e === 'xlsm') {
         const r = await parseXlsx(bytes, sourceId);
-        return r.segments.length ? { status: 'ok', format: 'xlsx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'xlsx', message: 'No cell values were found.' };
+        return r.segments.length ? { status: 'ok', format: 'xlsx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'xlsx', message: ['No cell values were found.', ...r.warnings].join(' ') };
       }
       // A Visio drawing (round 2 of 10 to 11 December 2026, block 3): read as a flowchart, as a draw.io file is.
       if (e === 'vsdx' || e === 'vsdm') {
         const r = await parseVsdx(bytes);
         if (!r.ok) return r.reason === 'not_visio' ? { status: 'unsupported', format: 'unknown', message: r.message } : { status: r.reason === 'not_flowchart' ? 'unsupported' : 'error', format: 'vsdx', message: r.message };
         return flowchartResult(r.graph, sourceId, 'vsdx');
+      }
+      // A PowerPoint presentation (kept open for the owner): its slides in order, with their notes (parsers/pptx.ts).
+      if (e === 'pptx' || e === 'pptm') {
+        const r = await parsePptx(bytes, sourceId);
+        return r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
       }
       if (e === 'docx' || e === 'docm' || e === '') {
         const r = await readDocx(bytes, sourceId);
@@ -89,6 +98,9 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
+    // Named .pptx but not a ZIP at all: damaged as far as anyone can tell, in the damaged file's own words, as a .docx or
+    // .xlsx is below. Kept apart from those two lines so this and #470, which adds them too, merge in either order.
+    if (e === 'pptx' || e === 'pptm') return { status: 'error', format: 'unknown', message: READER_WORDS.notWhole('a PowerPoint presentation') };
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(e)) {
       return { status: 'needs_vision', format: 'image', message: 'Images are read as flowcharts by the AI; what is read from them is marked inferred.' };
     }
@@ -102,6 +114,13 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       return { status: 'unsupported', format: 'unknown', message: 'Export the diagram as draw.io, BPMN or PNG and upload that.' };
     }
 
+    // An email saved as a file (kept open for the owner): the message and the thread it quotes (parsers/eml.ts).
+    if (e === 'eml') {
+      const r = parseEml(bytes, sourceId);
+      if (r.ok) return { status: 'ok', format: 'eml', segments: r.segments, warnings: r.warnings };
+      const refused = r as Extract<typeof r, { ok: false }>;
+      return { status: refused.status, format: refused.status === 'empty' ? 'eml' : 'unknown', message: refused.message };
+    }
     const text = new TextDecoder('utf-8').decode(bytes);
     if (text.includes('\u0000')) return { status: 'unsupported', format: 'unknown', message: 'This looks like a binary file, not text.' };
     if (e === 'drawio' || e === 'bpmn' || (e === 'xml' && /<mxfile\b|<mxGraphModel\b|<(\w+:)?definitions\b/.test(text))) {

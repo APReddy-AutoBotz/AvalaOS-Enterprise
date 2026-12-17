@@ -2,7 +2,7 @@
 // Values are the stored results; formulas are not evaluated and macros are never read.
 // Awkward files (round 2 of 11 to 12 December 2026): a number the cell's format shows as a date or time is read as
 // one (2026-12-01, 09:30, 2026-12-01 09:30, or hours for an elapsed time), from the workbook's own date system; a
-// formula with no saved result, merged cells, hidden sheets and rows past the limit are named (`READER_WORDS`).
+// formula with no saved result, a cell showing an error, merged cells, hidden sheets and rows past the limit are named (`READER_WORDS`).
 import { attr, openZip, xmlUnescape } from '../zip.ts';
 import { SegmentBuilder, type IngestSegment } from '../segment.ts';
 import { READER_WORDS } from './words.ts';
@@ -128,6 +128,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     let rows = 0;
     let withValues = 0;
     const noResult: string[] = [];
+    const errors: string[] = [];
     const notADate: string[] = [];
     for (const row of xml.matchAll(/<row\b([^>]*)(?<!\/)>([\s\S]*?)<\/row>/g)) {
       if (rows >= MAX_ROWS_PER_SHEET) {
@@ -141,6 +142,14 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
         const ref = attr(` ${c[1]}`, 'r') ?? '';
         const type = attr(` ${c[1]}`, 't');
         const inner = c[2] ?? '';
+        // A cell where Excel shows an error (#DIV/0!, #N/A, #REF! and the others) holds no value: named, not read (the
+        // owner, 17 December 2026). Told by the cell's own type, never by its words, so "N/A" a person typed is read.
+        // One in a hidden column is left to that column's line.
+        if (type === 'e') {
+          const at = colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A');
+          if (hiddenCols.has(at)) hiddenColsWithValues.add(at); else errors.push(ref);
+          continue;
+        }
         const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
         let text = '';
         if (type === 's' && v !== undefined) text = shared[Number(v)] ?? '';
@@ -180,6 +189,7 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     if (hiddenRows.length || hiddenColsWithValues.size) warnings.push(READER_WORDS.hiddenRowsCols(name, hiddenRows, [...hiddenColsWithValues].sort((x, y) => x - y).map(colLetters)));
     if (withValues > rows) warnings.push(READER_WORDS.tooManyRows(name, withValues, rows));
     if (noResult.length) warnings.push(READER_WORDS.noSavedResult(name, noResult));
+    if (errors.length) warnings.push(READER_WORDS.errorCells(name, errors));
     if (notADate.length) warnings.push(READER_WORDS.notADate(name, notADate));
     const merged = [...xml.matchAll(/<mergeCell\b[^>]*>/g)].map(m => attr(m[0], 'ref') ?? '').filter(Boolean);
     if (merged.length) warnings.push(READER_WORDS.merged(name, merged));
