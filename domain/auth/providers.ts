@@ -23,7 +23,7 @@ export function enabledProviders(settings: unknown): ProviderId[] {
 /** Microsoft must be asked for the email address; Supabase needs it to match the invitation. */
 export const providerScopes = (id: ProviderId): string | undefined => (id === 'azure' ? 'email' : undefined);
 
-const INVITE_ONLY = `Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again. ${IF_YOURS_ENDED}`;
+const INVITE_ONLY = 'Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again.';
 
 /**
  * The message for a sign-in that came back with an error (in the query or the fragment), or null when
@@ -39,7 +39,7 @@ export function redirectError(search: string, hash: string): string | null {
   if (detail === 'otp_expired' || /link is invalid or has expired/i.test(text)) {
     return 'That link has expired or has already been used. Ask for a new one.';
   }
-  if (/database error saving new user|invitation/i.test(text)) return INVITE_ONLY;
+  if (/database error saving new user|invitation/i.test(text)) return `${INVITE_ONLY} ${IF_YOURS_ENDED}`;
   if (/unverified email/i.test(text)) {
     return 'The provider did not confirm this email address, so we have sent a confirmation email to it. Open the link in that email, then sign in again.';
   }
