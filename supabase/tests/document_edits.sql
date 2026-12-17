@@ -35,6 +35,22 @@ begin
   exception when unique_violation then null;
   end;
   delete from public.document_edits where process_id = p and section_key = 's-1-1';
+  -- An edit kept under a section's number is renamed to what it was written on, in the one write the store sends
+  -- (domain/docs/editPlace.ts): the same row, once, and never over another one.
+  insert into public.document_edits (workspace_id, process_id, doc_type, section_key, html, base_hash, updated_at) values (ws, p, 'frd', 's-3-3', '<p>Before</p>', 'abc', now() - interval '1 minute');
+  update public.document_edits set section_key = 'FR-003', html = '<p>Now</p>', updated_at = now() where process_id = p and doc_type = 'frd' and section_key = 's-3-3' and updated_at = now() - interval '1 minute';
+  get diagnostics n = row_count;
+  if n <> 1 or (select string_agg(section_key || html, ',') from public.document_edits where process_id = p) is distinct from 'FR-003<p>Now</p>' then raise exception 'FAILED 1c: the edit was not renamed in place'; end if;
+  update public.document_edits set section_key = 'FR-003' where process_id = p and doc_type = 'frd' and section_key = 's-3-3' and updated_at = now() - interval '1 minute';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAILED 1d: a save with the old key and stamp wrote % rows', n; end if;
+  insert into public.document_edits (workspace_id, process_id, doc_type, section_key, html, base_hash) values (ws, p, 'frd', 's-3-4', '<p>Another</p>', 'abc');
+  begin
+    update public.document_edits set section_key = 'FR-003' where process_id = p and doc_type = 'frd' and section_key = 's-3-4';
+    raise exception 'FAILED 1e: renamed over another edit';
+  exception when unique_violation then null;
+  end;
+  delete from public.document_edits where process_id = p and doc_type = 'frd';
   select count(*) into n from public.document_edits where process_id = p;
   if n <> 0 then raise exception 'FAILED 1b: edit not removed'; end if;
   insert into public.document_edits (workspace_id, process_id, doc_type, section_key, html, base_hash) values (ws, p, 'brd', 's-2', '<p>Context</p>', 'def');
