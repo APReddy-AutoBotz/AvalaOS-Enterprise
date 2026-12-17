@@ -46,10 +46,13 @@ export function archivedSince(model: unknown, sources: readonly { key: string; t
   return sources.filter(s => s.archived && quoted.has(s.key)).map(s => s.title);
 }
 
-/** The line above the review for those sources, or null when there are none. */
-export function archivedSinceLine(titles: readonly string[]): string | null {
+/**
+ * The line above the review for those sources, or null when there are none. `where` "elsewhere" is for a review shown
+ * away from the Sources stage (Discovery's update), where there is no button to read the sources again: it says where.
+ */
+export function archivedSinceLine(titles: readonly string[], where: 'here' | 'elsewhere' = 'here'): string | null {
   if (!titles.length) return null;
   const named = titles.map(t => `"${t}"`);
   const list = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
-  return `${list} ${named.length === 1 ? 'was' : 'were'} archived after this reading. What the reading took from ${named.length === 1 ? 'it' : 'them'} is still in the changes below. Read your sources again to leave ${named.length === 1 ? 'it' : 'them'} out.`;
+  return `${list} ${named.length === 1 ? 'was' : 'were'} archived after this reading. What the reading took from ${named.length === 1 ? 'it' : 'them'} is still in the changes below. Read your sources again${where === 'elsewhere' ? ' on the Sources stage' : ''} to leave ${named.length === 1 ? 'it' : 'them'} out.`;
 }
