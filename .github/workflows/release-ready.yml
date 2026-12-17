@@ -4,8 +4,11 @@
 #   - no commit message in the release carries [deploy], [call-replay, [ask-eval or [facts-replay;
 #   - the dates the release sets are set (the same rule as "Release dates set");
 #   - which of the server functions load a changed file (the import walk);
-#   - which migration files are not in supabase/recorded-migrations.txt, the list the live database recorded.
-# Read-only: it reads the repository and its branch names, with no secret, and never reaches the live database.
+#   - which migration files are not in supabase/recorded-migrations.txt, the list the live database recorded;
+#   - whether Supabase accepts the deploy's token (16 December 2026): one read-only call, GET /v1/projects/<ref>,
+#     with SUPABASE_ACCESS_TOKEN. Only the status code is kept; the token is never printed or written.
+# Read-only: it reads the repository and its branch names, asks Supabase that one question, and never reaches the
+# live database.
 # It never blocks a merge by itself: the job always passes, and what needs a look is in its summary and notices.
 # Made the way back after it ran? Re-run the job: it reads the branches again.
 # Rules: domain/site/releaseReady.ts; the script: scripts/release-ready.ts.
@@ -38,8 +41,22 @@ jobs:
       - name: Read the branches named as a way back
         # If they cannot be read, no file: the summary then says the way back was not read, never that it is missing.
         run: git ls-remote --heads origin 'claude/functions-before-*' > "$RUNNER_TEMP/branches.txt" || rm -f "$RUNNER_TEMP/branches.txt"
+      - name: Ask Supabase whether it accepts the deploy's token (read-only; the token is never printed)
+        # The same question "Deploy edge functions" asks before its first function. Only the status code is written:
+        # 200 accepted, 401 refused, 403 or 404 another account's token, 000 no answer; "unset" when this run has no
+        # token (a pull request from a fork gets none). Rules: domain/site/deployToken.ts.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: zpblzjedhqiuopfurjxh
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo unset > "$RUNNER_TEMP/token.txt"
+          else
+            curl -s -o /dev/null -w '%{http_code}' -m 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              "https://api.supabase.com/v1/projects/$PROJECT_REF" > "$RUNNER_TEMP/token.txt" || echo 000 > "$RUNNER_TEMP/token.txt"
+          fi
       - name: Write the summary
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/release-ready.ts "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/branches.txt"
+        run: node scripts/release-ready.ts "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/branches.txt" "$RUNNER_TEMP/token.txt"

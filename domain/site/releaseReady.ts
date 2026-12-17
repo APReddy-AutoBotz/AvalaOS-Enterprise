@@ -113,6 +113,8 @@ export type ReadyInput = {
   dates: { ok: boolean; lines: string[] };
   functions: { name: string; files: string[]; total: number }[];
   migrations: ReturnType<typeof migrationsAgainstRecord> & { unreadRecords: string[]; recordedListFound: boolean; newInRelease: string[]; md5: Record<string, string> };
+  /** Whether Supabase accepts the deploy's token (domain/site/deployToken.ts, readyRow); absent: not asked. */
+  token?: { result: string; lookAt: string | null };
 };
 
 const short = (sha: string) => sha.slice(0, 7);
@@ -172,10 +174,16 @@ export function readySummary(r: ReadyInput): { markdown: string; lookAt: string[
     if (m.unreadFiles.length) lookAt.push(`${m.unreadFiles.length} migration file${m.unreadFiles.length === 1 ? ' is' : 's are'} not named \`<version>_<name>.sql\`: ${list(m.unreadFiles)}.`);
   }
 
+  // 6. The deploy's token, asked of Supabase by the workflow (read-only; the token is never printed).
+  if (r.token) {
+    rows.push(['Supabase accepts the deploy\'s token', r.token.result]);
+    if (r.token.lookAt) lookAt.push(r.token.lookAt);
+  }
+
   const out: string[] = [];
   out.push('## Release ready');
   out.push('');
-  out.push(`From \`${short(r.base)}\` (main) to \`${short(r.head)}\`. Read-only: this check reads the repository and its branches, never the live database. **It never blocks a merge.** Each row is for a person to read before saying "release".`);
+  out.push(`From \`${short(r.base)}\` (main) to \`${short(r.head)}\`. Read-only: this check reads the repository and its branches, and asks Supabase only whether it accepts the deploy's token; never the live database. **It never blocks a merge.** Each row is for a person to read before saying "release".`);
   out.push('');
   out.push('| Check | Result |');
   out.push('| --- | --- |');
