@@ -6,7 +6,7 @@
 // say the same. Each "Open" on My work must land on a stage the process has. Made-up content only.
 import fs from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
 import { addStep, setProcessMetric, setStepTrait, setTypicalTrait } from '../../domain/processModel/patch.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -62,7 +62,7 @@ async function addProcess(page: Page, made: Made): Promise<string> {
   await page.reload();
   const status = page.getByTestId('revision-status');
   if (made.state === 'approved' || made.state === 'changed') {
-    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await approveFirst(page);
     await expect(status).toHaveText('Approved version 1');
   }
   if (made.name === 'Made-up onboarding approved twice') {
