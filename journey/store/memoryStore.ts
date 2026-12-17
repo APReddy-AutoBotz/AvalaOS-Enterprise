@@ -1,3 +1,4 @@
+import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
@@ -607,7 +608,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       const { w } = workspaceOf(processId);
       if (w.role === 'viewer') throw new StoreError(403, 'Adding sources needs the editor or admin role.');
-      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, 'A source with this key exists.');
+      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, SOURCE_KEY_TAKEN_WORDS, SOURCE_KEY_TAKEN);
       if (!input.segments.length) throw new StoreError(422, 'The source has no content.');
       const row: SourceRow = {
         id: uuid(), key: input.key, title: input.title.trim().slice(0, 200) || 'Untitled source', fileName: input.fileName, format: input.format, kind: input.kind,

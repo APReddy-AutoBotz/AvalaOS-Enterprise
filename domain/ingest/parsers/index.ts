@@ -78,7 +78,7 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
     if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
       if (e === 'xlsx' || e === 'xlsm') {
         const r = await parseXlsx(bytes, sourceId);
-        return r.segments.length ? { status: 'ok', format: 'xlsx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'xlsx', message: 'No cell values were found.' };
+        return r.segments.length ? { status: 'ok', format: 'xlsx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'xlsx', message: ['No cell values were found.', ...r.warnings].join(' ') };
       }
       // A Visio drawing (round 2 of 10 to 11 December 2026, block 3): read as a flowchart, as a draw.io file is.
       if (e === 'vsdx' || e === 'vsdm') {

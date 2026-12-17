@@ -13,6 +13,7 @@ import type { AssessmentSettings } from '../../domain/assess/settings.ts';
 import { BUILD } from '../build.ts';
 import { FORMAT_LABEL } from '../../domain/workspace/sources.ts';
 import { approvalCounts, type ApprovalCounts } from '../../domain/questions/approvalCounts.ts';
+import { openConflicts, type OpenConflict } from '../../domain/docs/openConflicts.ts';
 
 export const longDate = (iso: string | Date) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -62,6 +63,8 @@ export interface PreparedApproval {
   size: number;
   /** The two numbers on the confirmation (part L): open questions that could still change what is approved. */
   counts: ApprovalCounts | null;
+  /** Conflicts nobody has settled in the record being kept: named on the confirmation, never a refusal. */
+  conflicts: OpenConflict[];
   /** Questions answered since the version before (3.4); null for version 1 or when that version's record could not be read. */
   answered: AnsweredSince | null;
   /**
@@ -147,7 +150,7 @@ export async function prepareApproval(store: JourneyStore, processId: string, wo
   return {
     mode, approved, number, target, state, kept: first.kept, fingerprints: first.fingerprints, look, changes: approvalChanges(before, first.kept, look),
     inputs: keptInputs(base, { build: BUILD, settings: record.settings }), size: first.size,
-    counts: approvalCounts(model, base.assessment), answered: latest ? answeredSince(beforeModel, model, latest.number) : null, withReason: build,
+    counts: approvalCounts(model, base.assessment), conflicts: openConflicts(model), answered: latest ? answeredSince(beforeModel, model, latest.number) : null, withReason: build,
   };
 }
 

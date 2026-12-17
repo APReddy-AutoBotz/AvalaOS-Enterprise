@@ -12,6 +12,20 @@ export function allowanceAtStartLine(serverLine: string, month: string): string 
   return `${said} Nothing was read, and your sources are kept. Until it starts again on 1 ${month}, you can still edit the process by hand and answer its questions by typing or choosing.`;
 }
 
+/** A reading refused at its start for the month's allowance: when, and the line the person was shown. */
+export interface AllowanceRefusal { at: string; line: string }
+
+/**
+ * The line of a refusal that still stands: the allowance is counted by calendar month in UTC, as the server counts it
+ * (`allowanceStopped` in domain/assistant/sourceLook.ts), so a refusal stands until that month ends. While it stands
+ * every further press would be refused the same way, so the button cannot be pressed and the line stays beside it.
+ */
+export function allowanceStands(refusal: AllowanceRefusal | null, now: string): string | null {
+  if (!refusal) return null;
+  const month = (iso: string) => new Date(iso).toISOString().slice(0, 7);
+  return month(refusal.at) === month(now) ? refusal.line : null;
+}
+
 /** Every source key a reading quotes, anywhere in its model: each `sourceId` beside an excerpt. */
 export function quotedKeys(model: unknown): Set<string> {
   const keys = new Set<string>();
@@ -32,10 +46,13 @@ export function archivedSince(model: unknown, sources: readonly { key: string; t
   return sources.filter(s => s.archived && quoted.has(s.key)).map(s => s.title);
 }
 
-/** The line above the review for those sources, or null when there are none. */
-export function archivedSinceLine(titles: readonly string[]): string | null {
+/**
+ * The line above the review for those sources, or null when there are none. `where` "elsewhere" is for a review shown
+ * away from the Sources stage (Discovery's update), where there is no button to read the sources again: it says where.
+ */
+export function archivedSinceLine(titles: readonly string[], where: 'here' | 'elsewhere' = 'here'): string | null {
   if (!titles.length) return null;
   const named = titles.map(t => `"${t}"`);
   const list = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
-  return `${list} ${named.length === 1 ? 'was' : 'were'} archived after this reading. What the reading took from ${named.length === 1 ? 'it' : 'them'} is still in the changes below. Read your sources again to leave ${named.length === 1 ? 'it' : 'them'} out.`;
+  return `${list} ${named.length === 1 ? 'was' : 'were'} archived after this reading. What the reading took from ${named.length === 1 ? 'it' : 'them'} is still in the changes below. Read your sources again${where === 'elsewhere' ? ' on the Sources stage' : ''} to leave ${named.length === 1 ? 'it' : 'them'} out.`;
 }
