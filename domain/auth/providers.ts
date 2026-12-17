@@ -2,6 +2,7 @@
 // the person when a provider sends them back with an error. The store and the sign-in page use these.
 // Sign-up stays by invitation: the database refuses an account for an email nobody invited, whichever
 // way it is created, and an invitation is claimed only once the email address is confirmed.
+import { IF_YOURS_ENDED } from '../people/inviteEnds.ts';
 
 export const PROVIDERS = [
   { id: 'google', label: 'Google' },
@@ -22,7 +23,7 @@ export function enabledProviders(settings: unknown): ProviderId[] {
 /** Microsoft must be asked for the email address; Supabase needs it to match the invitation. */
 export const providerScopes = (id: ProviderId): string | undefined => (id === 'azure' ? 'email' : undefined);
 
-const INVITE_ONLY = 'Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again.';
+const INVITE_ONLY = `Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again. ${IF_YOURS_ENDED}`;
 
 /**
  * The message for a sign-in that came back with an error (in the query or the fragment), or null when
