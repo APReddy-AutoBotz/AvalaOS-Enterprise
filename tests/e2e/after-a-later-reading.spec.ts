@@ -5,7 +5,7 @@
 // on the Sources stage and its review applied as ticked. Discovery's update applies its reading through the same review.
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { LATER_FIELDS, withLaterEdits } from '../../domain/extract/fixtures/afterReading.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 
@@ -50,7 +50,7 @@ test('a later reading, applied as ticked, keeps everything a person said, their 
 
   // Approved as version 1.
   await page.goto(`${processUrl}/process`);
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1');
   const approved = await store(page);
   const approvedRevision = JSON.stringify(approved.revisions.find((r: { state: string }) => r.state === 'approved'));

@@ -176,7 +176,8 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
     try {
       const prepared = await prepareApproval(store, processId, workspaceId, mode);
       if (!prepared) { await load(); return; }
-      if (prepared.number === 1) {
+      // Version 1 asks nothing, unless conflicts are still open: the window then names them (the owner, 17 December 2026).
+      if (prepared.number === 1 && !prepared.conflicts.length) {
         // Keeping an earlier approval as version 1 asks once, saying whose approval it records (pull request 4).
         const a = prepared.approved;
         if (prepared.mode === 'keep' && a && !window.confirm(keepFirstQuestion(a.revNo, longDate(a.approvedAt), a.approverName ?? UNNAMED_APPROVER))) return;

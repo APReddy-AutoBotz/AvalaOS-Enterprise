@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { PLATFORM_UNAVAILABLE } from '../../domain/ai/refused.ts';
 
@@ -525,7 +525,7 @@ test('an approved process: a call saved with nothing ticked moves no edit number
   const processUrl = await processWithRecord(page);
   await page.goto(`${processUrl}/process`);
   const status = page.getByTestId('revision-status');
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(status).toHaveText('Approved version 1', { timeout: 30_000 });
   const approved = await memory(page);
   const seqOf = (m: any) => m.revisions.map((r: { state: string; seq: number }) => `${r.state}:${r.seq}`).join(',');

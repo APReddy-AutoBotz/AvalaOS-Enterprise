@@ -5,7 +5,7 @@
 // documents still read as approved. Approving itself is checked in versions.spec.ts on a small process.
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 
 const KEY = 'avala.journey.memory.v1';
@@ -52,7 +52,7 @@ test('two approved versions: what History, the documents, the evidence pack and 
   await expect(panel.getByRole('status')).toContainText(`${selected} items added to the board`);
 
   // Version 1.
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(status(page)).toHaveText('Approved version 1');
 
   // A person renames a step by hand.
