@@ -4,6 +4,10 @@
 # without it the job says so and does nothing. The project ref is public (it is in the API URL).
 # Run by hand ("Run workflow"), it can deploy one function only, so a change to one function goes live
 # without the others.
+# Before the first function it asks Supabase whether it accepts the token (16 December 2026, after the twenty-second
+# release's deploy was refused at its first function): refused, nothing is deployed and the run says what the owner
+# must do. A function that fails part of the way through stops the run, and the summary says which went out and
+# which did not. Runbook: claude/runbook-deploy-failed-16-dec.md in the project.
 name: Deploy edge functions
 
 on:
@@ -41,6 +45,20 @@ jobs:
       PROJECT_REF: zpblzjedhqiuopfurjxh
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ask Supabase whether it accepts the token, before the first function
+        # Read-only (GET /v1/projects/<ref>); only the status code reaches the script, never the token.
+        # Refused (401, or 403/404 for another account's token): the step fails and nothing is deployed.
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            answer=unset
+          else
+            answer=$(curl -s -o /dev/null -w '%{http_code}' -m 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              "https://api.supabase.com/v1/projects/$PROJECT_REF") || answer=000
+          fi
+          node scripts/deploy-token.ts "$answer"
       - uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -54,6 +72,26 @@ jobs:
           fns="journey-ai journey-extract journey-invite journey-notify journey-inquiry"
           if [ -n "$only" ] && [ "$only" != "all" ]; then fns="$only"; fi
           echo "Deploying: $fns (from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7})"
+          done_fns=""
           for fn in $fns; do
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+            if supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes; then
+              done_fns="$done_fns $fn"
+            else
+              left="${fns#*$fn}"
+              echo "::error title=Deploy stopped at $fn::Deployed:${done_fns:- none}. Not deployed: $fn$left. See claude/runbook-deploy-failed-16-dec.md."
+              {
+                echo "## The deploy stopped part of the way"
+                echo ""
+                echo "- **Deployed from \`${GITHUB_SHA::7}\`:**${done_fns:- none}"
+                echo "- **Not deployed, still the version before:** $fn$left"
+                echo ""
+                echo "Run this workflow again on the same commit to finish, or put the deployed ones back (claude/runbook-deploy-failed-16-dec.md)."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
           done
+          {
+            echo "## Deployed"
+            echo ""
+            echo "All of:$done_fns, from \`${GITHUB_SHA::7}\`."
+          } >> "$GITHUB_STEP_SUMMARY"
