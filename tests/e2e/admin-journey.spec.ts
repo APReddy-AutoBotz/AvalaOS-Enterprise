@@ -98,7 +98,7 @@ test('an admin from the first sign-in to people, roles, the AI key, the switch, 
     await people.getByLabel('Work email').fill(email);
     await people.getByLabel('Role for the new person').selectOption({ label: role });
     await people.getByRole('button', { name: 'Add person' }).click();
-    await expect(people.getByRole('status')).toContainText(`Invitation saved for ${email}. They get the ${role} role when they sign up with this address.`);
+    await expect(people.getByRole('status')).toContainText(`Invitation saved for ${email}. They get the ${role} role when they sign up with this address and confirm it.`);
   }
   const invites = page.getByTestId('invites');
   await expect(invites.getByRole('listitem')).toHaveCount(3);
