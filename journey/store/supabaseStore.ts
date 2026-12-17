@@ -42,7 +42,7 @@ const REQ_TYPE = { BR: 'business', FR: 'functional', NFR: 'non_functional' } as 
 const REQ_KIND = { business: 'BR', functional: 'FR', non_functional: 'NFR' } as const;
 import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
-import { enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { CHOOSE_ACCOUNT, enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
 import { resetFailure } from '../../domain/auth/reset.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
@@ -247,7 +247,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async signInWithProvider(provider) {
       const { error } = await db.auth.signInWithOAuth({
-        provider, options: { redirectTo: `${location.origin}/signin`, scopes: providerScopes(provider) },
+        provider, options: { redirectTo: `${location.origin}/signin`, scopes: providerScopes(provider), queryParams: CHOOSE_ACCOUNT },
       });
       if (error) fail({ message: error.message, status: error.status ?? 400 });
     },
