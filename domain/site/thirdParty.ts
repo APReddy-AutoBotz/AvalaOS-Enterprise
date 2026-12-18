@@ -51,10 +51,11 @@ export const LICENCES_ALLOWED: Record<string, string> = {
 /**
  * Licences whose whole text goes with the code, and where it is kept in this repository (18 December 2026). The
  * Apache License 2.0 asks that whoever receives the work gets a copy of it (section 4(a)); the file is the text as
- * pdfjs-dist publishes it, byte for byte, the same terms as htm's.
+ * the Apache Software Foundation publishes it, byte for byte the file #517 keeps at the same path, whose terms are
+ * word for word those pdfjs-dist and htm publish.
  */
 export const LICENCE_TEXTS: Record<string, string> = {
-  'Apache-2.0': 'licences/Apache-2.0.txt',
+  'Apache-2.0': 'LICENSES/Apache-2.0.txt',
 };
 
 /**
