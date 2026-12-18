@@ -350,12 +350,17 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     conflicts.push({ id: nextId('k'), target, summary: k.summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
   }
 
+  // The process owner (walk of the twenty-third release, 18 December 2026, finding 1), with no AI call: one name in every
+  // source that names one becomes the owner, as stated; different names become a conflict on the owner, with no winner.
+  const owners = ownersOf(set);
+  if (owners.conflict) conflicts.push({ id: nextId('k'), ...owners.conflict });
+
   const model: ProcessModel = {
     schemaVersion: PROCESS_MODEL_SCHEMA_VERSION,
     meta: {
       name: processName,
       objective: { value: null, status: 'unknown', sources: [] },
-      owner: { value: null, status: 'unknown', sources: [] },
+      owner: owners.owner,
       scopeIn: [], scopeOut: [], metrics,
     },
     roles, systems, events, steps, gateways, flows: keptFlows, rules, exceptions,
@@ -393,6 +398,40 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
   return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated } };
 }
+
+/**
+ * Who owns the process, as its sources name it (the `owner` candidates). Two names are the same owner when their first
+ * part agrees ("Meera Iyer" and "Meera Iyer, Manager - Accounts Payable"); the fullest form is kept. Several owners
+ * named: no owner, and a conflict that names each with its sources. None named: unknown, as before.
+ */
+export function ownersOf(set: CandidateSet): { owner: ProcessModel['meta']['owner']; conflict: Omit<Conflict, 'id'> | null } {
+  const groups = new Map<string, { names: string[]; refs: SourceRef[]; inferred: boolean }>();
+  const inferred = new Set(set.sources.filter(s => s.inferred).map(s => s.sourceId));
+  for (const c of set.items.filter(x => x.kind === 'owner')) {
+    const name = String(c.data.name ?? '').replace(/\s+/g, ' ').trim();
+    const key = ownerKey(name);
+    if (!key) continue;
+    const g = groups.get(key) ?? { names: [], refs: [], inferred: true };
+    g.names.push(name);
+    g.refs.push(c.ref);
+    g.inferred &&= inferred.has(c.sourceId);
+    groups.set(key, g);
+  }
+  const named = [...groups.values()].map(g => ({ value: [...g.names].sort((a, b) => b.length - a.length)[0]!, sources: dedupeRefs(g.refs), inferred: g.inferred }));
+  if (!named.length) return { owner: { value: null, status: 'unknown', sources: [] }, conflict: null };
+  if (named.length === 1) return { owner: { value: named[0]!.value, status: named[0]!.inferred ? 'inferred' : 'stated', sources: named[0]!.sources }, conflict: null };
+  return {
+    owner: { value: null, status: 'unknown', sources: [] },
+    conflict: {
+      target: { kind: 'meta', field: 'owner' },
+      summary: `Process owner: the sources name ${named.length} different owners (${named.map(n => n.value).join('; ')}).`,
+      values: named.map(n => ({ value: n.value, sources: n.sources })),
+      resolution: null,
+    },
+  };
+}
+/** A name's first part, for comparing: before a comma, a bracket or a dash between words; lower case, single spaces. */
+const ownerKey = (name: string) => name.split(/,|\(|\s[-–—]\s/)[0]!.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
 /** An element supported only by sources read from images is "inferred", not "stated". */
 export function downgradeInferred(model: ProcessModel, inferredSources: Set<string>): void {
