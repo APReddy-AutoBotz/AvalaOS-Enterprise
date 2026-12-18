@@ -150,7 +150,6 @@ export const CALL_WORDS = {
   continue: 'Continue',
   discard: 'Discard',
   rebuilt: 'This call is more than 7 days old. Avala OS built its list again from the process as it is now.',
-  signOutAsk: 'You have a call that is not finished. Signing out removes its notes from this device.',
   signOutAnyway: 'Sign out anyway',
   cancel: 'Cancel',
 

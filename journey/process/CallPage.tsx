@@ -34,6 +34,7 @@ import { useProcessChanged } from '../processChanged.ts';
 import { aiDownAfter, aiDownWordsAfter, followOtherTab, forgetCall, keepCall, loadCall, withOtherTab, minuteLimitLine, readingsAfter, runEnd, runReading, runRest, runTranscript } from './callNotes.ts';
 import { AskOnlyPanel } from './AskOnlyPanel.tsx';
 import { CallTranscriptBox, type TranscriptStatus } from './CallTranscript.tsx';
+import { hasNotes } from '../../domain/meeting/signOut.ts';
 import { TRANSCRIPT_ACCEPT, afterSaveCall, askOnlyOpening, dropTranscript, prepareTranscript, transcriptAnswered, transcriptEstimate, transcriptFileRefusal, transcriptFromFile } from '../../domain/meeting/transcript.ts';
 import { endQuestions } from '../../domain/meeting/panel.ts';
 import { parseFile } from '../../domain/ingest/parsers/index.ts';
@@ -451,7 +452,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         {/* An ended call goes back to its review, never to the panel, where End would read the notes again. */}
         <Button onClick={() => { setCall(s => continueCall(s, nowIso())); setView(call.endedAt ? 'review' : 'panel'); }}>{W.continue}</Button>
         <Button variant="secondary" onClick={discard}>{W.discard}</Button>
-        <Button variant="ghost" onClick={download}>{W.download}</Button>
+        {hasNotes(call) && <Button variant="ghost" onClick={download}>{W.download}</Button>}
       </div>
     </section>);
 

@@ -9,6 +9,7 @@ import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
 import { applyEnd, applyEndNotice, applyReading, endKeys, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
+import { hasNotes, signOutQuestion, withTyped } from '../../domain/meeting/signOut.ts';
 import { KEPT_FROM_AI } from '../../domain/ai/keepFromAi.ts';
 import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
 import { applyTranscript, prepareTranscript } from '../../domain/meeting/transcript.ts';
@@ -61,29 +62,30 @@ export function forgetCall(processId: string): void {
   try { localStorage.removeItem(callKey(processId)); } catch { /* nothing to remove */ }
 }
 
-/** Whether any call not finished is kept on this device: the question before signing out. */
-export function anyCallKept(): boolean {
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(CALL_KEY_PREFIX)) return true;
-    }
-  } catch { /* none can be read */ }
-  return false;
-}
-
-/** Downloads the notes of every call kept on this device: before signing out. */
-export function downloadKeptCalls(): void {
+/** Every call kept on this device: how many, and those that can be read. */
+function keptCalls(): { calls: CallState[]; kept: number } {
   const calls: CallState[] = [];
+  let kept = 0;
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k?.startsWith(CALL_KEY_PREFIX)) continue;
-      const s = readCall(JSON.parse(localStorage.getItem(k) ?? 'null'), k.slice(CALL_KEY_PREFIX.length));
-      if (s) calls.push(s);
+      kept++;
+      try { const s = readCall(JSON.parse(localStorage.getItem(k) ?? 'null'), k.slice(CALL_KEY_PREFIX.length)); if (s) calls.push(s); } catch { /* kept, and not one this page can read */ }
     }
-  } catch { /* nothing to download */ }
-  for (const s of calls) {
+  } catch { /* none can be read */ }
+  return { calls, kept };
+}
+
+/** The question before signing out while a call is kept on this device: what goes, and whether it has notes to download; null when none is kept. */
+export function askBeforeSignOut(): { line: string; download: boolean } | null {
+  const { calls, kept } = keptCalls();
+  return signOutQuestion(calls, kept);
+}
+
+/** Downloads the notes of every call kept on this device that has some, the words still in its notes box with them: before signing out. */
+export function downloadKeptCalls(): void {
+  for (const s of keptCalls().calls.filter(hasNotes).map(withTyped)) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([notesFile(s)], { type: 'text/plain;charset=utf-8' }));
     a.download = notesFileName('Call', s);
