@@ -117,6 +117,17 @@ const FACTS_SCHEMA: Record<FactsKind, unknown> = {
 const GROUPED: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'metrics'];
 
 /**
+ * The conflicts paragraph. "Each disagreement once" (owner, night of 18 to 19 December 2026): the extraction check of
+ * 18 December listed 17 conflicts on the made-up sample, against 7 to 13 in the 15 checks before, with the same
+ * candidates, instructions and model, and every expected conflict found. The extra ones are the same disagreement listed
+ * again. Assembly joins any left (joinSameDisagreements in assemble.ts).
+ */
+export const CONFLICTS_LINE = [
+  'conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary that a person can read, naming both values. The candidate ids that disagree go in "members", never in the summary. Do not pick a winner.',
+  'Each disagreement once: candidates from different sources that disagree about the same thing are one conflict, with all their ids in "members".',
+].join(' ');
+
+/**
  * The questions paragraph (plan claude/plan-fewer-questions-11-dec.md, block 4 of 12 to 13 December 2026): each thing
  * asked once, candidates from different sources about the same thing joined, one question for every path that lacks a
  * volume or a handling time, and, in the answer that also lists the conflicts, no disagreement asked again. No number:
@@ -141,7 +152,7 @@ function factsInstructions(kinds: readonly FactsKind[]): string {
       grouped.includes('metrics') ? ' For metrics, "chosen" is the member whose value best represents the group.' : ''}${
       grouped.includes('interfaces') ? ' For interfaces, keep the most cautious access status among the members unless a member clearly states a newer confirmation.' : ''}`);
   }
-  if (kinds.includes('conflicts')) lines.push('conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary that a person can read, naming both values. The candidate ids that disagree go in "members", never in the summary. Do not pick a winner.');
+  if (kinds.includes('conflicts')) lines.push(CONFLICTS_LINE);
   if (kinds.includes('questions')) lines.push(QUESTIONS_LINE(kinds.includes('conflicts')));
   lines.push('Use only the candidate ids given.');
   return lines.join('\n');

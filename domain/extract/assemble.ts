@@ -56,6 +56,44 @@ export interface AssembleReport {
   members: MemberCounts;
   /** Questions not stored because an earlier one is the same question (`repeatOf`), each with the one kept. */
   repeated: RepeatedQuestion[];
+  /** Conflicts joined into an earlier one as the same disagreement (`joinSameDisagreements`), each with the one kept. */
+  joined: JoinedConflict[];
+}
+
+/** A conflict joined into an earlier one, by its summary, and the summary of the one kept. */
+export interface JoinedConflict { summary: string; keptAs: string }
+
+/** A value as compared for "the same disagreement": lower case, single spaces, no closing full stop. */
+const valueKey = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+const targetKey = (t: ElementTarget) => `${t.kind}|${t.id ?? ''}|${t.field ?? ''}`;
+
+/**
+ * Each disagreement once, with no AI call (owner, night of 18 to 19 December 2026): conflicts on the same target that
+ * share a value are the same disagreement listed again, and become one. The first keeps its place and its summary; it
+ * takes every value and every source of the others, so nothing either side said is lost. Conflicts on different
+ * targets, or that share no value, stay apart. One already resolved is never joined. A chain (A shares a value with
+ * B, B with C) is one disagreement.
+ */
+export function joinSameDisagreements(list: Conflict[]): { conflicts: Conflict[]; joined: JoinedConflict[] } {
+  const kept: Conflict[] = [];
+  const joined: JoinedConflict[] = [];
+  for (const k of list) {
+    const keys = new Set(k.values.map(v => valueKey(v.value)));
+    const into = k.resolution ? undefined : kept.find(c => !c.resolution && targetKey(c.target) === targetKey(k.target) && c.values.some(v => keys.has(valueKey(v.value))));
+    if (!into) { kept.push({ ...k, values: k.values.map(v => ({ ...v, sources: [...v.sources] })) }); continue; }
+    for (const v of k.values) {
+      const same = into.values.find(x => valueKey(x.value) === valueKey(v.value));
+      if (same) same.sources = dedupeRefs([...same.sources, ...v.sources]);
+      else into.values.push({ value: v.value, sources: [...v.sources] });
+    }
+    joined.push({ summary: k.summary, keptAs: into.summary });
+  }
+  // A conflict kept apart may now share a value with one that grew: join again until nothing changes.
+  if (joined.length) {
+    const again = joinSameDisagreements(kept);
+    if (again.joined.length) return { conflicts: again.conflicts, joined: [...joined, ...again.joined] };
+  }
+  return { conflicts: kept, joined };
 }
 
 /** A question left out of the stored list, and the question already there that asks the same. */
@@ -358,6 +396,9 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   // The process owner (walk of the twenty-third release, 18 December 2026, finding 1), with no AI call: one name in every
   // source that names one becomes the owner, as stated; different names become a conflict on the owner, with no winner.
+  // Each disagreement once: the same disagreement listed again joins the first, with every value and source.
+  const once = joinSameDisagreements(conflicts);
+  conflicts.splice(0, conflicts.length, ...once.conflicts);
   const owners = ownersOf(set);
   if (owners.conflict) conflicts.push({ id: nextId('k'), ...owners.conflict });
 
@@ -403,7 +444,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   const v = validateModel(model);
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
-  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated } };
+  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated, joined: once.joined } };
 }
 
 /** A disagreement the reading named but could not show as two values side by side, asked as a question. */
