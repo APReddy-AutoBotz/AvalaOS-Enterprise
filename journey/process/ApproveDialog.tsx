@@ -7,12 +7,15 @@ import { approvalCountsLine } from '../../domain/questions/approvalCounts.ts';
 import { answeredLinkWords, answeredSinceLine } from '../../domain/questions/answeredSince.ts';
 import { changeLines, keepIntro, keepTitle, reasonHelp, reasonProblem, REASON_LABEL, UNNAMED_APPROVER } from '../../domain/docs/versions.ts';
 import { CONFLICT_WORDS } from '../../domain/docs/openConflicts.ts';
+import { plainConflictSummary } from '../../domain/processModel/conflictSummary.ts';
 import { longDate } from './keepVersion.ts';
 import type { PreparedApproval } from './keepVersion.ts';
 import { Button, cx } from '../ui.tsx';
 
-export function ApproveDialog({ prepared, busy, error, onApprove, onClose, reason, onReason, evidenceHref }: {
+export function ApproveDialog({ prepared, busy, error, onApprove, onClose, reason, onReason, evidenceHref, sourceTitle }: {
   prepared: PreparedApproval; busy: boolean; error: string | null;
+  /** The title of a source, for a conflict whose summary holds the reading's working codes. */
+  sourceTitle?: (sourceId: string) => string;
   /** The evidence pack's "Questions answered", opened in a new tab (3.4). */
   evidenceHref?: string;
   onApprove: (reason: string) => void; onClose: () => void;
@@ -53,7 +56,7 @@ export function ApproveDialog({ prepared, busy, error, onApprove, onClose, reaso
         {/* Conflicts nobody has settled: named here, kept in the evidence pack, and no reason to refuse. */}
         {prepared.conflicts.length > 0 && <section className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-amber-950 ring-1 ring-inset ring-amber-200" aria-labelledby="approve-conflicts-h" data-testid="approve-conflicts">
           <h3 id="approve-conflicts-h" className="text-sm font-semibold">{CONFLICT_WORDS.heading(prepared.conflicts.length)}</h3>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-6">{prepared.conflicts.map(c => <li key={c.id}>{c.summary}</li>)}</ul>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-6">{prepared.conflicts.map(c => <li key={c.id}>{plainConflictSummary(c, sourceTitle)}</li>)}</ul>
           <p className="mt-1.5 text-sm leading-6">{CONFLICT_WORDS.explain(prepared.conflicts.length, Boolean(keep))}</p>
         </section>}
         {/* The two numbers (part L, pull request 5): open questions that could still change what is approved. */}
