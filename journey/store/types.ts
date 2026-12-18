@@ -3,6 +3,7 @@ import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
 import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
+import type { UseReport } from '../../domain/ai/useReport.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -238,7 +239,7 @@ export interface JourneyStore {
   listMembers(workspaceId: string): Promise<Member[]>;
   /** Everyone in a workspace with their role, and pending invitations (admins only). */
   listPeople(workspaceId: string): Promise<{ members: Person[]; invites: Invite[] }>;
-  /** Admins only. Someone with an account joins at once; otherwise the invitation waits for their sign-up. */
+  /** Admins only. Someone with a confirmed account joins at once; otherwise the invitation waits for their sign-up or their confirmation. */
   invitePerson(workspaceId: string, email: string, role: RoleChoice): Promise<{ state: 'member' | 'invited' }>;
   /** Admins only. The last admin cannot be demoted. */
   changePerson(workspaceId: string, userId: string, role: RoleChoice): Promise<void>;
@@ -265,6 +266,12 @@ export interface JourneyStore {
   setNeedsEmail(on: boolean): Promise<void>;
   /** This calendar month's AI use (UTC) and, from the server, the platform allowance. Members. */
   getAiUsage(workspaceId: string): Promise<AiUsage>;
+  /**
+   * Admins only: the workspace's AI use from `fromMonth` ('YYYY-MM-01', at most 24 months back) to now, summed by month,
+   * person, task, key and model, and the readings of the sources by process (domain/ai/useReport.ts). Until the
+   * migration ai_use_report is applied, this month only, read as getAiUsage reads it (`thisMonthOnly`).
+   */
+  getAiUseReport(workspaceId: string, fromMonth: string): Promise<UseReport>;
   /**
    * The allowance alone, without the month's usage rows (night of 10 to 11 December 2026, round 2): one call to the
    * server's existing `allowance` action, for the line before a reading. Null when the server could not say. Members.

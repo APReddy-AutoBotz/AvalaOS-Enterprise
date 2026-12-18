@@ -10,6 +10,7 @@ import { putBackLines, putBackPatch, putBackSummary, PUT_BACK_WORDS } from '../.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { validateModel } from '../../domain/processModel/validate.ts';
 import { announceProcessChanged } from '../processChanged.ts';
+import { CALL_LINE_WORDS, callsWithoutEdit, editsAndCalls, type NotesRow } from '../../domain/meeting/historyCalls.ts';
 
 const STATE_LABEL = { working: 'Working draft', approved: 'Approved', superseded: 'Superseded' } as const;
 const ORIGIN_LABEL: Record<string, string> = { user: 'Edited by a person', extraction: 'Extracted from sources', diagram: 'Edited in a flow diagram', import: 'Imported', system: 'System' };
@@ -58,6 +59,9 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose, canEdit 
     } catch (err) { setPutBack({ ...putBack, busy: false, error: messageOf(err) }); }
   };
   const [changes, setChanges] = React.useState<ChangeView | null>(null);
+  // A saved call that recorded nothing new wrote no edit: its line is read from its notes (domain/meeting/historyCalls.ts).
+  const [notes, setNotes] = React.useState<NotesRow[]>([]);
+  const entries = React.useMemo(() => (data ? editsAndCalls(data.edits, callsWithoutEdit(notes, data.edits)) : []), [data, notes]);
   const [error, setError] = React.useState<string | null>(null);
   const closeRef = React.useRef<HTMLButtonElement>(null);
   // Focus goes back to what opened the drawer when it closes (overnight plan, round 2, item 5).
@@ -66,6 +70,7 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose, canEdit 
 
   React.useEffect(() => {
     store.history(processId).then(setData).catch(e => setError(messageOf(e)));
+    store.listSources(processId).then(setNotes).catch(e => setError(messageOf(e)));
     (async () => {
       const [rows, versions, members, revisions] = await Promise.all([store.listDraftChanges(processId), store.listVersions(processId), store.listMembers(workspaceId), store.listRevisions(processId)]);
       // Steps are named from the current record: the working draft, else the approved revision.
@@ -115,11 +120,16 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose, canEdit 
               </ol>
             </section>
           )}
-          {data && data.edits.length > 0 && (
+          {entries.length > 0 && (
             <section>
               <h3 className="text-xs font-semibold text-slate-500">Edits</h3>
               <ol className="mt-2 space-y-2">
-                {data.edits.map(e => (
+                {entries.map(({ edit: e, call }) => (call ? (
+                  <li key={call.key} className="border-l-2 border-slate-200 pl-3" data-testid="history-call">
+                    <p className="text-slate-800">{call.text}</p>
+                    <p className="text-xs text-slate-500">{when(call.at)} · {CALL_LINE_WORDS.under}</p>
+                  </li>
+                ) : (
                   <li key={`${e.revisionId}-${e.seq}`} className="border-l-2 border-slate-200 pl-3" data-testid="history-edit">
                     <p className="text-slate-800">{e.summary || ORIGIN_LABEL[e.origin] || e.origin}</p>
                     <p className="text-xs text-slate-500">{when(e.createdAt)} · edit {e.seq} · {e.operations} change{e.operations === 1 ? '' : 's'}</p>
@@ -148,7 +158,7 @@ export function HistoryDrawer({ store, processId, workspaceId, onClose, canEdit 
                       </div>
                     )}
                   </li>
-                ))}
+                )))}
               </ol>
             </section>
           )}
