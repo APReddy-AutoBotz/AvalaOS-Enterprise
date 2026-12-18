@@ -31,7 +31,12 @@ const WHY: Record<TriageItem['group'], string> = {
 
 /** Why a question matters, in a sentence or two, and where its answer lands. */
 export function whyItMatters(item: TriageItem): string {
-  const lands = item.affects.length ? ` The answer goes into ${listWords(item.affects)}.` : '';
+  // What the answer settles for a decided approach is said as such, not as a place it goes into (walk of the
+  // twenty-third release, 18 December 2026: "The answer goes into Settles whether …").
+  const settles = item.affects.filter(x => x.startsWith('Settles whether'));
+  const rest = item.affects.filter(x => !settles.includes(x));
+  if (settles.length) return `The answer ${settles.map(x => x[0]!.toLowerCase() + x.slice(1)).join(' and ')}.${rest.length ? ` It also goes into ${listWords(rest)}.` : ''}`;
+  const lands = rest.length ? ` The answer goes into ${listWords(rest)}.` : '';
   return `${WHY[item.group]}${lands}`;
 }
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
