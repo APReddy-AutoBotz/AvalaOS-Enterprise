@@ -1,12 +1,12 @@
 // Third-party notices and the licence check (domain/site/thirdParty.ts): the file in the repository is what the lock
 // file gives, every licence is on the list allowed, the server functions use no outside package, and #517's
-// packages, if taken, are each allowed and none is in the list already.
+// packages (scanned pages) are in the list, each allowed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  IF_TAKEN_517, isTypesOnly, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
+  isTypesOnly, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
 } from './thirdParty.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -21,10 +21,10 @@ test('every package the site ships has a licence on the list allowed', () => {
   assert.deepEqual(licenceProblems(shippedPackages(lock)), []);
 });
 
-test('#517\'s packages, if the owner takes it, each have a licence on the list allowed and none is shipped already', () => {
-  assert.deepEqual(licenceProblems(IF_TAKEN_517), []);
-  const shipped = new Set(shippedPackages(lock).map(p => p.name));
-  assert.deepEqual(IF_TAKEN_517.filter(p => shipped.has(p.name)).map(p => p.name), [], 'once #517 is merged, take IF_TAKEN_517 out');
+test('#517\'s packages (scanned pages read on the device) are in the list, each on the list allowed', () => {
+  const shipped = new Map(shippedPackages(lock).map(p => [p.name, p]));
+  for (const name of ['tesseract.js', 'tesseract.js-core', '@tesseract.js-data/eng']) assert.ok(shipped.has(name), name);
+  assert.deepEqual(licenceProblems([...shipped.values()].filter(p => /tesseract/.test(p.name))), []);
 });
 
 test('the list follows package.json\'s dependencies and leaves out what only builds and tests the site', () => {

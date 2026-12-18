@@ -10,7 +10,7 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 
 **The server functions** use no outside package: they are built from this repository's own files only, and the test above fails on the first outside import.
 
-**103 packages**, by licence: MIT 96, Apache-2.0 2, OFL-1.1 2, 0BSD 1, bpmn.io License 1, ISC 1.
+**117 packages**, by licence: MIT 105, Apache-2.0 6, OFL-1.1 2, 0BSD 1, bpmn.io License 1, BSD-2-Clause 1, ISC 1.
 
 | Package | Version | Licence | Comes with | Note |
 | --- | --- | --- | --- | --- |
@@ -47,6 +47,7 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | @supabase/realtime-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/storage-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/supabase-js | 2.105.0 | MIT | itself |  |
+| @tesseract.js-data/eng | 1.0.0 | MIT | itself |  |
 | @tiptap/core | 3.35.0 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/react |  |
 | @tiptap/extension-bold | 3.35.0 | MIT | itself |  |
 | @tiptap/extension-bubble-menu | 3.35.0 | MIT | @tiptap/react |  |
@@ -67,6 +68,7 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | @types/react-dom | 19.3.0 | MIT | @tiptap/react | Type descriptions only: no code, never part of a web page. |
 | @types/use-sync-external-store | 0.0.6 | MIT | @tiptap/react | Type descriptions only: no code, never part of a web page. |
 | @types/ws | 8.18.1 | MIT | @supabase/supabase-js | Type descriptions only: no code, never part of a web page. |
+| bmp-js | 0.1.0 | MIT | tesseract.js |  |
 | bpmn-js | 18.31.1 | bpmn.io License | itself | MIT terms, and the bpmn.io logo the map editor draws on each map stays fully visible, unchanged and not covered by anything (tests/e2e/bpmn-logo.spec.ts). |
 | bpmn-moddle | 10.3.1 | MIT | bpmn-js |  |
 | clsx | 2.1.1 | MIT | bpmn-js |  |
@@ -80,14 +82,18 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | fflate | 0.8.3 | MIT | docx |  |
 | htm | 3.1.1 | Apache-2.0 | bpmn-js |  |
 | iceberg-js | 0.8.1 | MIT | @supabase/supabase-js |  |
+| idb-keyval | 6.3.0 | Apache-2.0 | tesseract.js |  |
 | ids | 3.0.2 | MIT | bpmn-js |  |
 | inherits-browser | 0.1.0 | ISC | bpmn-js |  |
+| is-url | 1.2.4 | MIT | tesseract.js |  |
 | min-dash | 5.1.0 | MIT | bpmn-js |  |
 | min-dom | 5.3.0 | MIT | bpmn-js |  |
 | moddle | 8.2.1 | MIT | bpmn-js |  |
 | moddle-xml | 12.3.2 | MIT | bpmn-js |  |
 | nanoid | 6.0.2 | MIT | docx |  |
+| node-fetch | 2.7.0 | MIT | tesseract.js |  |
 | object-refs | 0.4.0 | MIT | bpmn-js |  |
+| opencollective-postinstall | 2.0.3 | MIT | tesseract.js |  |
 | orderedmap | 2.1.1 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/pm, @tiptap/react |  |
 | path-intersection | 4.2.1 | MIT | bpmn-js |  |
 | pdfjs-dist | 6.2.108 | Apache-2.0 | itself |  |
@@ -107,16 +113,24 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | prosemirror-view | 1.42.9 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/pm, @tiptap/react |  |
 | react | 19.2.3 | MIT | itself |  |
 | react-dom | 19.2.3 | MIT | itself |  |
+| regenerator-runtime | 0.13.11 | MIT | tesseract.js |  |
 | rope-sequence | 1.3.4 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/pm, @tiptap/react |  |
 | saxen | 11.2.0 | MIT | bpmn-js |  |
 | scheduler | 0.27.0 | MIT | @tiptap/react, react-dom |  |
+| tesseract.js | 7.0.0 | Apache-2.0 | itself |  |
+| tesseract.js-core | 7.0.0 | Apache-2.0 | tesseract.js |  |
 | tiny-svg | 4.1.4 | MIT | bpmn-js |  |
+| tr46 | 0.0.3 | MIT | tesseract.js |  |
 | tslib | 2.8.1 | 0BSD | @supabase/supabase-js |  |
 | undici-types | 6.21.0 | MIT | @supabase/supabase-js | Type descriptions only: no code, never part of a web page. |
 | undici-types | 8.9.0 | MIT | docx | Type descriptions only: no code, never part of a web page. |
 | use-sync-external-store | 1.7.0 | MIT | @tiptap/react |  |
 | w3c-keyname | 2.2.8 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/pm, @tiptap/react |  |
+| wasm-feature-detect | 1.10.1 | Apache-2.0 | tesseract.js |  |
+| webidl-conversions | 3.0.1 | BSD-2-Clause | tesseract.js |  |
+| whatwg-url | 5.0.0 | MIT | tesseract.js |  |
 | ws | 8.23.0 | MIT | @supabase/supabase-js |  |
+| zlibjs | 0.3.1 | MIT | tesseract.js |  |
 
 ## The licences allowed
 
@@ -132,24 +146,3 @@ A proposal for the owner. The check names any package whose licence is not one o
 | Apache-2.0 | Keep the licence and any NOTICE file; say if a file was changed. |
 | OFL-1.1 | Fonts only: keep the licence with the fonts; the fonts are not sold on their own. |
 | bpmn.io License (bpmn-js only) | MIT terms, and the bpmn.io logo the map editor draws on each map stays fully visible, unchanged and not covered by anything (tests/e2e/bpmn-logo.spec.ts). |
-
-## If the owner takes #517 (scanned pages read on the device)
-
-Not part of the site today. These would join the list above, each on the list allowed:
-
-| Package | Version | Licence | Note |
-| --- | --- | --- | --- |
-| tesseract.js | 7.0.0 | Apache-2.0 |  |
-| tesseract.js-core | 7.0.0 | Apache-2.0 |  |
-| @tesseract.js-data/eng | 1.0.0 | MIT | The English data itself is the Tesseract project's trained data; its own licence to be read in the package before it is taken. |
-| bmp-js | 0.1.0 | MIT |  |
-| idb-keyval | 6.3.0 | Apache-2.0 |  |
-| is-url | 1.2.4 | MIT |  |
-| node-fetch | 2.7.0 | MIT |  |
-| opencollective-postinstall | 2.0.3 | MIT |  |
-| regenerator-runtime | 0.13.11 | MIT |  |
-| tr46 | 0.0.3 | MIT |  |
-| wasm-feature-detect | 1.10.1 | Apache-2.0 |  |
-| webidl-conversions | 3.0.1 | BSD-2-Clause |  |
-| whatwg-url | 5.0.0 | MIT |  |
-| zlibjs | 0.3.1 | MIT |  |

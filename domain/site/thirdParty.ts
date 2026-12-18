@@ -56,25 +56,6 @@ export const LICENCES_BY_PACKAGE: Record<string, { licence: string; asks: string
   },
 };
 
-/** #517 (scanned pages read on the device), kept open: the packages it adds if the owner takes it, from its own
- * package-lock.json at 9ebd886. Removed from here when it is merged, as its packages are then in the list itself. */
-export const IF_TAKEN_517: { name: string; version: string; licence: string; note?: string }[] = [
-  { name: 'tesseract.js', version: '7.0.0', licence: 'Apache-2.0' },
-  { name: 'tesseract.js-core', version: '7.0.0', licence: 'Apache-2.0' },
-  { name: '@tesseract.js-data/eng', version: '1.0.0', licence: 'MIT', note: 'The English data itself is the Tesseract project\'s trained data; its own licence to be read in the package before it is taken.' },
-  { name: 'bmp-js', version: '0.1.0', licence: 'MIT' },
-  { name: 'idb-keyval', version: '6.3.0', licence: 'Apache-2.0' },
-  { name: 'is-url', version: '1.2.4', licence: 'MIT' },
-  { name: 'node-fetch', version: '2.7.0', licence: 'MIT' },
-  { name: 'opencollective-postinstall', version: '2.0.3', licence: 'MIT' },
-  { name: 'regenerator-runtime', version: '0.13.11', licence: 'MIT' },
-  { name: 'tr46', version: '0.0.3', licence: 'MIT' },
-  { name: 'wasm-feature-detect', version: '1.10.1', licence: 'Apache-2.0' },
-  { name: 'webidl-conversions', version: '3.0.1', licence: 'BSD-2-Clause' },
-  { name: 'whatwg-url', version: '5.0.0', licence: 'MIT' },
-  { name: 'zlibjs', version: '0.3.1', licence: 'MIT' },
-];
-
 const nameOf = (path: string) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
 
 /** Where Node finds `dep` from the package installed at `from`: its own node_modules first, then each folder up. */
@@ -167,14 +148,6 @@ export function noticesMarkdown(list: Shipped[]): string {
     '| --- | --- |',
     ...Object.entries(LICENCES_ALLOWED).map(([l, asks]) => `| ${l} | ${cell(asks)} |`),
     ...Object.entries(LICENCES_BY_PACKAGE).map(([name, v]) => `| ${v.licence} (${name} only) | ${cell(v.asks)} |`),
-    '',
-    '## If the owner takes #517 (scanned pages read on the device)',
-    '',
-    'Not part of the site today. These would join the list above, each on the list allowed:',
-    '',
-    '| Package | Version | Licence | Note |',
-    '| --- | --- | --- | --- |',
-    ...IF_TAKEN_517.map(p => `| ${cell(p.name)} | ${p.version} | ${p.licence} | ${cell(p.note ?? '')} |`),
     '',
   ];
   return lines.join('\n');
