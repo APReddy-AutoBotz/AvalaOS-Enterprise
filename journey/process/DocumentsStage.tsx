@@ -1,6 +1,7 @@
 // The Documents stage: the BRD and PDD of the process, written from the process model and the
 // assessment. Read-only for now; every table follows the model, so correcting a fact in the
 // Process or Assessment stage corrects the documents.
+import { CALLOUT_LEAD, OPEN_LEAD, editsNotShown, editsNotShownLine } from '../../domain/docs/words.ts';
 import { approvedAnswerNote, approvedNote } from '../../domain/docs/approval.ts';
 import { coverageNotice } from '../../domain/assess/coverage.ts';
 import React from 'react';
@@ -47,7 +48,7 @@ import type { Member } from '../store/types.ts';
 import { deriveRequirements } from '../../domain/requirements/derive.ts';
 import { reconcile, type StoredRequirement } from '../../domain/requirements/register.ts';
 import { RequirementsPanel } from './RequirementsPanel.tsx';
-import { applyEdits, EditError, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
+import { applyEdits, EditError, editsOn, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
 import { changedSections, type SectionChange } from '../../domain/docs/changes.ts';
 import { shapeInEffect } from '../../domain/flowchart/shape.ts';
 import { viewDecisions } from './mapShape.ts';
@@ -109,15 +110,18 @@ function BlockView({ b }: { b: Block; key?: React.Key }) {
     case 'rich': return <div data-testid="edited-text" className="text-sm leading-7 text-slate-800 [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: b.html }} />;
     case 'figure': return <FigureView b={b} />;
     case 'list': return <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-slate-800">{b.items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
-    case 'callout': return <p className={cx('keep rounded-lg px-4 py-2.5 text-sm leading-6', b.tone === 'warning' ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200' : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200')}>{b.text}</p>;
-    case 'openItem': return <p className="keep flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm leading-6 text-amber-900 ring-1 ring-inset ring-amber-200" data-testid="open-item"><span className="font-semibold">Open:</span>{b.item.text}</p>;
+    // A warning says so in words as in Word, not by its colour alone (domain/docs/words.ts).
+    case 'callout': return <p className={cx('keep rounded-lg px-4 py-2.5 text-sm leading-6', b.tone === 'warning' ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200' : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200')}>{CALLOUT_LEAD[b.tone] && <span className="font-semibold">{CALLOUT_LEAD[b.tone]} </span>}{b.text}</p>;
+    case 'openItem': return <p className="keep flex gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm leading-6 text-amber-900 ring-1 ring-inset ring-amber-200" data-testid="open-item"><span className="font-semibold">{OPEN_LEAD}</span>{b.item.text}</p>;
+    // Its caption is shown, as Word shows it above the table.
     case 'keyValue': return (
-      <table className="w-full border-collapse text-sm"><caption className="sr-only">{b.caption}</caption>
+      <table className="w-full border-collapse text-sm" data-testid="doc-facts"><caption className="caption-top pb-1.5 text-left text-xs font-semibold text-slate-500">{b.caption}</caption>
         <tbody>{b.rows.map(r => <tr key={r.key} className="border-b border-slate-100"><th scope="row" className="w-64 py-2 pr-4 text-left align-top font-semibold text-slate-600">{r.key}</th><td className="py-2 text-slate-900"><CellView c={r.value} /></td></tr>)}</tbody>
       </table>
     );
     case 'table': return b.rows.length === 0 ? <p className="text-sm italic text-slate-500">{b.caption}: {b.empty}</p> : (
-      <div className="overflow-x-auto">
+      // A table wider than the window scrolls in its own box, which the keyboard can reach and scroll too.
+      <div className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002C4B]" tabIndex={0} role="region" aria-label={b.caption}>
         <table className="w-full border-collapse text-sm" data-testid="doc-table" data-caption={b.caption}>
           <caption className="caption-top pb-1.5 text-left text-xs font-semibold text-slate-500">{b.caption}</caption>
           <thead><tr>{b.columns.map(c => <th key={c} className="border-b-2 border-slate-300 px-2.5 py-2 text-left align-bottom text-xs font-semibold text-slate-600">{c}</th>)}</tr></thead>
@@ -266,7 +270,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
 
   // The approved versions kept so far: the evidence pack lists them, and so does the list of versions below.
   const [versions, setVersions] = React.useState<VersionRow[]>([]);
-  const built = React.useMemo<{ doc: DocTree; status: Record<string, SectionStatus> } | null>(() => {
+  const built = React.useMemo<{ doc: DocTree; raw: DocTree; status: Record<string, SectionStatus> } | null>(() => {
     if (!decisions || !assessment) return null;
     const input = { model, assessment, decisions: decisions ?? emptyDecisions(), sources: sources.filter(s => !s.archived).map(s => ({ key: s.key, title: s.title })), revision, requirements: register?.requirements, names: nameById };
     if (type === 'evidence') {
@@ -282,14 +286,16 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
         // The approved versions kept so far (pull request 5); approvals with no copy stay listed by revision.
         versions: versions.map(v => ({ number: v.number, revNo: evidenceRecord.revisions.find(r => r.id === v.revisionId)?.revNo ?? null, approvedAt: v.approvedAt, approvedByName: v.approvedByName, reason: v.reason, keptAt: v.keptAt, keptByName: v.keptByName })),
       });
-      return { doc, status: {} };
+      return { doc, raw: doc, status: {} };
     }
     const raw = type === 'brd' ? buildBrd(input) : type === 'pdd' ? buildPdd(input) : type === 'frd' ? buildFrd(input) : type === 'agent' ? buildAgent(input) : type === 'tests' ? buildTests(input, testEdits) : sddReady ? buildSdd(input) : null;
     if (!raw) return null;
     const edited = applyEdits(raw, edits);
-    return { doc: applyLayout(edited.doc, docSettings.layouts[type]), status: edited.status };
+    return { doc: applyLayout(edited.doc, docSettings.layouts[type]), raw, status: edited.status };
   }, [type, model, decisions, assessment, sources, revision, docSettings, register, sddReady, edits, testEdits, evidenceRecord, comments, members, nameById, versions]);
   const doc = built?.doc ?? null;
+  // Read from the document as built: a company's layout may rename a section, never what an edit was written on.
+  const notShown = React.useMemo(() => (built ? editsNotShown(built.doc, edits, editsOn(built.raw, edits)) : []), [built, edits]);
   const scrolled = React.useRef(false);
   React.useEffect(() => {
     if (scrolled.current || !doc || typeof location === 'undefined' || !location.hash) return;
@@ -368,20 +374,22 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   const review = built ? Object.values<SectionStatus>(built.status).filter(s => s.state === 'needs_review').length : 0;
 
   // Two people at once (block 1 of 10 December): a save names when the section's edit was last written, as read.
-  const readAtOf = (sectionKey: string) => edits.find(x => x.docType === type && x.sectionKey === sectionKey)?.updatedAt ?? null;
+  // The sections below go by their id in this document; the edit each shows, and the key one is saved under, by what it
+  // was written on (domain/docs/editPlace.ts), so a step taken out never hands a person's words to another requirement.
+  const shownOn = (id: string): SectionEdit | null => built?.status[id]?.edit ?? null;
   const [conflict, setConflict] = React.useState<{ sectionKey: string; html?: string; hash?: string; theirs: SectionEdit | null; removing?: boolean } | null>(null);
   const refusedMeanwhile = (x: unknown) => x instanceof StoreError && x.code === CHANGED_MEANWHILE;
   const showTheirs = async (c: { sectionKey: string; html?: string; hash?: string; removing?: boolean }) => {
     const now = await store.listDocumentEdits(processId).catch(() => null);
     if (now) setEdits(now);
-    setConflict({ ...c, theirs: (now ?? []).find(x => x.docType === type && x.sectionKey === c.sectionKey) ?? null });
+    setConflict({ ...c, theirs: (now && built ? editsOn(built.raw, now).get(c.sectionKey) : null) ?? null });
   };
-  const saveEdit = async (sectionKey: string, html: string, hash: string, readAt = readAtOf(sectionKey)) => {
+  const saveEdit = async (sectionKey: string, html: string, hash: string, was = shownOn(sectionKey)) => {
     setEditBusy(true); setError(null);
     try {
-      const e = makeEdit(type, sectionKey, html, hash);
-      const at = await store.saveDocumentEdit(processId, e, readAt);
-      setEdits(cur => [...cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
+      const e = makeEdit(type, built?.status[sectionKey]?.key ?? sectionKey, html, hash);
+      const at = await store.saveDocumentEdit(processId, e, was?.updatedAt ?? null, was && was.sectionKey !== e.sectionKey ? was.sectionKey : undefined);
+      setEdits(cur => [...cur.filter(x => !(x.docType === type && (x.sectionKey === e.sectionKey || x.sectionKey === was?.sectionKey))), { ...e, ...(typeof at === 'string' ? { updatedAt: at } : {}) }]);
       setEditing(null);
       setConflict(null);
     } catch (x) {
@@ -389,11 +397,12 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       else setError(x instanceof EditError ? x.message : messageOf(x));
     } finally { setEditBusy(false); }
   };
-  const takeUpdate = async (sectionKey: string, readAt = readAtOf(sectionKey)) => {
+  const takeUpdate = async (sectionKey: string, was = shownOn(sectionKey)) => {
     setError(null);
     try {
-      await store.removeDocumentEdit(processId, type, sectionKey, readAt);
-      setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === sectionKey)));
+      const key = was?.sectionKey ?? built?.status[sectionKey]?.key ?? sectionKey;
+      await store.removeDocumentEdit(processId, type, key, was?.updatedAt ?? null);
+      setEdits(cur => cur.filter(x => !(x.docType === type && x.sectionKey === key)));
       setConflict(null);
     } catch (x) {
       if (refusedMeanwhile(x)) await showTheirs({ sectionKey, removing: true });
@@ -441,7 +450,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
       {conflict && (
         <SaveConflict theirsLabel={conflict.theirs ? THEIRS_WORDS.section : THEIRS_WORDS.removedSection} busy={editBusy}
-          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs?.updatedAt ?? null) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs?.updatedAt ?? null))}
+          onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs))}
           onTakeTheirs={() => { setConflict(null); setEditing(null); }}>
           {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: conflict.theirs.html }} />}
         </SaveConflict>
@@ -603,7 +612,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
             </header>
             {doc.sections.map(s => {
               const st = built!.status[s.id];
-              const mine = edits.find(e => e.docType === type && e.sectionKey === s.id);
+              const mine = st?.edit;
               const editable = canEdit && st && type !== 'tests' && !s.id.startsWith('c-') && !/^Open (gaps|questions)|Open design decisions/.test(s.title);
               const head = (
                 <span className="flex flex-wrap items-center gap-2">
@@ -651,6 +660,13 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
               <section className="no-print mt-9" data-testid="orphaned-comments">
                 <h3 className="border-b border-slate-200 pb-2 font-display text-lg font-semibold text-slate-900">Comments on sections no longer in this document</h3>
                 <ul className="mt-3 space-y-2 text-sm text-slate-700">{reviewView!.orphaned.map(c => <li key={c.id}><span className="font-semibold">{c.sectionTitle}:</span> {c.body}{c.resolvedAt ? ' (resolved)' : ''}</li>)}</ul>
+              </section>
+            )}
+            {/* A person's edit to a section the document no longer has is kept and said, never dropped from sight (domain/docs/words.ts). */}
+            {notShown.length > 0 && (
+              <section className="no-print mt-9" data-testid="edits-not-shown">
+                <p className="text-sm leading-6 text-slate-700">{editsNotShownLine(notShown.length)}</p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">{notShown.map(g => <li key={g.sectionKey}>{/^s-/.test(g.sectionKey) ? null : <span className="font-semibold">{g.sectionKey}: </span>}“{g.opening}”</li>)}</ul>
               </section>
             )}
           </article>

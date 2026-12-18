@@ -228,10 +228,10 @@ const nameOf = (tag: string) => xmlUnescape(attr(tag, 'name') ?? '').replace(/\s
 export function parseBpmn(xml: string): FlowGraph {
   const graph: FlowGraph = { lanes: [], nodes: [], edges: [], warnings: [] };
   if (!/<(?:\w+:)?definitions\b/.test(xml)) { graph.warnings.push('Not a BPMN file.'); return graph; }
-  const body = xml.replace(/<(?:\w+:)?BPMNDiagram\b[\s\S]*?<\/(?:\w+:)?BPMNDiagram>/g, '');
+  const body = xml.replace(/<(?:\w+:)?BPMNDiagram\b[^>]*(?<!\/)>[\s\S]*?<\/(?:\w+:)?BPMNDiagram>/g, '');
   const participants = [...body.matchAll(/<(?:\w+:)?participant\b([^>]*)>/g)].map(m => ({ name: nameOf(` ${m[1]}`), process: attr(` ${m[1]}`, 'processRef') ?? '' }));
   if (participants.length === 1 && participants[0].name) graph.title = participants[0].name;
-  const processes = [...body.matchAll(/<(?:\w+:)?process\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?process>/g)];
+  const processes = [...body.matchAll(/<(?:\w+:)?process\b([^>]*)(?<!\/)>([\s\S]*?)<\/(?:\w+:)?process>/g)];
   if (processes.length === 0) graph.warnings.push('The file has no process.');
   for (const [, ptag, content] of processes) {
     const pid = attr(` ${ptag}`, 'id') ?? '';

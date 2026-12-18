@@ -18,7 +18,7 @@ export function answeredMeanwhile(seen: ProcessModel, now: ProcessModel, edit: (
   try { after = edit(seen).model; } catch { return []; }
   const { stamp } = touchedQuestions(seen, after);
   return stamp
-    .filter(id => !closed(seen.openQuestions.find(q => q.id === id)))
+    .filter(id => { const was = seen.openQuestions.find(q => q.id === id); return was !== undefined && !closed(was); })
     .map(id => now.openQuestions.find(q => q.id === id))
     .filter((q): q is OpenQuestion => closed(q));
 }
