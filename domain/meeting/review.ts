@@ -73,11 +73,13 @@ export function callOwnTitle(s: CallState, a: { by?: string; endedAt: string; ti
  * lead, the rest under the call notes' (block 3 of the review of 12 December 2026's second pass: #460 found every
  * answer said "Answered from call notes"). Null when nothing came from the transcript, so such a line is as before.
  */
-export function transcriptTail(before: ProcessModel, after: ProcessModel, transcriptKey: string | undefined): string | null {
+export function transcriptTail(before: ProcessModel, after: ProcessModel, transcriptKey: string | undefined, notes = true): string | null {
   if (!transcriptKey) return null;
   const was = new Map(before.openQuestions.map(q => [q.id, q]));
   const now = after.openQuestions.filter(q => q.status === 'answered' && (was.get(q.id)?.status !== 'answered' || was.get(q.id)?.answer !== q.answer));
-  const fromTranscript = now.filter(q => (q.answer ?? '').includes(`(from ${transcriptKey}: "`));
+  // A call with no notes (an "Ask only" call, or a transcript added after Save) answers from its transcript alone,
+  // a figure too, whose answer keeps no quote (review chat's walk of the twenty-third release, 18 December 2026).
+  const fromTranscript = notes ? now.filter(q => (q.answer ?? '').includes(`(from ${transcriptKey}: "`)) : now;
   if (!fromTranscript.length) return null;
   const rest = now.filter(q => !fromTranscript.includes(q));
   const named = (qs: typeof now) => qs.slice(0, 3).map(q => q.question).join('; ') + (qs.length > 3 ? ` and ${qs.length - 3} more` : '');
@@ -427,6 +429,6 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     ...(ctx.source ? { notes: ctx.source.title } : {}), facts: callFacts(s.minutes, s.attendees.map(x => x.kind)),
     ...(!ctx.source && ctx.asked ? { asked: ctx.asked } : {}), ...(ctx.transcriptKey ? { transcript: ctx.transcriptKey } : {}),
   });
-  const tail = ctx.transcriptKey && ops.length ? transcriptTail(m, op(m).model, ctx.transcriptKey) : null;
+  const tail = ctx.transcriptKey && ops.length ? transcriptTail(m, op(m).model, ctx.transcriptKey, Boolean(ctx.source)) : null;
   return { op, summary: tail ? `${line} · ${tail}` : line, counts };
 }

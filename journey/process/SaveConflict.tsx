@@ -4,7 +4,6 @@
 // it was until they choose. Used by Documents, Flows and Work items.
 import React from 'react';
 import { Button } from '../ui.tsx';
-import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
 import { THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 
 export function SaveConflict({ theirsLabel, children, mine, onSaveMine, onTakeTheirs, busy = false }: {
@@ -20,7 +19,7 @@ export function SaveConflict({ theirsLabel, children, mine, onSaveMine, onTakeTh
 }) {
   return (
     <div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950" data-testid="save-conflict">
-      <p>{TROUBLE_WORDS.changed}</p>
+      <p>{onSaveMine ? THEIRS_WORDS.choose : THEIRS_WORDS.refused}</p>
       <p className="font-medium">{theirsLabel}</p>
       {children && <div className="rounded-md bg-white px-3 py-2 text-slate-800" data-testid="theirs">{children}</div>}
       {mine && <><p className="font-medium">Yours:</p><div className="rounded-md bg-white px-3 py-2 text-slate-800" data-testid="mine">{mine}</div></>}
