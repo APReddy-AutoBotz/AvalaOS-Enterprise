@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRUST, CONTACT_EMAIL, OPERATOR, UPDATED, inlineParts, pageText, updatedText } from './trust.ts';
+import { TRUST, CONTACT_EMAIL, OPERATOR, UPDATED, NIGHTLY_COPY_DAYS, inlineParts, pageText, updatedText } from './trust.ts';
 import { COVERAGE_RULE } from '../assess/coverage.ts';
 import { TRUST_PAGES } from './pages.ts';
 import { keysToForget, NAME_LINE_CLOSED } from './storage.ts';
+import { newCall, readCall } from '../meeting/kept.ts';
 
 const pages = TRUST_PAGES.map(p => TRUST[p.id]);
 
@@ -57,6 +58,23 @@ test('security.txt names the same contact and has not expired', async () => {
   assert.ok(expires > Date.now(), 'security.txt has expired: renew its Expires line (at most a year ahead)');
 });
 
+// The twenty-third release's lines (the owner's yes of 18 December 2026): the 14 days an invitation lasts, the access
+// review and the audit trail's settings, each as the code holds it.
+test('the security page: the invitation\'s end, the access review, and settings in the audit trail', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { INVITE_DAYS } = await import('../people/inviteEnds.ts');
+  const access = JSON.stringify(TRUST.security.sections.find(s => s.id === 'access')!.body);
+  assert.ok(access.includes(`An invitation ends ${INVITE_DAYS} days after it was sent.`), access);
+  const ends = await readFile(new URL('../../supabase/migrations/20261217101000_invite_ends.sql', import.meta.url), 'utf8');
+  assert.match(ends, new RegExp(`interval '${INVITE_DAYS} days'`), 'the database ends an invitation after the same number of days');
+  assert.ok(access.includes('An admin can review who has access to each workspace of their organization, in what role, who invited them and when, which invitations are waiting, and who can see a given process, and download that review.'), access);
+  assert.ok(access.includes('an audit trail of approvals and of membership and settings changes.'), access);
+  assert.ok(pageText(TRUST.privacy).includes('and changes to membership, roles and settings.'));
+  const audit = await readFile(new URL('../../supabase/migrations/20261213020000_audit_complete.sql', import.meta.url), 'utf8');
+  assert.match(audit, /create trigger workspace_settings_audit/, 'settings changes are written to the audit trail');
+  assert.equal(UPDATED.security, '18 December 2026');
+});
+
 test('the privacy notice names every AI provider a workspace may connect, and says its requests go only there', () => {
   const text = pageText(TRUST.privacy);
   for (const p of ['Azure OpenAI', 'Anthropic', 'Amazon Bedrock', 'Mistral AI', 'OpenAI-compatible endpoint']) assert.ok(text.includes(p), p);
@@ -81,11 +99,15 @@ test('the privacy notice lists what the browser keeps, what signing out removes,
   // "Your name" (#279): whether the line asking you to set your name was closed (key avala:name-line-closed), removed at sign-out.
   assert.ok(text.includes('what you set aside, whether you closed the line asking you to set your name, the notes of a call'));
   // Readiness 1.2 (6 December 2026): the words typed into "Answer several from notes" are kept until saved or discarded, and go at sign-out.
-  assert.ok(text.includes('and answers typed into "Answer several from notes" until you save or discard them.'));
+  assert.ok(text.includes('answers typed into "Answer several from notes" until you save or discard them,'));
   assert.ok(keysToForget(['avala:answers:p1']).length === 1, 'signing out removes them, as the paragraph says');
+  // Discovery's measure (#425, avala:discovery-measure:{process}): numbers and fingerprints, no words, and gone at sign-out
+  // (the twenty-second release's own commit). Leaving it out of the paragraph or of SIGN_OUT_FORGETS fails here.
+  assert.ok(text.includes('and, for a Discovery session, the numbers that measure how it went (counts and times, never its words).'));
+  assert.ok(keysToForget(['avala:discovery-measure:p1']).length === 1, 'signing out removes it, as the paragraph says');
   assert.ok(keysToForget([NAME_LINE_CLOSED]).includes(NAME_LINE_CLOSED), 'signing out removes it, as the paragraph says');
   assert.ok(!text.includes('keeps two things'));
-  assert.match(text, /except how you like lists and maps shown in general; with a call's notes not saved yet, it asks first\. The demo has no sign-in/);
+  assert.match(text, /except how you like lists and maps shown in general; with a call not saved yet, it asks first\. The demo has no sign-in/);
   assert.match(text, /title, the site you came from/);
   assert.match(text, /the kind of browser and device/);
 });
@@ -125,4 +147,62 @@ test('the privacy page says Sentry gets error reports from the website and the s
   assert.ok(text.includes('Sentry: reports of errors in the website and in our server functions, so we can fix them.'));
   assert.ok(text.includes('our server functions send only the kind of error and where it happened'));
   assert.ok(text.includes('It does not include what you typed, your workspace or your account.'));
+});
+
+// The twenty-second release's own commit: the switch that keeps what people type, say or note away from the AI (#417).
+test('the privacy page says a workspace can keep what people type, say or note from the AI, and what is still read', () => {
+  const text = pageText(TRUST.privacy);
+  assert.ok(text.includes('A workspace can stop the AI reading what people type, say or note in Discovery, answers and calls.'));
+  assert.ok(text.includes('The documents it uploads are still read, and so is the process record its people have saved.'));
+  // Dated by the own commit of the release that carries the switch; a later change to the text empties it until its own release.
+  assert.ok(UPDATED.privacy === null || Date.parse(UPDATED.privacy) >= Date.parse('12 December 2026'), String(UPDATED.privacy));
+});
+
+// The twenty-third release's own commit: a meeting's transcript added to a call (#446) is kept in this browser with the
+// call until it is saved or discarded, and goes at sign-out, which asks first.
+test('the privacy page names the meeting\'s transcript a call keeps in the browser, and the call does keep it', () => {
+  const text = pageText(TRUST.privacy);
+  assert.ok(text.includes("the notes of a call you have not saved yet, a meeting's transcript added to a call until you save or discard it,"));
+  const at = '2026-12-16T09:00:00.000Z';
+  const call = newCall({ processId: 'p1', at, attendees: [], minutes: 30, askOnly: true });
+  const kept = readCall(JSON.parse(JSON.stringify({ ...call, transcript: {
+    title: 'A made-up meeting', fileName: 'meeting.vtt', format: 'vtt', kind: 'Transcript', warnings: [], byteSize: 10, addedAt: at, readKeys: [], readings: 0, use: { tokens: 0, calls: 0 },
+    segments: [{ id: 's1', sourceId: 'transcript', kind: 'cue', text: 'We post it the same day.', locator: { timestamp: '00:00:04' } }],
+  } })), 'p1');
+  assert.equal(kept?.transcript?.segments[0]?.text, 'We post it the same day.', 'the transcript is read back with the call this browser kept');
+  assert.deepEqual(keysToForget(['avala:call:p1']), ['avala:call:p1'], 'signing out removes it, as the paragraph says');
+  // The demo has no sign-out, and a visitor may add a file of their own to a call there: it is not about the sample.
+  assert.ok(text.includes('so does what you add yourself to a call there, its notes or a transcript, unless you save or discard it.'));
+});
+
+// The security page's lines of the twenty-second release (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5):
+// each says only what runs, with its numbers taken from the code that enforces them.
+test('the security page: backups, the hold-back and keep-from-AI lines, the limits, "version" and error reports', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { AI_RATE_LIMIT } = await import('../ai/usage.ts');
+  const { READING_LIMIT } = await import('../extract/startLimit.ts');
+  const { INVITE_SEND_LIMIT } = await import('../people/inviteLimit.ts');
+  const text = (id: string) => JSON.stringify(TRUST.security.sections.find(s => s.id === id)!.body);
+  // S1: the nightly job keeps its encrypted copy as many days as the page says, encrypts with AES-256 and restores it.
+  const backup = await readFile(new URL('../../.github/workflows/backup.yml', import.meta.url), 'utf8');
+  assert.match(backup, new RegExp(`retention-days: ${NIGHTLY_COPY_DAYS}\\n`));
+  assert.match(backup, /--cipher-algo AES256/);
+  assert.match(backup, /Restore it into a throwaway database and compare/);
+  assert.match(text('hosting'), /Every night the database is copied, encrypted with AES-256 and kept for 30 days outside Supabase\./);
+  // The rehearsal is run by hand, so the page does not claim it.
+  assert.doesNotMatch(JSON.stringify(TRUST.security), /rehears/i);
+  // S2 and S3.
+  const ai = text('ai');
+  assert.match(ai, /holds back the card, bank account and identity numbers it recognizes/);
+  assert.match(ai, /stop the AI reading what its people type, say or note in Discovery, answers and calls/);
+  assert.ok(ai.includes(`at most ${AI_RATE_LIMIT.perPerson} AI requests a minute`) && ai.includes(`at most ${AI_RATE_LIMIT.perWorkspace}.`), ai);
+  assert.ok(ai.includes(`at most ${READING_LIMIT.perPersonHour} readings of sources an hour`), ai);
+  const access = text('access');
+  assert.ok(access.includes(`${INVITE_SEND_LIMIT.perAddressDay} times in any 24 hours`) && access.includes(`${INVITE_SEND_LIMIT.perWorkspaceHour} invitations in any hour`), access);
+  // S4: the product's word.
+  assert.match(access, /approve a version\./);
+  assert.doesNotMatch(JSON.stringify(TRUST.security), /approve a revision/);
+  // S5: the website only, until the server functions' SENTRY_DSN is set.
+  assert.match(text('incidents'), /Errors in the website are reported to Sentry/);
+  assert.ok(Date.parse(UPDATED.security!) >= Date.parse('12 December 2026'), UPDATED.security!);
 });

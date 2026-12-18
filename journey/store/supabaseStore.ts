@@ -1,24 +1,32 @@
 import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { monthStart, USAGE_PAGES, usageMorePages } from '../../domain/ai/usage.ts';
+import { readUseReport, reportFromThisMonth } from '../../domain/ai/useReport.ts';
 import { documentSettingsFrom, validateBranding } from '../../domain/docs/branding.ts';
 import { DEFAULT_SETTINGS, settingsFrom, validateSettings } from '../../domain/assess/settings.ts';
 // The real store: Supabase auth, row level security for reads, and the model RPCs for writes.
 // Uses only the project URL and the publishable key, which are safe in the browser.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
+import { emptyModel } from '../../domain/processModel/empty.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { readState, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { decisionsFromEntries, decisionsToEntries } from '../../domain/assess/decisions.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { WorkItem } from '../../domain/workitems/board.ts';
+import { asCard, CARD_PAGE } from '../../domain/workitems/cards.ts';
 
 const ITEM_COLUMNS = 'id, project_id, parent_id, item_type, title, description, acceptance_criteria, status, priority, owner_id, estimate_hours, start_date, due_date, process_id, step_ids, details, updated_at, sort_order, labels, sprint_id';
+/** What a board's card reads (block 3 of 12 to 13 December 2026): every column but the description and the acceptance criteria. */
+const CARD_COLUMNS = ITEM_COLUMNS.split(', ').filter(c => c !== 'description' && c !== 'acceptance_criteria').join(', ');
 const itemFrom = (r: any): WorkItem => ({
   id: r.id, projectId: r.project_id, parentId: r.parent_id, type: r.item_type, title: r.title, description: r.description, acceptance: r.acceptance_criteria ?? [],
   status: r.status, priority: r.priority, ownerId: r.owner_id, estimateHours: r.estimate_hours === null ? null : Number(r.estimate_hours), startDate: r.start_date, dueDate: r.due_date,
@@ -37,16 +45,22 @@ const REQ_TYPE = { BR: 'business', FR: 'functional', NFR: 'non_functional' } as 
 const REQ_KIND = { business: 'BR', functional: 'FR', non_functional: 'NFR' } as const;
 import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
-import { enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { CHOOSE_ACCOUNT, enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
+import { resetFailure } from '../../domain/auth/reset.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
-import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
+import { EXTRACTION_COLUMNS, EXTRACTION_USE_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { IF_YOURS_ENDED } from '../../domain/people/inviteEnds.ts';
+import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
+import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
+import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
+import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -105,6 +119,26 @@ const toRevision = (r: Record<string, any>): RevisionRow => ({
   id: r.id, revNo: r.rev_no ?? r.revNo, state: r.state, seq: Number(r.edit_seq ?? r.seq ?? 0), modelHash: r.model_hash ?? r.modelHash ?? null,
   basedOn: r.based_on ?? r.basedOn ?? null, createdAt: r.created_at ?? r.createdAt, updatedAt: r.updated_at ?? r.updatedAt ?? null, approvedAt: r.approved_at ?? r.approvedAt ?? null, approvedBy: r.approved_by ?? r.approvedBy ?? null,
 });
+/** Processes a page of `process_list_facts` asks for: each brings its current model, so a page stays a few megabytes. */
+const PROCESS_FACTS_PAGE = 50;
+/** One process's row of `process_list_facts`, read as the store's own reads read each part (block 2 of 12 to 13 December 2026). */
+const processListFrom = (f: ProcessListRow): ProcessListRead => {
+  const revisions = (f.revisions ?? []).map(toRevision);
+  const look = f.look;
+  return {
+    revisions, model: f.model ?? null, latestModel: f.latest_model ?? (revisions.length ? f.model ?? null : null),
+    proposalStates: (f.proposal_states ?? []).map(x => (x === 'edited' ? 'proposed' : x) as ProcessListRead['proposalStates'][number]),
+    decisions: decisionsFromEntries(f.assessment?.overrides),
+    // As getSourceLook reads its row.
+    look: look ? {
+      look: look.look && typeof look.look === 'object' && typeof (look.look as any).sources === 'string' ? look.look as any : null,
+      dismissed: Array.isArray(look.dismissed) ? look.dismissed.filter((k: unknown): k is string => typeof k === 'string') : [], version: Number(look.version),
+    } : null,
+    comments: (f.comments ?? []).map(sectionCommentFrom),
+    sources: (f.sources ?? []).map(x => ({ key: x.source_key, createdAt: x.created_at })),
+    firstEdits: (f.first_edits ?? []).map(e => ({ origin: e.origin, summary: e.summary, createdAt: e.createdAt })),
+  };
+};
 const toProcess = (p: Record<string, any>): ProcessRow => ({ id: p.id, workspaceId: p.workspace_id, name: p.name, description: p.description ?? '', updatedAt: p.updated_at, analystId: p.analyst_id ?? null, architectId: p.architect_id ?? null, approverId: p.approver_id ?? null });
 const toSource = (r: Record<string, any>): SourceRow => ({
   id: r.id, key: r.source_key, title: r.title, fileName: r.file_name ?? '', format: r.format, kind: r.kind ?? '', inferred: Boolean(r.inferred),
@@ -126,14 +160,38 @@ function heldFrom(v: unknown): HeldCounts | undefined {
   return out;
 }
 
-export function createSupabaseStore(url: string, publishableKey: string): JourneyStore {
-  const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' } });
+/** Who last switched keeping a person's words away from the AI, and when (keep_from_ai_who); nobody when not recorded. */
+const switchedBy = (row: { keep_from_ai_by?: string | null; keep_from_ai_at?: string | null } | null | undefined): Pick<KeepSetting, 'byId' | 'at'> =>
+  ({ byId: row?.keep_from_ai_by ?? null, at: row?.keep_from_ai_at ?? null });
+
+/**
+ * `options.fetch` is for tests only (domain/workspace/fewRequests.test.ts): a recording stand-in for the network, so a
+ * test counts the requests a read makes. The app never passes it.
+ */
+export function createSupabaseStore(url: string, publishableKey: string, options: { fetch?: typeof fetch } = {}): JourneyStore {
+  const db: SupabaseClient = createClient(url, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'avala.journey.auth' }, ...(options.fetch ? { global: { fetch: options.fetch } } : {}) });
   /** A version's look, kept once per workspace by its fingerprint (package 14, change c). */
   async function lookOf(workspaceId: string, fingerprint: string) {
     const { data, error } = await db.from('document_looks').select('look').eq('workspace_id', workspaceId).eq('fingerprint', fingerprint).single();
     if (error) fail(error);
     return (data as any).look;
   }
+
+  /**
+   * Models held in the page's memory by their revision's hash, for the one read (domain/store/processList.ts,
+   * `withKeptModels`): a workspace's last read's models, for the last few workspaces read. Never written to storage.
+   */
+  const held = new Map<string, Map<string, KeptModel>>();
+  const HELD_WORKSPACES = 3;
+
+  /** Every row of a read, page by page (domain/store/allPages.ts): the next page after the rows received, to an empty page. */
+  const allPages = <T,>(page: PageRead<T>, size?: number) => readAllPages(page, e => fail(e as Parameters<typeof fail>[0]), size);
+  /** Rows grouped by one of their fields, in the order they came. */
+  const groupBy = <T,>(rows: T[], key: (r: T) => string) => {
+    const out: Record<string, T[]> = {};
+    for (const r of rows) (out[key(r)] ??= []).push(r);
+    return out;
+  };
 
   /** Calls an edge function with the user's session; errors carry the function's own message and code. */
   async function call(name: string, body: Record<string, unknown>): Promise<any> {
@@ -153,6 +211,8 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     throw new StoreError(status, message, code, { runId });
   }
 
+  /** Whether a review comment is still there, when a change to it reached no row (deleted meanwhile, or not allowed). */
+  const commentThere = async (id: string) => Boolean((await db.from('document_comments').select('id').eq('id', id).maybeSingle()).data);
   return {
     kind: 'supabase',
     async currentUser() {
@@ -169,14 +229,16 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
     async signUp(email, password) {
       const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/work` } });
-      if (error) fail({ message: /database error|invitation/i.test(error.message) ? 'Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it.' : error.message, status: error.status ?? 400 });
+      if (error) fail({ message: /database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message, status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
-    async signOut() { forgetOnSignOut(); await db.auth.signOut(); },
+    async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
     async requestPasswordReset(email) {
       const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` });
-      // Only a rate limit is worth telling the person; anything else would say whether the address has an account.
-      if (error && error.status === 429) fail({ message: 'Too many requests. Wait a few minutes and try again.', status: 429 });
+      // Only too many requests and a request that reached nobody are said; any answer Supabase gave would say
+      // whether the address has an account (domain/auth/reset.ts).
+      const said = resetFailure(error);
+      if (said) fail(said);
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
@@ -190,7 +252,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
     async signInWithProvider(provider) {
       const { error } = await db.auth.signInWithOAuth({
-        provider, options: { redirectTo: `${location.origin}/signin`, scopes: providerScopes(provider) },
+        provider, options: { redirectTo: `${location.origin}/signin`, scopes: providerScopes(provider), queryParams: CHOOSE_ACCOUNT },
       });
       if (error) fail({ message: error.message, status: error.status ?? 400 });
     },
@@ -251,10 +313,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     },
 
     async getKeepFromAi(workspaceId) {
-      const { data, error } = await db.from('workspace_settings').select('keep_from_ai').eq('workspace_id', workspaceId).maybeSingle();
-      // Any failed read is a failure, as every other read (domain/ai/keepFromAi.ts): the column is applied.
+      // Any failed read is a failure, as every other read (fault 4, #383): keep_from_ai is applied. The whole row, so
+      // that who and when read as nobody until keep_from_ai_who adds them. Every reader asks for `on`.
+      const { data, error } = await db.from('workspace_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
       if (error) fail(error);
-      return keepFromStoreRead(data, null);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getSettings(workspaceId) {
       const { data, error } = await db.from('workspace_settings').select('assessment, updated_at').eq('workspace_id', workspaceId).maybeSingle();
@@ -267,6 +330,17 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (!auth.user) throw new StoreError(401, 'Sign in again.');
       const { error } = await db.from('workspace_settings').upsert({ workspace_id: workspaceId, assessment: valid, updated_by: auth.user.id, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' });
       if (error) fail(error);
+    },
+    async setKeepFromAi(workspaceId, on) {
+      const { data: auth } = await db.auth.getUser();
+      if (!auth.user) throw new StoreError(401, 'Sign in again.');
+      // Only the switch and the writer the row's rule asks for; who switched it and when are set by the database.
+      // updated_at is left alone, so the assessment settings' own "changed" time does not move.
+      const { data, error } = await db.from('workspace_settings')
+        .upsert({ workspace_id: workspaceId, keep_from_ai: on, updated_by: auth.user.id }, { onConflict: 'workspace_id' })
+        .select('*').single();
+      if (error) fail(error);
+      return { on: keepFromStoreRead(data, null), ...switchedBy(data) };
     },
     async getDocumentSettings(workspaceId) {
       const { data, error } = await db.from('document_settings').select('settings').eq('workspace_id', workspaceId).maybeSingle();
@@ -399,6 +473,11 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (!data) throw new StoreError(404, 'Source not found.');
       return data.segments as any;
     },
+    async listSourceSegments(processId) {
+      // Twenty sources a request: a source's text can be large, so a page stays a few megabytes at most.
+      const rows = await allPages<any>((from, to) => db.from('process_sources').select('id, segments').eq('process_id', processId).order('created_at').order('id').range(from, to), 20);
+      return Object.fromEntries(rows.map(r => [r.id as string, r.segments]));
+    },
     async addSource(processId, input) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
@@ -407,6 +486,8 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         file_name: input.fileName.slice(0, 300), format: input.format, kind: input.kind, segments: input.segments, inferred: input.inferred,
         warnings: input.warnings.slice(0, 50), byte_size: input.byteSize,
       }).select(SOURCE_COLUMNS).single();
+      // Another source took the key first (the table keeps one per process): said by its code, not the database's words.
+      if (error?.code === '23505') throw new StoreError(409, SOURCE_KEY_TAKEN_WORDS, SOURCE_KEY_TAKEN);
       if (error) fail(error);
       return { ...toSource(data), segmentCount: input.segments.length };
     },
@@ -521,6 +602,35 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         return { code: r.code, kind: REQ_KIND[r.requirement_type as keyof typeof REQ_KIND], key: r.derivation_key, category: l.category ?? 'user', title: l.title ?? r.code, statement: r.statement, rationale: r.rationale, priority: r.priority, acceptance: r.acceptance_criteria ?? [], stepIds: l.stepIds ?? [], ruleIds: l.ruleIds ?? [], exceptionIds: l.exceptionIds ?? [], traces: l.traces ?? [], gaps: l.gaps ?? [], origin: r.origin, edited: r.user_edited, state: r.state, order: r.sort_order, baseHash: l.baseHash ?? null, ...(typeof l.retiredReason === 'string' ? { retiredReason: l.retiredReason } : {}) };
       });
     },
+    async listRequirementCodes(workspaceId) {
+      const rows = await allPages<any>((from, to) => db.from('requirements').select('process_id, code, statement, state').eq('workspace_id', workspaceId).order('process_id').order('sort_order').order('id').range(from, to));
+      const by = groupBy(rows, r => r.process_id as string);
+      return Object.fromEntries(Object.entries(by).map(([p, rs]) => [p, rs.map(r => ({ code: r.code, statement: r.statement, state: r.state }))]));
+    },
+    async listProcessFacts(workspaceId) {
+      // Not there until the migration process_list_facts is applied: the database answers that it has no such function
+      // (PGRST202), and the lists read each process as before.
+      let missing = false;
+      let rows: any[];
+      // The models this page already holds for the workspace, as they were when the read began: a read that ends
+      // meanwhile replaces what is held, never what this read puts back.
+      const kept: KeptModels = held.get(workspaceId) ?? new Map();
+      const keptArg = keptArgument(kept);
+      try {
+        // A function returning rows answers a list, as a table does; supabase-js types an rpc's answer as one row or a list.
+        // With nothing held, `kept` is not sent, so the call is the same as before this change.
+        rows = await readAllPages<any>((from, to) => db.rpc('process_list_facts', { target_workspace: workspaceId, ...(kept.size ? { kept: keptArg } : {}) }).select('id, facts').order('id').range(from, to) as unknown as PromiseLike<{ data: any[] | null; error: unknown }>, e => {
+          if ((e as { code?: string } | null)?.code === 'PGRST202') { missing = true; throw e; }
+          return fail(e as Parameters<typeof fail>[0]);
+        }, PROCESS_FACTS_PAGE);
+      } catch (e) { if (missing) return null; throw e; }
+      // Put back the models left out; a process whose model cannot be put back is left out of the map, so it is read alone.
+      const whole = rows.map(r => ({ id: r.id as string, row: withKeptModels(r.facts as ProcessListRow, kept) }));
+      held.delete(workspaceId);
+      held.set(workspaceId, keepFrom(whole.flatMap(w => (w.row ? [w.row] : []))));
+      while (held.size > HELD_WORKSPACES) held.delete(held.keys().next().value as string);
+      return new Map(whole.flatMap((w): [string, ProcessListRead][] => (w.row ? [[w.id, processListFrom(w.row)]] : [])));
+    },
     async listProjects(workspaceId) {
       const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
       if (error) fail(error);
@@ -537,9 +647,23 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       return data as { created: number; skipped: number };
     },
     async listWorkItems(projectId) {
-      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order');
+      // Page by page, so a board past the server's 1,000 rows a request is read whole (block 3 of 12 to 13 December 2026).
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to));
+      return rows.map(itemFrom);
+    },
+    async listBoardCards(projectId) {
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(CARD_COLUMNS).eq('project_id', projectId).order('sort_order').order('id').range(from, to), CARD_PAGE);
+      return rows.map(r => asCard(itemFrom({ ...r, description: '', acceptance_criteria: [] })));
+    },
+    async getWorkItem(itemId) {
+      const { data, error } = await db.from('delivery_work_items').select(ITEM_COLUMNS).eq('id', itemId).maybeSingle();
       if (error) fail(error);
-      return (data ?? []).map(itemFrom);
+      return data ? itemFrom(data) : null;
+    },
+    async listOwnWorkItems(projectIds, userId) {
+      if (!projectIds.length) return [];
+      const rows = await allPages<any>((from, to) => db.from('delivery_work_items').select(ITEM_COLUMNS).in('project_id', projectIds).eq('owner_id', userId).order('sort_order').order('id').range(from, to));
+      return rows.map(itemFrom);
     },
     async listMembers(workspaceId) {
       const { data: rows, error } = await db.from('workspace_members').select('user_id, role').eq('workspace_id', workspaceId);
@@ -637,6 +761,33 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         used: typeof a.used === 'number' ? a.used : null,
       } : null;
     },
+    async getAiUseReport(workspaceId, fromMonth) {
+      const { data, error } = await db.rpc('ai_use_report', { target_workspace: workspaceId, from_month: fromMonth });
+      // Until the migration ai_use_report is applied the database has no such function (PGRST202): this month is read
+      // row by row as "AI use this month" reads it, with the month's readings, and the page says so.
+      if (error?.code === 'PGRST202' || (error && /ai_use_report/.test(error.message ?? '') && /find|exist/i.test(error.message ?? ''))) {
+        const now = new Date();
+        const from = monthStart(now).toISOString();
+        const [usage, runs] = await Promise.all([
+          this.getAiUsage(workspaceId),
+          db.from('extraction_runs').select(EXTRACTION_USE_COLUMNS)
+            .eq('workspace_id', workspaceId).eq('kind', 'process').gte('created_at', from).limit(1000),
+        ]);
+        if (runs.error) fail(runs.error);
+        // Two links join a run to its process, so the names are read apart rather than embedded.
+        const ids = [...new Set((runs.data ?? []).map((r: any) => r.process_id as string))];
+        const named = ids.length ? await db.from('processes').select('id, name').in('id', ids) : { data: [], error: null };
+        if (named.error) fail(named.error);
+        const names = new Map((named.data ?? []).map((p: any) => [p.id as string, p.name as string]));
+        const readings = (runs.data ?? []).map((r: any) => ({ createdAt: r.created_at, processId: r.process_id, process: names.get(r.process_id) ?? 'A process no longer here',
+          status: r.status, inputTokens: Number(r.input_tokens) || 0, outputTokens: Number(r.output_tokens) || 0 }));
+        return reportFromThisMonth(usage.rows, readings, now, usage.partial);
+      }
+      if (error) fail(error);
+      const report = readUseReport(data);
+      if (!report) throw new StoreError(500, 'The AI use report could not be read.');
+      return report;
+    },
     async getAiUsage(workspaceId) {
       // The server returns at most a set number of rows per request (1,000 by default) and says nothing when it
       // stops there, so the month is read page by page until a page comes back short (finding F11 of the
@@ -684,7 +835,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (error) fail(error);
       return (data ?? []) as AuditEntry[];
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       const row: Record<string, unknown> = {};
       if (e.title !== undefined) row.title = e.title;
       if (e.description !== undefined) row.description = e.description;
@@ -697,9 +848,19 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (e.parentId !== undefined) row.parent_id = e.parentId;
       if (e.labels !== undefined) row.labels = e.labels;
       if (e.sprintId !== undefined) row.sprint_id = e.sprintId;
-      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+      if (!readAt) {
+        const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).select(ITEM_COLUMNS).single();
+        if (error) fail(error);
+        return itemFrom(data);
+      }
+      // Written only while the stamp the page read still stands (delivery_work_items_touch moves it on every update).
+      const { data, error } = await db.from('delivery_work_items').update(row).eq('id', id).eq('updated_at', readAt).select(ITEM_COLUMNS);
       if (error) fail(error);
-      return itemFrom(data);
+      if (data?.length) return itemFrom(data[0]);
+      const { data: still } = await db.from('delivery_work_items').select('id, updated_at').eq('id', id).maybeSingle();
+      if (!still) throw new StoreError(409, 'Someone else removed this first.', 'GONE');
+      if (still.updated_at !== readAt) throw changedMeanwhile();
+      throw new StoreError(403, 'Changing an item needs the editor or admin role.');
     },
     async createWorkItem(projectId, n) {
       const { data: project, error: e1 } = await db.from('delivery_projects').select('workspace_id').eq('id', projectId).single();
@@ -823,6 +984,18 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (error) fail(error);
       return (data ?? []).map((r: any): ItemEvent => ({ id: String(r.id), workItemId: r.work_item_id, actorId: r.actor_id, kind: r.kind, field: r.field, oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at }));
     },
+    async listWorkspaceActivity(workspaceId) {
+      const [comments, events] = await Promise.all([
+        allPages<any>((from, to) => db.from('delivery_work_item_comments').select(COMMENT_COLUMNS).eq('workspace_id', workspaceId).order('created_at').order('id').range(from, to)),
+        allPages<any>((from, to) => db.from('delivery_work_item_events').select('id, work_item_id, actor_id, kind, field, old_value, new_value, created_at').eq('workspace_id', workspaceId).order('id', { ascending: false }).range(from, to)),
+      ]);
+      const history = groupBy(events, r => r.work_item_id as string);
+      return {
+        comments: Object.fromEntries(Object.entries(groupBy(comments, r => r.work_item_id as string)).map(([k, rs]) => [k, rs.map(commentFrom)])),
+        // The newest 200 of each item, as listItemHistory reads them.
+        history: Object.fromEntries(Object.entries(history).map(([k, rs]) => [k, rs.slice(0, 200).map((r): ItemEvent => ({ id: String(r.id), workItemId: r.work_item_id, actorId: r.actor_id, kind: r.kind, field: r.field, oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at }))])),
+      };
+    },
     async listProposals(processId) {
       const { data, error } = await db.from('work_item_proposals').select('derivation_key, item_type, parent_key, title, description, acceptance_criteria, step_ids, requirement_codes, state, rejected_reason, user_edited, sort_order, confirmed_work_item_id, base_hash, updated_at').eq('process_id', processId).not('derivation_key', 'is', null).order('sort_order');
       if (error) fail(error);
@@ -852,7 +1025,7 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
       if (error) fail(error);
       return (data ?? []).map((r: any): SectionEdit => ({ docType: r.doc_type, sectionKey: r.section_key, html: r.html, baseHash: r.base_hash, updatedBy: r.updated_by, updatedAt: r.updated_at }));
     },
-    async saveDocumentEdit(processId, edit, readAt) {
+    async saveDocumentEdit(processId, edit, readAt, was) {
       const process = await this.getProcess(processId);
       if (!process) throw new StoreError(404, 'Process not found.');
       const me = (await db.auth.getUser()).data.user?.id;
@@ -871,7 +1044,8 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         if (error) fail(error);
         return at;
       }
-      const { data, error } = await db.from('document_edits').update(row).eq('process_id', processId).eq('doc_type', edit.docType).eq('section_key', edit.sectionKey).eq('updated_at', readAt).select('updated_at');
+      const { data, error } = await db.from('document_edits').update(row).eq('process_id', processId).eq('doc_type', edit.docType).eq('section_key', was ?? edit.sectionKey).eq('updated_at', readAt).select('updated_at');
+      if (takenMeanwhile(error)) throw changedMeanwhile();
       if (error) fail(error);
       if (!data?.length) throw changedMeanwhile();
       return at;
@@ -902,20 +1076,20 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
     async editSectionComment(id, body) {
       const { data, error } = await db.from('document_comments').update({ body }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the person who wrote a comment can change it.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async resolveSectionComment(id, resolved) {
       // The database records when and by whom; the time sent here only says "resolved".
       const { data, error } = await db.from('document_comments').update({ resolved_at: resolved ? new Date().toISOString() : null }).eq('id', id).select(SECTION_COMMENT_COLUMNS);
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
+      if (!data?.length) throw (await commentThere(id)) ? new StoreError(403, 'Only the author or an editor can resolve a comment.') : new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       return sectionCommentFrom(data[0]);
     },
     async deleteSectionComment(id) {
       const { data, error } = await db.from('document_comments').delete().eq('id', id).select('id');
       if (error) fail(error);
-      if (!data?.length) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
+      if (!data?.length && await commentThere(id)) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
     },
     async listTestEdits(processId) {
       const { data, error } = await db.from('test_case_edits').select('case_code, fields, set_aside, base_hash, updated_by, updated_at').eq('process_id', processId);
@@ -956,6 +1130,25 @@ export function createSupabaseStore(url: string, publishableKey: string): Journe
         tokens: (Number(data.input_tokens) || 0) + (Number(data.output_tokens) || 0),
         readSoFar: readSoFarOf((data.result as any)?.failure?.readSoFar),
       };
+    },
+    async modelBefore(revisionId, seq) {
+      const { data: rev, error } = await db.from('process_model_revisions').select('process_id, based_on').eq('id', revisionId).maybeSingle();
+      if (error) fail(error);
+      if (!rev) return null;
+      let start: ProcessModel | null;
+      if (rev.based_on) {
+        const { data: base, error: e2 } = await db.from('process_model_revisions').select('model').eq('id', rev.based_on).maybeSingle();
+        if (e2) fail(e2);
+        start = (base?.model as ProcessModel | undefined) ?? null;
+      } else {
+        // As model_start_draft began it: the empty model under the process's name.
+        const { data: p, error: e3 } = await db.from('processes').select('name').eq('id', rev.process_id).maybeSingle();
+        if (e3) fail(e3);
+        start = p ? emptyModel(p.name) : null;
+      }
+      if (!start) return null;
+      const edits = await allPages<any>((from, to) => db.from('process_model_edits').select('seq, patch').eq('revision_id', revisionId).lt('seq', seq).order('seq').order('id').range(from, to));
+      return stateBefore(start, edits.map(e => ({ seq: Number(e.seq), patch: e.patch })), seq);
     },
     async history(processId) {
       const { data, error } = await db.rpc('model_history', { target_process: processId });

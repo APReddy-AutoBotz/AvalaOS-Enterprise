@@ -36,7 +36,7 @@ export interface DrawioPage {
 }
 
 /** One page: the title, the lanes, the shapes inside their lane, and the connectors. */
-function page(graph: FlowGraph, p: DrawioPage, index: number): string {
+function page(graph: FlowGraph, p: DrawioPage & { exceptions?: ReadonlySet<string> }, index: number): string {
   const { boxes, lanes } = layout(graph);
   const out: string[] = [];
   out.push(`  <diagram id="page-${index + 1}" name="${xml(p.name)}">`);
@@ -69,7 +69,9 @@ function page(graph: FlowGraph, p: DrawioPage, index: number): string {
     }
   }
   for (const e of graph.edges) {
-    out.push(`        <mxCell id="${cellId(e.id)}" value="${label(e.label ?? '')}" style="${EDGE}" edge="1" parent="1" source="${cellId(e.from)}" target="${cellId(e.to)}"><mxGeometry relative="1" as="geometry" /></mxCell>`);
+    // An exception path is dashed, as the map on Flows draws it.
+    const style = `${EDGE}${p.exceptions?.has(e.id) ? 'dashed=1;' : ''}`;
+    out.push(`        <mxCell id="${cellId(e.id)}" value="${label(e.label ?? '')}" style="${style}" edge="1" parent="1" source="${cellId(e.from)}" target="${cellId(e.to)}"><mxGeometry relative="1" as="geometry" /></mxCell>`);
   }
   out.push('      </root>');
   out.push('    </mxGraphModel>');
@@ -80,7 +82,8 @@ function page(graph: FlowGraph, p: DrawioPage, index: number): string {
 /** The process's maps as one draw.io file, one page each, in the order given. */
 export function modelToDrawio(model: ProcessModel, pages: readonly DrawioPage[]): string {
   const graph = modelToGraph(model);
-  return ['<?xml version="1.0" encoding="UTF-8"?>', '<mxfile host="Avala OS" type="device">', ...pages.map((p, i) => page({ ...graph, title: `${p.name} of ${model.meta.name}` }, p, i)), '</mxfile>', ''].join('\n');
+  const exceptions = new Set(model.flows.filter(f => f.isException).map(f => f.id));
+  return ['<?xml version="1.0" encoding="UTF-8"?>', '<mxfile host="Avala OS" type="device">', ...pages.map((p, i) => page({ ...graph, title: `${p.name} of ${model.meta.name}` }, { ...p, exceptions }, i)), '</mxfile>', ''].join('\n');
 }
 
 /** The file's pages, each as a file of its own (draw.io reads one page at a time; so does `parseDrawio`). */

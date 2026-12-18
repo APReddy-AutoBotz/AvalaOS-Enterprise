@@ -44,3 +44,18 @@ It runs by hand only; no workflow runs it. About 15 seconds.
 - The network between a browser and Supabase, and PostgREST's own time on each request. A screen's real time is mostly the number of requests it makes and the size of their answers, which the lines give.
 - Screens other than those above, and writes.
 - The browser's own work on what it reads.
+
+## The weekday email's runs (`digest-runs.mjs`)
+
+```
+KEEP=1 supabase/scratch/load/run.sh      # build and fill avala_load, and keep it
+node --experimental-strip-types supabase/scratch/load/digest-runs.mjs
+```
+
+It runs `journey-notify`'s own code under Node against copies of the filled database. The email service is stood in for, so nothing leaves this machine. The run's clock is moved on at each workspace read, or at each email, so a time budget cuts every run. Each scenario starts from the same filled copy:
+
+- **A and B:** one run a morning, before and after `digest_resume`;
+- **C:** runs again the same morning;
+- **D and E:** a run cut inside a workspace with new comments added between runs, after and before.
+
+Each line is one run: the workspaces read (W1 to W10 in id order), the emails sent and what was left. About 30 seconds.

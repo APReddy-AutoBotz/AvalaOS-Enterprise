@@ -12,8 +12,11 @@ import { PeoplePage } from './PeoplePage.tsx';
 import { ApplicationsList } from './ApplicationsList.tsx';
 import { AssessmentSettingsPanel } from './WorkspaceSettings.tsx';
 import { AiProviderSettings } from './AiProviderSettings.tsx';
+import { KeepFromAiSwitch } from './KeepFromAiSwitch.tsx';
 import { ProviderMeasures } from './ProviderMeasures.tsx';
 import { AiUsagePanel } from './AiUsage.tsx';
+import { AiUseReport } from './AiUseReport.tsx';
+import { AccessReview } from './AccessReview.tsx';
 import { DocumentBranding } from './DocumentBranding.tsx';
 import { OrganizationParts } from './OrganizationParts.tsx';
 import { WalkthroughRequests } from './WalkthroughRequests.tsx';
@@ -59,10 +62,10 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
         <div className="min-w-0 max-w-4xl space-y-5" data-testid="settings-section">
           {section === 'content' && !shown.includes(section) ? <WorkspaceContent store={store} workspace={workspace} />
             : !shown.includes(section) ? <EmptyState title="Not switched on">This part of Avala OS is not switched on for {workspace.organizationName}.</EmptyState>
-            : section === 'people' ? <PeoplePage store={store} workspace={workspace} />
+            : section === 'people' ? <><PeoplePage store={store} workspace={workspace} /><AccessReview store={store} workspace={workspace} /></>
             : section === 'applications' ? <ApplicationsList store={store} workspace={workspace} />
             : section === 'assessment' ? <AssessmentSettingsPanel store={store} workspace={workspace} />
-            : section === 'ai' ? <><AiProviderSettings store={store} workspace={workspace} /><AiUsagePanel store={store} workspace={workspace} /><ProviderMeasures store={store} workspace={workspace} /></>
+            : section === 'ai' ? <><AiProviderSettings store={store} workspace={workspace} /><KeepFromAiSwitch store={store} workspace={workspace} /><AiUsagePanel store={store} workspace={workspace} /><AiUseReport store={store} workspace={workspace} /><ProviderMeasures store={store} workspace={workspace} /></>
             : section === 'documents' ? <DocumentBranding store={store} workspace={workspace} />
             : section === 'requests' ? <WalkthroughRequests store={store} />
             : section === 'you' ? <YourName store={store} />

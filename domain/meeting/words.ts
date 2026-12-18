@@ -126,6 +126,16 @@ export const CALL_WORDS = {
   aiUsed: (used: number, cap: number) => `AI used on this call: ${used.toLocaleString('en-GB')} of ${cap.toLocaleString('en-GB')} tokens.`,
   capReached: 'This call has used its share of AI for reading during the call. The order still works, and your notes are read once when you end the call.',
   /** `month`: the month the allowance starts again in (`nextMonthName`). */
+  // The workspace keeps notes away from the AI (domain/ai/keepFromAi.ts; night of 11 to 12 December 2026, block 1).
+  /** The briefing, before the call starts, in place of the line about telling people the notes are read. */
+  keptBriefing: 'This workspace keeps notes away from the AI, so nothing you type during the call is sent to it. The questions follow this list\'s order; your notes are typed by you and kept with the process when you save.',
+  /** The panel's line under "Ask next": said once, not as a failure. */
+  keptPanel: 'This workspace keeps notes away from the AI, so the questions follow the list\'s order. Your notes are kept.',
+  /** The review: the notes were not read at the end either. */
+  reviewKept: 'Your notes were not read: this workspace keeps notes away from the AI. Below is what was asked and what was left with someone; Save keeps your notes with the process.',
+  reviewKeptNothing: 'Nothing to tick: this workspace keeps notes away from the AI, so your notes were not read. Save keeps your notes with the process.',
+  askedInCallHeading: (n: number) => `Asked in the call (${n})`,
+  askedHelp: 'What was said about these is in your notes, which Save keeps with the process. Nothing is recorded as an answer: record the answers in the process when you are ready.',
   allowanceUsed: (month: string) => `This workspace has used its AI allowance for the month, so Avala OS cannot read your notes until it starts again on 1 ${month}. Your notes are kept for the end of the call.`,
   notesFull: "This call's notes are full. End the call to keep them.",
   /** From 80% of the notes' room (readiness plan 5.1): what is left, characters and notes. */
@@ -140,7 +150,6 @@ export const CALL_WORDS = {
   continue: 'Continue',
   discard: 'Discard',
   rebuilt: 'This call is more than 7 days old. Avala OS built its list again from the process as it is now.',
-  signOutAsk: 'You have a call that is not finished. Signing out removes its notes from this device.',
   signOutAnyway: 'Sign out anyway',
   cancel: 'Cancel',
 
@@ -169,7 +178,7 @@ export const CALL_WORDS = {
   reviewNothingYet: 'Nothing to tick in the questions read so far. Save keeps your notes with the process.',
   reviewNotRead: 'Nothing to tick: your notes could not be read at the end of the call. Save keeps your notes with the process, so they can be read later.',
   /** Part of the end reading failed, and something is listed: the list may miss what the notes not read answer. */
-  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer.',
+  reviewPartlyRead: 'Some of your notes could not be read at the end of the call, so this list may miss what they answer. Save keeps all your notes with the process, so they can be read later.',
   /** An owner or objective answer whose quote does not speak of the process (review chat, 1 December 2026). */
   wholeProcessLine: WHOLE_PROCESS_LINE,
   /** The end's noticing call failed (guide note 12). */
@@ -215,7 +224,49 @@ export const CALL_WORDS = {
   stillOpen: 'Still open, by who to ask:',
   sendFiles: 'Send questions to the people who know',
   readIntoDraft: 'Read the notes into the draft',
+  /** The process was approved by someone else while the call ran (overnight plan of 13 December 2026, block 1). */
+  approvedMeanwhile: 'This process was approved while the call ran. What the call saved is in the working draft, not in the approved version: approve again to make it part of the next one.',
   closeWindow: 'Close this window',
+
+  // "Ask only", and the meeting's transcript afterwards (12 to 13 December 2026, block 1).
+  modeHeading: 'During the call',
+  modeNotes: 'Type notes as we talk',
+  modeAskOnly: 'Ask only',
+  askOnlyHelp: 'Ask only: one question at a time, in large type, with Asked, Skip and "Someone else knows". You type nothing, and nothing is read during the call. Afterwards, add the meeting\'s transcript and the questions are read against it.',
+  askOnlyLine: 'Ask only: the questions follow the list\'s order. After the call, add the meeting\'s transcript to find the answers.',
+  askOnlyProgress: (asked: number, left: number) => `${asked} asked · ${left} still to ask`,
+  reviewAskOnly: 'You asked without typing notes. Add the meeting\'s transcript to find the answers in it. Save keeps what was asked and left with someone.',
+  askedHelpAskOnly: 'Asked in the call, with no answer found yet. Nothing is recorded as an answer unless the meeting\'s transcript gives one.',
+  savedNothing: 'Saved: nothing to record in the process.',
+  transcriptHeading: 'The meeting\'s transcript',
+  addTranscript: 'Add the meeting\'s transcript',
+  transcriptHelp: 'A transcript file (.vtt, .srt, or .txt with times and speakers), or a Word file saved from Teams. The questions asked in the call, then the other open ones, are read against it, 30 at a time, and what it answers is listed here to tick. Save keeps it with the process\'s sources.',
+  transcriptAdded: (title: string, passages: number) => `"${title}": ${passages} ${passages === 1 ? 'passage' : 'passages'}. Kept on this device until you save.`,
+  transcriptReading: (n: number) => `Reading the transcript against ${n} ${n === 1 ? 'question' : 'questions'}…`,
+  transcriptRead: (read: number, found: number) => `Read against ${read} ${read === 1 ? 'question' : 'questions'}: ${found} answered in it.`,
+  transcriptReadOther: (n: number, tokens: number | null) => `Read the other ${n} ${n === 1 ? 'question' : 'questions'}${tokens ? ` (about ${tokens.toLocaleString('en-GB')} tokens)` : ''}`,
+  transcriptNothing: 'Nothing to tick: the transcript did not answer the questions read. Save keeps the transcript and what was asked and left with someone.',
+  transcriptNotReadNothing: 'Nothing to tick: the transcript was not read for answers. Save keeps it, and what was asked and left with someone.',
+  transcriptKept: 'The transcript was not read for answers: this workspace keeps notes away from the AI. Save keeps it with the process\'s sources, where a reading of the sources reads it, as it reads every uploaded file.',
+  transcriptNoAi: 'The demo does not read the transcript: that needs the AI, which the demo does not call. Save keeps it with the process\'s sources.',
+  transcriptAllowance: (month: string) => `This workspace has used its AI allowance for the month, so the transcript cannot be read until it starts again on 1 ${month}. Save keeps it with the process's sources.`,
+  transcriptNotRead: (why: string) => `The transcript was not read: ${why.trim().replace(/\.?$/, '.')} It stays on this device; try again.`,
+  transcriptPartly: (read: number, total: number, why: string) => `Read against ${read} of ${total} questions; the other ${total - read} were not read. ${why.trim().replace(/\.?$/, '.')}`,
+  transcriptRemove: 'Remove the transcript',
+  transcriptKeptAs: (title: string) => `The transcript is kept as a source when you save, "${title}". An answer found in it quotes the passage it came from.`,
+  /** History's lead for what a call answered from the meeting's transcript (block 3 of 12 December 2026's second pass). */
+  historyTranscript: 'Answered from the meeting\'s transcript',
+  quoteInTranscript: (excerpt: string, at: string) => `'${excerpt}' · the transcript${at ? ` at ${at}` : ''}`,
+  transcriptNotOne: 'This file does not read as a meeting transcript: its lines carry no times or speakers. Add the transcript as Teams, Zoom or Meet save it: .vtt, .srt, .txt or Word.',
+  transcriptWrongKind: 'Add a transcript file (.vtt, .srt or .txt) or a Word file saved from Teams.',
+  transcriptTooLarge: 'This file is larger than 5 MB, more than a meeting\'s transcript holds. Add the transcript file itself.',
+  transcriptTooLong: (chars: number) => `This transcript is too long to read at once: ${chars.toLocaleString('en-GB')} characters, where at most 300,000 can be read. Add the part of the meeting this call covers.`,
+  notSavedTranscript: (message: string, key: string) => `Not saved: ${message.trim().replace(/\.?$/, '.')} The transcript is kept as source ${key}; nothing else changed. Try again.`,
+  tellThemAskOnly: 'At the start of the call, tell the people on it that the meeting\'s transcript, once you add it after the call, is read by an AI service to find the answers.',
+  savedTranscript: 'Saved: the meeting\'s transcript is kept as a source.',
+  discardTranscriptAsk: 'Discard the transcript? It and the answers found in it are removed from this device. What the call saved stays as it is.',
+  afterSaveHelp: 'Add the meeting\'s transcript to find the answers it gives. What this call saved stays as it is.',
+  unfinishedAfterSave: (when: string) => `A transcript added after the call of ${when} is not saved yet.`,
 } as const;
 
 /** History's line for the call's one edit of the record. */
@@ -225,12 +276,30 @@ export const CALL_WORDS = {
  * only, never in the notes' title, which repeats on every "From …" line and in the documents' source lists, and which a
  * reading's merge sends to the AI.
  */
-export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string } = {}): string {
-  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}`;
+export function callSummary(date: string, c: { answers: number; kept: number; left: number; wanted?: number }, about: { notes?: string; facts?: string; asked?: string; transcript?: string } = {}): string {
+  return `Call of ${date}${about.facts ? ` (${about.facts})` : ''}: ${plural(c.answers, 'answer')}, ${plural(c.kept, 'question')} kept open, ${c.left} left with someone${c.wanted ? `, ${plural(c.wanted, 'change')} you want kept` : ''}${about.notes ? `. Notes kept as "${about.notes}"` : ''}${about.asked ? `. ${ASKED_WITHOUT_NOTES} "${about.asked}"` : ''}${about.transcript ? `. ${TRANSCRIPT_KEPT_AS} ${about.transcript}` : ''}`;
+}
+/**
+ * An "Ask only" call keeps no notes, so History's line names the call itself (its title as a call's notes would be
+ * titled, `callTitle`), and the meeting's transcript by its key when one was kept (third chat, block 3 of the review
+ * of 12 December 2026's second pass: #460 found such a call missing from the evidence pack's "Calls").
+ */
+export const ASKED_WITHOUT_NOTES = 'Asked without notes:';
+export const TRANSCRIPT_KEPT_AS = 'Transcript kept as';
+/** The call's own title, for a call that kept no notes: who saved it, its day, its start and end. */
+export function callTitle(by: string, when: { day: string; start: string; end: string }): string {
+  return `Call${by ? ` by ${by}` : ''}, ${when.day}, ${when.start} to ${when.end}`;
+}
+/** `callTitle` read back, as `readCallNotesTitle` reads a notes title. */
+export function readCallTitle(title: string): { by: string | null; day: string; start: string; end: string } | null {
+  const m = /^Call(?: by (.+))?, (\d{1,2} [A-Za-z]+ \d{4}), (\d{2}:\d{2}) to (\d{2}:\d{2})$/.exec(title);
+  return m ? { by: m[1] ?? null, day: m[2]!, start: m[3]!, end: m[4]! } : null;
 }
 
 /** What `callSummary` wrote, read back from History's line (the evidence pack's "Calls", readiness plan 3.3). */
-export interface CallLine { date: string; facts: string | null; answers: number; kept: number; left: number; wanted: number; notes: string | null }
+export interface CallLine { date: string; facts: string | null; answers: number; kept: number; left: number; wanted: number; notes: string | null;
+  /** A call that kept no notes: its own title (`callTitle`). */ asked?: string;
+  /** The key the meeting's transcript was kept under. */ transcript?: string }
 
 /**
  * Reads History's line for a call's Save back into what `callSummary` wrote. Since #323 the questions answered may
@@ -239,9 +308,11 @@ export interface CallLine { date: string; facts: string | null; answers: number;
  * line cut inside the title (History keeps 500 characters).
  */
 export function readCallSummary(line: string): CallLine | null {
-  const m = /^Call of (.+?)(?: \((.+)\))?: (\d+) answers?, (\d+) questions? kept open, (\d+) left with someone(?:, (\d+) changes? you want kept)?(?:\. Notes kept as "([\s\S]*?)"(?= · |$))?(?= · |$)/.exec(line);
+  // A quoted title runs to the first quote mark followed by what can follow it: the transcript's key, " · " or the end.
+  const end = '(?=\\. Transcript kept as | · |$)';
+  const m = new RegExp(`^Call of (.+?)(?: \\((.+)\\))?: (\\d+) answers?, (\\d+) questions? kept open, (\\d+) left with someone(?:, (\\d+) changes? you want kept)?(?:\\. Notes kept as "([\\s\\S]*?)"${end})?(?:\\. Asked without notes: "([\\s\\S]*?)"${end})?(?:\\. Transcript kept as (call-\\d+))?(?= · |$)`).exec(line);
   if (!m) return null;
-  return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null };
+  return { date: m[1]!, facts: m[2] ?? null, answers: Number(m[3]), kept: Number(m[4]), left: Number(m[5]), wanted: Number(m[6] ?? 0), notes: m[7] ?? null, ...(m[8] ? { asked: m[8] } : {}), ...(m[9] ? { transcript: m[9] } : {}) };
 }
 
 /**
