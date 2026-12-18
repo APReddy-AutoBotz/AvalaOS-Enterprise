@@ -70,3 +70,5 @@
 20261213012000 process_sources_pptx
 20261213022000 process_sources_eml
 20261216004000 digest_status_as_lists
+20261217100000 invite_waits_for_confirmation
+20261217101000 invite_ends
