@@ -58,6 +58,23 @@ test('security.txt names the same contact and has not expired', async () => {
   assert.ok(expires > Date.now(), 'security.txt has expired: renew its Expires line (at most a year ahead)');
 });
 
+// The twenty-third release's lines (the owner's yes of 18 December 2026): the 14 days an invitation lasts, the access
+// review and the audit trail's settings, each as the code holds it.
+test('the security page: the invitation\'s end, the access review, and settings in the audit trail', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { INVITE_DAYS } = await import('../people/inviteEnds.ts');
+  const access = JSON.stringify(TRUST.security.sections.find(s => s.id === 'access')!.body);
+  assert.ok(access.includes(`An invitation ends ${INVITE_DAYS} days after it was sent.`), access);
+  const ends = await readFile(new URL('../../supabase/migrations/20261217101000_invite_ends.sql', import.meta.url), 'utf8');
+  assert.match(ends, new RegExp(`interval '${INVITE_DAYS} days'`), 'the database ends an invitation after the same number of days');
+  assert.ok(access.includes('An admin can review who has access to each workspace of their organization, in what role, who invited them and when, which invitations are waiting, and who can see a given process, and download that review.'), access);
+  assert.ok(access.includes('an audit trail of approvals and of membership and settings changes.'), access);
+  assert.ok(pageText(TRUST.privacy).includes('and changes to membership, roles and settings.'));
+  const audit = await readFile(new URL('../../supabase/migrations/20261213020000_audit_complete.sql', import.meta.url), 'utf8');
+  assert.match(audit, /create trigger workspace_settings_audit/, 'settings changes are written to the audit trail');
+  assert.equal(UPDATED.security, '18 December 2026');
+});
+
 test('the privacy notice names every AI provider a workspace may connect, and says its requests go only there', () => {
   const text = pageText(TRUST.privacy);
   for (const p of ['Azure OpenAI', 'Anthropic', 'Amazon Bedrock', 'Mistral AI', 'OpenAI-compatible endpoint']) assert.ok(text.includes(p), p);

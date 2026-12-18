@@ -8,6 +8,7 @@ import { KEEP_PRIVACY_SENTENCE } from '../ai/keepSwitch.ts';
 import { AI_RATE_LIMIT } from '../ai/usage.ts';
 import { READING_LIMIT } from '../extract/startLimit.ts';
 import { INVITE_SEND_LIMIT } from '../people/inviteLimit.ts';
+import { INVITE_DAYS } from '../people/inviteEnds.ts';
 
 export const OPERATOR = 'AP Reddy';
 export const CONTACT_EMAIL = 'hello@avalaos.com';
@@ -35,10 +36,12 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
  * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
  * The privacy page changes again with the meeting's transcript a call keeps in the browser until it is saved or
- * discarded (#446, train C): the twenty-third release's own commit sets its date, 18 December 2026. Terms and security
- * do not change with that release, so their dates stand.
+ * discarded (#446, train C), and with the audit trail's settings ("and settings", true once audit_complete is applied,
+ * straight after the release). The security page changes with it: the 14 days an invitation lasts (#567), the access
+ * review (#518) and the audit trail's settings (the owner's yes of 18 December, 12:48). The twenty-third release's own
+ * commit sets both dates, 18 December 2026. Terms do not change, so its date stands.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '18 December 2026', terms: '11 December 2026', security: '13 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '18 December 2026', terms: '11 December 2026', security: '18 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -86,7 +89,7 @@ const privacy: TrustPage = {
             'Walkthrough requests: the name, work email and company you send us from our homepage, and, if you give them, the process you have in mind and how many people work on it. They are kept in our database only, and read only by us.',
             'Workspace content: the text read from the files you add as sources, with each file\'s name and size; process models, assessments, requirements, documents and your edits to them; flows; work items and the Delivery board; document branding, including any logo you upload; and answers you give to open questions, and, in a discovery session, the questions Avala OS raised with the words each quotes; and the notes you take in a call, once you save them. Files are read in your browser, and only the text read from them is stored, not the file itself.',
             'Voice answers: when you answer by speaking, the recording is sent to be turned into text. Only the text is kept.',
-            'Records of activity: who edited, approved or confirmed what and when, and changes to membership and roles.',
+            'Records of activity: who edited, approved or confirmed what and when, and changes to membership, roles and settings.',
             'AI usage: for each request to the AI provider, the workspace, the person, the kind of task, the model, the number of tokens used and whether it succeeded. Not the content of the request.',
             'Technical data: our hosting and database providers keep standard request logs, such as IP address, browser and time.',
             'Visits to our public pages: when you are not signed in, we count visits to the homepage, these legal pages, the opening of the demo and of each published-process teardown in it, without cookies. A count holds the page and its title, the site you came from, the campaign words in the link, your browser\'s language and screen size, the kind of browser and device, and whether you opened or sent a walkthrough request, opened a "Read more", picked a stage of the tour, or opened a teardown\'s documents. Never anything you type. Nothing else is counted inside the demo or the product, and nothing is sent when your browser asks not to be tracked.',
@@ -300,13 +303,14 @@ const security: TrustPage = {
       body: [
         {
           list: [
-            'Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account\'s email address is confirmed, whether by email or by Google or Microsoft.',
+            `Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account's email address is confirmed, whether by email or by Google or Microsoft. An invitation ends ${INVITE_DAYS} days after it was sent.`,
             'You can sign in with an email and password, or with Google or Microsoft. For Microsoft we ask Microsoft to say whether it has verified the email address, so an address nobody has verified cannot take up someone else\'s invitation.',
             'Every table in the database has row-level security: a person can read or change a workspace\'s data only if they are a member of it, and only as far as their role allows.',
             'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a version.',
             'Only admins can invite, change or remove members. The last admin of a workspace cannot be removed.',
             `A workspace can email one address an invitation at most ${INVITE_SEND_LIMIT.perAddressDay} times in any 24 hours, and send at most ${INVITE_SEND_LIMIT.perWorkspaceHour} invitations in any hour.`,
-            'Approved versions of a process and its documents are kept unchanged. Edits are recorded with who made them and when, and admins can see an audit trail of approvals and membership changes.',
+            'Approved versions of a process and its documents are kept unchanged. Edits are recorded with who made them and when, and admins can see an audit trail of approvals and of membership and settings changes.',
+            'An admin can review who has access to each workspace of their organization, in what role, who invited them and when, which invitations are waiting, and who can see a given process, and download that review.',
           ],
         },
       ],
