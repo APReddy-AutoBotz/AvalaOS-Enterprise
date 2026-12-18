@@ -5,15 +5,14 @@
 // on the Sources stage and its review applied as ticked. Discovery's update applies its reading through the same review.
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { LATER_FIELDS, withLaterEdits } from '../../domain/extract/fixtures/afterReading.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8')) as ProcessModel;
 const CALL = 'eval/corpus/ap-invoice/sources/01-discovery-call-2026-10-06.vtt';
-// Waiting for a decision (marked to do in the domain walk): left out here.
-const FIELDS = LATER_FIELDS.filter(f => !f.decision);
+const FIELDS = LATER_FIELDS;
 const before = withLaterEdits(gold, FIELDS.flatMap(f => f.edits));
 // The later reading brings one more rule, so its review has a change to apply whatever the person did.
 const reading = (() => {
@@ -50,7 +49,7 @@ test('a later reading, applied as ticked, keeps everything a person said, their 
 
   // Approved as version 1.
   await page.goto(`${processUrl}/process`);
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1');
   const approved = await store(page);
   const approvedRevision = JSON.stringify(approved.revisions.find((r: { state: string }) => r.state === 'approved'));

@@ -19,6 +19,7 @@ import { DUTY, Figures, hrs, OpenChip, People, StatusPill, StepSplit } from '../
 import { Portfolio } from './Portfolio.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { remember } from '../workspaceChoice.ts';
+import { IF_YOURS_ENDED } from '../../domain/people/inviteEnds.ts';
 
 // One row of the list: the process, who is named on it, what is open, where it stands, when it changed.
 const ROW = 'md:grid md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,13rem)_minmax(0,14rem)_6.5rem] md:items-center md:gap-4';
@@ -315,7 +316,7 @@ export function FirstRun({ store, onCreated }: { store: JourneyStore; onCreated:
     return (
       <div className="mx-auto mt-6 max-w-md">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">You are not in a workspace yet</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Avala OS is by invitation. Ask an admin of your organization's workspace to add you from People, then sign in again.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Avala OS is by invitation. Ask an admin of your organization's workspace to add you from People, then sign in again. {IF_YOURS_ENDED}</p>
       </div>
     );
   }

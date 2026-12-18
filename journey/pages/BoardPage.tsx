@@ -433,6 +433,13 @@ const ITEM_GONE = 'This item could not be opened: it may have been deleted since
 
 /** The item's panel while it reads the item whole (block 3 of 12 to 13 December 2026), or why it could not. */
 function OpeningItem({ title, error, onClose }: { title: string; error: string | null; onClose: () => void }) {
+  // Escape closes it, as it closes the item's panel (17 December 2026): pressed while the item was still opening it was
+  // lost, and the item then opened over the board.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/25" onClick={onClose}>
       <aside role="dialog" aria-modal="true" aria-label={title} aria-busy={!error} className="flex h-full w-full max-w-[44rem] flex-col bg-white p-6" onClick={e => e.stopPropagation()} data-testid="item-opening">

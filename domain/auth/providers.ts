@@ -2,6 +2,7 @@
 // the person when a provider sends them back with an error. The store and the sign-in page use these.
 // Sign-up stays by invitation: the database refuses an account for an email nobody invited, whichever
 // way it is created, and an invitation is claimed only once the email address is confirmed.
+import { IF_YOURS_ENDED } from '../people/inviteEnds.ts';
 
 export const PROVIDERS = [
   { id: 'google', label: 'Google' },
@@ -22,6 +23,14 @@ export function enabledProviders(settings: unknown): ProviderId[] {
 /** Microsoft must be asked for the email address; Supabase needs it to match the invitation. */
 export const providerScopes = (id: ProviderId): string | undefined => (id === 'azure' ? 'email' : undefined);
 
+/**
+ * What every provider is asked for besides: to let the person choose the account each time. Without it, a
+ * browser signed in to one account is sent straight back with that one, and a person whose Avala OS account
+ * is another can never pick it (found by the owner, 17 December 2026). Google and Microsoft both take it;
+ * Supabase passes it on to them.
+ */
+export const CHOOSE_ACCOUNT: { prompt: string } = { prompt: 'select_account' };
+
 const INVITE_ONLY = 'Sign-up is by invitation. Ask a workspace admin to invite the email address you sign in with, then try again.';
 
 /**
@@ -38,7 +47,7 @@ export function redirectError(search: string, hash: string): string | null {
   if (detail === 'otp_expired' || /link is invalid or has expired/i.test(text)) {
     return 'That link has expired or has already been used. Ask for a new one.';
   }
-  if (/database error saving new user|invitation/i.test(text)) return INVITE_ONLY;
+  if (/database error saving new user|invitation/i.test(text)) return `${INVITE_ONLY} ${IF_YOURS_ENDED}`;
   if (/unverified email/i.test(text)) {
     return 'The provider did not confirm this email address, so we have sent a confirmation email to it. Open the link in that email, then sign in again.';
   }

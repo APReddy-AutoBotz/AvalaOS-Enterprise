@@ -1,3 +1,4 @@
+import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
@@ -14,7 +15,8 @@ import { DEFAULT_SETTINGS, settingsFrom, validateSettings, type AssessmentSettin
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { hashModel } from '../../domain/processModel/hash.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
-import { applyPatch } from '../../domain/processModel/jsonPatch.ts';
+import { applyPatch, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { validateModel, errorsOf } from '../../domain/processModel/validate.ts';
 import { StoreError, type WorkspaceAi, type Draft, type EditRow, type JourneyStore, type Me, type Person, type Invite, type RoleChoice, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
@@ -30,6 +32,7 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { planOf, validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
 import { AI_PROVIDERS, keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { firstMonth, REPORT_MONTHS, type ReadingRow, type UseRow } from '../../domain/ai/useReport.ts';
 import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
@@ -54,7 +57,8 @@ interface State {
   workspaces: Workspace[];
   processes: ProcessRow[];
   revisions: StoredRevision[];
-  edits: (EditRow & { processId: string })[];
+  /** `patch` kept with each edit since the put-back from History (night plan 3 of 13 December 2026), as the database keeps it. */
+  edits: (EditRow & { processId: string; patch?: JsonPatchOp[] })[];
   sources: (SourceRow & { processId: string; segments: IngestSegment[] })[];
   assessments?: { processId: string; revisionId: string; decisions: Decisions; result: unknown; /** When the row was last written, as the database stamps it (block 1 of 10 December). */ updatedAt?: string }[];
   requirements?: Record<string, StoredRequirement[]>;
@@ -73,6 +77,12 @@ interface State {
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
+  /**
+   * AI use as the database records it (ai_usage, extraction_runs), summed by month. The in-browser store calls no AI,
+   * so these are empty unless a browser test writes them; Settings → AI's report for an admin reads them.
+   */
+  aiUse?: (UseRow & { workspaceId: string })[];
+  readingUse?: (ReadingRow & { workspaceId: string })[];
   needsEmail?: boolean;
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
@@ -406,6 +416,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       return state.revisions.filter(r => r.processId === processId).sort((a, b) => b.revNo - a.revNo).map(strip);
     },
     async getModel(revisionId) { requireMe(); return state.revisions.find(r => r.id === revisionId)?.model ?? null; },
+    async modelBefore(revisionId, seq) {
+      requireMe();
+      readDraftsAgain();
+      const rev = state.revisions.find(r => r.id === revisionId);
+      if (!rev) return null;
+      const base = rev.basedOn ? state.revisions.find(r => r.id === rev.basedOn)?.model : emptyModel(state.processes.find(p => p.id === rev.processId)?.name ?? '');
+      if (!base) return null;
+      return stateBefore(base, state.edits.filter(e => e.revisionId === revisionId).map(e => ({ seq: e.seq, patch: e.patch ?? null })), seq);
+    },
     async startDraft(processId) {
       requireMe();
       // What another tab saved counts, as on the server: the drafts are read again first (two people, readiness 1.4).
@@ -440,7 +459,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       rev.model = next;
       rev.seq += 1;
       rev.modelHash = hashModel(next);
-      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length });
+      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length, patch });
       // As the database does: an edit moves the draft's own time; the process row's moves when the process itself changes.
       rev.updatedAt = now();
       save();
@@ -600,7 +619,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       const { w } = workspaceOf(processId);
       if (w.role === 'viewer') throw new StoreError(403, 'Adding sources needs the editor or admin role.');
-      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, 'A source with this key exists.');
+      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, SOURCE_KEY_TAKEN_WORDS, SOURCE_KEY_TAKEN);
       if (!input.segments.length) throw new StoreError(422, 'The source has no content.');
       const row: SourceRow = {
         id: uuid(), key: input.key, title: input.title.trim().slice(0, 200) || 'Untitled source', fileName: input.fileName, format: input.format, kind: input.kind,
@@ -840,6 +859,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     // Browser tests only: the platform owner's line about the platform key, when a test set one (standIns.ts).
     async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: options.standIn?.allowance?.() ?? null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
     // The in-browser store has no allowance; a browser test may stand one in (window.__avalaAllowance, standIns.ts).
+    async getAiUseReport(workspaceId, fromMonth) {
+      adminOf(workspaceId);
+      // The database holds to 24 months back, and so does this store.
+      const oldest = firstMonth(new Date(), REPORT_MONTHS - 1).slice(0, 7);
+      const from = fromMonth.slice(0, 7) < oldest ? oldest : fromMonth.slice(0, 7);
+      const strip = <T extends { workspaceId: string; month: string }>(rows: T[] | undefined) =>
+        (rows ?? []).filter(r => r.workspaceId === workspaceId && r.month >= from).map(({ workspaceId: _w, ...r }) => r);
+      return { from, use: strip(state.aiUse), readings: strip(state.readingUse) };
+    },
     async getAiAllowance(workspaceId) { peopleOf(workspaceId); return options.standIn?.allowance?.() ?? null; },
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
@@ -1058,15 +1086,17 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       workspaceOf(processId);
       return structuredClone((state.docEdits ?? {})[processId] ?? []);
     },
-    async saveDocumentEdit(processId, edit, readAt?: ReadAt) {
+    async saveDocumentEdit(processId, edit, readAt?: ReadAt, wasKey?: string) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Editing documents needs the editor or admin role.');
       if (!demo) state = { ...state, docEdits: load().docEdits ?? state.docEdits };
       state.docEdits ??= {};
-      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey);
+      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === (wasKey ?? edit.sectionKey));
       if (movedOn(readAt, was?.updatedAt ?? null)) throw changedMeanwhile();
-      if (!was || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
-      const list = (state.docEdits[processId] ?? []).filter(e => !(e.docType === edit.docType && e.sectionKey === edit.sectionKey));
+      // Renamed over another row: the database's unique key refuses it (one edit per process, document and key).
+      if (wasKey && wasKey !== edit.sectionKey && (state.docEdits[processId] ?? []).some(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey)) throw changedMeanwhile();
+      if (!was || was.sectionKey !== edit.sectionKey || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
+      const list = (state.docEdits[processId] ?? []).filter(e => e !== was);
       const at = stampNow();
       list.push({ ...structuredClone(edit), updatedBy: state.me?.email, updatedAt: at });
       state.docEdits[processId] = list;
@@ -1295,7 +1325,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       return {
         revisions: await this.listRevisions(processId),
-        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, ...e }) => e),
+        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, patch: _patch, ...e }) => e),
       };
     },
   };

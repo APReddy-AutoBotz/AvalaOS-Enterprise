@@ -46,6 +46,7 @@ const CASES: Case[] = [
   ['addSystem', gold, m => ops.addSystem(m, { name: 'Tax portal', kind: 'portal' })],
   ['addRule', gold, m => ops.addRule(m, { name: 'Late fee', condition: 'Paid after the due date', action: 'Charge the fee to the department' })],
   ['removeElement', gold, m => ops.removeElement(m, { kind: 'rule', id: 'br-qty' })],
+  ['takeOut', gold, m => ops.takeOut(m, { kind: 'step', id: 's-scan', byId: 'u-made-up', at: '2026-12-12T16:00:00.000Z' })],
   ['addQuestion', gold, m => ops.addQuestion(m, { target: { kind: 'meta' }, question: 'Who reviews the tolerance each year?' })],
   ['keepWanted', gold, m => ops.keepWanted(m, { statement: 'Invoices should be matched without anyone opening them.' })],
   ['dropWanted', withWish, m => ops.dropWanted(m, { id: m.meta.wanted![0]!.id })],
