@@ -7,12 +7,15 @@ import type { SectionComment } from '../../domain/docs/review.ts';
 import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { monthStart, USAGE_PAGES, usageMorePages } from '../../domain/ai/usage.ts';
+import { readUseReport, reportFromThisMonth } from '../../domain/ai/useReport.ts';
 import { documentSettingsFrom, validateBranding } from '../../domain/docs/branding.ts';
 import { DEFAULT_SETTINGS, settingsFrom, validateSettings } from '../../domain/assess/settings.ts';
 // The real store: Supabase auth, row level security for reads, and the model RPCs for writes.
 // Uses only the project URL and the publishable key, which are safe in the browser.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
+import { emptyModel } from '../../domain/processModel/empty.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { readState, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { decisionsFromEntries, decisionsToEntries } from '../../domain/assess/decisions.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
@@ -49,9 +52,10 @@ import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
-import { EXTRACTION_COLUMNS } from '../../domain/store/grantedSelects.ts';
+import { EXTRACTION_COLUMNS, EXTRACTION_USE_COLUMNS } from '../../domain/store/grantedSelects.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { IF_YOURS_ENDED } from '../../domain/people/inviteEnds.ts';
 import { allPages as readAllPages, type PageRead } from '../../domain/store/allPages.ts';
 import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels, type ProcessListRow } from '../../domain/store/processList.ts';
 import type { ProcessListRead } from './types.ts';
@@ -225,7 +229,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async signUp(email, password) {
       const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/work` } });
-      if (error) fail({ message: /database error|invitation/i.test(error.message) ? 'Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it.' : error.message, status: error.status ?? 400 });
+      if (error) fail({ message: /database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message, status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
     async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
@@ -757,6 +761,33 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         used: typeof a.used === 'number' ? a.used : null,
       } : null;
     },
+    async getAiUseReport(workspaceId, fromMonth) {
+      const { data, error } = await db.rpc('ai_use_report', { target_workspace: workspaceId, from_month: fromMonth });
+      // Until the migration ai_use_report is applied the database has no such function (PGRST202): this month is read
+      // row by row as "AI use this month" reads it, with the month's readings, and the page says so.
+      if (error?.code === 'PGRST202' || (error && /ai_use_report/.test(error.message ?? '') && /find|exist/i.test(error.message ?? ''))) {
+        const now = new Date();
+        const from = monthStart(now).toISOString();
+        const [usage, runs] = await Promise.all([
+          this.getAiUsage(workspaceId),
+          db.from('extraction_runs').select(EXTRACTION_USE_COLUMNS)
+            .eq('workspace_id', workspaceId).eq('kind', 'process').gte('created_at', from).limit(1000),
+        ]);
+        if (runs.error) fail(runs.error);
+        // Two links join a run to its process, so the names are read apart rather than embedded.
+        const ids = [...new Set((runs.data ?? []).map((r: any) => r.process_id as string))];
+        const named = ids.length ? await db.from('processes').select('id, name').in('id', ids) : { data: [], error: null };
+        if (named.error) fail(named.error);
+        const names = new Map((named.data ?? []).map((p: any) => [p.id as string, p.name as string]));
+        const readings = (runs.data ?? []).map((r: any) => ({ createdAt: r.created_at, processId: r.process_id, process: names.get(r.process_id) ?? 'A process no longer here',
+          status: r.status, inputTokens: Number(r.input_tokens) || 0, outputTokens: Number(r.output_tokens) || 0 }));
+        return reportFromThisMonth(usage.rows, readings, now, usage.partial);
+      }
+      if (error) fail(error);
+      const report = readUseReport(data);
+      if (!report) throw new StoreError(500, 'The AI use report could not be read.');
+      return report;
+    },
     async getAiUsage(workspaceId) {
       // The server returns at most a set number of rows per request (1,000 by default) and says nothing when it
       // stops there, so the month is read page by page until a page comes back short (finding F11 of the
@@ -1125,6 +1156,25 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         tokens: (Number(data.input_tokens) || 0) + (Number(data.output_tokens) || 0),
         readSoFar: readSoFarOf((data.result as any)?.failure?.readSoFar),
       };
+    },
+    async modelBefore(revisionId, seq) {
+      const { data: rev, error } = await db.from('process_model_revisions').select('process_id, based_on').eq('id', revisionId).maybeSingle();
+      if (error) fail(error);
+      if (!rev) return null;
+      let start: ProcessModel | null;
+      if (rev.based_on) {
+        const { data: base, error: e2 } = await db.from('process_model_revisions').select('model').eq('id', rev.based_on).maybeSingle();
+        if (e2) fail(e2);
+        start = (base?.model as ProcessModel | undefined) ?? null;
+      } else {
+        // As model_start_draft began it: the empty model under the process's name.
+        const { data: p, error: e3 } = await db.from('processes').select('name').eq('id', rev.process_id).maybeSingle();
+        if (e3) fail(e3);
+        start = p ? emptyModel(p.name) : null;
+      }
+      if (!start) return null;
+      const edits = await allPages<any>((from, to) => db.from('process_model_edits').select('seq, patch').eq('revision_id', revisionId).lt('seq', seq).order('seq').order('id').range(from, to));
+      return stateBefore(start, edits.map(e => ({ seq: Number(e.seq), patch: e.patch })), seq);
     },
     async history(processId) {
       const { data, error } = await db.rpc('model_history', { target_process: processId });

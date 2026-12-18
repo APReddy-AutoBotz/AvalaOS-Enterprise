@@ -2,6 +2,7 @@
 // the person when a provider sends them back with an error. The store and the sign-in page use these.
 // Sign-up stays by invitation: the database refuses an account for an email nobody invited, whichever
 // way it is created, and an invitation is claimed only once the email address is confirmed.
+import { IF_YOURS_ENDED } from '../people/inviteEnds.ts';
 
 export const PROVIDERS = [
   { id: 'google', label: 'Google' },
@@ -46,7 +47,7 @@ export function redirectError(search: string, hash: string): string | null {
   if (detail === 'otp_expired' || /link is invalid or has expired/i.test(text)) {
     return 'That link has expired or has already been used. Ask for a new one.';
   }
-  if (/database error saving new user|invitation/i.test(text)) return INVITE_ONLY;
+  if (/database error saving new user|invitation/i.test(text)) return `${INVITE_ONLY} ${IF_YOURS_ENDED}`;
   if (/unverified email/i.test(text)) {
     return 'The provider did not confirm this email address, so we have sent a confirmation email to it. Open the link in that email, then sign in again.';
   }

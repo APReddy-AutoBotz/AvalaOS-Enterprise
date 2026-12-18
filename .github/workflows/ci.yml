@@ -139,6 +139,8 @@ jobs:
             test-results/
             blob-report/
           retention-days: 14
+          # A part run again replaces its first file. Kept side by side, the last job may read the old one and stay red.
+          overwrite: true
 
   e2e:
     name: Browser tests (process journey)
