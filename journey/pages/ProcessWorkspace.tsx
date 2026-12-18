@@ -323,7 +323,7 @@ export function ProcessWorkspace({ store: base, nav, processId, stage, onWorkspa
         </React.Suspense></ChooserContext.Provider></SourceContext.Provider>}
       </section>
 
-      {approving && <ApproveDialog prepared={approving} busy={busy} error={approveError} reason={reason} onReason={setReason}
+      {approving && <ApproveDialog prepared={approving} busy={busy} error={approveError} reason={reason} onReason={setReason} sourceTitle={sourceCtx.title}
         evidenceHref={`${nav.href({ page: 'process', processId: process.id, stage: 'documents' })}?doc=evidence#${answeredSectionId(!whatFollows(model).future)}`} onApprove={r => confirmApproval(process.id, r)} onClose={() => { setApproving(null); setApproveError(null); }} />}
       {historyOpen && <HistoryDrawer store={store} processId={process.id} workspaceId={process.workspaceId} canEdit={canEdit} onClose={() => setHistoryOpen(false)} />}
     </div>

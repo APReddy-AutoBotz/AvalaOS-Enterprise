@@ -1,3 +1,4 @@
+import type { TaskAnswers } from '../../domain/extract/standInRun.ts';
 import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
@@ -661,7 +662,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
         throw new StoreError(r.status, r.message, r.code, { runId: r.runId });
       }
       const read = sourceIds.map(id => state.sources.find(x => x.id === id && x.processId === processId)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-      const model = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) }))) as ProcessModel;
+      const given = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) })));
+      // A reading the test gave task by task (`{ tasks }`, domain/extract/standInRun.ts): the server's own steps run on
+      // those answers here, the quotes checked word for word and assembly included (18 December 2026). Loaded only then, so the
+      // reading's code stays out of the page.
+      const tasks = (given as { tasks?: TaskAnswers } | null)?.tasks;
+      const name = state.processes.find(p => p.id === processId)?.name ?? 'Process';
+      const model = (tasks
+        ? (await (await import('../../domain/extract/standInRun.ts')).readOnAnswers(name, read.map(x => ({ sourceId: x.key, title: x.title, kind: x.kind, inferred: x.inferred, segments: x.segments.map(g => ({ ...g, sourceId: x.key })) })), tasks)).model
+        : given) as ProcessModel;
       const at = now();
       const run = { id: uuid(), processId, createdBy: me.id, status: 'running' as const, error: null, createdAt: at, updatedAt: at, model: null, sourceIds: [...sourceIds], tokens: 0, done: model };
       (state.extractions ??= []).push(run);

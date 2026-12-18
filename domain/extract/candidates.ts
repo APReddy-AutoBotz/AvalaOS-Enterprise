@@ -9,8 +9,8 @@ export interface SourceInfo {
   inferred?: boolean;
 }
 
-export type CandidateKind = 'role' | 'system' | 'interface' | 'rule' | 'exception' | 'metric' | 'unknown' | 'step' | 'decision';
-const PREFIX: Record<CandidateKind, string> = { role: 'R', system: 'Y', interface: 'I', rule: 'B', exception: 'X', metric: 'M', unknown: 'U', step: 'S', decision: 'D' };
+export type CandidateKind = 'role' | 'system' | 'interface' | 'rule' | 'exception' | 'metric' | 'unknown' | 'step' | 'decision' | 'owner';
+const PREFIX: Record<CandidateKind, string> = { role: 'R', system: 'Y', interface: 'I', rule: 'B', exception: 'X', metric: 'M', unknown: 'U', step: 'S', decision: 'D', owner: 'O' };
 
 export interface Candidate<T = Record<string, any>> {
   id: string;
@@ -30,7 +30,8 @@ export interface CandidateSet {
 /** Pass-1 output for one source, after unverifiable quotes were dropped. */
 export interface SourcePassOutput {
   sourceId: string;
-  facts: { roles: any[]; systems: any[]; interfaces: any[]; rules: any[]; exceptions: any[]; metrics: any[]; unknowns: any[] };
+  /** `owners` is absent from a source read before 18 December 2026: such a source names no owner. */
+  facts: { roles: any[]; systems: any[]; interfaces: any[]; rules: any[]; exceptions: any[]; metrics: any[]; unknowns: any[]; owners?: any[] };
   steps: { steps: any[]; decisions: any[] };
 }
 
@@ -55,6 +56,7 @@ export function buildCandidates(sources: SourceInfo[], outputs: SourcePassOutput
     out.facts.exceptions.forEach((x, i) => add('exception', src.sourceId, i, x));
     out.facts.metrics.forEach((x, i) => add('metric', src.sourceId, i, x));
     out.facts.unknowns.forEach((x, i) => add('unknown', src.sourceId, i, x));
+    (out.facts.owners ?? []).forEach((x, i) => add('owner', src.sourceId, i, x));
     out.steps.steps.forEach((x, i) => add('step', src.sourceId, i, x));
     out.steps.decisions.forEach((x, i) => add('decision', src.sourceId, i, x));
   }

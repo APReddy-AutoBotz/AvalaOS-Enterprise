@@ -14,6 +14,14 @@ export const day = (iso: string, timeZone?: string): string =>
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** Where the answers a call's review lists come from. */
+export type AnswersFrom = 'notes' | 'transcript' | 'both';
+const FROM_WORDS: Record<AnswersFrom, { heading: string; line: string }> = {
+  notes: { heading: 'Your notes', line: 'the notes give' },
+  transcript: { heading: 'The meeting\'s transcript', line: 'the transcript gives' },
+  both: { heading: 'Your notes and the meeting\'s transcript', line: 'they give' },
+};
+
 export const CALL_WORDS = {
   // Where it starts (section 3)
   prepare: 'Prepare a call',
@@ -159,6 +167,8 @@ export const CALL_WORDS = {
   meetingOverButton: 'The meeting is over: I am finishing my notes',
   meetingOverLine: (time: string) => `The meeting ended at ${time}. Finish your notes, then end the call.`,
   endAsk: 'End the call? Avala OS reads all your notes once more against every open question, then shows what to keep.',
+  /** An "Ask only" call has no notes to read (review chat's walk of the twenty-third release, 18 December 2026). */
+  endAskOnly: 'End the call? Avala OS then lists what you asked. Add the meeting\'s transcript there to find the answers it gives.',
   endAndReview: 'End and review',
   backToCall: 'Back to the call',
   endReadingLimited: (n: number) => `Read against the ${n} questions that matter most. The rest can be answered from these notes in Closing the gaps.`,
@@ -186,8 +196,9 @@ export const CALL_WORDS = {
   answersHeading: (n: number) => `Answers (${n})`,
   willRecord: (v: string) => `This will record: ${v}`,
   needsPeriod: 'Say the period this figure is for before you keep it.',
-  chooseHeading: (n: number) => `Your notes seem to answer these: pick the answer (${n})`,
-  chooseLine: 'Pick the answer the notes give. Nothing is picked for you, and nothing is kept until you pick.',
+  /** Where the answers to pick come from: the notes, the meeting's transcript (an "Ask only" call), or both. */
+  chooseHeading: (n: number, from: AnswersFrom = 'notes') => `${FROM_WORDS[from].heading} seem${from === 'transcript' ? 's' : ''} to answer these: pick the answer (${n})`,
+  chooseLine: (from: AnswersFrom = 'notes') => `Pick the answer ${FROM_WORDS[from].line}. Nothing is picked for you, and nothing is kept until you pick.`,
   keepOpenHeading: (n: number) => `Questions to keep open (${n})`,
   askedNotAnswered: 'Asked in the call, not answered.',
   leftWithHeading: (n: number) => `Left with someone (${n})`,
