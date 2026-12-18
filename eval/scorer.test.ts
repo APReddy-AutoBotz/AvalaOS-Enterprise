@@ -141,3 +141,20 @@ test('owner found (18 December 2026): the gold\'s owner, one among others, none,
   assert.equal(ownerFound(as(null), none), 'none named, rightly');
   assert.equal(ownerFound(as('Made-up Ravi Kumar'), none), 'wrong');
 });
+
+import { objectiveFound } from './scorer.ts';
+test('objective found (19 December 2026): by the gold\'s keywords, asked, missed, another, or one where the gold has none', () => {
+  const gold: ProcessModel = JSON.parse(fs.readFileSync(new URL('./corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  assert.deepEqual((gold.meta.objective as { matchKeywords?: string[] }).matchKeywords, ['suppliers', 'on time']);
+  const as = (value: string | null, asked = false): Pick<ProcessModel, 'meta' | 'openQuestions'> => ({
+    meta: { ...gold.meta, objective: { value, status: value ? 'stated' : 'unknown', sources: [] } },
+    openQuestions: asked ? [{ id: 'q-9', target: { kind: 'meta', field: 'objective' }, question: 'What is this process for?', whyItMatters: '', owner: null, status: 'open' }] : [],
+  });
+  assert.equal(objectiveFound(as('So that suppliers are paid accurately and on time.'), gold), 'found');
+  assert.equal(objectiveFound(as('Reduce the cost of each invoice.'), gold), 'wrong');
+  assert.equal(objectiveFound(as(null, true), gold), 'asked');
+  assert.equal(objectiveFound(as(null), gold), 'missed');
+  const none = { meta: { ...gold.meta, objective: { value: null, status: 'unknown' as const, sources: [] } } };
+  assert.equal(objectiveFound(as(null), none), 'none named, rightly');
+  assert.equal(objectiveFound(as('Anything'), none), 'wrong');
+});

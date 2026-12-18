@@ -32,6 +32,8 @@ export interface MergeFactsOutput {
   metrics: { label: string; chosen: string; members: string[] }[];
   conflicts: { summary: string; about: 'rule' | 'metric' | 'interface' | 'other'; members: string[] }[];
   questions: { question: string; whyItMatters: string; members: string[] }[];
+  /** What the process is for: at most one (19 December 2026). Absent from a reading merged before then. */
+  objective?: { text: string; members: string[] }[];
 }
 
 /** A way in recorded as not available that one of its own passages says exists but is not switched on. */
@@ -357,12 +359,15 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
   // source that names one becomes the owner, as stated; different names become a conflict on the owner, with no winner.
   const owners = ownersOf(set);
   if (owners.conflict) conflicts.push({ id: nextId('k'), ...owners.conflict });
+  // The objective (19 December 2026): the merge's one answer, with the passages of its members. None when the
+  // candidates disagree on what the process is for; then it is asked, below, not set as a conflict.
+  const objective = objectiveOf(set, facts.objective ?? [], membersOf);
 
   const model: ProcessModel = {
     schemaVersion: PROCESS_MODEL_SCHEMA_VERSION,
     meta: {
       name: processName,
-      objective: { value: null, status: 'unknown', sources: [] },
+      objective: objective.fact,
       owner: owners.owner,
       scopeIn: [], scopeOut: [], metrics,
     },
@@ -380,6 +385,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     questions.push({ id: nextId('q'), target, question: question.trim(), whyItMatters: whyItMatters.trim(), owner: null, status: 'open' });
   };
   for (const q of facts.questions) addQuestion({ kind: 'meta' }, q.question, q.whyItMatters);
+  if (objective.ask) addQuestion({ kind: 'meta', field: 'objective' }, objective.ask, 'The BRD\'s first requirement is the objective; a person says which it is.');
   for (const s of systems) {
     for (const a of s.access) {
       if (a.access !== 'unknown' && a.access !== 'reported') continue;
@@ -433,6 +439,37 @@ export function ownersOf(set: CandidateSet): { owner: ProcessModel['meta']['owne
     },
   };
 }
+/**
+ * The process's objective from the facts merge's answer (19 December 2026). Its text is the merge's one sentence; its
+ * sources the passages of its members. "Stated" when the sentence is found in a member's passage (the sources' own
+ * words), else "inferred"; "inferred" too when only images say it. When the sources state purposes and the merge
+ * returned none, they put it differently: no objective, and a question that quotes them.
+ */
+export function objectiveOf(set: CandidateSet, answer: readonly { text: string; members: string[] }[], membersOf: (ids: string[], kinds: Candidate['kind'][]) => Candidate[]): { fact: ProcessModel['meta']['objective']; ask: string | null } {
+  const unknown = { value: null, status: 'unknown' as const, sources: [] };
+  const stated = set.items.filter(c => c.kind === 'objective');
+  const first = answer.find(a => String(a.text ?? '').trim() && membersOf(a.members, ['objective']).length);
+  if (first) {
+    const ms = membersOf(first.members, ['objective']);
+    const text = String(first.text).replace(/\s+/g, ' ').trim();
+    const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const inferred = new Set(set.sources.filter(s => s.inferred).map(s => s.sourceId));
+    const ownWords = ms.some(c => flat(c.ref.excerpt).includes(flat(text)) || flat(String(c.data.text ?? '')) === flat(text));
+    const onlyImages = ms.every(c => inferred.has(c.sourceId));
+    return { fact: { value: text, status: ownWords && !onlyImages ? 'stated' : 'inferred', sources: dedupeRefs(ms.map(c => c.ref)) }, ask: null };
+  }
+  if (stated.length < 2) {
+    // One purpose stated and the merge gave none back: take it as the source says it.
+    const c = stated[0];
+    if (!c) return { fact: unknown, ask: null };
+    const inferred = set.sources.find(s => s.sourceId === c.sourceId)?.inferred;
+    return { fact: { value: String(c.data.text ?? c.ref.excerpt).trim(), status: inferred ? 'inferred' : 'stated', sources: [c.ref] }, ask: null };
+  }
+  const title = (id: string) => set.sources.find(s => s.sourceId === id)?.title ?? id;
+  const quotes = stated.map(c => `“${c.ref.excerpt.replace(/\s+/g, ' ').trim().slice(0, 120)}” (${title(c.sourceId)})`).join('; ');
+  return { fact: unknown, ask: `What is this process for? The sources put it differently: ${quotes}.`.slice(0, 400) };
+}
+
 /** A name's first part, for comparing: before a comma, a bracket or a dash between words; lower case, single spaces. */
 const ownerKey = (name: string) => name.split(/,|\(|\s[-–—]\s/)[0]!.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 

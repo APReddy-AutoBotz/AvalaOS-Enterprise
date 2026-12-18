@@ -29,7 +29,7 @@ export const sourceFacts: TaskDefinition = {
   id: 'source_facts',
   schemaName: 'source_facts',
   maxOutputTokens: 16000,
-  verifyArrays: ['roles', 'systems', 'interfaces', 'rules', 'exceptions', 'metrics', 'unknowns', 'owners'],
+  verifyArrays: ['roles', 'systems', 'interfaces', 'rules', 'exceptions', 'metrics', 'unknowns', 'owners', 'objectives'],
   instructions: `This source is one of several about the same business process. Extract these facts from it:
 
 roles: people, roles, teams and outside parties that perform a step, decide something or receive work in the process. Name the role, not the person: when a person is named, use their role ("AP Team Lead", not "Karthik"). Leave out people who only took part in the meeting, analyse the process or advise on systems (analysts, architects, IT security, functional leads) unless the source says they do a step.
@@ -44,7 +44,8 @@ rules: business rules, policies, thresholds and limits, with the condition and t
 exceptions: things that go wrong or need special handling, with what triggers them, how they are handled, and who handles them ("routedTo", a role name or "").
 metrics: only numbers the source states: volumes, handling times, cycle times, team sizes, percentages, counts. Use "low" and "high" for a range and "value" for a single number (the other fields null). Never compute or estimate.
 unknowns: things the source says are not known, not measured, not decided, still to be confirmed, or asked without an answer. Phrase each as a question.
-owners: who the source names as owning this process as a whole: its process owner, or the person or role accountable for the process (for example a "Process owner" line in a document's control table). Give the name as the source writes it, with the role when it gives one. Not someone who does a step, approves a case, owns a document, a system or a mailbox, or leads a meeting. Most sources name none; then the list is empty.`,
+owners: who the source names as owning this process as a whole: its process owner, or the person or role accountable for the process (for example a "Process owner" line in a document's control table). Give the name as the source writes it, with the role when it gives one. Not someone who does a step, approves a case, owns a document, a system or a mailbox, or leads a meeting. Most sources name none; then the list is empty.
+objectives: what the source says this process is for: its purpose, goal or aim as a whole (for example "so that suppliers are paid accurately and on time"). Quote the sentence that says it. Not the purpose of one step, of a project, of a tool or of a meeting. Most sources state none; then the list is empty.`,
   schema: obj({
     roles: list({ name: str, kind: { type: 'string', enum: ROLE_KINDS }, ...quoted }),
     systems: list({ name: str, kind: { type: 'string', enum: SYSTEM_KINDS }, ...quoted }),
@@ -54,6 +55,7 @@ owners: who the source names as owning this process as a whole: its process owne
     metrics: list({ kind: { type: 'string', enum: METRIC_KINDS }, label: str, value: numOrNull, low: numOrNull, high: numOrNull, unit: str, period: str, appliesTo: str, ...quoted }),
     unknowns: list({ question: str, whyItMatters: str, ...quoted }),
     owners: list({ name: str, ...quoted }),
+    objectives: list({ text: str, ...quoted }),
   }),
 };
 
@@ -113,12 +115,13 @@ const FACTS_SCHEMA: Record<FactsKind, unknown> = {
   metrics: list({ label: str, chosen: str, members: strArr }),
   conflicts: list({ summary: str, about: { type: 'string', enum: ['rule', 'metric', 'interface', 'other'] }, members: strArr }),
   questions: list({ question: str, whyItMatters: str, members: strArr }),
+  objective: list({ text: str, members: strArr }),
 };
 const GROUPED: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'metrics'];
 
 function factsInstructions(kinds: readonly FactsKind[]): string {
   const grouped = kinds.filter(k => GROUPED.includes(k));
-  const finds = [kinds.includes('conflicts') && 'find disagreements', kinds.includes('questions') && 'find what is still unknown'].filter(Boolean).join(' and ');
+  const finds = [kinds.includes('conflicts') && 'find disagreements', kinds.includes('questions') && 'find what is still unknown', kinds.includes('objective') && 'say what the process is for'].filter(Boolean).join(' and ');
   const lines = [`You receive numbered candidates extracted from several sources about one business process. ${grouped.length ? 'Merge duplicates.' : `${finds[0].toUpperCase()}${finds.slice(1)}.`}`, ''];
   if (grouped.length) {
     lines.push(`${grouped.join(', ')}: group candidates that state the same thing; list their ids in "members". Keep different things apart.${
@@ -127,6 +130,7 @@ function factsInstructions(kinds: readonly FactsKind[]): string {
   }
   if (kinds.includes('conflicts')) lines.push('conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary that a person can read, naming both values. The candidate ids that disagree go in "members", never in the summary. Do not pick a winner.');
   if (kinds.includes('questions')) lines.push('questions: what someone would still need to know to assess and automate this process: every "unknowns" candidate, plus missing volumes or handling times for a path, unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).');
+  if (kinds.includes('objective')) lines.push('objective: what this process is for, as the OBJECTIVES candidates say it. Return at most one: one sentence in the sources\' own words, with the ids it rests on in "members". Join candidates that say the same purpose in different words. When they give different purposes, return none. Never add a purpose no candidate states.');
   lines.push('Use only the candidate ids given.');
   return lines.join('\n');
 }

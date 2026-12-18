@@ -41,6 +41,8 @@ const FACTS: MergeFactsOutput = {
     { summary: 'Not really a conflict.', about: 'other', members: ['B1'] },
   ],
   questions: [{ question: 'When will the supplier invoice API be activated?', whyItMatters: 'API-first design.', members: ['U1'] }],
+  // No source here states what the process is for: the objective's part is not asked, and its answer is empty.
+  objective: [],
 };
 
 /** The lists a facts task's schema asks for, taken from FACTS. */
