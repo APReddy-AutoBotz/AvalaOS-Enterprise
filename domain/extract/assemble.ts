@@ -14,6 +14,7 @@ import { gaps } from '../processModel/selectors.ts';
 import { sameQuestion } from '../questions/same.ts';
 import { sameMatter } from '../questions/matter.ts';
 import { formatMetric, type Candidate, type CandidateSet } from './candidates.ts';
+import { withSourceTitles } from '../processModel/conflictSummary.ts';
 
 export interface MergeFlowOutput {
   roles: { key: string; name: string; kind: Role['kind']; members: string[] }[];
@@ -347,7 +348,9 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     // Only an element that is in the model can be pointed at.
     if (k.about === 'rule' && ruleId && rules.some(r => r.id === ruleId)) target = { kind: 'rule', id: ruleId, field: 'condition' };
     else if (k.about === 'metric' && metricId && metrics.some(m => m.id === metricId)) target = { kind: 'metric', id: metricId, field: 'value' };
-    conflicts.push({ id: nextId('k'), target, summary: k.summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
+    // Codes the merge still wrote into the summary become the titles of their sources (walk of 18 December 2026).
+    const summary = withSourceTitles(k.summary, code => { const c = set.items.find(x => x.id === code); return c ? set.sources.find(s => s.sourceId === c.sourceId)?.title ?? null : null; });
+    conflicts.push({ id: nextId('k'), target, summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
   }
 
   // The process owner (walk of the twenty-third release, 18 December 2026, finding 1), with no AI call: one name in every
