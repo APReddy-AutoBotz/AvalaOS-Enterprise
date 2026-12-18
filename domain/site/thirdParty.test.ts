@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  isTypesOnly, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
+  isTypesOnly, LICENCES_ALLOWED, NOTES_BY_PACKAGE, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
 } from './thirdParty.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -91,4 +91,17 @@ test('bpmn-js is allowed by name only, with what its licence asks; no standard n
   assert.equal(licenceProblems([{ name: 'bpmn-js', version: '18.31.1', licence: 'SEE LICENSE IN LICENSE' }]).length, 0);
   assert.match(LICENCES_BY_PACKAGE['bpmn-js'].asks, /logo .* fully visible/);
   assert.ok(!('GPL-3.0-only' in LICENCES_ALLOWED) && !('AGPL-3.0-only' in LICENCES_ALLOWED) && !('UNLICENSED' in LICENCES_ALLOWED));
+});
+
+test('the Tesseract English data is named under Apache 2.0, with the licence text it links kept in LICENSES/', () => {
+  const row = read('THIRD-PARTY-NOTICES.md').split('\n').find(l => l.startsWith('| @tesseract.js-data/eng |'));
+  assert.ok(row, 'the row for @tesseract.js-data/eng');
+  assert.match(row!, /Tesseract project's, from tesseract-ocr\/tessdata_best .* under Apache-2\.0/);
+  for (const note of Object.values(NOTES_BY_PACKAGE)) {
+    for (const [, path] of note.matchAll(/\]\(([^)]+)\)/g)) {
+      const text = read(path);
+      assert.match(text, /^\s*Apache License\s+Version 2\.0, January 2004/, path);
+      assert.match(text, /END OF TERMS AND CONDITIONS/, path);
+    }
+  }
 });

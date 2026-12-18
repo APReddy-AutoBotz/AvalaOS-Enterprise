@@ -47,7 +47,7 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | @supabase/realtime-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/storage-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/supabase-js | 2.105.0 | MIT | itself |  |
-| @tesseract.js-data/eng | 1.0.0 | MIT | itself |  |
+| @tesseract.js-data/eng | 1.0.0 | MIT | itself | The English data in it (eng.traineddata, read for scanned pages) is the Tesseract project's, from tesseract-ocr/tessdata_best in its integer version, under Apache-2.0, not MIT; it is served unchanged. The licence text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). |
 | @tiptap/core | 3.35.0 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/react |  |
 | @tiptap/extension-bold | 3.35.0 | MIT | itself |  |
 | @tiptap/extension-bubble-menu | 3.35.0 | MIT | @tiptap/react |  |

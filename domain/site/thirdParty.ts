@@ -56,6 +56,16 @@ export const LICENCES_BY_PACKAGE: Record<string, { licence: string; asks: string
   },
 };
 
+/**
+ * A note for one package's row, where what it ships is under another licence than the package names. The licence
+ * texts linked here are kept in LICENSES/, word for word.
+ */
+export const NOTES_BY_PACKAGE: Record<string, string> = {
+  // #517: the package names MIT, which covers its packaging. The English model it holds is the Tesseract project's
+  // (tesseract-ocr/tessdata_best, integer version), whose repositories say all their data is under Apache 2.0.
+  '@tesseract.js-data/eng': 'The English data in it (eng.traineddata, read for scanned pages) is the Tesseract project\'s, from tesseract-ocr/tessdata_best in its integer version, under Apache-2.0, not MIT; it is served unchanged. The licence text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).',
+};
+
 const nameOf = (path: string) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
 
 /** Where Node finds `dep` from the package installed at `from`: its own node_modules first, then each folder up. */
@@ -138,6 +148,7 @@ export function noticesMarkdown(list: Shipped[]): string {
       p.oneMachine ? 'A native build for one kind of machine, used by pdf.js under Node only; never part of a web page.' : '',
       p.typesOnly ? 'Type descriptions only: no code, never part of a web page.' : '',
       LICENCES_BY_PACKAGE[p.name]?.asks ?? '',
+      NOTES_BY_PACKAGE[p.name] ?? '',
     ].filter(Boolean).join(' ')} |`),
     '',
     '## The licences allowed',
