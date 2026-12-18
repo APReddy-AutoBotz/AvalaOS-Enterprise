@@ -61,3 +61,12 @@
 20261211020000 workspace_key_leaves_vault
 20261211030000 process_sources_vsdx
 20261211120000 keep_from_ai_who
+20261212010000 save_work_item_proposals
+20261212040000 digest_by_workspace
+20261212120000 process_list_facts
+20261212130000 digest_resume
+20261212160000 delete_person_last_admin
+20261213010000 delete_workspace
+20261213012000 process_sources_pptx
+20261213022000 process_sources_eml
+20261216004000 digest_status_as_lists

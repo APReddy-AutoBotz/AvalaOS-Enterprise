@@ -8,7 +8,8 @@ import type { JourneyStore, ProcessListRead, ProcessRow } from '../store/types.t
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import type { Decisions } from '../../domain/assess/decisions.ts';
 import type { SharedLook } from '../../domain/assistant/sharedLook.ts';
-import { sharedFrom } from '../processFacts.ts';
+import { loadProcessFacts, loadWorkspaceFacts, sharedFrom, versionRows } from '../processFacts.ts';
+import { portfolioCsv, portfolioFileName, PORTFOLIO_CSV_WORDS, type PortfolioCsvRow } from '../../domain/assess/portfolioCsv.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { buildPortfolio, hoursFigure, type Portfolio as PortfolioData, type PortfolioRow } from '../../domain/assess/portfolio.ts';
@@ -87,7 +88,7 @@ function portfolioItem(p: ProcessRow, settings: AssessmentSettings, r: Portfolio
     plan: qp ? { now: qp.now.length, found: qp.found.length, wait: qp.wait.length, deferred: qp.deferred.length } : undefined, documents: readyDocuments(deliveryPlan(model, assessment).docs),
   });
   // A process documented as it is has no place in the ranking; its effort still counts (domain/plan/purpose.ts).
-  return { id: p.id, name: p.name, assessment, rate: decisions?.rate ?? null, costs: decisions?.costs ?? null, effort, assessed: whatFollows(model).assessed, decided: whatFollows(model).purpose === 'decided' };
+  return { id: p.id, name: p.name, assessment, rate: decisions?.rate ?? null, costs: decisions?.costs ?? null, effort, assessed: whatFollows(model).assessed, decided: whatFollows(model).purpose === 'decided', owner: model.meta.owner?.value ?? null };
 }
 
 export function Portfolio({ store, nav, processes, workspaceId }: { store: JourneyStore; nav: Nav; processes: ProcessRow[]; workspaceId: string }) {
@@ -97,6 +98,8 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
   const [totals, setTotals] = React.useState<EffortTotals | null>(null);
   const [notAssessed, setNotAssessed] = React.useState<string[]>([]);
   const [decided, setDecided] = React.useState<string[]>([]);
+  const [owners, setOwners] = React.useState<Map<string, string | null>>(new Map());
+  const [csvBusy, setCsvBusy] = React.useState(false);
   React.useEffect(() => {
     let live = true;
     store.getSettings(workspaceId).then(async rec => {
@@ -117,7 +120,7 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
     }));
     }).then(items => {
       const kept = items.filter((i): i is NonNullable<typeof i> => i !== null);
-      if (live) { setData(buildPortfolio(kept.filter(i => i.assessed))); setTotals(effortTotals(kept.map(i => i.effort))); setNotAssessed(kept.filter(i => !i.assessed && !i.decided).map(i => i.name)); setDecided(kept.filter(i => i.decided).map(i => i.name)); }
+      if (live) { setData(buildPortfolio(kept.filter(i => i.assessed))); setTotals(effortTotals(kept.map(i => i.effort))); setNotAssessed(kept.filter(i => !i.assessed && !i.decided).map(i => i.name)); setDecided(kept.filter(i => i.decided).map(i => i.name)); setOwners(new Map(kept.map(i => [i.id, i.owner]))); }
     }).catch(e => { if (live) setError(troubleOf(e)); });
     return () => { live = false; };
   }, [store, processes, workspaceId]);
@@ -127,6 +130,43 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
   const asIsLine = (notAssessed.length > 0 || decided.length > 0) && <div className="space-y-2">{decided.length > 0 && <p className="rounded-xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="portfolio-decided">With the approach decided by a person, so not in this comparison: {decided.join(', ')}.</p>}{notAssessed.length > 0 && <p className="rounded-xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-200" data-testid="portfolio-not-assessed">{NOT_ASSESSED}, so not in this comparison: {notAssessed.join(', ')}.</p>}</div>;
   if (data.assessed === 0) return <div className="space-y-4">{asIsLine}<EmptyState title="Nothing to compare yet">A process appears here once it has steps to assess. Open a process and add its sources, or assess it as one step from the Inputs tab.</EmptyState></div>;
   const name = (id: string) => data.rows.find(r => r.id === id)?.name ?? id;
+  /**
+   * "Download (CSV)" (night plan 3 of 13 December 2026, kept open for the owner): every process as the Portfolio and
+   * the lists show it, the assessed ones in the ranking's order first. Status and questions come from the lists' own
+   * facts, so the file says what Processes and My work say.
+   */
+  const downloadCsv = async () => {
+    setCsvBusy(true);
+    try {
+      const versions = await versionRows(store, workspaceId);
+      const facts = (await loadWorkspaceFacts(store, workspaceId, processes, settings, versions)) ?? await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
+      const byId = new Map(facts.map(f => [f.id, f]));
+      const ranked = data.rows.map(r => r.id);
+      const order = [...ranked, ...processes.map(p => p.id).filter(id => !ranked.includes(id))];
+      const rows: PortfolioCsvRow[] = order.map(id => {
+        const f = byId.get(id)!, r = data.rows.find(x => x.id === id);
+        const asIs = f.purpose === 'as_is';
+        const decidedHere = f.purpose === 'decided';
+        return {
+          rank: r?.rank ?? null, name: f.name,
+          stage: r ? PORTFOLIO_CSV_WORDS.inComparison : decidedHere ? PORTFOLIO_CSV_WORDS.decided : asIs ? PORTFOLIO_CSV_WORDS.asIs : PORTFOLIO_CSV_WORDS.noSteps,
+          status: f.statusLabel,
+          recommendation: r ? (r.lead ? APPROACH_LABEL[r.lead] : 'Keep with people for now') : f.decidedLine ?? (asIs ? NOT_ASSESSED : ''),
+          stepsThatFit: r ? `${Math.round(r.fit * 100)}%` : '',
+          hours: r ? hoursFigure(r) ?? 'Not known' : '',
+          owner: owners.get(id) ?? '',
+          questionsNow: f.questions?.now ?? null, answersToConfirm: f.questions?.found ?? null, canWait: f.questions?.wait ?? null,
+          approvedVersion: versions.get(id)?.latest ? `Version ${versions.get(id)!.latest!.number}` : '',
+        };
+      });
+      const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([portfolioCsv(rows)], { type: 'text/csv;charset=utf-8' }));
+      a.download = portfolioFileName(day);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) { setError(troubleOf(e)); } finally { setCsvBusy(false); }
+  };
   const open = (id: string) => nav.go({ page: 'process', processId: id, stage: 'assessment' });
 
   return (
@@ -192,7 +232,11 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
           <p className="mt-2 text-xs text-slate-600">{totals.documents} {totals.documents === 1 ? 'document' : 'documents'} ready across the processes, as their delivery plans name them.</p>
         </section>
       )}
-      <p className="text-xs leading-5 text-slate-500">Ordered by priority, then by hours. Each row is that process's own assessment; open it to see the reasons or to complete its inputs.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs leading-5 text-slate-500">Ordered by priority, then by hours. Each row is that process's own assessment; open it to see the reasons or to complete its inputs.</p>
+        <button type="button" onClick={downloadCsv} disabled={csvBusy} title={PORTFOLIO_CSV_WORDS.title} data-testid="portfolio-csv"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">{PORTFOLIO_CSV_WORDS.button}</button>
+      </div>
     </div>
   );
 }

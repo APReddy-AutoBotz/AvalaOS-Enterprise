@@ -48,6 +48,12 @@ export interface ChangeSet {
 }
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const sameName = (a: string, b: string) => norm(a) === norm(b);
+/** A person's note that they took this out (`meta.takenOut`, `takeOut` in patch.ts), or undefined. */
+const takenOutEntry = (m: ProcessModel, element: string, name: string) => m.meta.takenOut?.find(x => x.kind === element && sameName(x.name, name));
+/** The line beside such an item in a later reading's review. */
+export const takenOutLine = (at: string) =>
+  `You took this out on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}; the sources still name it. Tick it to bring it back.`;
 const isEmpty = (m: ProcessModel) =>
   !m.steps.length && !m.roles.length && !m.systems.length && !m.rules.length && !m.exceptions.length && !m.meta.metrics.length &&
   !m.dataObjects.length && !m.gateways.length && !m.openQuestions.length && m.meta.objective.status === 'unknown' && m.meta.owner.status === 'unknown';
@@ -253,7 +259,12 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
     const matched = new Set<string>();
     for (const e of k.list(extracted)) {
       const cid = map.get(e.id);
-      if (!cid) { changes.push({ id: `add:${k.element}:${e.id}`, kind: 'add', element: k.element, extractedId: e.id, label: k.name(e), detail: 'New in the sources', defaultSelected: true }); continue; }
+      if (!cid) {
+        // What a person took out and the sources still name is offered unticked, with when it was taken out.
+        const out = takenOutEntry(current, k.element, k.name(e));
+        changes.push({ id: `add:${k.element}:${e.id}`, kind: 'add', element: k.element, extractedId: e.id, label: k.name(e), detail: out ? takenOutLine(out.at) : 'New in the sources', defaultSelected: !out });
+        continue;
+      }
       matched.add(cid);
       const c = cur.get(cid)!;
       const mapped = landing(k.element, c, mapRefs(e, map));
@@ -345,6 +356,12 @@ export function applyChanges(current: ProcessModel, extracted: ProcessModel, sel
     const k = kindOf(change.element);
     const list = k.list(next) as Any[];
     list[list.findIndex(x => x.id === id)] = { ...mapRefs(ex(k, change.extractedId!), map), id };
+    // Ticked, what a person took out comes back, and its note goes.
+    if (next.meta.takenOut && takenOutEntry(next, change.element, change.label)) {
+      const left = next.meta.takenOut.filter(x => !(x.kind === change.element && sameName(x.name, change.label)));
+      if (left.length) next.meta.takenOut = left;
+      else delete next.meta.takenOut;
+    }
   }
 
   // 2. Updates take the extraction's values and sources; conflicts are recorded, values kept.

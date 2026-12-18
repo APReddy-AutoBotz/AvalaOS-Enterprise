@@ -33,15 +33,38 @@ const lowerFirst = (s: string) => (/^([A-Z][a-z]|A\s)/.test(s) ? s[0].toLowerCas
 const article = (role: string) => (/^(the|a|an)\s/i.test(role) ? role : `the ${role}`);
 
 /**
- * The user-story line, from the model only: "As the <role>, I want <goal>, so that <objective>".
- * No role recorded: no line (a reader would otherwise be told a role that was invented). No objective:
- * no "so that".
+ * The user-story line, from the model only: "As the <role>, I want <goal>, so that <why>". No role recorded: no
+ * line (a reader would otherwise be told a role that was invented). No reason: no "so that". `why` is said by
+ * `storyWhy`: what the step produces when that is recorded, else the objective's first clause (option A of
+ * `claude/plan-work-items-as-stories-13-dec.md`, kept open for the owner).
  */
-export function storyLine(role: string | undefined, want: string, objective: string | null): string | null {
+export function storyLine(role: string | undefined, want: string, why: string | null): string | null {
   if (!role) return null;
-  // The objective as recorded can be a phrase or several sentences; this wording reads well for both.
-  const why = objective?.trim() ? `, so that the process meets its objective (${objective.trim().replace(/\.$/, '')})` : '';
-  return `As ${article(role)}, I want ${want}${why}.`;
+  return `As ${article(role)}, I want ${want}${why?.trim() ? `, so that ${why.trim().replace(/\.$/, '')}` : ''}.`;
+}
+
+/** The objective's first clause, as recorded: up to the first ";" or the end of its first sentence. */
+export function firstClause(objective: string | null): string | null {
+  const t = objective?.trim().split(/;|\.(\s|$)/)[0]?.trim();
+  return t ? lowerFirst(t) : null;
+}
+
+/**
+ * Why a story is wanted, from the record only. A step whose output is recorded: that output, and the step that
+ * uses it when one is recorded ("the AP tracker row is ready for "Check mandatory fields""). Otherwise, and for an
+ * exception or a person's check: the objective's first clause. Nothing recorded: null.
+ */
+export function storyWhy(m: ProcessModel, stepId: string | undefined, objective: string | null): string | null {
+  const s = stepId ? m.steps.find(x => x.id === stepId) : undefined;
+  const outs = s?.outputs.map(o => o.trim()).filter(Boolean) ?? [];
+  if (s && outs.length) {
+    const uses = orderedSteps(m).find(x => x.id !== s.id && x.inputs.some(i => outs.some(o => norm(o) === norm(i))));
+    const the = (o: string) => (/^(the|a|an|each|every|all)\s/i.test(o) ? lowerFirst(o) : `the ${lowerFirst(o)}`);
+    const what = outs.length === 1 ? `${the(outs[0]!)} is` : `${outs.slice(0, -1).map(the).join(', ')} and ${the(outs.at(-1)!)} are`;
+    return `${what} ready${uses ? ` for "${uses.name}"` : ''}`;
+  }
+  const first = firstClause(objective);
+  return first ? `the process meets its objective: ${first}` : null;
 }
 
 /**
@@ -121,13 +144,15 @@ export function deriveProposals(input: DocInput, headings: string[]): Derivation
     // The person who wants the story is the one doing the work today, not where an exception is sent.
     const doer = r.stepIds.map(roleOf).find(Boolean);
     const who = doer ?? (exc?.routedToRoleId && m.roles.find(x => x.id === exc.routedToRoleId)?.kind !== 'external' ? m.roles.find(x => x.id === exc.routedToRoleId)?.name : undefined);
+    // The handling as recorded; nothing is said of it when it is not ("as agreed" claimed an agreement).
+    const handled = exc?.handling.trim() ? lowerFirst(exc.handling.trim().replace(/\.$/, '')) : '';
     const want = r.category === 'human'
       ? `the solution to bring me "${s?.name ?? r.title}" to ${/decision/i.test(r.title) ? 'decide on' : /approval/i.test(r.title) ? 'approve' : 'review'} before the case continues`
       : r.category === 'exception'
-        // The handling itself is in the target and the criteria; the story line stays one short sentence.
-        ? doer ? `the solution to catch "${r.title}" and handle it as agreed` : `the solution to bring me each "${r.title}" case with the reason shown`
-        : `the solution to ${lowerFirst(s?.name ?? r.title)}${s?.systemIds.length ? ` in ${s.systemIds.map(sys).join(' and ')}` : ''}`;
-    const story = storyLine(who, want, objective);
+        ? doer ? `the solution to catch each "${r.title}" case${handled ? ` and handle it as recorded: ${handled}` : ''}` : `the solution to bring me each "${r.title}" case with the reason shown${handled ? `, handled as recorded: ${handled}` : ''}`
+        // The applications are in "Today", just below: the line names the step alone.
+        : `the solution to ${lowerFirst(s?.name ?? r.title)}`;
+    const story = storyLine(who, want, storyWhy(m, r.category === 'step' ? r.stepIds[0] : undefined, objective));
     proposals.push({
       key: `story:${r.key}`, type: 'story', parentKey: r.stepIds.map(id => epicOf.get(id)).find((x): x is string => Boolean(x)) ?? null,
       title: titled(title),

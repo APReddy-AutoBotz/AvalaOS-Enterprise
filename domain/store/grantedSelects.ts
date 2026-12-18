@@ -10,10 +10,12 @@
 
 /** `extraction_runs`: the latest reading of a process (latestExtraction). */
 export const EXTRACTION_COLUMNS = 'id, status, error, result, created_at, updated_at, input_tokens, output_tokens';
+/** `extraction_runs`: this month's readings by process, for an admin's AI use report while the database cannot sum it. */
+export const EXTRACTION_USE_COLUMNS = 'created_at, process_id, status, input_tokens, output_tokens';
 
 /** Every select the store makes on a table with column grants, by table. */
 export const GRANTED_SELECTS: Record<string, readonly string[]> = {
-  extraction_runs: [EXTRACTION_COLUMNS],
+  extraction_runs: [EXTRACTION_COLUMNS, EXTRACTION_USE_COLUMNS],
 };
 
 /** The columns of a select list. */

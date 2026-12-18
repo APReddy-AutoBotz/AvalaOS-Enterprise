@@ -53,6 +53,7 @@ import { CALL_WORDS } from '../../domain/meeting/words.ts';
 import { ChangeReview, coarsePatch } from './SourcesStage.tsx';
 import { REVIEW_WORDS } from '../../domain/extract/reviewWords.ts';
 import { ReadSoFarNote } from './ReadSoFarNote.tsx';
+import { archivedSince, archivedSinceLine } from '../../domain/extract/afterTrouble.ts';
 import { useVoice, useWorkspaceProvider, voiceProps } from './voice.ts';
 import { KeptLine, KeptOnContext, useKeptOn } from './keptOn.tsx';
 import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
@@ -320,6 +321,8 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
   };
 
   const reviewing = run?.status === 'done' && run.model && hasSteps && readingsStarted(state).includes(run.id) && !readingsReviewed(state).includes(run.id) ? run : null;
+  // A source archived after the update read it: the review still offers what came from it, and says so, as Sources does.
+  const archivedLine = reviewing ? archivedSinceLine(archivedSince(reviewing.model, sources), 'elsewhere') : null;
   const waiting = state.waiting.length;
   // Answers saved but not read into the draft: the reading of an update did not start (unread.ts).
   const unread = session && session.status === 'open' ? unreadAnswers(state, session.startedAt, sources) : { ids: [], answers: 0 };
@@ -408,6 +411,7 @@ export function DiscoveryPanel({ store, workspace, process, model, sources, onOp
           {reviewing && (
             <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4" data-testid="discovery-review">
               <p className="mb-2 text-sm font-semibold text-slate-900">{REVIEW_WORDS.heading}</p>
+              {archivedLine && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="discovery-archived-since">{archivedLine}</p>}
               <ChangeReview store={store} processId={process.id} extracted={reviewing.model!} finishedAt={reviewing.updatedAt} withAnswers
                 onApplied={() => { void commit(reviewedReading(reviewing.id)); announceProcessChanged(process.id); }} />
               <button type="button" className="mt-2 text-xs font-medium text-slate-500 underline" onClick={() => void commit(reviewedReading(reviewing.id))}>Close this review</button>
