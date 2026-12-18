@@ -95,6 +95,11 @@ test('the workflow runs four parts, each a shard of the same run, and one last j
   assert.match(ci, /npx playwright test --list --reporter=json/);
   assert.match(ci, /node scripts\/e2e-parts\.ts/);
   assert.match(ci, /needs\.e2e-part\.result != 'success'/);
+  // A part run again replaces its own file (17 December 2026: the last job read the first attempt's and stayed red).
+  const keep = /- name: Keep this part's screenshots and reports\n([\s\S]*?)\n\n/.exec(ci);
+  assert.ok(keep, 'the step that keeps a part\'s files');
+  assert.match(keep[1]!, /name: e2e-results-part-\$\{\{ matrix\.part \}\}/);
+  assert.match(keep[1]!, /^ {10}overwrite: true$/m);
   // Each part keeps its own reports; the config writes a JSON report per part.
   const cfg = fs.readFileSync(new URL('playwright.config.ts', root), 'utf8');
   assert.match(cfg, /test-results\/parts\/part-\$\{process\.env\.PLAYWRIGHT_PART\}\.json/);
