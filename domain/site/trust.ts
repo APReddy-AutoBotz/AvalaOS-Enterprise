@@ -35,10 +35,10 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
  * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
  * The privacy page changes again with the meeting's transcript a call keeps in the browser until it is saved or
- * discarded (#446, train C): its date is null until the day of the twenty-third release. Terms and security do not
- * change with that release, so their dates stand.
+ * discarded (#446, train C): the twenty-third release's own commit sets its date, 18 December 2026. Terms and security
+ * do not change with that release, so their dates stand.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: null, terms: '11 December 2026', security: '13 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '18 December 2026', terms: '11 December 2026', security: '13 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
