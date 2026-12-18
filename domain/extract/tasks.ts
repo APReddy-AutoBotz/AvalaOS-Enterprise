@@ -1,7 +1,7 @@
 // The extraction passes. Each is a strict-schema task for the AI provider.
 //
 // 1. Per source, in parallel: `source_facts` (roles, systems, interface mentions, rules, exceptions,
-//    explicit metrics, stated unknowns) and `source_steps` (activities and decisions in order).
+//    explicit metrics, stated unknowns, the process owner named) and `source_steps` (activities and decisions in order).
 //    Every item quotes the segment it came from; the server drops any quote it cannot find.
 // 2. Across sources: `merge_flow` (roles, systems, steps, decisions, events and the flow between
 //    them) and the facts merge (rules, exceptions, metrics, interfaces, conflicts, questions), asked in
@@ -29,7 +29,7 @@ export const sourceFacts: TaskDefinition = {
   id: 'source_facts',
   schemaName: 'source_facts',
   maxOutputTokens: 16000,
-  verifyArrays: ['roles', 'systems', 'interfaces', 'rules', 'exceptions', 'metrics', 'unknowns'],
+  verifyArrays: ['roles', 'systems', 'interfaces', 'rules', 'exceptions', 'metrics', 'unknowns', 'owners'],
   instructions: `This source is one of several about the same business process. Extract these facts from it:
 
 roles: people, roles, teams and outside parties that perform a step, decide something or receive work in the process. Name the role, not the person: when a person is named, use their role ("AP Team Lead", not "Karthik"). Leave out people who only took part in the meeting, analyse the process or advise on systems (analysts, architects, IT security, functional leads) unless the source says they do a step.
@@ -43,7 +43,8 @@ interfaces: every statement about how a system can be accessed or integrated: AP
 rules: business rules, policies, thresholds and limits, with the condition and the action. Keep the numbers exactly as stated.
 exceptions: things that go wrong or need special handling, with what triggers them, how they are handled, and who handles them ("routedTo", a role name or "").
 metrics: only numbers the source states: volumes, handling times, cycle times, team sizes, percentages, counts. Use "low" and "high" for a range and "value" for a single number (the other fields null). Never compute or estimate.
-unknowns: things the source says are not known, not measured, not decided, still to be confirmed, or asked without an answer. Phrase each as a question.`,
+unknowns: things the source says are not known, not measured, not decided, still to be confirmed, or asked without an answer. Phrase each as a question.
+owners: who the source names as owning this process as a whole: its process owner, or the person or role accountable for the process (for example a "Process owner" line in a document's control table). Give the name as the source writes it, with the role when it gives one. Not someone who does a step, approves a case, owns a document, a system or a mailbox, or leads a meeting. Most sources name none; then the list is empty.`,
   schema: obj({
     roles: list({ name: str, kind: { type: 'string', enum: ROLE_KINDS }, ...quoted }),
     systems: list({ name: str, kind: { type: 'string', enum: SYSTEM_KINDS }, ...quoted }),
@@ -52,6 +53,7 @@ unknowns: things the source says are not known, not measured, not decided, still
     exceptions: list({ name: str, kind: { type: 'string', enum: ['business', 'application'] }, trigger: str, handling: str, routedTo: str, ...quoted }),
     metrics: list({ kind: { type: 'string', enum: METRIC_KINDS }, label: str, value: numOrNull, low: numOrNull, high: numOrNull, unit: str, period: str, appliesTo: str, ...quoted }),
     unknowns: list({ question: str, whyItMatters: str, ...quoted }),
+    owners: list({ name: str, ...quoted }),
   }),
 };
 
@@ -123,7 +125,7 @@ function factsInstructions(kinds: readonly FactsKind[]): string {
       grouped.includes('metrics') ? ' For metrics, "chosen" is the member whose value best represents the group.' : ''}${
       grouped.includes('interfaces') ? ' For interfaces, keep the most cautious access status among the members unless a member clearly states a newer confirmation.' : ''}`);
   }
-  if (kinds.includes('conflicts')) lines.push('conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary naming both values and the candidate ids that disagree. Do not pick a winner.');
+  if (kinds.includes('conflicts')) lines.push('conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary that a person can read, naming both values. The candidate ids that disagree go in "members", never in the summary. Do not pick a winner.');
   if (kinds.includes('questions')) lines.push('questions: what someone would still need to know to assess and automate this process: every "unknowns" candidate, plus missing volumes or handling times for a path, unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).');
   lines.push('Use only the candidate ids given.');
   return lines.join('\n');

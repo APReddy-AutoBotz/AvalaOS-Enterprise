@@ -124,3 +124,20 @@ test('nothing else moves: the threshold, one-to-one matching, and an unrelated e
   assert.equal(NEW_RULE(gold.exceptions, [unrelated], 'trigger').size, 0);
   assert.equal(score(gold, gold, texts).ruleRecall, 1);
 });
+
+import { ownerFound } from './scorer.ts';
+test('owner found (18 December 2026): the gold\'s owner, one among others, none, another, or one where the gold has none', () => {
+  const gold = JSON.parse(fs.readFileSync(new URL('./corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
+  const none = JSON.parse(fs.readFileSync(new URL('./corpus/onboarding/expected.model.json', import.meta.url), 'utf8'));
+  const as = (value: string | null, conflict: string[] = []): Pick<ProcessModel, 'meta' | 'conflicts'> => ({
+    meta: { ...gold.meta, owner: { value, status: value ? 'stated' : 'unknown', sources: [] } },
+    conflicts: conflict.length ? [{ id: 'k-9', target: { kind: 'meta' as const, field: 'owner' as const }, summary: '', values: conflict.map(v => ({ value: v, sources: [] })), resolution: null }] : [],
+  });
+  assert.equal(ownerFound(as('Meera Iyer'), gold), 'found');
+  assert.equal(ownerFound(as('Meera Iyer, Manager - Accounts Payable'), gold), 'found');
+  assert.equal(ownerFound(as(null, ['Meera Iyer', 'Made-up Ravi Kumar']), gold), 'in a conflict');
+  assert.equal(ownerFound(as(null), gold), 'missed');
+  assert.equal(ownerFound(as('Made-up Ravi Kumar'), gold), 'wrong');
+  assert.equal(ownerFound(as(null), none), 'none named, rightly');
+  assert.equal(ownerFound(as('Made-up Ravi Kumar'), none), 'wrong');
+});

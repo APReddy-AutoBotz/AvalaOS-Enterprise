@@ -1,5 +1,6 @@
 // Open questions (answered inline; an answer about a field writes that field as confirmed),
 // missing information found by rule, and conflicts between sources (the person picks the value).
+import { plainConflictSummary } from '../../domain/processModel/conflictSummary.ts';
 import { answeredHow } from '../../domain/questions/answered.ts';
 import React from 'react';
 import { addQuestion, answerQuestion, resolveConflict } from '../../domain/processModel/patch.ts';
@@ -138,7 +139,7 @@ function ConflictCard({ c, model, canEdit, onChoose, sourceTitle }: { c: Conflic
   const [reason, setReason] = React.useState('');
   return (
     <li className="rounded-xl border border-slate-200 bg-white p-4" data-testid="conflict">
-      <p className="text-sm font-semibold text-slate-900">{c.summary}</p>
+      <p className="text-sm font-semibold text-slate-900">{plainConflictSummary(c, sourceTitle)}</p>
       <p className="mt-0.5 text-xs text-slate-500">About: {targetLabel(model, c.target)}</p>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         {c.values.map((v, i) => (
