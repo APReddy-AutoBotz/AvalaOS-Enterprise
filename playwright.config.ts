@@ -13,7 +13,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // In CI the tests run in parts (.github/workflows/ci.yml, domain/site/e2eParts.ts): each part keeps a blob, merged
+  // into one HTML report afterwards, and a JSON report of its own, from which the last job proves each test ran once.
+  reporter: process.env.CI
+    ? process.env.PLAYWRIGHT_PART
+      ? [['list'], ['blob'], ['json', { outputFile: `test-results/parts/part-${process.env.PLAYWRIGHT_PART}.json` }]]
+      : [['list'], ['html', { open: 'never' }]]
+    : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',

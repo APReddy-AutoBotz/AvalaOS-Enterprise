@@ -24,7 +24,8 @@ test('a document as Markdown', () => {
   assert.ok(lines.includes('| # | Step \\| role |'));
   assert.ok(lines.includes('| 1 | Check \\| match |'), 'a "|" stays inside its cell');
   assert.ok(lines.includes('| 2 | *Not provided* |'));
-  assert.ok(lines.includes('| 3 | Approve *(typical, not confirmed)* |'));
+  // In the screen's words since 16 December 2026 (domain/docs/words.ts): Word, Markdown and the screen agree.
+  assert.ok(lines.includes('| 3 | Approve *(Typical, not confirmed)* |'));
   assert.ok(lines.includes('*Empty table:* Nothing yet.'));
   assert.ok(lines.includes('| In short | |'));
   assert.ok(lines.includes('- one'));

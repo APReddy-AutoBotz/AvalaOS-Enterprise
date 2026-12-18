@@ -7,7 +7,7 @@
 // domain/flowchart/shape.test.ts.
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { shot, signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, shot, signInAndCreateProcess } from './helpers.ts';
 
 const stage = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name }).click();
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -29,7 +29,7 @@ test('the map shape: the switch changes the maps on Flows and in the PDD, is kep
 
   // Approved version 1. Nothing else changes after it but the shape (a renamed step would be a change of its own:
   // its name would then be confirmed by a person).
-  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await approveFirst(page);
   await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1');
 
   // The sample (five roles) opens in swimlanes, with the reason.

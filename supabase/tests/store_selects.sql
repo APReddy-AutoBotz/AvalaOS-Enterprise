@@ -30,7 +30,8 @@ begin
   -- 1. Each select the store makes runs for a signed-in member and finds the member's run.
   perform pg_temp.as_user(member_u);
   for sel in select * from (values
-    ('extraction_runs', 'id, status, error, result, created_at, updated_at, input_tokens, output_tokens')
+    ('extraction_runs', 'id, status, error, result, created_at, updated_at, input_tokens, output_tokens'),
+    ('extraction_runs', 'created_at, process_id, status, input_tokens, output_tokens')
   ) as t(tbl, cols) loop
     begin
       execute format('select count(*) from (select %s from public.%I where process_id = $1) x', sel.cols, sel.tbl) into n using p;

@@ -9,8 +9,10 @@ import { discoveryQuestions } from '../../domain/discovery/notice.ts';
 import { CALL_KEY_PREFIX, callKey, mergeCalls, notesFile, notesFileName, readCall, type CallState } from '../../domain/meeting/kept.ts';
 import { applyEnd, applyEndNotice, applyReading, endKeys, prepareEnd, prepareEndNotice, prepareReading, type CallResult, type PrepContext } from '../../domain/meeting/panel.ts';
 import type { Readings } from '../../domain/meeting/panel.ts';
+import { hasNotes, signOutQuestion, withTyped } from '../../domain/meeting/signOut.ts';
 import { KEPT_FROM_AI } from '../../domain/ai/keepFromAi.ts';
 import { aiDownLine, aiDownWords } from '../../domain/meeting/readFailures.ts';
+import { applyTranscript, prepareTranscript } from '../../domain/meeting/transcript.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { StoreError, type JourneyStore } from '../store/types.ts';
 
@@ -60,29 +62,30 @@ export function forgetCall(processId: string): void {
   try { localStorage.removeItem(callKey(processId)); } catch { /* nothing to remove */ }
 }
 
-/** Whether any call not finished is kept on this device: the question before signing out. */
-export function anyCallKept(): boolean {
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(CALL_KEY_PREFIX)) return true;
-    }
-  } catch { /* none can be read */ }
-  return false;
-}
-
-/** Downloads the notes of every call kept on this device: before signing out. */
-export function downloadKeptCalls(): void {
+/** Every call kept on this device: how many, and those that can be read. */
+function keptCalls(): { calls: CallState[]; kept: number } {
   const calls: CallState[] = [];
+  let kept = 0;
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k?.startsWith(CALL_KEY_PREFIX)) continue;
-      const s = readCall(JSON.parse(localStorage.getItem(k) ?? 'null'), k.slice(CALL_KEY_PREFIX.length));
-      if (s) calls.push(s);
+      kept++;
+      try { const s = readCall(JSON.parse(localStorage.getItem(k) ?? 'null'), k.slice(CALL_KEY_PREFIX.length)); if (s) calls.push(s); } catch { /* kept, and not one this page can read */ }
     }
-  } catch { /* nothing to download */ }
-  for (const s of calls) {
+  } catch { /* none can be read */ }
+  return { calls, kept };
+}
+
+/** The question before signing out while a call is kept on this device: what goes, and whether it has notes to download; null when none is kept. */
+export function askBeforeSignOut(): { line: string; download: boolean } | null {
+  const { calls, kept } = keptCalls();
+  return signOutQuestion(calls, kept);
+}
+
+/** Downloads the notes of every call kept on this device that has some, the words still in its notes box with them: before signing out. */
+export function downloadKeptCalls(): void {
+  for (const s of keptCalls().calls.filter(hasNotes).map(withTyped)) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([notesFile(s)], { type: 'text/plain;charset=utf-8' }));
     a.download = notesFileName('Call', s);
@@ -153,4 +156,23 @@ export async function runRest(store: JourneyStore, workspaceId: string, s: CallS
   for (const b of prep.batches) results.push(await run(store, workspaceId, answerFromNotes.id, b.segments, onError));
   const call = { ...applyEnd(s, prep, results, { model: ctx.model, at: ctx.at }), endedAt: s.endedAt ?? ctx.at };
   return { call, read: prep.read, left: prep.total - prep.read, endFailed: { failed: results.filter(r => r === 'failed').length, of: results.length }, keys: endKeys(prep) };
+}
+
+/**
+ * The meeting's transcript read against the questions (block 1 of 12 to 13 December 2026): the questions asked in the
+ * call, then the other open ones, at most 60 a press, one request of 30 at a time with the whole transcript, through
+ * the existing `answerFromNotes`. Null when there is nothing left to read. `failed` counts the requests that failed.
+ */
+export async function runTranscript(store: JourneyStore, workspaceId: string, s: CallState, ctx: { model: ProcessModel; list: PrepContext['list']; triage: PrepContext['triage']; at: string }, onError: (e: unknown) => void): Promise<{ call: CallState; read: number; /** The questions this press set out to read. */ asked: number; total: number; failed: { failed: number; of: number } } | null> {
+  const prep = prepareTranscript(s, ctx);
+  if (!prep) return null;
+  const results: CallResult[] = [];
+  for (const b of prep.batches) {
+    const r = await run(store, workspaceId, answerFromNotes.id, b.segments, onError);
+    results.push(r);
+    // A failed request stops the press: the next would most likely fail the same way (as "Answer several" does).
+    if (r === 'failed') break;
+  }
+  const read = prep.batches.slice(0, results.length).filter((_, i) => results[i] !== 'failed').reduce((n, b) => n + b.items.length, 0);
+  return { call: applyTranscript(s, prep, results, ctx), read, asked: prep.read, total: prep.total, failed: { failed: results.filter(r => r === 'failed').length, of: results.length } };
 }

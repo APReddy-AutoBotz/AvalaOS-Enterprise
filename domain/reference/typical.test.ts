@@ -92,7 +92,8 @@ test('the promise holds downstream: documents say "typical, not confirmed"; the 
   assert.match(provisionalNote(m)!, /^Provisional: 21 of 21 steps come from a typical process/);
   const pdd = buildPdd({ model: m, assessment: a, decisions: emptyDecisions(), sources: [], revision: { label: 'r', state: 'working', date: 'd' } });
   const md = toMarkdown(pdd);
-  assert.match(md, /Log invoice \*\(typical, not confirmed\)\*/);
+  // In the screen's words since 16 December 2026 (domain/docs/words.ts).
+  assert.match(md, /Log invoice \*\(Typical, not confirmed\)\*/);
   let all = m;
   for (const s of m.steps) all = confirmTypical(all, { kind: 'step', id: s.id }).model;
   assert.equal(provisionalNote(all), null);

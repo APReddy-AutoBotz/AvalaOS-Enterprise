@@ -2,7 +2,7 @@
 // Values are the stored results; formulas are not evaluated and macros are never read.
 // Awkward files (round 2 of 11 to 12 December 2026): a number the cell's format shows as a date or time is read as
 // one (2026-12-01, 09:30, 2026-12-01 09:30, or hours for an elapsed time), from the workbook's own date system; a
-// formula with no saved result, merged cells, hidden sheets and rows past the limit are named (`READER_WORDS`).
+// formula with no saved result, a cell showing an error, merged cells, hidden sheets and rows past the limit are named (`READER_WORDS`).
 import { attr, openZip, xmlUnescape } from '../zip.ts';
 import { SegmentBuilder, type IngestSegment } from '../segment.ts';
 import { READER_WORDS } from './words.ts';
@@ -68,7 +68,7 @@ export function excelDate(value: number, shown: Shown, date1904 = false): string
   return shown === 'datetime' ? `${day} ${clock}` : day;
 }
 
-const inlineText = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => xmlUnescape(m[1])).join('');
+const inlineText = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/t>/g)].map(m => xmlUnescape(m[1])).join('');
 
 export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ segments: IngestSegment[]; warnings: string[] }> {
   const zip = openZip(bytes);
@@ -92,6 +92,15 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     const id = Number(attr(m[0], 'numFmtId') ?? 0);
     return custom.has(id) ? shownAs(custom.get(id)!) : BUILT_IN[id];
   });
+  // A percentage format: how many decimals it shows (Excel's built-in 9 and 10, or a custom code with a % outside quotes).
+  const percentOf = [...xfs.matchAll(/<xf\b[^>]*>/g)].map(m => {
+    const id = Number(attr(m[0], 'numFmtId') ?? 0);
+    if (id === 9) return 0;
+    if (id === 10) return 2;
+    const code = custom.get(id)?.split(';')[0]?.replace(/"[^"]*"|\\.|_.|\*./g, '');
+    if (!code || !code.includes('%')) return undefined;
+    return /\.([0#?]+)/.exec(code)?.[1]?.length ?? 0;
+  });
   const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(workbook);
 
   const b = new SegmentBuilder(sourceId);
@@ -102,21 +111,45 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
     const path = target.get(attr(sheet[0], 'id') ?? '');
     const xml = path ? await zip.readText(path) : null;
     if (!xml) continue;
+    // Rows and columns hidden in Excel are not read as if shown, as a hidden sheet is not: named, not read (overnight
+    // plan 3 of 13 December 2026, rule 24). A hidden column is one whose <col> range says hidden="1".
+    // Excel has 16,384 columns: each is marked once at most, and the marking stops after two million steps whatever a
+    // hostile file's ranges say.
+    const hiddenMark = new Uint8Array(16385);
+    let marking = 0;
+    for (const c of (/<cols>([\s\S]*?)<\/cols>/.exec(xml)?.[1] ?? '').matchAll(/<col\b[^>]*>/g)) {
+      if (!/\bhidden="(1|true)"/.test(c[0])) continue;
+      const lo = Math.max(1, Number(attr(c[0], 'min')) || 1), hi = Math.min(16384, Number(attr(c[0], 'max')) || 0);
+      for (let k = lo; k <= hi && marking < 2_000_000; k++, marking++) hiddenMark[k] = 1;
+    }
+    const hiddenCols = { has: (k: number) => k >= 1 && k <= 16384 && hiddenMark[k] === 1 };
+    const hiddenRows: number[] = [];
+    const hiddenColsWithValues = new Set<number>();
     let rows = 0;
     let withValues = 0;
     const noResult: string[] = [];
+    const errors: string[] = [];
     const notADate: string[] = [];
-    for (const row of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    for (const row of xml.matchAll(/<row\b([^>]*)(?<!\/)>([\s\S]*?)<\/row>/g)) {
       if (rows >= MAX_ROWS_PER_SHEET) {
         if (/<v>|<is>/.test(row[2])) withValues++;
         continue;
       }
       const rowNo = Number(attr(` ${row[1]}`, 'r'));
+      if (/\bhidden="(1|true)"/.test(row[1]) && /<v>|<is>/.test(row[2])) { hiddenRows.push(rowNo); continue; }
       const values: { col: number; text: string }[] = [];
       for (const c of row[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const ref = attr(` ${c[1]}`, 'r') ?? '';
         const type = attr(` ${c[1]}`, 't');
         const inner = c[2] ?? '';
+        // A cell where Excel shows an error (#DIV/0!, #N/A, #REF! and the others) holds no value: named, not read (the
+        // owner, 17 December 2026). Told by the cell's own type, never by its words, so "N/A" a person typed is read.
+        // One in a hidden column is left to that column's line.
+        if (type === 'e') {
+          const at = colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A');
+          if (hiddenCols.has(at)) hiddenColsWithValues.add(at); else errors.push(ref);
+          continue;
+        }
         const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
         let text = '';
         if (type === 's' && v !== undefined) text = shared[Number(v)] ?? '';
@@ -126,10 +159,17 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
           const shown = shownOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!;
           if (showsAsDate(Number(v), shown, date1904)) text = excelDate(Number(v), shown, date1904);
           else { text = xmlUnescape(v); notADate.push(ref); }
+        } else if (v !== undefined && (type === undefined || type === 'n') && percentOf[Number(attr(` ${c[1]}`, 's') ?? 0)] !== undefined && Number.isFinite(Number(v))) {
+          // A percentage is read as Excel shows it, "2%", not as the fraction it stores, 0.02 (overnight plan 3 of 13
+          // December 2026, rule 24: a tolerance of 2% read "0.02").
+          const decimals = percentOf[Number(attr(` ${c[1]}`, 's') ?? 0)]!;
+          text = `${(Number(v) * 100).toFixed(decimals)}%`;
         } else if (v !== undefined) text = xmlUnescape(v);
         else if (/<f\b/.test(inner)) noResult.push(ref);
         text = text.trim();
-        if (text) values.push({ col: colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A'), text });
+        const at = colNumber(/^[A-Z]+/.exec(ref)?.[0] ?? 'A');
+        if (text && hiddenCols.has(at)) { hiddenColsWithValues.add(at); continue; }
+        if (text) values.push({ col: at, text });
       }
       if (!values.length) continue;
       rows++;
@@ -137,10 +177,19 @@ export async function parseXlsx(bytes: Uint8Array, sourceId: string): Promise<{ 
       const first = colLetters(values[0].col);
       const last = colLetters(values[values.length - 1].col);
       const cell = `${name}!${first}${rowNo}${last !== first ? `:${last}${rowNo}` : ''}`;
-      b.add('table_row', values.map(v => v.text).join(' | '), { cell });
+      // An empty cell between two values keeps its place, so each value stays under its column: a RACI row with a blank
+      // read "Post invoice | R | A" where the sheet says the Controller, not the Lead, is accountable (overnight plan 3
+      // of 13 December 2026, rule 24). The passage reads "Post invoice | R | | A".
+      const byCol = new Map(values.map(v => [v.col, v.text]));
+      const span: string[] = [];
+      // A hidden column is not a blank: it is left out, as Excel's view leaves it out.
+      for (let k = values[0].col; k <= values[values.length - 1].col; k++) if (!hiddenCols.has(k)) span.push(byCol.get(k) ?? '');
+      b.add('table_row', span.join(' | '), { cell });
     }
+    if (hiddenRows.length || hiddenColsWithValues.size) warnings.push(READER_WORDS.hiddenRowsCols(name, hiddenRows, [...hiddenColsWithValues].sort((x, y) => x - y).map(colLetters)));
     if (withValues > rows) warnings.push(READER_WORDS.tooManyRows(name, withValues, rows));
     if (noResult.length) warnings.push(READER_WORDS.noSavedResult(name, noResult));
+    if (errors.length) warnings.push(READER_WORDS.errorCells(name, errors));
     if (notADate.length) warnings.push(READER_WORDS.notADate(name, notADate));
     const merged = [...xml.matchAll(/<mergeCell\b[^>]*>/g)].map(m => attr(m[0], 'ref') ?? '').filter(Boolean);
     if (merged.length) warnings.push(READER_WORDS.merged(name, merged));
