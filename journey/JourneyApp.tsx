@@ -11,6 +11,7 @@ import { createJourneyStore } from './store/index.ts';
 import { redirectError, withoutRedirectError } from '../domain/auth/providers.ts';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { SignInPage } from './pages/SignInPage.tsx';
+import { CompanySignInNotice, useCompanySignIn } from './CompanySignInNotice.tsx';
 import { AccountMenu, WorkspaceSwitcher, type Workspaces } from './TopBar.tsx';
 import { AskAvala, warmAsk } from './AskAvala.tsx';
 import { lazyPart } from './lazyPart.ts';
@@ -147,6 +148,8 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
     else if (route.page === 'board' && route.projectId) go({ page: 'board' });
   }, [show, route, go]);
   const ws = React.useMemo<Workspaces | null>(() => (list && current ? { list, current, choose, show, reload } : null), [list, current, choose, show, reload]);
+  // Company sign-in: invitations taken up after a company's sign-in, and the line when a workspace is out of reach.
+  const companySignIn = useCompanySignIn(store, demo ? null : meId, reload);
   // The main navigation shows the parts this workspace's organisation uses (domain/workspace/modules.ts).
   const parts = navFor(current);
 
@@ -249,6 +252,7 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
           Local mode: data stays in this browser and is not saved to a server.
         </div>
       )}
+      {signedIn && <CompanySignInNotice store={store} status={companySignIn} />}
       <main className={`mx-auto px-6 py-8 ${wide ? 'max-w-[120rem]' : 'max-w-7xl'}`}>
         <React.Suspense fallback={<Spinner />}>
         {!me || nav.route.page === 'signin' ? <SignInPage store={store} initialError={signInRedirectError} /> :

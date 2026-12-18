@@ -75,6 +75,7 @@ const READS = /^(get|list|can|is|current|auditLog|history)/;
 /** The changes that write a line, by store call, and the kind each writes. */
 const RECORDED: Record<string, AuditKind[]> = {
   invitePerson: ['invited'], changePerson: ['role_changed'], removePerson: ['removed'], cancelInvite: ['invite_cancelled'],
+  moveToCompanySignIn: ['moved_to_company_sign_in'],
   saveApplication: ['application_added', 'application_changed'], deleteApplication: ['application_removed'],
   saveSettings: ['assessment_changed'], setKeepFromAi: ['keep_from_ai_on', 'keep_from_ai_off'],
   saveWorkspaceAi: ['ai_set'], clearWorkspaceAi: ['ai_cleared'],
@@ -83,6 +84,7 @@ const RECORDED: Record<string, AuditKind[]> = {
 /** The calls that write none, each with why. */
 const NOT_RECORDED: Record<string, string> = {
   sendInviteEmail: 'emails an invitation the trail already holds; it changes nothing in the workspace',
+  companySignInStatus: 'reads how the person signed in and their organizations\' company sign-in; it changes nothing',
   testWorkspaceAi: 'tries the key; it changes no setting, and its result shows under AI provider',
   setMyName: 'a person\'s own name, not a setting of the workspace',
   listWalkthroughRequests: 'a read',

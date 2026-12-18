@@ -4,6 +4,8 @@ import React from 'react';
 import type { Invite, JourneyStore, Person, Workspace } from '../store/types.ts';
 import { ROLES, describeAudit, roleOf, validateEmail, type AuditEntry, type RoleDef } from '../../domain/people/roles.ts';
 import { inviteEnded, inviteLine, sentAgainWords } from '../../domain/people/inviteEnds.ts';
+import { MOVE_BUTTON, moveDone, moveLabel, moveQuestion, NOT_MOVED, notMoved, peopleLine, signInMark } from '../../domain/site/companySignIn.ts';
+import type { PeopleCompanySignIn } from '../../domain/site/companySignIn.ts';
 import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, troubleOf, when } from '../ui.tsx';
 
 const day = (d: Date) => d.toLocaleDateString(undefined, { dateStyle: 'medium' });
@@ -20,7 +22,7 @@ function RoleSelect({ value, onChange, disabled, label }: { value: string; onCha
 
 export function PeoplePage({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const isAdmin = workspace.role === 'admin';
-  const [people, setPeople] = React.useState<{ members: Person[]; invites: Invite[] } | null>(null);
+  const [people, setPeople] = React.useState<{ members: Person[]; invites: Invite[]; companySignIn?: PeopleCompanySignIn | null } | null>(null);
   const [audit, setAudit] = React.useState<AuditEntry[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -28,6 +30,8 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
   const [email, setEmail] = React.useState('');
   const [roleKey, setRoleKey] = React.useState<RoleDef['key']>('business_analyst');
   const [showAudit, setShowAudit] = React.useState(false);
+  // What the last "Move to company sign-in" did, shown under the list where it was pressed.
+  const [moved, setMoved] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -67,6 +71,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
         <h2 className="font-display text-lg font-semibold text-slate-900">People in {workspace.name}</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">A role decides what a person may do. Where a process names its analyst, architect and approver, that decides what they see first. People here see only this workspace: for a client, use a workspace of its own.</p>
+        {people.companySignIn && <p className="mt-2 text-sm leading-6 text-slate-700" data-testid="company-sign-in-line">{peopleLine(people.companySignIn, workspace.organizationName)}</p>}
         <ul className="mt-4 divide-y divide-slate-100" data-testid="people-list">
           {people.members.map(m => {
             const role = roleOf({ access: m.role, canApprove: m.canApprove, job: m.job });
@@ -75,7 +80,19 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
                 <div className="min-w-0 flex-1 basis-full sm:basis-0">
                   <p className="truncate text-sm font-semibold text-slate-900">{m.name}</p>
                   {m.email && <p className="truncate text-xs text-slate-500">{m.email}</p>}
+                  {m.signIn && (
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                      <span>{signInMark(m.signIn)}</span>
+                      {notMoved(m.signIn, people.companySignIn?.required === true) && <Tag tone="warn">{NOT_MOVED}</Tag>}
+                    </p>
+                  )}
                 </div>
+                {isAdmin && m.movable && (
+                  <Button variant="ghost" disabled={busy} aria-label={moveLabel(m.name)}
+                    onClick={() => { if (window.confirm(moveQuestion(m.name))) { setMoved(null); run(async () => { const r = await store.moveToCompanySignIn(workspace.id, m.userId); setMoved(moveDone(m.name, r)); }); } }}>
+                    {MOVE_BUTTON}
+                  </Button>
+                )}
                 {isAdmin
                   ? <RoleSelect label={`Role of ${m.name}`} value={role.key} disabled={busy} onChange={k => run(() => store.changePerson(workspace.id, m.userId, choice(ROLES.find(r => r.key === k)!)))} />
                   : <Tag>{role.label}</Tag>}
@@ -84,6 +101,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             );
           })}
         </ul>
+        {moved && <p role="status" className="mt-2 text-sm text-emerald-700" data-testid="moved">{moved}</p>}
         {isAdmin && people.invites.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-4">
             <h3 className="text-sm font-semibold text-slate-900">Waiting to sign up</h3>

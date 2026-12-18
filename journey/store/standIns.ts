@@ -107,3 +107,36 @@ export function standInFromPage(): StandIn | undefined {
     },
   };
 }
+
+/**
+ * The browser tests' stand-in for Supabase's company sign-in (single sign-on with SAML; migration company_sign_in),
+ * as #421 stood in its two-step calls. A test gives it before the page loads:
+ *
+ *   await page.addInitScript(c => { (window as any).__avalaCompanySignIn = c; }, { domains: ['acme-made-up.test'], required: true });
+ *
+ * The in-browser store then treats every organization as having company sign-in for those domains: "Sign in with
+ * your company account" signs in with a work email on one of them (and refuses another domain, or every address with
+ * `refuse`), the workspaces of a required one are out of reach from a password sign-in, and `people` adds members
+ * with how each signs in and whether their company account exists. Test build only, as the AI stand-in.
+ */
+export interface CompanySignInStandIn {
+  domains: string[];
+  required: boolean;
+  secondStep: boolean;
+  refuse: boolean;
+  people: { name: string; email: string; signIn: 'company' | 'password' | 'google' | 'microsoft'; companyAccount: boolean }[];
+}
+interface CompanyGlobals { __avalaCompanySignIn?: Partial<CompanySignInStandIn> }
+export function companySignInFromPage(): CompanySignInStandIn | undefined {
+  const c = (globalThis as unknown as CompanyGlobals).__avalaCompanySignIn;
+  if (!c || typeof c !== 'object' || !Array.isArray(c.domains)) return undefined;
+  return {
+    domains: c.domains.filter((d): d is string => typeof d === 'string').map(d => d.toLowerCase()),
+    required: c.required === true, secondStep: c.secondStep === true, refuse: c.refuse === true,
+    people: Array.isArray(c.people) ? c.people.filter(p => p && typeof p.email === 'string').map(p => ({
+      name: String(p.name ?? p.email), email: p.email.toLowerCase(),
+      signIn: (['company', 'password', 'google', 'microsoft'] as const).includes(p.signIn) ? p.signIn : 'password',
+      companyAccount: p.companyAccount === true,
+    })) : [],
+  };
+}

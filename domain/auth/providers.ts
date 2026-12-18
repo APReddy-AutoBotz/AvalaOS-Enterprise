@@ -3,6 +3,7 @@
 // Sign-up stays by invitation: the database refuses an account for an email nobody invited, whichever
 // way it is created, and an invitation is claimed only once the email address is confirmed.
 import { IF_YOURS_ENDED } from '../people/inviteEnds.ts';
+import { COMPANY_WORDS } from '../site/companySignIn.ts';
 
 export const PROVIDERS = [
   { id: 'google', label: 'Google' },
@@ -47,6 +48,9 @@ export function redirectError(search: string, hash: string): string | null {
   if (detail === 'otp_expired' || /link is invalid or has expired/i.test(text)) {
     return 'That link has expired or has already been used. Ask for a new one.';
   }
+  // Back from a company's sign-in (signInWithCompany marks its return address with company=1): the database refused an
+  // account for someone of the company with no invitation (migration company_sign_in), in the plan's words.
+  if (params.get('company') === '1' && /database error saving new user|invitation/i.test(text)) return COMPANY_WORDS.noInvitation;
   if (/database error saving new user|invitation/i.test(text)) return `${INVITE_ONLY} ${IF_YOURS_ENDED}`;
   if (/unverified email/i.test(text)) {
     return 'The provider did not confirm this email address, so we have sent a confirmation email to it. Open the link in that email, then sign in again.';
@@ -58,7 +62,7 @@ export function redirectError(search: string, hash: string): string | null {
 
 /** The same address without the error parameters, so a reload does not show the message again. */
 export function withoutRedirectError(pathname: string, search: string, hash: string): string {
-  const drop = ['error', 'error_code', 'error_description'];
+  const drop = ['error', 'error_code', 'error_description', 'company'];
   const params = new URLSearchParams(search);
   drop.forEach(k => params.delete(k));
   const fragment = new URLSearchParams(hash.replace(/^#/, ''));

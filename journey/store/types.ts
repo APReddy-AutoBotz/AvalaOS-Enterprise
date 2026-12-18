@@ -4,6 +4,7 @@ import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/set
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
 import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 import type { UseReport } from '../../domain/ai/useReport.ts';
+import type { CompanySignInStatus, PeopleCompanySignIn, SignInKind } from '../../domain/site/companySignIn.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -64,7 +65,13 @@ export interface Workspace {
 /** A person in a workspace, as others see them: a name, never an email address. */
 export interface Member { userId: string; name: string; role: Workspace['role'] }
 /** A person as an admin sees them in the People screen. `email` is set for admins only. */
-export interface Person { userId: string; name: string; email: string | null; role: Workspace['role']; job: Job | null; canApprove: boolean; since: string }
+export interface Person {
+  userId: string; name: string; email: string | null; role: Workspace['role']; job: Job | null; canApprove: boolean; since: string;
+  /** Where the organization has company sign-in (migration company_sign_in): how this person signs in. */
+  signIn?: SignInKind;
+  /** For an admin: a company account with the same address exists, so they can be moved to it. */
+  movable?: boolean;
+}
 export interface Invite { email: string; role: Workspace['role']; job: Job | null; canApprove: boolean; at: string }
 export type RoleChoice = Pick<RoleDef, 'access' | 'job' | 'canApprove'>;
 export interface ProcessRow { id: string; workspaceId: string; name: string; description: string; updatedAt: string; analystId?: string | null; architectId?: string | null; approverId?: string | null }
@@ -228,6 +235,26 @@ export interface JourneyStore {
   signInProviders(): Promise<ProviderId[]>;
   /** Leaves for the provider's sign-in page; the provider sends the person back to /signin. */
   signInWithProvider(provider: ProviderId): Promise<void>;
+  /**
+   * Company sign-in (single sign-on with SAML; domain/site/companySignIn.ts): leaves for the company's sign-in page found
+   * by the work email's domain, which sends the person back to /signin. Refused in words when nobody set it up for the
+   * domain (NO_COMPANY_SIGN_IN).
+   */
+  signInWithCompany(email: string): Promise<void>;
+  /** Whether the sign-in page offers company sign-in: SAML switched on in the project's authentication. */
+  companySignInOffered(): Promise<boolean>;
+  /**
+   * How this session and account signed in, and the person's organizations with company sign-in; null where the
+   * database has no company sign-in yet (the migration not applied) or it cannot be read.
+   */
+  companySignInStatus(): Promise<CompanySignInStatus | null>;
+  /** After a sign-in through a company's provider: takes up the invitations this account may take; how many. */
+  takeCompanyInvitations(): Promise<number>;
+  /**
+   * Admins only: moves a member who signs in with a password to their company account (the same address, through the
+   * organization's provider), in each workspace of the organization the admin administers.
+   */
+  moveToCompanySignIn(workspaceId: string, userId: string): Promise<{ moved: number; left: number }>;
   signOut(): Promise<void>;
   /** Emails a link to choose a new password, if an account uses the address (never says whether one does). */
   requestPasswordReset(email: string): Promise<void>;
@@ -238,7 +265,7 @@ export interface JourneyStore {
   /** The people in a workspace, for assigning work. */
   listMembers(workspaceId: string): Promise<Member[]>;
   /** Everyone in a workspace with their role, and pending invitations (admins only). */
-  listPeople(workspaceId: string): Promise<{ members: Person[]; invites: Invite[] }>;
+  listPeople(workspaceId: string): Promise<{ members: Person[]; invites: Invite[]; companySignIn?: PeopleCompanySignIn | null }>;
   /** Admins only. Someone with a confirmed account joins at once; otherwise the invitation waits for their sign-up or their confirmation. */
   invitePerson(workspaceId: string, email: string, role: RoleChoice): Promise<{ state: 'member' | 'invited' }>;
   /** Admins only. The last admin cannot be demoted. */
