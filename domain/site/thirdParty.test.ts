@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  IF_TAKEN_517, isTypesOnly, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
+  APACHE_PACKAGES, IF_TAKEN_517, isTypesOnly, LICENCE_TEXTS, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
 } from './thirdParty.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -91,4 +91,32 @@ test('bpmn-js is allowed by name only, with what its licence asks; no standard n
   assert.equal(licenceProblems([{ name: 'bpmn-js', version: '18.31.1', licence: 'SEE LICENSE IN LICENSE' }]).length, 0);
   assert.match(LICENCES_BY_PACKAGE['bpmn-js'].asks, /logo .* fully visible/);
   assert.ok(!('GPL-3.0-only' in LICENCES_ALLOWED) && !('AGPL-3.0-only' in LICENCES_ALLOWED) && !('UNLICENSED' in LICENCES_ALLOWED));
+});
+
+test('the Apache 2.0 text is in the repository, linked from the notices, and every Apache 2.0 package shipped has its copyright and NOTICE read', () => {
+  const file = LICENCE_TEXTS['Apache-2.0'];
+  const text = read(file);
+  assert.match(text, /Apache License\s+Version 2\.0, January 2004/);
+  assert.match(text, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
+  assert.match(text, /END OF TERMS AND CONDITIONS/);
+  const notices = read('THIRD-PARTY-NOTICES.md');
+  assert.ok(notices.includes(`](${file})`), 'THIRD-PARTY-NOTICES.md links the Apache 2.0 text');
+  const apache = shippedPackages(lock).filter(p => p.licence === 'Apache-2.0');
+  assert.deepEqual(apache.filter(p => !Object.hasOwn(APACHE_PACKAGES, p.name)).map(p => p.name), [],
+    'an Apache 2.0 package is shipped whose copyright and NOTICE are not read: read them and add it to APACHE_PACKAGES');
+  for (const p of apache) {
+    assert.equal(fs.existsSync(new URL(`node_modules/${p.name}/NOTICE`, root)) || fs.existsSync(new URL(`node_modules/${p.name}/NOTICE.txt`, root)), APACHE_PACKAGES[p.name].notice,
+      `${p.name}: whether it has a NOTICE file is not what APACHE_PACKAGES says`);
+  }
+});
+
+test('on a made-up list: the Apache 2.0 section names each package and its copyright, and is left out when none is shipped', () => {
+  const one = { name: 'pdfjs-dist', version: '6.2.108', licence: 'Apache-2.0', comesWith: ['pdfjs-dist'], oneMachine: false, typesOnly: false };
+  const other = { name: 'other', version: '1.0.0', licence: 'MIT', comesWith: ['other'], oneMachine: false, typesOnly: false };
+  const withIt = noticesMarkdown([one, other]);
+  assert.match(withIt, /## The packages under the Apache License 2\.0/);
+  assert.match(withIt, /\| pdfjs-dist \| 6\.2\.108 \| Copyright 2024 Mozilla Foundation/);
+  assert.match(withIt, /It has no NOTICE file\. No file of it is changed/);
+  assert.match(noticesMarkdown([one, { ...one, name: 'htm', version: '3.1.1' }]), /None has a NOTICE file\. No file of theirs is changed/);
+  assert.doesNotMatch(noticesMarkdown([other]), /## The packages under the Apache License 2\.0/);
 });

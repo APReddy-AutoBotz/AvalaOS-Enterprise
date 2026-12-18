@@ -48,6 +48,25 @@ export const LICENCES_ALLOWED: Record<string, string> = {
   'OFL-1.1': 'Fonts only: keep the licence with the fonts; the fonts are not sold on their own.',
 };
 
+/**
+ * Licences whose whole text goes with the code, and where it is kept in this repository (18 December 2026). The
+ * Apache License 2.0 asks that whoever receives the work gets a copy of it (section 4(a)); the file is the text as
+ * pdfjs-dist publishes it, byte for byte, the same terms as htm's.
+ */
+export const LICENCE_TEXTS: Record<string, string> = {
+  'Apache-2.0': 'licences/Apache-2.0.txt',
+};
+
+/**
+ * Each Apache 2.0 package the site ships, with its copyright as the package states it and whether it has a NOTICE
+ * file (the licence asks that one be kept). The test fails on an Apache 2.0 package not here, so its copyright and
+ * NOTICE are read before it is taken.
+ */
+export const APACHE_PACKAGES: Record<string, { copyright: string; notice: boolean }> = {
+  'htm': { copyright: 'Copyright 2018 Google Inc. (its LICENSE file)', notice: false },
+  'pdfjs-dist': { copyright: 'Copyright 2024 Mozilla Foundation (the header of its files)', notice: false },
+};
+
 /** Packages whose licence is not a standard name, each allowed by name with what its licence asks. */
 export const LICENCES_BY_PACKAGE: Record<string, { licence: string; asks: string }> = {
   'bpmn-js': {
@@ -132,6 +151,25 @@ export function licenceProblems(list: { name: string; version: string; licence: 
 const shownLicence = (p: { name: string; licence: string }) => LICENCES_BY_PACKAGE[p.name]?.licence ?? (p.licence || 'not stated');
 const cell = (s: string) => s.replace(/\|/g, '\\|');
 
+/** The Apache 2.0 packages shipped, with their copyright and NOTICE, and where the licence's text is; none: nothing. */
+function apacheSection(list: Shipped[]): string[] {
+  const apache = list.filter(p => p.licence === 'Apache-2.0');
+  if (!apache.length) return [];
+  const notices = apache.filter(p => APACHE_PACKAGES[p.name]?.notice);
+  return [
+    '## The packages under the Apache License 2.0',
+    '',
+    `Each is used under the Apache License, Version 2.0. Its whole text: [${LICENCE_TEXTS['Apache-2.0']}](${LICENCE_TEXTS['Apache-2.0']}). ${
+      notices.length ? `A NOTICE file comes with ${notices.map(p => p.name).join(', ')}, and is kept with it.` : (apache.length === 1 ? 'It has no NOTICE file.' : 'None has a NOTICE file.')
+    } No file of ${apache.length === 1 ? 'it' : 'theirs'} is changed: the build only bundles and minifies ${apache.length === 1 ? 'it' : 'them'} as published.`,
+    '',
+    '| Package | Version | Copyright |',
+    '| --- | --- | --- |',
+    ...apache.map(p => `| ${cell(p.name)} | ${p.version} | ${cell(APACHE_PACKAGES[p.name]?.copyright ?? 'not read yet')} |`),
+    '',
+  ];
+}
+
 /** THIRD-PARTY-NOTICES.md, as the lock file gives it. */
 export function noticesMarkdown(list: Shipped[]): string {
   const counts = new Map<string, number>();
@@ -165,9 +203,10 @@ export function noticesMarkdown(list: Shipped[]): string {
     '',
     '| Licence | What it asks |',
     '| --- | --- |',
-    ...Object.entries(LICENCES_ALLOWED).map(([l, asks]) => `| ${l} | ${cell(asks)} |`),
+    ...Object.entries(LICENCES_ALLOWED).map(([l, asks]) => `| ${l} | ${cell(asks)}${LICENCE_TEXTS[l] ? ` The whole text: [${LICENCE_TEXTS[l]}](${LICENCE_TEXTS[l]}).` : ''} |`),
     ...Object.entries(LICENCES_BY_PACKAGE).map(([name, v]) => `| ${v.licence} (${name} only) | ${cell(v.asks)} |`),
     '',
+    ...apacheSection(list),
     '## If the owner takes #517 (scanned pages read on the device)',
     '',
     'Not part of the site today. These would join the list above, each on the list allowed:',
