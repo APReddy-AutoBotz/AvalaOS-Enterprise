@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { openZip } from '../../domain/ingest/zip.ts';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { hrModel } from '../../eval/ask/hr/model.ts';
 
 const KEY = 'avala.journey.memory.v1';
@@ -101,7 +101,7 @@ for (const [label, model] of [['the invoice sample', gold], ['the onboarding pro
     expect(draft.some(n => n.endsWith('Evidence pack.docx'))).toBe(true);
 
     // Approved version 1: the documents say so, and the kept version's file is named for it.
-    await page.getByTestId('approve').click();
+    await approveFirst(page);
     await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1', { timeout: 30_000 });
     await stage(page, 'Documents');
     await everyDocument(page, name, 'Approved');
