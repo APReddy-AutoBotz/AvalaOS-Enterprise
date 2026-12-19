@@ -70,8 +70,20 @@ export const AUDIT_KINDS = [
   'application_added', 'application_changed', 'application_removed',
   'assessment_changed', 'keep_from_ai_on', 'keep_from_ai_off', 'documents_changed',
   'ai_set', 'ai_cleared', 'parts_changed',
+  'company_sign_in_added', 'company_sign_in_required', 'company_sign_in_optional', 'company_sign_in_removed',
+  'company_second_step_confirmed', 'company_second_step_withdrawn', 'moved_to_company_sign_in',
+  // Two-step sign-in required (migration 20261219020000_two_step_required, #437's words).
+  'two_step_required', 'two_step_not_required', 'two_step_removed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
+/**
+ * The kinds the Avala OS team writes, by the runbook (migration company_sign_in): no person of the workspace made the
+ * change, so the database records no one and the line names Avala OS, never "Someone".
+ */
+export const TEAM_AUDIT_KINDS: ReadonlySet<AuditKind> = new Set([
+  'company_sign_in_added', 'company_sign_in_required', 'company_sign_in_optional', 'company_sign_in_removed',
+  'company_second_step_confirmed', 'company_second_step_withdrawn',
+]);
 export interface AuditEntry { id: string; at: string; kind: AuditKind; actor: string; subject: string; detail: string }
 
 export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' | 'detail'>): string {
@@ -94,6 +106,17 @@ export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' |
     case 'ai_set': return `${e.actor} set the AI provider to ${e.subject}${e.detail ? `, ${e.detail}` : ''}`;
     case 'ai_cleared': return `${e.actor} removed the AI provider and its key`;
     case 'parts_changed': return `${e.actor} set the parts of Avala OS for ${e.subject} to ${e.detail}`;
+    // Company sign-in (migration company_sign_in): the team's steps, and an admin moving a person to it.
+    case 'company_sign_in_added': return `Avala OS set up sign-in with the company account for ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
+    case 'company_sign_in_required': return `Avala OS made sign-in with the company account required for ${e.subject}`;
+    case 'company_sign_in_optional': return `Avala OS made sign-in with the company account optional for ${e.subject}`;
+    case 'company_sign_in_removed': return `Avala OS removed sign-in with the company account for ${e.subject}`;
+    case 'company_second_step_confirmed': return `Avala OS recorded that the company sign-in of ${e.subject} asks for a second factor, so it counts as two-step sign-in`;
+    case 'company_second_step_withdrawn': return `Avala OS recorded that the company sign-in of ${e.subject} no longer counts as two-step sign-in`;
+    case 'moved_to_company_sign_in': return `${e.actor} moved ${e.subject} from a password to their company account`;
+    case 'two_step_required': return `${e.actor} required two-step sign-in for everyone in ${e.subject}`;
+    case 'two_step_not_required': return `${e.actor} stopped requiring two-step sign-in in ${e.subject}`;
+    case 'two_step_removed': return `${e.actor} removed the two-step sign-in of ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
   }
   // A kind this page does not know yet (a database ahead of the screens): still a line, never an empty one.
   return `${e.actor} made a change in Settings`;

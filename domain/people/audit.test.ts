@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AUDIT_KINDS, describeAudit, ROLES, type AuditKind } from './roles.ts';
+import { AUDIT_KINDS, describeAudit, ROLES, TEAM_AUDIT_KINDS, type AuditKind } from './roles.ts';
 import { AI_PROVIDERS } from '../ai/providers.ts';
 import { PLANS } from '../workspace/modules.ts';
 import { DEFAULT_SETTINGS } from '../assess/settings.ts';
@@ -46,7 +46,7 @@ test('every kind has a line a person can read, naming who and what', () => {
     assert.equal(typeof line, 'string', kind);
     assert.notEqual(line, fallback, `${kind} has no line of its own`);
     assert.ok(!/undefined|null|_/.test(line), `${kind}: ${line}`);
-    assert.ok(line.startsWith(kind === 'joined' ? 'Made-up subject' : 'Asha'), `${kind}: ${line}`);
+    assert.ok(line.startsWith(kind === 'joined' ? 'Made-up subject' : TEAM_AUDIT_KINDS.has(kind) ? 'Avala OS' : 'Asha'), `${kind}: ${line}`);
   }
   assert.equal(describeAudit({ kind: 'ai_set', actor: 'Asha', subject: 'OpenAI', detail: 'model gpt-5.5, with a new key' }), 'Asha set the AI provider to OpenAI, model gpt-5.5, with a new key');
   assert.equal(describeAudit({ kind: 'application_changed', actor: 'Asha', subject: 'Made-up ERP Cloud', detail: 'Made-up ERP' }), 'Asha changed the application Made-up ERP, now called Made-up ERP Cloud');
