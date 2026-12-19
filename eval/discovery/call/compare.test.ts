@@ -53,6 +53,10 @@ test('every question with a hand-written answer is read alone and together again
     assert.equal(t.right.stated + t.right.inferred + t.wrong.stated + t.wrong.inferred + t.missed + t.rightlyEmpty, r.questions);
     assert.equal(t.right.stated, 1, 'the volume, read right both ways');
   }
+  // Each question's outcome by its key, both ways, adding up to the tallies (the owner cases read one key's).
+  assert.equal(Object.keys(r.byKey!).length, r.questions);
+  assert.deepEqual(r.byKey!['input:volume'], { alone: 'right', together: 'right' });
+  for (const k of ['alone', 'together'] as const) assert.equal(Object.values(r.byKey!).filter(o => o[k] === 'rightlyEmpty').length, r[k].rightlyEmpty);
   const report = renderCompare([r]);
   assert.match(report, /^Independent check: 1 made-up calls, \d+ questions with a hand-written answer/);
   assert.match(report, /Each question read alone: right \d+ of \d+/);

@@ -20,6 +20,7 @@ import { answerSuggestions, sourceSegments, type Suggestion } from '../../domain
 import { allowanceStopped, allowanceUsedUp, AUTO_LOOK, foundFor, foundKeys, sourcesKey, toLookUp, waitingUntil, type SourceLook } from '../../domain/assistant/sourceLook.ts';
 import { answerStep, commitStep, dismissStep, handOverStep, sendStep, Skip, stoppedStep, type LookStep, type SharedLook } from '../../domain/assistant/sharedLook.ts';
 import { discoveryHoldsLook } from './discoveryOpen.ts';
+import { sourcesToRead } from './keptSources.ts';
 
 /** How often a look held back by a discovery session asks again whether it may go. */
 const DISCOVERY_RECHECK_MS = 5 * 60 * 1000;
@@ -151,7 +152,8 @@ export function lookInSources(store: JourneyStore, process: { id: string; worksp
     const batches = toLookUp(t, look, key, AUTO_LOOK, Date.now(), again);
     if (!batches.length || !sources.length) return look;
     announce(process.id);
-    const passages: Passage[] = (await Promise.all(sources.map(async s => (await store.getSourceSegments(s.id).catch(() => []))
+    // A person's own words are left out when the workspace keeps them from the AI; the documents are read (#383).
+    const passages: Passage[] = (await Promise.all((await sourcesToRead(store, process.workspaceId, sources)).map(async s => (await store.getSourceSegments(s.id).catch(() => []))
       .map(seg => ({ sourceKey: s.key, sourceTitle: s.title, locator: seg.locator, text: seg.text }))))).flat();
     for (const items of batches) {
       const { segments, ids, passageOf } = sourceSegments(model, items, passages);
@@ -221,3 +223,6 @@ export function useAutoLook(store: JourneyStore, process: { id: string; workspac
     return () => { live = false; window.clearTimeout(t); window.clearTimeout(wake); };
   }, [store, pid, wid, model, canEdit, tick]);
 }
+
+/** This browser's own copy of a process's look, as `sharedLookOf` falls back to it when the server has none. */
+export const localLookOf = (processId: string): SharedLook => ({ look: current(processId), dismissed: readDismissed(processId) });

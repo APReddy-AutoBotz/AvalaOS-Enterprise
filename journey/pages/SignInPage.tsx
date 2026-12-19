@@ -1,9 +1,16 @@
 import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
-import { Button, ErrorNote, Field, messageOf } from '../ui.tsx';
+import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
 import { providerLabel, type ProviderId } from '../../domain/auth/providers.ts';
+import { CodeStep } from './TwoStepSignIn.tsx';
+import { PASSWORD_HINT, PASSWORD_MIN } from '../../domain/auth/password.ts';
 
-export function SignInPage({ store, initialError = null }: { store: JourneyStore; initialError?: string | null }) {
+/** The sign-in page; `codeNeeded` shows two-step sign-in's code step in its place (journey/pages/TwoStepSignIn.tsx). */
+export function SignInPage({ store, initialError = null, codeNeeded = false }: { store: JourneyStore; initialError?: string | null; codeNeeded?: boolean }) {
+  return codeNeeded ? <CodeStep store={store} /> : <PasswordSignIn store={store} initialError={initialError} />;
+}
+
+function PasswordSignIn({ store, initialError = null }: { store: JourneyStore; initialError?: string | null }) {
   const [mode, setMode] = React.useState<'signin' | 'signup' | 'reset'>('signin');
   const switchTo = (m: 'signin' | 'signup' | 'reset') => { setMode(m); setError(null); setNotice(null); };
   const [email, setEmail] = React.useState('');
@@ -26,7 +33,7 @@ export function SignInPage({ store, initialError = null }: { store: JourneyStore
     try {
       await store.signInWithProvider(p);
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
       setLeaving(null);
     }
   };
@@ -47,7 +54,7 @@ export function SignInPage({ store, initialError = null }: { store: JourneyStore
         if (r.needsConfirmation) setNotice('Check your email to confirm the address, then sign in.');
       }
     } catch (err) {
-      setError(messageOf(err));
+      setError(troubleOf(err));
     } finally {
       setBusy(false);
     }
@@ -76,7 +83,7 @@ export function SignInPage({ store, initialError = null }: { store: JourneyStore
         )}
         <form onSubmit={submit} className="space-y-4">
           <Field label="Email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
-          {mode !== 'reset' && <Field label="Password" type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} />}
+          {mode !== 'reset' && <Field label="Password" type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={mode === 'signup' ? PASSWORD_MIN : undefined} value={password} onChange={e => setPassword(e.target.value)} hint={mode === 'signup' ? PASSWORD_HINT : undefined} />}
           {mode === 'signin' && (
             <p className="-mt-2 text-right text-sm"><button type="button" className="font-medium text-[#002C4B] underline-offset-2 hover:underline" onClick={() => switchTo('reset')}>Forgot password?</button></p>
           )}

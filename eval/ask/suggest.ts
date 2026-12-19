@@ -7,13 +7,15 @@ import type { AccessStatus } from '../../domain/processModel/types.ts';
 import type { Passage } from '../../domain/assistant/ask.ts';
 import type { Suggestion } from '../../domain/assistant/suggest.ts';
 import { says } from './scorer.ts';
+import { figuresNotIn, namesNotIn, quotedFrom, statusesNotExpected } from './stated.ts';
 
 export interface SuggestCase {
   id: string; passages: string[];
   expect: { key: string; say?: string[][]; pick?: string; statuses?: Record<string, AccessStatus> }[];
 }
-export const loadSuggestCases = (): SuggestCase[] =>
-  (JSON.parse(fs.readFileSync(new URL('./suggest.json', import.meta.url), 'utf8')) as { cases: SuggestCase[] }).cases;
+/** The invoice sample's cases, or another domain's (`hr/suggest.json`, tranche 3). */
+export const loadSuggestCases = (file = 'suggest.json'): SuggestCase[] =>
+  (JSON.parse(fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')) as { cases: SuggestCase[] }).cases;
 
 /** A case's passages as a source of its own, "Case notes", one section each. */
 export const casePassages = (c: SuggestCase): Passage[] =>
@@ -33,6 +35,11 @@ export function judgeSuggestions(c: SuggestCase, got: Suggestion[]): SuggestOutc
     if (e.pick && p.display !== e.pick) { reasons.push(`suggested "${p.display}", not "${e.pick}"`); unsupported = true; }
     for (const [i, want] of Object.entries(e.statuses ?? {})) if (p.answer.statuses?.[Number(i)] !== want) { reasons.push(`interface ${i}: "${p.answer.statuses?.[Number(i)] ?? 'unchanged'}", not "${want}"`); unsupported = true; }
     for (const g of e.say ?? []) if (!g.some(w => says(p.display, w))) reasons.push(`does not say ${g.map(w => `"${w}"`).join(' or ')}: "${p.display}"`);
+    // A value with a figure the passages do not give, or words they do not hold, is not stated (night 2, item 5).
+    const all = c.passages.join('\n');
+    if (!e.pick && !e.statuses) { const extra = figuresNotIn(p.display, all); if (extra.length) { reasons.push(`a figure the passages do not give: ${extra.join(', ')}`); unsupported = true; } const names = namesNotIn(p.display, all); if (names.length) { reasons.push(`a name the passages do not give: ${names.join(', ')}`); unsupported = true; } }
+    for (const i of statusesNotExpected(p.answer.statuses, e.statuses)) { reasons.push(`sets interface ${i}, which the passages do not speak of`); unsupported = true; }
+    if (!quotedFrom(p.quote, all)) { reasons.push(`quotes words that are not in the passages: "${p.quote}"`); unsupported = true; }
   }
   for (const s of answers) {
     if (s.target.kind !== 'answer' || c.expect.some(e => e.key === (s.target as { itemKey: string }).itemKey)) continue;
@@ -40,3 +47,7 @@ export function judgeSuggestions(c: SuggestCase, got: Suggestion[]): SuggestOutc
   }
   return { id: c.id, pass: reasons.length === 0, reasons, suggested: answers.map(s => `${s.title} → ${s.willDo}`), unsupported };
 }
+
+/** The run's summary line (eval/ask/run.ts); eval/results/read.ts reads it back. */
+export const suggestLine = (passed: number, cases: number, unsupported: readonly string[], asked: number, tokens: number): string =>
+  `Suggestions: ${passed} of ${cases} cases as expected. Suggested what the passages do not state (target: none): ${unsupported.length ? unsupported.join(', ') : 'none'}. ${asked} read with AI, ${tokens.toLocaleString('en')} tokens.`;

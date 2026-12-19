@@ -9,6 +9,7 @@ import type { IngestSegment } from '../../domain/ingest/segment.ts';
 import type { TriageItem } from '../../domain/questions/triage.ts';
 import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding, type Proposal } from '../../domain/questions/notes.ts';
 import type { JourneyStore } from '../store/types.ts';
+import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, cx, messageOf } from '../ui.tsx';
 import type { ModelEditor } from './useModelEditor.ts';
 import { buildAnswer } from '../../domain/questions/answer.ts';
@@ -16,10 +17,15 @@ import { checksWhole, WHOLE_PROCESS_LINE } from '../../domain/questions/wholePro
 import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, keptVoiceProps, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
-import { readingFailedLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
+import { voiceFailedLine } from '../../domain/ai/unavailable.ts';
+import { partlyReadLine, readInBatches, readingFailedLine, readingLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
+import { answersTitle } from '../../domain/questions/answersTitle.ts';
+import { ChooserContext } from './widgets.tsx';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
 
@@ -95,7 +101,8 @@ export function AnswerBox({ value, onChange, label, placeholder, rows = 4, trans
       const next = text ? (latest.current.trim() ? `${latest.current.trim()}\n${text}` : text) : '';
       if (next) { onChange(maxLength ? next.slice(0, maxLength) : next); setCut(Boolean(maxLength && next.length > maxLength)); if (text) onSpoken?.(); }
     }
-    catch (e) { setError(messageOf(e)); }
+    // Speaking cannot work again soon after a key or allowance failure: the line says typing still does.
+    catch (e) { setError(voiceFailedLine((e as { code?: string })?.code, troubleWords(e))); }
     finally { setBusy(false); }
   }, maxSeconds);
   const recording = recorder.state === 'recording';
@@ -141,6 +148,11 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   onSaved?: (before: ProcessModel) => void;
 }) {
   const voice = useVoice(ctx.store, ctx.workspaceId);
+  // The workspace keeps a person's words from the AI: Closing the gaps does not offer this then; wherever it is shown,
+  // it says so and reads nothing (night of 11 to 12 December 2026, block 1).
+  const keptOn = useKeptOn(ctx.store, ctx.workspaceId) === true;
+  // Who saves, by name, for the title of the notes kept as a source (never an email address).
+  const chooser = React.useContext(ChooserContext);
   // What is typed is kept on this device until it is saved or discarded (readiness 1.2); sign-out removes it.
   const kept = severalKey(ctx.processId);
   const [notes, setNotesState] = React.useState(() => initialNotes || readKept(kept));
@@ -155,18 +167,31 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   // Any words from the microphone make these answers spoken in the record (3.1); otherwise read by AI from notes.
   const [spoken, setSpoken] = React.useState(false);
   const checkWhole = (p: Proposal) => checksWhole(items.find(i => i.key === p.itemKey)?.target, p.quote, model.meta.name);
+  // An answer found for a question that is no longer open (someone else answered it meanwhile) leaves the list: it is
+  // neither shown nor saved, and the rest can be saved again (review of 10 December 2026).
+  const open = (p: Proposal) => items.some(i => i.key === p.itemKey);
+  const shown = proposals?.filter(open) ?? null;
+  const gone = proposals ? proposals.length - (shown?.length ?? 0) : 0;
+  const ticked = shown ? shown.filter(p => chosen.has(p.itemKey)) : [];
 
   const find = async () => {
-    setBusy(`Reading your answer against ${items.length} ${items.length === 1 ? 'question' : 'questions'}…`); setError(null); setDone(null);
+    setError(null); setDone(null);
     try {
-      const { segments, ids } = notesSegments(model, items, notes);
-      const r = await ctx.store.runAiTask(ctx.workspaceId, answerFromNotes.id, segments);
-      const found = proposalsFrom(model, items, ids, ((r.data as { answers?: NoteFinding[] })?.answers) ?? []);
-      setProposals(found);
+      // At most 30 questions a reading (readiness 5.2): a long list is read in parts, one after another.
+      const r = await readInBatches(items, async (part, i, parts) => {
+        setBusy(readingLine(items.length, i, parts));
+        const { segments, ids } = notesSegments(model, part, notes);
+        const res = await ctx.store.runAiTask(ctx.workspaceId, answerFromNotes.id, segments);
+        return proposalsFrom(model, part, ids, ((res.data as { answers?: NoteFinding[] })?.answers) ?? []);
+      });
+      // A later part failed: the line says how many were read and how many were not. What the parts before found is
+      // shown; with nothing found, the words stay in the box (never "does not answer any" for questions not read).
+      if (r.failure !== null) setError(r.read ? partlyReadLine(r.read, items.length, failedLine(r.failure)) : failedLine(r.failure));
+      if (r.failure !== null && r.found.length === 0) return;
+      setProposals(r.found);
       // An answer to the owner or the objective from a note about one task is not ticked (plan whole-process-check, 1 December 2026).
-      setChosen(new Set(found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
-    } catch (e) { setError(failedLine(e)); }
-    finally { setBusy(null); }
+      setChosen(new Set(r.found.filter(p => p.certainty === 'stated' && !checkWhole(p)).map(p => p.itemKey)));
+    } finally { setBusy(null); }
   };
 
   const apply = async () => {
@@ -174,20 +199,21 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     setBusy('Saving the answers…'); setError(null);
     try {
       const before = model;
-      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes);
+      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes, chooser.name);
       savedSource.current = { key, notes };
-      const picked = proposals.filter(p => chosen.has(p.itemKey));
-      const ops = picked.map(p => buildAnswer(items.find(i => i.key === p.itemKey)!, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+      const ops = ticked.map(p => { const item = items.find(i => i.key === p.itemKey); return item ? buildAnswer(item, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`) : null; }).filter((x): x is NonNullable<typeof x> => Boolean(x));
+      if (!ops.length) return;
       const ok = await editor.apply(answeredHow(m => ops.reduce<{ model: ProcessModel; patch: JsonPatchOp[] }>((cur, x) => { const r: OpResult = x.op(cur.model); return { model: r.model, patch: [...cur.patch, ...r.patch] }; }, { model: m, patch: [] }), wordsHow(spoken, true)), `Answered ${ops.length} questions (${key})`);
       if (ok) { setDone(`${ops.length} ${ops.length === 1 ? 'answer' : 'answers'} saved. What you said is kept as source ${key}.`); setProposals(null); setNotes(''); setSpoken(false); savedSource.current = null; onSaved?.(before); }
     } catch (e) { setError(failedLine(e)); }
     finally { setBusy(null); }
   };
 
+  if (keptOn) return <KeptLine line={KEPT_LINES.several} testId="kept-several" />;
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...keptVoiceProps(keptOn, voiceProps(voice, ctx.store, ctx.workspaceId))}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
@@ -199,11 +225,12 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
       </>}
       {error && <p className="text-sm text-red-700" role="alert" data-testid="several-error">{error}</p>}
       {done && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900" role="status">{done}</p>}
-      {proposals && (
+      {shown && (
         <div className="space-y-3" data-testid="proposals">
-          {proposals.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700">What you said does not answer any of the listed questions. Go back and add to it, or answer them one by one.</p> : (
+          {gone > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status" data-testid="several-gone">{gone === 1 ? 'One answer found is for a question answered meanwhile; it is no longer listed.' : `${gone} answers found are for questions answered meanwhile; they are no longer listed.`}</p>}
+          {shown.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700">What you said does not answer any of the listed questions. Go back and add to it, or answer them one by one.</p> : (
             <ul className="space-y-2">
-              {proposals.map(p => (
+              {shown.map(p => (
                 <li key={p.itemKey} className={cx('rounded-xl border p-4', chosen.has(p.itemKey) ? 'border-[#002C4B] bg-slate-50' : 'border-slate-200')}>
                   <label className="flex gap-3">
                     <input type="checkbox" className="mt-1" checked={chosen.has(p.itemKey)} onChange={e => { const n = new Set(chosen); e.target.checked ? n.add(p.itemKey) : n.delete(p.itemKey); setChosen(n); }} />
@@ -220,7 +247,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {proposals.length > 0 && <Button disabled={chosen.size === 0 || Boolean(busy)} onClick={apply}>Save {chosen.size} {chosen.size === 1 ? 'answer' : 'answers'}</Button>}
+            {shown.length > 0 && <Button disabled={ticked.length === 0 || Boolean(busy)} onClick={apply}>Save {ticked.length} {ticked.length === 1 ? 'answer' : 'answers'}</Button>}
             <Button variant="ghost" disabled={Boolean(busy)} onClick={() => setProposals(null)}>Back to what I said</Button>
             <span className="text-xs text-slate-500" role="status">{busy ?? ''}</span>
           </div>
@@ -231,7 +258,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
 }
 
 /** A failed reading in plain words: the server's code decides (`readingFailedLine`). */
-export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, messageOf(e));
+export const failedLine = (e: unknown): string => readingFailedLine((e as { code?: string })?.code, troubleWords(e));
 
 /** The words kept on this device; never throws (storage may be off or full). */
 function readKept(key: string): string {
@@ -241,14 +268,16 @@ function writeKept(key: string, value: string): void {
   try { if (value.trim()) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* the words stay in the box */ }
 }
 
-/** Keeps what the person said as a source of the process, so answers can name it. Returns its key. */
-export async function saveNotesSource(ctx: NotesContext, notes: string): Promise<string> {
+/**
+ * Keeps what the person said as a source of the process, so answers can name it. Returns its key. The title names
+ * the person by `name` (their name in the workspace), never by `ctx.me`, which may be their email address.
+ */
+export async function saveNotesSource(ctx: NotesContext, notes: string, name = ''): Promise<string> {
   let n = 1; while (ctx.sourceKeys.includes(`ans-${n}`)) n++;
   const key = `ans-${n}`;
   const paras = notes.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
   const segments: IngestSegment[] = paras.map((text, i) => ({ id: `${key}:${i + 1}`, sourceId: key, kind: 'paragraph', text, locator: { lineStart: i + 1 } }));
-  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  await ctx.store.addSource(ctx.processId, { key, title: `Answers from ${ctx.me || 'a reviewer'}, ${date}`, fileName: '', format: 'txt', kind: 'Answers session', segments, inferred: false, warnings: [], byteSize: new Blob([notes]).size });
+  await ctx.store.addSource(ctx.processId, { key, title: answersTitle(name, new Date().toISOString()), fileName: '', format: 'txt', kind: 'Answers session', segments, inferred: false, warnings: [], byteSize: new Blob([notes]).size });
   ctx.sourceKeys.push(key);
   ctx.onSourcesChanged();
   return key;

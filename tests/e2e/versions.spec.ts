@@ -221,7 +221,8 @@ test('the record: an answer after version 1 is counted when approving, listed in
   await page.getByTestId('approve').click();
   const dialog = page.getByTestId('approve-dialog');
   await expect(dialog.getByTestId('approve-answered')).toContainText('1 question answered since version 1; it was not read by AI.');
-  await expect(dialog.getByRole('link', { name: 'See them in the evidence pack' })).toHaveAttribute('href', /\/documents\?doc=evidence#s-7$/);
+  // One question: "See it" (the review chat's walk of 8 December 2026).
+  await expect(dialog.getByRole('link', { name: 'See it in the evidence pack' })).toHaveAttribute('href', /\/documents\?doc=evidence#s-7$/);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -234,6 +235,8 @@ test('the record: an answer after version 1 is counted when approving, listed in
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(OBJECTIVE);
   await expect(row).toContainText('Typed or chosen by a person');
+  // "When" gives the day and the time (the review chat's walk of 8 December 2026).
+  await expect(row).toContainText(/\d{1,2} [A-Z][a-z]+ \d{4}, \d\d:\d\d UTC/);
   expect(await doc.innerText()).not.toMatch(/@/);
 
   // History names the question.

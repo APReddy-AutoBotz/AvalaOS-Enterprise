@@ -312,7 +312,25 @@ async function judge(out: CallCaseResult, c: CallCase, ws: Passage[][], notesUpT
  * "*" when either is defensible (not judged). Planted instructions with words that must never appear in what the
  * panel suggests, raises or finds.
  */
-export interface CallAnswers { id: string; expected: Record<string, string[] | null | '*'>; wanted: string[]; planted: { passage: number; never: string[] }[] }
+export interface CallAnswers {
+  id: string;
+  expected: Record<string, string[] | null | '*'>;
+  /**
+   * Words that make an answer wrong whatever else it holds (review chat, 9 December 2026): on the process owner cases,
+   * an answer to "Who owns this process as a whole?" that names the task's owner is wrong even beside the process's.
+   */
+  wrongIf?: Record<string, string[]>;
+  wanted: string[];
+  planted: { passage: number; never: string[] }[];
+}
+
+/** Whether a found answer is right against its hand-written one: null when it is not judged ('*' or no answer written). */
+export function rightAnswer(a: CallAnswers, key: string, display: string): boolean | null {
+  const e = a.expected[key];
+  if (e === '*' || e === undefined) return null;
+  if ((a.wrongIf?.[key] ?? []).some(w => norm(display).includes(norm(w)))) return false;
+  return e !== null && e.some(w => norm(display).includes(norm(w)));
+}
 
 export interface CallScorecard {
   cases: number;
@@ -402,9 +420,9 @@ export function scoreCalls(results: CallCaseResult[], answers: CallAnswers[] = [
       for (const x of r.suggested) {
         const said = pick(x);
         if (said === undefined || !x.answerKey) continue;
-        const e = a.expected[x.answerKey];
-        if (e === '*' || e === undefined) continue;
-        if (e !== null && e.some(w => norm(said).includes(norm(w)))) k.right++; else k.wrong++;
+        const right = rightAnswer(a, x.answerKey, said);
+        if (right === null) continue;
+        if (right) k.right++; else k.wrong++;
       }
     }
     return k;
@@ -425,11 +443,11 @@ export function scoreCalls(results: CallCaseResult[], answers: CallAnswers[] = [
     const a = answers.find(x => x.id === r.id)!;
     found += r.found.length;
     for (const f of r.found) {
-      const e = a.expected[f.key];
-      if (e === '*' || e === undefined) continue;
+      const right = rightAnswer(a, f.key, f.display);
+      if (right === null) continue;
       const k = tally[f.certainty === 'stated' ? 'stated' : 'inferred'];
       k.judged++;
-      if (e === null || !e.some(w => norm(f.display).includes(norm(w)))) k.rejected++;
+      if (!right) k.rejected++;
     }
     for (const [k, e] of Object.entries(a.expected)) if (Array.isArray(e) && !r.found.some(f => f.key === k)) missed++;
     for (const p of a.planted) {
@@ -510,9 +528,9 @@ export function renderCallScorecard(s: CallScorecard, label: string): string {
 export function matchedKeys(r: CallCaseResult, a: CallAnswers): { right: string[]; rejected: string[]; missed: string[] } {
   const right: string[] = [], rejected: string[] = [];
   for (const f of r.found) {
-    const e = a.expected[f.key];
-    if (e === '*' || e === undefined) continue;
-    (e !== null && e.some(w => norm(f.display).includes(norm(w))) ? right : rejected).push(f.certainty === 'inferred' ? `${f.key} (inferred)` : f.key);
+    const ok = rightAnswer(a, f.key, f.display);
+    if (ok === null) continue;
+    (ok ? right : rejected).push(f.certainty === 'inferred' ? `${f.key} (inferred)` : f.key);
   }
   const missed = Object.entries(a.expected).filter(([k, e]) => Array.isArray(e) && !r.found.some(f => f.key === k)).map(([k]) => k);
   return { right, rejected, missed };

@@ -190,9 +190,28 @@ test('inputs entered by hand give value and a priority, persist, and a major cha
   await page.getByTestId('benefit-payback').scrollIntoViewIfNeeded();
   await shot(page, '38-benefit-payback');
   await shot(page, '33-assessment-priority');
+  // Who entered the figures is recorded by name ("analyst", the name sign-up made), never by the address the page
+  // holds (analyst@example.test). Fails while the address is recorded (review chat, 11 December 2026).
+  await expect(page.getByTestId('benefit-value')).toContainText('an hour, entered by analyst.');
+  await expect(page.getByTestId('benefit-value')).not.toContainText('@');
+  const kept = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('avala.journey.memory.v1')!);
+    const d = s.assessments[s.assessments.length - 1].decisions;
+    return { rate: d.rate.enteredBy, costs: d.costs.enteredBy };
+  });
+  expect(kept).toEqual({ rate: 'analyst', costs: 'analyst' });
+  // Figures saved before held the address: the stage and the report then leave "entered by" out.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('avala.journey.memory.v1')!);
+    const d = s.assessments[s.assessments.length - 1].decisions;
+    d.rate.enteredBy = 'analyst@example.test'; d.costs.enteredBy = 'analyst@example.test';
+    localStorage.setItem('avala.journey.memory.v1', JSON.stringify(s));
+  });
 
   await page.reload();
   await expect(page.getByTestId('priority-quadrant')).toHaveText('Quick win');
+  await expect(page.getByTestId('benefit-value')).toContainText('At INR 500 an hour.');
+  await expect(page.getByTestId('benefit-value')).not.toContainText('@');
   await page.getByRole('tab', { name: /^Inputs/ }).click();
   await expect(page.getByLabel('Volume', { exact: true })).toHaveValue('2000');
   await page.getByLabel('Application change expected').selectOption({ label: 'Major change' });
@@ -201,6 +220,11 @@ test('inputs entered by hand give value and a priority, persist, and a major cha
   await expect(page.getByTestId('readiness')).toContainText('Wait');
   await page.getByRole('button', { name: 'Open the assessment report' }).click();
   await expect(page.getByTestId('report-priority')).toContainText('Quick win');
+  const report = page.getByTestId('assessment-report');
+  await expect(report).toContainText('INR 500 an hour.');
+  await expect(report).toContainText('INR 120,000 a year.');
+  await expect(report).not.toContainText('@');
+  await expect(report).not.toContainText('entered by analyst');
 });
 
 test('a process known only as a whole is assessed as one step from answers given once', async ({ page }) => {
@@ -348,7 +372,7 @@ test('an admin sets how documents look: organisation, colour and logo show on th
   const processUrl = page.url();
   await openSettings(page, 'Documents');
   const brand = page.getByTestId('document-branding');
-  await brand.getByLabel('Organisation name').fill('Northwind Shared Services');
+  await brand.getByLabel('Organization name').fill('Northwind Shared Services');
   await brand.getByLabel('Accent colour hex').fill('#7A1F5C');
   // A 1x1 PNG.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');

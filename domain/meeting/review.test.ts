@@ -12,7 +12,8 @@ import { triage } from '../questions/triage.ts';
 import { buildBriefing } from './briefing.ts';
 import { addNote, newCall, type CallState, type Found } from './kept.ts';
 import { answerKey } from './panel.ts';
-import { buildReview, callEdit, callNotesSource } from './review.ts';
+import { answeredSinceOf, buildReview, callEdit, callNotesSource } from './review.ts';
+import { closeQuestions } from '../processModel/patch.ts';
 import { figureFromNote, figureNeeds, figureText, unitFrom } from './figures.ts';
 import { CALL_WORDS, callFacts } from './words.ts';
 
@@ -275,4 +276,29 @@ test('callFacts: the length planned and the kinds of people, counted, never name
 
 test('namesStay: says that a person picked under "Who said it" is sent with the note and saved with it', () => {
   assert.equal(CALL_WORDS.namesStay, 'Names stay on this device, unless you leave a question with someone at the end of the call or pick a person under "Who said it": that name is sent with the note when it is read, and saved with it.');
+});
+
+// Readiness plan 1.5: two analysts on one process. A question someone answered while this call ran is listed with that
+// answer and not ticked, so Save keeps it unless the analyst ticks this call's answer.
+test('an answer to a question answered since the call started is listed with that answer, not ticked', () => {
+  const { t, list } = setUp(gold);
+  const pick = list.map(x => answerKey(x.card, t)).find(k => { const it = t.items.find(i => i.key === k); return it && it.kind !== 'choice' && (it.questionIds?.length ?? 0) > 0; });
+  assert.ok(pick, 'a list question that is an open question of the record');
+  const item = t.items.find(i => i.key === pick)!;
+  const x = callWith(gold, [{ key: pick!, note: 'The AP clerk does it every morning.', display: 'The AP clerk' }]);
+  const now = closeQuestions(gold, { questionIds: [item.questionIds![0]!], answer: 'The team lead (from ans-9: "the team lead does it")' }).model;
+
+  const plain = buildReview(x.s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC' });
+  assert.equal(plain.answers[0]!.ticked, true);
+  assert.equal(plain.answers[0]!.answeredSince, undefined);
+
+  const r = buildReview(x.s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC', recordNow: now });
+  assert.equal(r.answers[0]!.ticked, false);
+  assert.equal(r.answers[0]!.answeredSince, 'The team lead (from ans-9: "the team lead does it")');
+  assert.equal(CALL_WORDS.answeredSince('The team lead'), 'Answered since this call started: "The team lead". Not ticked, so Save keeps that answer; tick it to record this call\'s answer in its place.');
+  // Read again with nothing answered since, or the record unreadable: as before.
+  assert.equal(buildReview(x.s, { model: gold, list: x.list, triage: x.t, timeZone: 'UTC', recordNow: gold }).answers[0]!.ticked, true);
+  assert.equal(answeredSinceOf(item, gold, null), null);
+  assert.equal(answeredSinceOf(item, gold, now), 'The team lead (from ans-9: "the team lead does it")');
+  assert.equal(answeredSinceOf(item, now, now), null, 'answered before the call started: not "since"');
 });

@@ -4,7 +4,7 @@ import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import { ACCESS_METHODS, ACCESS_STATUSES, ApplicationError, applicationSummary, parseAliases, parseOperations, validateApplication, type AppAccess, type Application, type ApplicationInput } from '../../domain/workspace/applications.ts';
 import { SYSTEM_KINDS } from '../process/ProcessEditor.tsx';
-import { Button, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, ErrorNote, troubleOf, Spinner } from '../ui.tsx';
 
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 const blank = (): Draft => ({ name: '', aliases: '', kind: 'other', access: [], uiAllowed: '', remote: '', notes: '' });
@@ -30,25 +30,25 @@ export function ApplicationsList({ store, workspace }: { store: JourneyStore; wo
   const [asking, setAsking] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => { store.listApplications(workspace.id).then(setApps).catch(e => setError(messageOf(e))); }, [store, workspace.id]);
+  React.useEffect(() => { store.listApplications(workspace.id).then(setApps).catch(e => setError(troubleOf(e))); }, [store, workspace.id]);
 
   const save = async () => {
     if (!editing || !apps) return;
     setError(null);
     let input: ApplicationInput;
     try { input = validateApplication(toInput(editing.draft), apps, editing.id ?? undefined); }
-    catch (e) { setError(e instanceof ApplicationError ? e.message : messageOf(e)); return; }
+    catch (e) { setError(e instanceof ApplicationError ? e.message : troubleOf(e)); return; }
     setBusy(true);
     try {
       const saved = await store.saveApplication(workspace.id, input, editing.id ?? undefined);
       setApps([...apps.filter(a => a.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
       setEditing(null);
-    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { setError(troubleOf(e)); } finally { setBusy(false); }
   };
   const remove = async (id: string) => {
     setBusy(true); setError(null);
     try { await store.deleteApplication(id); setApps((apps ?? []).filter(a => a.id !== id)); setAsking(null); }
-    catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    catch (e) { setError(troubleOf(e)); } finally { setBusy(false); }
   };
 
   return (

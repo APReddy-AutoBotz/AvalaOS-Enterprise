@@ -3,7 +3,7 @@
 # to carry the task `discoveryQuestions` (an early deploy or the release that carries it); until then every
 # call is refused as an unknown task and the run stops at the first.
 #
-# The set: "dry" (the two made-up transcripts in eval/discovery), "a" (those and the sample's three calls),
+# The set: "dry" (the made-up transcripts in eval/discovery, D1 to D4), "a" (those and the sample's three calls),
 # "b" (the two transcripts of the process "Project time writing", read from the database at run time, owner,
 # 23 November 2026) or "all" (the counting run). The log holds numbers only: never a passage, a question, a
 # quote or a source's title. Set B's text is held in memory for the run and never stored, logged or printed.

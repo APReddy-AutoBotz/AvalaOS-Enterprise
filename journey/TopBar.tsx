@@ -4,7 +4,7 @@ import React from 'react';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { Button, cx, ErrorNote, Field, Menu, messageOf } from './ui.tsx';
 import { CALL_WORDS } from '../domain/meeting/words.ts';
-import { anyCallKept, downloadKeptCalls } from './process/callNotes.ts';
+import { askBeforeSignOut, downloadKeptCalls } from './process/callNotes.ts';
 import { NAME_CHANGED } from './pages/YourName.tsx';
 
 /** The workspaces a person belongs to and the one they are in, owned by the shell (JourneyApp.tsx). */
@@ -101,18 +101,19 @@ export function AccountMenu({ store, me, onChangeName }: { store: JourneyStore; 
     return () => { live = false; window.removeEventListener(NAME_CHANGED, read); };
   }, [store]);
   const initial = ((name?.trim() || me.email.trim())[0] ?? '?').toUpperCase();
-  // A call not finished on this device goes at sign-out (domain/site/storage.ts): the person is asked first.
-  const [asking, setAsking] = React.useState(false);
-  const signOut = () => { if (anyCallKept()) setAsking(true); else void store.signOut(); };
+  // A call not finished on this device goes at sign-out (domain/site/storage.ts): the person is asked first,
+  // and told what goes (domain/meeting/signOut.ts).
+  const [asking, setAsking] = React.useState<ReturnType<typeof askBeforeSignOut>>(null);
+  const signOut = () => { const ask = askBeforeSignOut(); if (ask) setAsking(ask); else void store.signOut(); };
   return (<>
     {asking && (
       <div role="dialog" aria-modal="true" aria-label="Sign out" className="fixed inset-0 z-30 flex items-center justify-center bg-slate-900/40 p-4" data-testid="sign-out-call">
         <div className="max-w-md rounded-2xl bg-white p-6 shadow-lg">
-          <p className="text-sm text-slate-800">{CALL_WORDS.signOutAsk}</p>
+          <p className="text-sm text-slate-800">{asking.line}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={downloadKeptCalls}>{CALL_WORDS.download}</Button>
-            <Button onClick={() => { setAsking(false); void store.signOut(); }}>{CALL_WORDS.signOutAnyway}</Button>
-            <Button variant="ghost" onClick={() => setAsking(false)}>{CALL_WORDS.cancel}</Button>
+            {asking.download && <Button variant="secondary" onClick={downloadKeptCalls}>{CALL_WORDS.download}</Button>}
+            <Button onClick={() => { setAsking(null); void store.signOut(); }}>{CALL_WORDS.signOutAnyway}</Button>
+            <Button variant="ghost" onClick={() => setAsking(null)}>{CALL_WORDS.cancel}</Button>
           </div>
         </div>
       </div>

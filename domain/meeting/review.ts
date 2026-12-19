@@ -19,16 +19,30 @@ import { figureNeeds, figureText, unitFrom, type TimeUnit } from './figures.ts';
 import type { BriefItem } from './briefing.ts';
 import type { CallNote, CallState, Found, Raised } from './kept.ts';
 import { answerKey, itemFor } from './panel.ts';
-import { CALL_NOTES_KIND, callFacts, callNotesTitle, callSummary, clock, day } from './words.ts';
+import { transcriptLines } from './transcript.ts';
+import { CALL_NOTES_KIND, CALL_WORDS, callFacts, callNotesTitle, callSummary, callTitle, clock, day } from './words.ts';
+import { HOW_HISTORY } from '../questions/answered.ts';
 
 export { CALL_NOTES_KIND };
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-export interface NotesSource { key: string; title: string; kind: typeof CALL_NOTES_KIND; segments: IngestSegment[]; byteSize: number }
+export interface NotesSource { key: string; title: string; kind: typeof CALL_NOTES_KIND; segments: IngestSegment[]; byteSize: number; /** What was planned and who took part, and whether Save recorded nothing (`callSourceFacts`): set by Save. */ fileName?: string }
 
 /** Where a note is in the notes source: its time on the analyst's clock, who said it, and its order. */
 const locatorOf = (n: CallNote, i: number, timeZone?: string): SourceLocator => ({ timestamp: clock(n.at, timeZone), ...(n.speaker ? { speaker: n.speaker } : {}), lineStart: i + 1 });
+
+/**
+ * A line an answer may quote: one of the notes (its time on the analyst's clock) or one of the meeting's transcript
+ * (its own time as the file gives it; block 1 of 12 to 13 December 2026), with its place in its source.
+ */
+interface QuotedLine { text: string; time: string; transcript: boolean; locator: SourceLocator }
+function linesOf(s: CallState, timeZone?: string): Map<string, QuotedLine> {
+  const m = new Map<string, QuotedLine>();
+  s.notes.forEach((n, i) => m.set(n.id, { text: n.text, time: clock(n.at, timeZone), transcript: false, locator: locatorOf(n, i, timeZone) }));
+  for (const l of transcriptLines(s.transcript)) m.set(l.id, { text: l.text, time: l.label, transcript: true, locator: l.locator });
+  return m;
+}
 
 /**
  * The notes as a source: one passage per note, its text the note as typed (on one line), its place the time and who
@@ -43,6 +57,33 @@ export function callNotesSource(s: CallState, a: { takenKeys: readonly string[];
   // A name, never an email address (review chat, 28 November 2026): the title then names no one.
   const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
   return { key, title: callNotesTitle(by, when), kind: CALL_NOTES_KIND, segments, byteSize: new TextEncoder().encode(segments.map(x => x.text).join('\n')).length };
+}
+
+/**
+ * The call's own title, for History's line when it kept no notes (an "Ask only" call): who saved it, its day, its
+ * start and end, as its notes would have been titled (`callTitle`).
+ */
+export function callOwnTitle(s: CallState, a: { by?: string; endedAt: string; timeZone?: string }): string {
+  const by = a.by?.trim() && !a.by.includes('@') ? a.by.trim() : '';
+  return callTitle(by, { day: day(s.startedAt, a.timeZone), start: clock(s.startedAt, a.timeZone), end: clock(a.endedAt, a.timeZone) });
+}
+
+/**
+ * How History names what a call answered when some of it came from the meeting's transcript: those under their own
+ * lead, the rest under the call notes' (block 3 of the review of 12 December 2026's second pass: #460 found every
+ * answer said "Answered from call notes"). Null when nothing came from the transcript, so such a line is as before.
+ */
+export function transcriptTail(before: ProcessModel, after: ProcessModel, transcriptKey: string | undefined, notes = true): string | null {
+  if (!transcriptKey) return null;
+  const was = new Map(before.openQuestions.map(q => [q.id, q]));
+  const now = after.openQuestions.filter(q => q.status === 'answered' && (was.get(q.id)?.status !== 'answered' || was.get(q.id)?.answer !== q.answer));
+  // A call with no notes (an "Ask only" call, or a transcript added after Save) answers from its transcript alone,
+  // a figure too, whose answer keeps no quote (review chat's walk of the twenty-third release, 18 December 2026).
+  const fromTranscript = notes ? now.filter(q => (q.answer ?? '').includes(`(from ${transcriptKey}: "`)) : now;
+  if (!fromTranscript.length) return null;
+  const rest = now.filter(q => !fromTranscript.includes(q));
+  const named = (qs: typeof now) => qs.slice(0, 3).map(q => q.question).join('; ') + (qs.length > 3 ? ` and ${qs.length - 3} more` : '');
+  return [...(rest.length ? [`${HOW_HISTORY.call}: ${named(rest)}`] : []), `${CALL_WORDS.historyTranscript}: ${named(fromTranscript)}`].join(' · ');
 }
 
 // ---------------------------------------------------------------- what the review lists
@@ -68,6 +109,11 @@ function originOf(key: string, s: CallState, ctx: { list: BriefItem[]; triage: T
 export interface ReviewAnswer {
   /** The entry's id: `answer:{key}`. */
   id: string;
+  /**
+   * Its question was answered by someone else since this call started (readiness plan 1.5): that answer, and the entry
+   * is not ticked, so Save does not replace it unless the analyst ticks it.
+   */
+  answeredSince?: string;
   key: string;
   question: string;
   display: string;
@@ -78,6 +124,8 @@ export interface ReviewAnswer {
   certainty: Found['certainty'];
   /** Ticked when the notes state it; not when it is inferred, nor a figure whose period or unit is not said. */
   ticked: boolean;
+  /** Its quote is from the meeting's transcript, not the notes: `time` is the transcript's own. */
+  transcript?: true;
   /** What Save records, in words: a figure with its unit or period ("40 minutes"), else the value as found. */
   record: string;
   /**
@@ -110,6 +158,8 @@ export interface ReviewAnswer {
  */
 export interface ReviewChoose {
   id: string; key: string; question: string; quote: string; noteId: string; time: string;
+  /** Its quote is from the meeting's transcript. */
+  transcript?: true;
   /** The answers to pick from; empty when the answer is an input's own field. */
   choices: [string, string][];
   /** One of the assessment's inputs (a change expected, an API, a fact, a figure per step): answered with the Inputs view's field. */
@@ -154,7 +204,21 @@ export interface Review {
   shape: boolean;
 }
 
-export interface ReviewContext { model: ProcessModel; list: BriefItem[]; triage: Triage; timeZone?: string }
+export interface ReviewContext {
+  model: ProcessModel; list: BriefItem[]; triage: Triage; timeZone?: string;
+  /** The record as it stands at End, read again: a question answered since the call started is not ticked. */
+  recordNow?: ProcessModel | null;
+}
+
+/** The answer given since the call started to a question open when it started, if any (readiness plan 1.5). */
+export function answeredSinceOf(item: { questionIds?: readonly string[] }, before: ProcessModel, now: ProcessModel | null | undefined): string | null {
+  if (!now) return null;
+  for (const id of item.questionIds ?? []) {
+    const was = before.openQuestions.find(q => q.id === id), is = now.openQuestions.find(q => q.id === id);
+    if (was?.status === 'open' && is?.status === 'answered') return (is.answer ?? '').trim();
+  }
+  return null;
+}
 
 /** The provisional reference of a quote, before the notes are a source: used only for the confirmed-value line. */
 const DRAFT_REF = (excerpt: string): SourceRef => ({ sourceId: 'call-notes', excerpt, locator: {} });
@@ -171,6 +235,7 @@ export function checkWholeOf(f: Pick<Found, 'itemKey' | 'quote'>, s: CallState, 
 
 export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const note = (id: string) => s.notes.find(n => n.id === id);
+  const lines = linesOf(s, ctx.timeZone);
   const answers: ReviewAnswer[] = [];
   const choose: ReviewChoose[] = [];
   // What should change, as quotes of their notes: an answer quoted from inside one is held back (as Discovery holds back
@@ -178,12 +243,13 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const wantedQuotes = s.wanted.map(w => ({ sourceId: w.noteId, excerpt: w.excerpt }));
   const heldBack = (f: { noteId: string; quote: string }) => holdsBackWanted(ctx.model) && insideWanted({ sourceId: f.noteId, excerpt: f.quote }, wantedQuotes);
   for (const f of s.found) {
-    const n = note(f.noteId);
+    const n = lines.get(f.noteId);
     if (!n) continue;
+    const fromTranscript = n.transcript ? { transcript: true as const } : {};
     const ch = chooseOf(f.itemKey, ctx);
     if (ch) {
       const field = 'field' in ch.card ? (ch.card as InputCard).field : undefined;
-      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false, heldBack: heldBack(f) });
+      choose.push({ id: `choose:${f.itemKey}`, key: f.itemKey, question: ch.card.question, quote: f.quote, noteId: f.noteId, time: n.time, ...fromTranscript, choices: field ? [] : ch.card.choices ?? ch.item?.choices ?? [], ...(field ? { field } : {}), ticked: false, heldBack: heldBack(f) });
       continue;
     }
     const o = originOf(f.itemKey, s, ctx);
@@ -191,10 +257,11 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
     const needs = o.kind === 'input' ? figureNeeds(f.itemKey, n.text) : null;
     const held = heldBack(f);
     const whole = checkWholeOf(f, s, { name: ctx.model.meta.name, list: ctx.list, triage: ctx.triage });
+    const since = o.kind === 'item' ? answeredSinceOf(o.item, ctx.model, ctx.recordNow) : null;
     const out = o.kind === 'item' ? answerAgainstConfirmed(ctx.model, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: DRAFT_REF(f.quote) }, write: x => ({ model: x, patch: [] }) }) : null;
     answers.push({
-      id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: clock(n.at, ctx.timeZone), certainty: f.certainty,
-      ticked: f.certainty === 'stated' && !needs && !held && !whole, heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
+      id: `answer:${f.itemKey}`, key: f.itemKey, question: o.item.question, display: f.display, quote: f.quote, noteId: f.noteId, time: n.time, ...fromTranscript, certainty: f.certainty,
+      ticked: f.certainty === 'stated' && !needs && !held && !whole && since === null, ...(since !== null ? { answeredSince: since } : {}), heldBack: held, checkWhole: whole, record: o.kind === 'input' ? figureText(f.itemKey, f.display, { period: periodFrom(n.text), unit: unitFrom(n.text) }) : f.display,
       input: o.kind === 'input', line: out?.line ?? null, needsPeriod: needs === 'period', needsUnit: needs === 'unit',
     });
   }
@@ -216,6 +283,17 @@ export function buildReview(s: CallState, ctx: ReviewContext): Review {
   const shape = s.raised.some(r => r.card.target.kind === 'meta') || answers.some(a => ctx.list.some(x => answerKey(x.card, t) === a.key && x.card.group === 'shape'));
   const wanted: ReviewWanted[] = s.wanted.filter(w => note(w.noteId)).map((w, i) => ({ id: `wanted:${i}`, excerpt: w.excerpt, noteId: w.noteId, time: clock(note(w.noteId)!.at, ctx.timeZone), ticked: false }));
   return { answers, choose, keepOpen, own, leftWith, wanted, shape };
+}
+
+/**
+ * The questions asked in the call that the review lists nowhere else (night of 11 to 12 December 2026, block 1): when
+ * the notes were not read (the workspace keeps them away from the AI), "Asked" is all the call recorded about them, so
+ * the review names them, read-only. `asked` is the panel's own list (`askedList`); one already under "keep open" or
+ * "left with someone" is not named twice.
+ */
+export function askedNotListed(review: Pick<Review, 'keepOpen' | 'own' | 'leftWith'>, asked: readonly { key: string; question: string }[]): { key: string; question: string }[] {
+  const shown = new Set([...review.keepOpen, ...review.own, ...review.leftWith].map(x => x.key));
+  return asked.filter(a => !shown.has(a.key));
 }
 
 const cardAnswerKey = (cardKey: string, s: CallState, ctx: { list: BriefItem[]; triage: Triage }) => {
@@ -256,19 +334,30 @@ export interface CallEdit { op: Op; summary: string; counts: CallCounts }
  * the Inputs view's own operation; a question raised from the notes recorded with the words that raised it;
  * questions kept open added with them; questions left with someone deferred to that name.
  */
-export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: ReviewContext & { source: NotesSource; date: string; /** Who saves, for a choice that keeps who chose. */ by?: { id: string | null; name: string }; at?: string }): CallEdit {
+export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: ReviewContext & {
+  /** The notes as kept; null when the call has none (an "Ask only" call, or a transcript added after Save). */
+  source: NotesSource | null;
+  /** The key the meeting's transcript is kept under, when the call has one: an answer found in it cites it. */
+  transcriptKey?: string;
+  /** The call's own title, when it kept no notes (`callOwnTitle`): History's line names the call by it. */
+  asked?: string;
+  date: string; /** Who saves, for a choice that keeps who chose. */ by?: { id: string | null; name: string }; at?: string;
+}): CallEdit {
   const m = ctx.model;
-  const key = ctx.source.key;
+  const key = ctx.source?.key ?? '';
+  const lines = linesOf(s, ctx.timeZone);
+  // The source a quoted line is kept in: the transcript's, or the notes'.
+  const keyOf = (noteId: string) => (lines.get(noteId)?.transcript && ctx.transcriptKey ? ctx.transcriptKey : key);
   const ref = (noteId: string, excerpt: string): SourceRef => {
-    const i = s.notes.findIndex(n => n.id === noteId);
-    return { sourceId: key, excerpt: flat(excerpt), locator: i >= 0 ? locatorOf(s.notes[i]!, i, ctx.timeZone) : {} };
+    const l = lines.get(noteId);
+    return { sourceId: keyOf(noteId), excerpt: flat(excerpt), locator: l ? l.locator : {} };
   };
   const raisedBy = (r: Raised): RaisedBy | undefined => {
     if (r.card.origin.kind !== 'quote') return undefined;
     const q = ref(r.noteId, r.card.origin.quote.excerpt);
     return { excerpt: q.excerpt, sourceId: key, locator: q.locator };
   };
-  const note = (excerpt: string) => `from ${key}: "${flat(excerpt).slice(0, 160)}"`;
+  const note = (excerpt: string, noteId?: string) => `from ${noteId ? keyOf(noteId) : key}: "${flat(excerpt).slice(0, 160)}"`;
   const ops: Op[] = [];
   const counts: CallCounts = { answers: 0, kept: 0, left: 0, wanted: 0 };
 
@@ -278,18 +367,18 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     if (!f || !o) continue;
     let op: Op | null = null;
     if (o.kind === 'input' && o.card) {
-      const text = s.notes.find(n => n.id === f.noteId)?.text ?? '';
+      const text = lines.get(f.noteId)?.text ?? '';
       const period = choice.periods?.[a.key] ?? periodFrom(text) ?? undefined;
       const unit = choice.units?.[a.key] ?? unitFrom(text) ?? undefined;
       // A time is kept only with its unit: without it the Inputs view's operation would record minutes.
       if (a.needsUnit && !unit) continue;
       op = inputEdit(o.card as InputCard, { number: Number(f.display), ...(period ? { period } : {}), ...(unit ? { unit } : {}) });
     } else if (o.kind === 'raised' && o.raised) {
-      op = record(o.item, `${f.display} (${note(f.quote)})`, 'answered', raisedBy(o.raised));
+      op = record(o.item, `${f.display} (${note(f.quote, f.noteId)})`, 'answered', raisedBy(o.raised));
     } else if (o.kind === 'own') {
-      op = record(o.item, `${f.display} (${note(f.quote)})`);
+      op = record(o.item, `${f.display} (${note(f.quote, f.noteId)})`);
     } else {
-      const built = buildAnswer(o.item, m, f.answer, note(f.quote));
+      const built = buildAnswer(o.item, m, f.answer, note(f.quote, f.noteId));
       if (built) op = answerAgainstConfirmed(m, { target: o.item.target, label: o.item.question, said: { value: f.display, quote: ref(f.noteId, f.quote) }, write: built.op }).op;
     }
     if (op) { ops.push(op); counts.answers++; }
@@ -336,5 +425,10 @@ export function callEdit(s: CallState, review: Review, choice: SaveChoice, ctx: 
     counts.wanted = (counts.wanted ?? 0) + 1;
   }
   const op: Op = ops.length ? all(...ops) : (x: ProcessModel): OpResult => ({ model: x, patch: [] });
-  return { op, summary: callSummary(ctx.date, counts, { notes: ctx.source.title, facts: callFacts(s.minutes, s.attendees.map(x => x.kind)) }), counts };
+  const line = callSummary(ctx.date, counts, {
+    ...(ctx.source ? { notes: ctx.source.title } : {}), facts: callFacts(s.minutes, s.attendees.map(x => x.kind)),
+    ...(!ctx.source && ctx.asked ? { asked: ctx.asked } : {}), ...(ctx.transcriptKey ? { transcript: ctx.transcriptKey } : {}),
+  });
+  const tail = ctx.transcriptKey && ops.length ? transcriptTail(m, op(m).model, ctx.transcriptKey, Boolean(ctx.source)) : null;
+  return { op, summary: tail ? `${line} · ${tail}` : line, counts };
 }

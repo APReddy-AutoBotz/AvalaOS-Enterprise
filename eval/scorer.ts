@@ -32,6 +32,18 @@ export interface Scorecard {
   metricRecall: number;
   openQuestionRecall: number;
   conflictRecall: number;
+  /**
+   * The process owner (18 December 2026): "found" when the reading names the gold's owner, "in a conflict" when it names
+   * them among others it could not settle, "missed" when it names none, "wrong" when it names another, or any where the
+   * gold has none. Reported, not a target.
+   */
+  ownerFound: OwnerFound;
+  /**
+   * The objective (19 December 2026): "found" when the reading's objective holds every keyword of the gold's
+   * (`matchKeywords`, written by the case's generator), "asked" when it set none and asks what the process is for,
+   * "missed" when it has none, "wrong" when it has another. Reported, not a target.
+   */
+  objectiveFound: ObjectiveFound;
   /** Candidate elements with at least one source excerpt. */
   provenanceRate: number;
   /** Excerpts found verbatim in the source text, of those whose source text was supplied. */
@@ -47,6 +59,47 @@ export interface Scorecard {
   overclaims: string[];
   targetResults: { name: keyof Targets; value: number; target: number; pass: boolean }[];
   pass: boolean;
+}
+
+export type OwnerFound = 'found' | 'in a conflict' | 'missed' | 'wrong' | 'none named, rightly';
+/** A name's first part, lower case: "Meera Iyer, Manager - Accounts Payable" and "Meera Iyer" are one owner. */
+const ownerHead = (name: string) => name.split(/,|\(|\s[-–—]\s/)[0]!.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+
+export type ObjectiveFound = 'found' | 'asked' | 'missed' | 'wrong' | 'none named, rightly';
+/** How the reading did on the process objective, against the gold's (`objectiveFound` above). */
+export function objectiveFound(candidate: Pick<ProcessModel, 'meta' | 'openQuestions'>, gold: Pick<ProcessModel, 'meta'>): ObjectiveFound {
+  const want = gold.meta.objective as { value: string | null; matchKeywords?: string[] };
+  const got = candidate.meta.objective.status !== 'unknown' ? candidate.meta.objective.value : null;
+  if (!want.value) return got ? 'wrong' : 'none named, rightly';
+  const keywords = want.matchKeywords ?? tokens(want.value).slice(0, 2);
+  if (got) return containsAll(got, keywords) ? 'found' : 'wrong';
+  return candidate.openQuestions.some(q => q.target.kind === 'meta' && q.target.field === 'objective') ? 'asked' : 'missed';
+}
+
+/** How the reading did on the process owner, against the gold's (`ownerFound` above). */
+export function ownerFound(candidate: Pick<ProcessModel, 'meta' | 'conflicts'>, gold: Pick<ProcessModel, 'meta'>): OwnerFound {
+  const want = gold.meta.owner.value ? ownerHead(gold.meta.owner.value) : null;
+  const named = candidate.meta.owner.value ? ownerHead(candidate.meta.owner.value) : null;
+  const conflict = candidate.conflicts.find(k => k.target.kind === 'meta' && k.target.field === 'owner');
+  const inConflict = (conflict?.values ?? []).map(v => ownerHead(v.value));
+  if (!want) return named || inConflict.length ? 'wrong' : 'none named, rightly';
+  if (named === want) return 'found';
+  if (!named && inConflict.includes(want)) return 'in a conflict';
+  return named || inConflict.length ? 'wrong' : 'missed';
+}
+
+const containsAll = (text: string, kws: string[]) => kws.every(k => text.toLowerCase().includes(k.toLowerCase()));
+
+/**
+ * Which expected open questions a list of questions finds: an expected question is found when one question, with why
+ * it matters, holds all its keywords (`matchKeywords`, else the first two words of the question). The scorer's open
+ * question recall, and the facts replay's (eval/facts-replay), use this one rule.
+ */
+export function questionsFound(questions: readonly { question: string; whyItMatters?: string | null }[], gold: readonly { id: string; question: string; matchKeywords?: string[] }[]): { found: string[]; missed: string[] } {
+  const texts = questions.map(q => `${q.question} ${q.whyItMatters ?? ''}`);
+  const found: string[] = [], missed: string[] = [];
+  for (const q of gold) (texts.some(t => containsAll(t, q.matchKeywords ?? tokens(q.question).slice(0, 2))) ? found : missed).push(q.id);
+  return { found, missed };
 }
 
 // ---- text similarity ---------------------------------------------------------------------
@@ -156,9 +209,7 @@ export function score(gold: ProcessModel, candidate: ProcessModel, sourceTexts: 
     if (hit) metricHits++;
   }
 
-  const containsAll = (text: string, kws: string[]) => kws.every(k => text.toLowerCase().includes(k.toLowerCase()));
-  const qTexts = candidate.openQuestions.map(q => `${q.question} ${q.whyItMatters ?? ''}`);
-  const qHits = g.openQuestions.filter((q: any) => qTexts.some(t => containsAll(t, q.matchKeywords ?? tokens(q.question).slice(0, 2)))).length;
+  const qHits = questionsFound(candidate.openQuestions, g.openQuestions).found.length;
   const kTexts = candidate.conflicts.map(k => `${k.summary} ${k.values.map(v => v.value).join(' ')}`);
   const kHits = g.conflicts.filter((k: any) => kTexts.some(t => containsAll(t, k.matchKeywords ?? tokens(k.summary).slice(0, 1)))).length;
 
@@ -197,6 +248,8 @@ export function score(gold: ProcessModel, candidate: ProcessModel, sourceTexts: 
     metricRecall: ratio(metricHits, g.meta.metrics.length),
     openQuestionRecall: ratio(qHits, g.openQuestions.length),
     conflictRecall: ratio(kHits, g.conflicts.length),
+    ownerFound: ownerFound(candidate, g),
+    objectiveFound: objectiveFound(candidate, g),
     provenanceRate: ratio(withSource, elements.length),
     verifiedExcerptRate: ratio(checked - unverified.length, checked),
     excerptsChecked: checked,

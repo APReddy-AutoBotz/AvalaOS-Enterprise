@@ -11,7 +11,7 @@ import { deriveProposals } from '../workitems/derive.ts';
 import type { Proposal } from '../workitems/register.ts';
 import { testPack } from './tests.ts';
 import { toMarkdown } from './markdown.ts';
-import { buildEvidence, NOT_RECORDED, type EvidenceInput } from './evidence.ts';
+import { buildEvidence, NOT_RECORDED, type EvidenceInput, dateTime } from './evidence.ts';
 import type { DocTree } from './tree.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
@@ -127,20 +127,33 @@ test('section 10 counts what is not evidenced from the record', () => {
   assert.equal(k['Functional requirements with no work item'], String(noWork.length));
 });
 
-test('the pack says what its count of open questions is: every one as recorded, and what the screens show when they differ', async () => {
+test('the pack says what its count of open questions is: every one as recorded, and the number the screens show', async () => {
   const { openCountNote } = await import('./evidence.ts');
+  const { firstListCounts } = await import('../questions/counts.ts');
+  const { hrModel } = await import('../../eval/ask/hr/model.ts');
   const open = (m: ProcessModel) => m.openQuestions.filter(q => q.status === 'open');
-  // One question each: the pack and the screens agree, and the sentence says only what the count is.
-  const one = structuredClone(gold);
-  const first = open(one).find(q => q.target.kind === 'metric')!;
-  one.openQuestions = [first];
-  assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 1 in all.');
-  // A second wording of the same question: the pack counts both, the screens show it once.
-  one.openQuestions.push({ ...first, id: 'q-again', question: `${first.question.replace(/\?$/, '')}?` });
-  assert.equal(openCountNote(one, assessProcess(one), open(one)), 'This is every open question as recorded, 2 in all. The screens show 1: they show repeated wordings of a question once.');
-  // The sample: several questions about one application's access are one question on the screens, and one the record already answers is left out.
+  // What Closing the gaps, My work and the weekday email show: the first list's three groups together.
+  const onScreens = (m: ProcessModel) => { const c = firstListCounts(m)!; return c.now + c.found + c.wait; };
+  const said = (note: string, m: ProcessModel) => Number(note.match(/The screens show (\d+)/)?.[1] ?? open(m).length);
+  // The sample: the screens show 12 (night 2: the pack said 7, counting only questions written down).
   const note = openCountNote(gold, assessProcess(gold), open(gold));
-  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 7: they show repeated wordings of a question once and leave out 1 the record already answers.`);
+  assert.equal(note, `This is every open question as recorded, ${open(gold).length} in all. The screens show 12: they show repeated wordings of a question once, leave out 1 the record already answers and also ask 5 the process raises itself about what the record lacks.`);
+  assert.equal(said(note, gold), onScreens(gold));
+  // The made-up onboarding process: 10 recorded, 27 on the screens (the pack gave no number before).
+  const hr = hrModel();
+  const hrNote = openCountNote(hr, assessProcess(hr), open(hr));
+  assert.equal(hrNote, 'This is every open question as recorded, 10 in all. The screens show 27: they also ask 17 the process raises itself about what the record lacks.');
+  assert.equal(said(hrNote, hr), onScreens(hr));
+  // A second wording of the same question: the pack counts both, the screens show it once.
+  const two = structuredClone(gold);
+  const first = open(two).find(q => q.target.kind === 'metric')!;
+  two.openQuestions.push({ ...first, id: 'q-again', question: `${first.question.replace(/\?$/, '')}?` });
+  const twoNote = openCountNote(two, assessProcess(two), open(two));
+  assert.match(twoNote, /show repeated wordings of a question once/);
+  assert.equal(said(twoNote, two), onScreens(two));
+  // Nothing to say when the record and the screens hold the same questions: no gap, one question.
+  const bare = { ...structuredClone(gold), openQuestions: [] as ProcessModel['openQuestions'] };
+  if (onScreens(bare) === 0) assert.equal(openCountNote(bare, assessProcess(bare), []), 'This is every open question as recorded.');
   // And the sentence is under the count in the pack.
   const pack = buildEvidence(fixture());
   assert.ok(JSON.stringify(pack.sections.find(s => s.title === 'What is not evidenced')).includes(openCountNote(gold, fixture().assessment, open(gold))));
@@ -213,4 +226,15 @@ test('while the list of members has not loaded (or failed), nobody reads "No lon
   const rows = tableOf(buildEvidence(fixture({ model: m, names: {} })), '7', 'Answered').rows;
   assert.equal(rows.find(r => r[1]!.text === 'Answer x.')![2]!.text, NOT_RECORDED);
   assert.ok(!JSON.stringify(rows).includes('No longer in this workspace'));
+});
+
+test('"Questions answered" gives the day and the time of an answer, in UTC', () => {
+  const id = gold.openQuestions.find(q => q.status === 'open')!.id;
+  const m: ProcessModel = JSON.parse(JSON.stringify(gold));
+  Object.assign(m.openQuestions.find(q => q.id === id)!, { status: 'answered', answer: 'Answer t.', answeredBy: ANA, answeredAt: '2026-12-08T14:03:41.000Z', answeredHow: 'typed' });
+  const rows = tableOf(buildEvidence(fixture({ model: m })), '7', 'Answered').rows;
+  assert.equal(rows.find(r => r[1]!.text === 'Answer t.')![3]!.text, '8 December 2026, 14:03 UTC');
+  assert.equal(dateTime('2026-12-08T04:05:00.000Z'), '8 December 2026, 04:05 UTC');
+  assert.equal(dateTime(null), NOT_RECORDED);
+  assert.equal(dateTime('yesterday'), NOT_RECORDED);
 });

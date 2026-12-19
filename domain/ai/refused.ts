@@ -91,8 +91,8 @@ export function ownerAlert(input: { trouble: KeyTrouble; at: Date; fn: string; p
 /** The platform owner's line in Settings → AI, with the time already in words. */
 export function platformTroubleLine(kind: KeyTrouble, when: string): string {
   return kind === 'refused'
-    ? `The platform AI key was last refused at ${when}. People see "AI is unavailable for now" until a call on it works again.`
-    : `The platform AI key was last refused for credit or quota at ${when}. People see "AI is unavailable for now" until a call on it works again.`;
+    ? `The platform AI key was last refused on ${when}. People see "AI is unavailable for now" until a call on it works again.`
+    : `The platform AI key was last refused for credit or quota on ${when}. People see "AI is unavailable for now" until a call on it works again.`;
 }
 
 /** For the platform owner's line in Settings → AI: shown while the last trouble is later than the last success. */

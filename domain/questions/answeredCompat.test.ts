@@ -3,6 +3,8 @@
 // eighteenth release) with a throwaway worktree on 7 December 2026: a draft holding the three keys is opened,
 // checked and edited by the released code, every edit keeps them, a reading again keeps them, and nothing the
 // site builds from a model changes because of them. Kept here so the code that follows keeps it true.
+// Since block 2 of 10 December 2026 a question left with someone keeps how it was left too (`answeredHow: 'call'`);
+// this file was run again against `main` at `df8b2cf` (the twentieth release) with that key on the deferred question.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,7 +39,7 @@ function withRecord(): ProcessModel {
   Object.assign(m.openQuestions.find(q => q.id === 'q-gl-coding')!, { answeredBy: USER, answeredAt: AT, answeredHow: 'notes' });
   const open = m.openQuestions.find(q => q.status === 'open')!;
   const d: ProcessModel = JSON.parse(JSON.stringify(deferQuestion(m, { questionIds: [open.id], owner: 'Priya' }).model));
-  Object.assign(d.openQuestions.find(q => q.id === open.id)!, { answeredBy: USER, answeredAt: AT });
+  Object.assign(d.openQuestions.find(q => q.id === open.id)!, { answeredBy: USER, answeredAt: AT, answeredHow: 'call' });
   return d;
 }
 const deferredId = (m: ProcessModel) => m.openQuestions.find(q => q.owner === 'Priya' && q.status === 'deferred')!.id;
@@ -50,7 +52,7 @@ const kept = (m: ProcessModel, name: string) => {
   const a = m.openQuestions.find(q => q.id === 'q-gl-coding')!;
   assert.deepEqual([a.answeredBy, a.answeredAt, a.answeredHow], [USER, AT, 'notes'], name);
   const d = m.openQuestions.find(q => q.owner === 'Priya')!;
-  assert.deepEqual([d.answeredBy, d.answeredAt], [USER, AT], name);
+  assert.deepEqual([d.answeredBy, d.answeredAt, d.answeredHow], [USER, AT, 'call'], name);
 };
 
 test('it validates as the sample does', () => {

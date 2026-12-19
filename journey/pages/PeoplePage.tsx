@@ -3,8 +3,10 @@
 import React from 'react';
 import type { Invite, JourneyStore, Person, Workspace } from '../store/types.ts';
 import { ROLES, describeAudit, roleOf, validateEmail, type AuditEntry, type RoleDef } from '../../domain/people/roles.ts';
-import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, messageOf, when } from '../ui.tsx';
+import { inviteEnded, inviteLine, sentAgainWords } from '../../domain/people/inviteEnds.ts';
+import { Button, EmptyState, ErrorNote, Field, Spinner, Tag, ago, cx, troubleOf, when } from '../ui.tsx';
 
+const day = (d: Date) => d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 const choice = (r: RoleDef) => ({ access: r.access, job: r.job, canApprove: r.canApprove });
 
 function RoleSelect({ value, onChange, disabled, label }: { value: string; onChange: (key: RoleDef['key']) => void; disabled?: boolean; label: string }) {
@@ -31,31 +33,31 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
     try {
       setPeople(await store.listPeople(workspace.id));
       if (isAdmin) setAudit(await store.auditLog(workspace.id));
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) { setError(troubleOf(e)); }
   }, [store, workspace.id, isAdmin]);
   React.useEffect(() => { load(); }, [load]);
 
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true); setError(null); setNotice(null);
-    try { await fn(); if (done) setNotice(done); await load(); } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    try { await fn(); if (done) setNotice(done); await load(); } catch (e) { setError(troubleOf(e)); } finally { setBusy(false); }
   };
 
   if (!people) return error ? <ErrorNote message={error} /> : <Spinner />;
   const invite = (e: React.FormEvent) => {
     e.preventDefault();
     let addr: string;
-    try { addr = validateEmail(email); } catch (err) { setError(messageOf(err)); return; }
+    try { addr = validateEmail(email); } catch (err) { setError(troubleOf(err)); return; }
     const role = ROLES.find(r => r.key === roleKey)!;
     run(async () => {
       const r = await store.invitePerson(workspace.id, addr, choice(role));
       setEmail('');
       if (r.state === 'member') { setNotice(`${addr} is in the workspace as ${role.label}.`); return; }
-      const saved = `Invitation saved for ${addr}. They get the ${role.label} role when they sign up with this address.`;
+      const saved = `Invitation saved for ${addr}. They get the ${role.label} role when they sign up with this address and confirm it.`;
       try {
         await store.sendInviteEmail(workspace.id, addr);
         setNotice(`${saved} We emailed them the invitation.`);
       } catch (err) {
-        setNotice(`${saved} The invitation email was not sent (${messageOf(err)}), so let them know yourself.`);
+        setNotice(`${saved} The invitation email was not sent (${troubleOf(err)}), so let them know yourself.`);
       }
     });
   };
@@ -90,8 +92,8 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
                 <li key={i.email} className="flex flex-wrap items-center gap-3 py-2">
                   <span className="min-w-0 flex-1 basis-full truncate text-sm text-slate-800 sm:basis-0">{i.email}</span>
                   <Tag tone="warn">{roleOf({ access: i.role, canApprove: i.canApprove, job: i.job }).label}</Tag>
-                  <span className="text-xs text-slate-500">{ago(i.at)}</span>
-                  <Button variant="ghost" disabled={busy} aria-label={`Email the invitation to ${i.email} again`} onClick={() => run(() => store.sendInviteEmail(workspace.id, i.email), `Invitation emailed again to ${i.email}.`)}>Send again</Button>
+                  <span className={cx('text-xs', inviteEnded(i.at) ? 'basis-full text-amber-800 sm:basis-auto sm:max-w-xs' : 'text-slate-500')}>{inviteEnded(i.at) ? '' : `Sent ${ago(i.at)}. `}{inviteLine(i.at, day)}</span>
+                  <Button variant="ghost" disabled={busy} aria-label={`Email the invitation to ${i.email} again`} onClick={() => run(() => store.sendInviteEmail(workspace.id, i.email), sentAgainWords(i.email))}>Send again</Button>
                   <Button variant="ghost" disabled={busy} onClick={() => run(() => store.cancelInvite(workspace.id, i.email))}>Cancel</Button>
                 </li>
               ))}
@@ -111,7 +113,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             </label>
             <Button type="submit" disabled={busy || !email.trim()}>Add person</Button>
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">{ROLES.find(r => r.key === roleKey)!.summary} Sign-up is by invitation: someone without an account joins when they sign up with this address.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{ROLES.find(r => r.key === roleKey)!.summary} Sign-up is by invitation: someone without an account joins when they sign up with this address and confirm it.</p>
           <div className="mt-2" aria-live="polite">{notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}<ErrorNote message={error} /></div>
         </form>
       ) : (
@@ -132,7 +134,7 @@ export function PeoplePage({ store, workspace }: { store: JourneyStore; workspac
             <Button variant="ghost" onClick={() => setShowAudit(v => !v)} aria-expanded={showAudit}>{showAudit ? 'Hide' : 'Show'}</Button>
           </div>
           {showAudit && (audit === null ? <Spinner /> : audit.length === 0 ? (
-            <EmptyState title="Nothing yet">Changes to people and approvals of process revisions appear here.</EmptyState>
+            <EmptyState title="Nothing yet">Changes to people and approvals of process versions appear here.</EmptyState>
           ) : (
             <ol className={cx('mt-3 divide-y divide-slate-100')} data-testid="audit">
               {audit.map(a => (

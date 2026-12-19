@@ -70,6 +70,9 @@ export interface Said {
   answerTo?: string;
 }
 
+/** The label of words a person said now and not yet kept in a source: notes and answers typed now (domain/ai/keepFromAi.ts). */
+const PERSON_WORDS_NOW = 'answers';
+
 export interface NoticeCall { segments: Segment[]; ids: Map<string, Said> }
 
 /** The segments of one call: the person's words (n:), the draft's names (m:draft) and the questions already asked (a:asked). */
@@ -79,7 +82,9 @@ export function noticeSegments(m: ProcessModel, said: readonly Said[], asked: re
     const id = `n:${i + 1}`;
     ids.set(id, s);
     const at = s.answerTo ? `Answer to: ${s.answerTo}` : s.locator?.timestamp ? `${s.locator.timestamp}${s.locator.speaker ? ` ${s.locator.speaker}` : ''}` : s.locator?.lineStart ? `line ${s.locator.lineStart}` : undefined;
-    return { id, text: s.text.slice(0, NOTICE_LIMITS.passageChars), ...(s.sourceId ? { sourceId: s.sourceId } : {}), ...(at ? { locator: at } : {}) };
+    // Every passage is labelled with where it comes from (#383): an answer not yet kept in a source is what a person
+    // said now ('answers'), so the server's rule on a person's own words sees it.
+    return { id, text: s.text.slice(0, NOTICE_LIMITS.passageChars), sourceId: s.sourceId || PERSON_WORDS_NOW, ...(at ? { locator: at } : {}) };
   });
   const list = (label: string, xs: string[]) => `${label}: ${xs.length ? xs.join('; ') : 'none yet'}`;
   const draft = [

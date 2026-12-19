@@ -20,7 +20,7 @@ export const ROLES: readonly RoleDef[] = [
   { key: 'business_analyst', label: 'Business analyst', summary: 'Adds sources, assesses processes and writes the documents.', access: 'editor', canApprove: false, job: 'business_analyst' },
   { key: 'solution_architect', label: 'Solution architect', summary: 'Reviews approaches and designs, and confirms work to the board.', access: 'editor', canApprove: false, job: 'solution_architect' },
   { key: 'developer', label: 'Developer', summary: 'Works the items assigned on the delivery board.', access: 'editor', canApprove: false, job: 'developer' },
-  { key: 'approver', label: 'Approver', summary: 'Reviews and approves process revisions. Cannot change them.', access: 'viewer', canApprove: true, job: 'approver' },
+  { key: 'approver', label: 'Approver', summary: 'Reviews and approves process versions. Cannot change them.', access: 'viewer', canApprove: true, job: 'approver' },
   { key: 'viewer', label: 'Viewer', summary: 'Reads everything. Changes nothing.', access: 'viewer', canApprove: false, job: null },
 ];
 
@@ -60,7 +60,18 @@ export function leavesNoAdmin(members: { userId: string; access: AccessLevel }[]
   return others === 0 && nextAccess !== 'admin';
 }
 
-export type AuditKind = 'invited' | 'joined' | 'role_changed' | 'removed' | 'approved';
+/**
+ * Every kind of line the audit trail holds: the database's own (`workspace_audit.kind`, its check constraint) and
+ * `approved`, which `workspace_audit_log` reads from approved revisions. domain/people/audit.test.ts compares this
+ * list with the migrations and walks every Settings screen's change to the kind it writes.
+ */
+export const AUDIT_KINDS = [
+  'invited', 'joined', 'role_changed', 'removed', 'invite_cancelled', 'approved',
+  'application_added', 'application_changed', 'application_removed',
+  'assessment_changed', 'keep_from_ai_on', 'keep_from_ai_off', 'documents_changed',
+  'ai_set', 'ai_cleared', 'parts_changed',
+] as const;
+export type AuditKind = (typeof AUDIT_KINDS)[number];
 export interface AuditEntry { id: string; at: string; kind: AuditKind; actor: string; subject: string; detail: string }
 
 export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' | 'detail'>): string {
@@ -70,5 +81,20 @@ export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' |
     case 'role_changed': return `${e.actor} changed ${e.subject} to ${e.detail}`;
     case 'removed': return `${e.actor} removed ${e.subject}`;
     case 'approved': return `${e.actor} approved ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
+    // The database has recorded this kind since the people and roles migration; the trail showed nothing for it.
+    case 'invite_cancelled': return `${e.actor} cancelled the invitation to ${e.subject}`;
+    // Settings (migration audit_complete): the change, never a setting's content, a key or its hint.
+    case 'application_added': return `${e.actor} added the application ${e.subject}`;
+    case 'application_changed': return e.detail ? `${e.actor} changed the application ${e.detail}, now called ${e.subject}` : `${e.actor} changed the application ${e.subject}`;
+    case 'application_removed': return `${e.actor} removed the application ${e.subject}`;
+    case 'assessment_changed': return `${e.actor} changed the assessment settings`;
+    case 'keep_from_ai_on': return `${e.actor} switched on keeping what people type, say or note away from the AI`;
+    case 'keep_from_ai_off': return `${e.actor} switched off keeping what people type, say or note away from the AI`;
+    case 'documents_changed': return `${e.actor} changed how documents look`;
+    case 'ai_set': return `${e.actor} set the AI provider to ${e.subject}${e.detail ? `, ${e.detail}` : ''}`;
+    case 'ai_cleared': return `${e.actor} removed the AI provider and its key`;
+    case 'parts_changed': return `${e.actor} set the parts of Avala OS for ${e.subject} to ${e.detail}`;
   }
+  // A kind this page does not know yet (a database ahead of the screens): still a line, never an empty one.
+  return `${e.actor} made a change in Settings`;
 }

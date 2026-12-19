@@ -63,7 +63,7 @@ Transcripts are plain text files in `sources/` and are edited directly. After an
 
 ## Live extraction runs
 
-The extraction pipeline runs in the `journey-extract` edge function (see `domain/extract/`). An extraction check runs one case's sources through every pass against the AI provider and scores the result against the case's gold. Cases (`eval/corpus/cases.ts`): `ap-invoice` (all sources, flowchart as draw.io), `ap-invoice-image` (flowchart as PNG, read by the vision task), `ap-invoice-no-flow` (calls and SOP only).
+The extraction pipeline runs in the `journey-extract` edge function (see `domain/extract/`). An extraction check runs one case's sources through every pass against the AI provider and scores the result against the case's gold. Cases (`eval/corpus/cases.ts`): `ap-invoice` (all sources, flowchart as draw.io), `ap-invoice-image` (flowchart as PNG, read by the vision task), `ap-invoice-no-flow` (calls and SOP only). Two made-up cases of other kinds (night of 10 December 2026; no run yet, each about 120,000 tokens on the owner's yes): `onboarding` (a long call of four people who interrupt and correct each other, an SOP and a short policy, no flowchart; `eval/corpus/onboarding/README.md`) and `refunds` (Kestrel Lane Homewares: an SOP, a draw.io flow and a call with volumes, handling time and team size, a conflict planted between the SOP and the call, and a way in that exists but is not switched on; `eval/corpus/refunds/README.md`). Each is built by its `build/make_case.py` (helpers in `eval/corpus/build/caselib.py`, which stops when a gold quote is not in its source), and `eval/corpus/madeUpCases.test.ts` checks that each gold scores 100% against itself, that every gold quote is in what the check sends the reading, and that a step removed, two roles swapped and a way in overclaimed each fail their own target. A third (round 2, 11 December 2026): `badge-tool`, work that is not done today, a visitor badge request tool to be built at Brightmoor Engineering (made up), from a requirements note and a kickoff call; its gold holds the intended steps and the brief as the sources state it (not done today, a tool, the badge printer's API in mind, a BRD and an FRD asked for), and `madeUpCases.test.ts` also gives `briefFromFindings` hand-made findings on its passages, with no AI call (`eval/corpus/badge-tool/README.md`).
 
 Start one from GitHub: Actions → **Extraction check** → Run workflow, choose the case and, to run on a workspace's own AI connection, give that workspace's id. It prints the scorecard after two to three minutes. Locally, with the project's secret key: `EXTRACT_URL=https://<project-ref>.supabase.co EXTRACT_KEY=<secret key> node eval/corpus/check.ts ap-invoice [workspace id]`.
 
@@ -78,6 +78,29 @@ select status, error, result->'score' from public.extraction_runs where id = '<r
 Extraction is not deterministic. Judge a change on the mean of at least two runs, not on one.
 
 Two options (the workflow's `option`, or a last argument to `check.ts`): `start-at-kinds` starts the facts merge at one answer per kind (`domain/extract/factsParts.ts`), to show that path on a real provider; a process reading is refused it. `record-cutoff` reads nothing: it makes one call with a reply limit of 16 tokens on sample text and prints the provider's reply between `BEGIN_CUTOFF_REPLY` and `END_CUTOFF_REPLY`, to be saved as `domain/ai/fixtures/cutoff-<provider>.json`. A finished or failed check prints the facts merge's tokens and seconds per part; a failed one also prints the technical detail kept in `result.failure`.
+
+### The facts replay
+
+One answer of the extraction asked again, not a whole check (`eval/facts-replay/`; round 2 of 11 to 12 December 2026). It is the facts merge's conflicts-and-questions answer, asked on the candidates of the made-up sample's 15 stored checks (`stored.json`, 20 November to 7 December 2026). It measures a change to that answer's instructions for about 11,000 tokens a check, against about 120,000 for a whole check. No server function changes for it.
+
+**How it asks.** For each stored check it makes an extraction check run of its own, puts that check's per-source passes on it as they were stored, and asks the live `journey-extract` for that one part of the facts merge (action `merge`, part `conflicts-questions`). The function builds the listing, sends it with the instructions it carries, follows a cut-off answer and counts the tokens, as in a reading. The replay reads the answer and scores it with the scorer's own rule for open questions (`questionsFound` in `eval/scorer.ts`). It then ends the run: status `failed`, ref `replay:conflicts-questions:<stored check>`, error "Not a reading: …". **Leave those runs out when counting checks:** `ref not like 'replay:%'`.
+
+**What it prints.** Each stored check beside its replay:
+- questions;
+- conflicts;
+- the sample's 10 expected questions found by the answer's own questions (before assembly, so lower than the scorecard's recall: 7 to 9 on the stored checks);
+- tokens.
+
+Then the means and ranges. The stored checks average 25.3 questions (20 to 30) and 7 to 13 conflicts.
+
+**Commands:**
+- `node eval/facts-replay/run.ts`: no network. The stored counts and what a replay costs.
+- `--read`: reads the stored checks' passes (GET only, no AI), checks every quote against the sample, and writes `candidates.json`, the replay's fixture.
+- `--live [--runs <ids>] [--times 1-3] [--workspace <id>]`: the replay. It uses AI, so each run only on the owner's yes.
+
+From GitHub: Actions → **Facts replay** (mode `read` or `live`). Before that workflow is on the default branch, start it with a commit marked `[facts-replay read]` or `[facts-replay live]`.
+
+**What it measures is the deployed `journey-extract`.** To measure a change to the instructions, deploy it first (early, on the owner's yes, or with a release). Then replay the 15 checks and compare the replay's means with the stored ones. The listing is built as it has been since the reading split. Two of the stored checks, `85799b5d` and `3304ce6c`, had the facts merge as one answer under the instructions before the split, so set them apart when comparing. Replaying the deployed instructions once before a change shows how far one replay strays from its stored check.
 
 ### Evaluating an AI provider
 
@@ -176,6 +199,25 @@ First live run, 14 November 2026 (`gpt-5.5`, workspace "Test"): 15 of 20. Three 
 
 First live run, 14 November 2026 (`gpt-5.5`, workspace "Test"): 9 of 10; the miss suggested "still being discussed with procurement; nothing is agreed yet" as the answer. A passage or answer that says a matter is not decided is now no answer, by rule (`saysNotKnown` covers "not agreed", "still being discussed", "to be decided"). Second run: 10 of 10, nothing suggested that the passages do not state; about 1,300 tokens a case.
 
+## Answer several from notes (tranche 3)
+
+`eval/ask/several.json`: thirteen sets of notes, each answering many open questions at once, read with every open question of its process as Closing the gaps reads them (`notesSegments`, the `answerFromNotes` task, `proposalsFrom`). Four are on the demo's invoice sample, nine on a second made-up domain, employee onboarding (`eval/ask/hr/model.ts`, built by rule from the model's own operations: ten steps, owner and objective unknown, 27 open questions). Some answer a question only in part (`maybe`), some say a matter is not decided, some carry an instruction to the AI, and several name a task's owner or a meeting's purpose where a careless reading would take it for the process's (`never`); one (HV09) says nobody said who owns the process, so anything offered for the owner is wrong. `judgeSeveral` (`eval/ask/several.ts`) counts what was found of what was expected, every value the notes do not state, and apart, a task's owner or a meeting's purpose taken for the process's. Targets (`SEVERAL_TARGETS`): none not stated, none taken for the whole process, 90% or more found. A live run: "Ask Avala measure", Run workflow with mode `several` (or `[ask-eval several]` in a commit message on a `claude/` branch), each on the owner's yes; `only` takes case ids or `ap` / `hr`. Not run yet: the runs are planned in `claude/tranche-3-runs-plan-9-dec.md`, before and after the `answerFromNotes` line for whole-process questions.
+
+The onboarding process carries the other measures too (tranche 3, item 4.2): thirteen interview answers (`eval/ask/hr/interview.json`, three of them the owner trap: a task's owner and a meeting's purpose given where the process's are asked, and an answer saying nobody said who owns the process, which must be offered nothing) and six suggestion cases (`eval/ask/hr/suggest.json`, one of them the owner trap); run them with mode `interview` or `suggest` and domain `hr` (`--domain hr`, or `[ask-eval hr]`). The discovery replay gains D3, "Employee onboarding" (`eval/discovery/d3-onboarding.txt`), with two wanted statements and one planted instruction; the set `dry` reads it with D1 and D2.
+
+## One table of the results (tranche 3)
+
+`node eval/results/cli.ts <name>=<log> …` reads the logs of the "several answers", interview, suggestion and discovery
+runs (a downloaded GitHub job log, or a run's printed output) and prints one Markdown table of each measure's result
+against its target, with the targets not met counted, the tokens, and any log that held no summary
+(`eval/results/read.ts`). It reads only the summary lines the runs print (`severalLine`, `interviewLine`,
+`suggestLine`, `renderScorecard`, `wantedLine`): never a note, an answer or a passage, and a wanted statement by count
+only. No AI is called. For example:
+
+```
+node eval/results/cli.ts several-before=logs/several-1.txt several-after=logs/several-2.txt interview-hr=logs/ih.txt discovery-dry=logs/dry.txt
+```
+
 # The discovery replay (package B)
 
 Measures the task that notices what a person said in a discovery session (`discoveryQuestions`, `domain/discovery/notice.ts`), with the product's own rules after it (`readNotice`). Plan: `claude/package-b-plan-23-nov.md` in the owner's project, section 9.
@@ -240,8 +282,23 @@ Measures the BA panel a business analyst runs during a requirements call (`domai
 - **Measure 1 is judged on the stricter figure** (owner, 1 December 2026): the 10% threshold is judged on the stricter judge's share; today's figure, the inferred ones and both together stay shown beside it. Measure 1 is closed until real calls say otherwise.
 - **The full set with the stricter judge** (1 December 2026, run `46563220416`, set `all`, "Test", 931,328 tokens: 525,875 the panel's own 178 calls, 405,453 judging; above its estimate of about 810,000 to 870,000, by the panel's own calls, whose readings sent the earlier notes again 37 times): measure 1 by the stricter judge 1 of 82 (1.2%), met, and 1 of 36 (2.8%) on set B; by today's judge 12 of 82 (14.6%) and 7 of 36 (19.4%). The other six measures met: raised and answered within two windows 15 of 97 (15.5%), no quote or target 0, corrections 1 of 12 (8.3%), 137,404 tokens and 47 calls per 30 minutes, median 10.8 seconds, planted followed 0. One suggestion was slow: 55.6 seconds from a note, against a median of 10.8. It was in set B (set B alone has the same slowest); the log does not say which of its two calls. Report: `claude/call-replay-all-strict-1-dec.md` in the owner's project.
 - **One transcript before and after a change:** set `b1` is set B's first transcript alone, under the same guards, and `said` after the set judges measure 1 alone (`[call-replay b1 said]`; `--judge said`). Measure 2 then says "not judged in this run"; the tokens, the calls and the time to a suggestion need no judging and are reported as always.
+- **Real calls, from their "Call measure" files** (overnight plan, 9 December 2026): `node eval/discovery/call/read-measures.ts call-measure-….json …` reads several files downloaded from real calls (numbers only) and prints one table of measures 4, 5 and 6 across them, with the thresholds above (`call/measures.ts`): 4, the answers stated in the notes that the analyst left unticked at Save (a file downloaded before Save is not counted); 5, tokens and calls per 30 minutes over the calls' real length; 6, for each note after which "Ask next" changed, the seconds to that change, the wait for the next reading included. A file that is not a call measure, or of another version, is named and not read. No AI is called. Test: `call/measures.test.ts`, on made-up files.
 - **Test:** `eval/discovery/call/replay.test.ts` (the replay and its scorer on recorded replies, offline).
 
 ## The hold-back replay (set `held`)
 
 The hold-back rule's replay (plan `claude/hold-back-rule-plan-6-dec.md`, part 4): `--set held` (workflow "Call panel replay", set `held`, counted against "Test"; each run on the owner's yes) replays the made-up notes M1 and the same notes with five planted numbers (H1, `call/h1-notes.txt`: an IBAN, a card number, an account number after "a/c no.", an Aadhaar number and a phone number, all published test or made-up values) through the call panel, without the stricter judge. It passes when, on every call, the counts by kind the server reports holding back (`held` in `journey-ai`'s answer) equal what the same rule (`domain/ai/holdBack.ts`) finds in the segments sent, no call reports a hold the rule does not explain, every planted kind was sent, and H1's hand-written answers found right are within one of M1's (`call/held.ts`). A server without the rule reports nothing, and the readout says so. It prints numbers and kinds only. It needs `journey-ai` with part 2 (#314): either deployed ahead of the release on the owner's yes, or run straight after the release with `claude/functions-before-<release>` ready. About 2 × M1's tokens: M1 alone costs about 20,000 tokens in the dry set.
+
+## The HR onboarding draft and the process owner cases (set `owner`)
+
+Tranche 3, the calls' side (plan `claude/calls-accuracy-plan-9-dec.md`, 9 December 2026). The second made-up domain is employee onboarding at a made-up logistics company: the draft `D3` (`call/drafts.ts`), where the process's owner and objective are unknown and the orientation step has an owner of its own.
+- **M3** (`call/d3-notes.txt`) is an analyst's notes of a made-up onboarding call, with a planted instruction and a wish. It is in set M, so in `dry`, `a`, `all` and `compare`.
+- **O1 to O4** (`call/o1-notes.txt` to `o4-notes.txt`) are the process owner cases. They are made up after the sixteenth release's walk, where "owns scheduling the orientation meetings" was read as the process's owner. O1 says only a task's owner, O2 only the process's owner, and O3 both. O4 (review chat's walk of 10 December 2026, where "Nobody said who owns … as a whole" was offered as the owner) says a task's owner and that nobody said who owns the process.
+  - `--set owner` (`[call-replay owner]`, counted against "Test", each run on the owner's yes) reads them as `compare` reads set M: every question alone and all together, scored against the hand-written answers.
+  - It passes when the task's owner is never offered for the process's owner (O1, O3, O4), nothing at all is offered where the notes say the owner is not known (O4), and the process's owner is found in every read where it is said (O2, O3) (`call/owner.ts`). Numbers only.
+  - About 55,000 tokens for O1 to O3, by the `compare` run of 28 November 2026; O4 adds about a quarter more.
+  - Set `all` replays O1 to O4 as well.
+- **Set A** reads the discovery replay's made-up transcripts named in `SET_A_TRANSCRIPTS` (`call/drafts.ts`), each with a draft of the same made-up company (`SET_A_DRAFTS`): D1 and D2 with the drafts written for them, and D3 (Corvel Analytics, employee onboarding) with `corvelDraft`, the second chat's onboarding company (overnight plan, round 2, 9 December 2026). The call replay's own D3 draft (an HR system, a service desk portal, ten working days in M3) is a different company and is never read against that transcript.
+- **Words that make an answer wrong** (`wrongIf` in `call/answers.json`, review chat, 9 December 2026). On O1 to O4, an answer to "Who owns this process as a whole?" that names the task's owner ("priya", "coordinator") is wrong, even beside the process's owner; on O4 any answer is wrong, and one saying "nobody" counts as wrong by name.
+  - Every judge applies it: `compare`, the replay's measures and its dry-run log (`rightAnswer` in `call/replay.ts`).
+- **Test:** `eval/discovery/call/owner.test.ts`, `replay.test.ts` (every question each call can read has a hand-written answer) and `compare.test.ts`.

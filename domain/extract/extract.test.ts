@@ -6,7 +6,7 @@ import { listingKinds } from './factsParts.ts';
 import { FACTS_TASKS } from './tasks.ts';
 import { parseProviderReply } from '../ai/providers.ts';
 import fs from 'node:fs';
-import { assembleModel, cautiousAccess, type MergeFactsOutput } from './assemble.ts';
+import { assembleModel, cautiousAccess, DISAGREEMENT_WHY, disagreementQuestion, type MergeFactsOutput } from './assemble.ts';
 import type { TaskDefinition } from '../ai/gateway.ts';
 import { buildCandidates, factsListing, flowListing } from './candidates.ts';
 import { validateModel } from '../processModel/validate.ts';
@@ -41,6 +41,8 @@ const FACTS: MergeFactsOutput = {
     { summary: 'Not really a conflict.', about: 'other', members: ['B1'] },
   ],
   questions: [{ question: 'When will the supplier invoice API be activated?', whyItMatters: 'API-first design.', members: ['U1'] }],
+  // No source here states what the process is for: the objective's part is not asked, and its answer is empty.
+  objective: [],
 };
 
 /** The lists a facts task's schema asks for, taken from FACTS. */
@@ -165,7 +167,10 @@ test('conflicts keep every stated value with its source and are not resolved', a
   const vol = model.conflicts.find(k => k.target.kind === 'metric')!;
   assert.deepEqual(vol.values.map(v => v.value), ['8500 invoices/month (FY average)', '9000 to 10000 invoices/month (recent months)']);
   assert.ok(model.conflicts.every(k => k.resolution === null));
-  assert.ok(report.dropped.some(d => d.includes('Not really a conflict')));
+  assert.ok(report.dropped.some(d => d.includes('Not really a conflict') && d.includes('asked as a question')));
+  // A disagreement the reading could not show as two values is not lost: it is asked, once, on the process.
+  const asked = model.openQuestions.filter(q => q.question === disagreementQuestion('Not really a conflict.'));
+  assert.deepEqual(asked.map(q => [q.target.kind, q.whyItMatters]), [['meta', DISAGREEMENT_WHY]]);
   const metric = model.meta.metrics[0];
   assert.deepEqual([metric.range, metric.sources.length], [[9000, 10000], 2]);
 });
@@ -366,4 +371,41 @@ test('the flow merge has the rule only: a cut-off flow stops the reading with th
     return true;
   });
   assert.equal(calls.filter(c => c === 'merge_flow').length, 1);
+});
+
+test('a question is stored once only when it is the same question; the one left out is named with the one kept', async () => {
+  // Night of 10 December 2026, block 3. The rule triage uses (`sameQuestion`, `sameMatter`); when unsure, both stay.
+  // Fails if assembly goes back to the looser likeness (it left out the price-variance question for the missing-GR
+  // one, a different question) or stops naming what it left out.
+  const asked = [
+    'How many non-PO invoices arrive each month?',
+    'How many non-PO invoices are rejected each month?',
+    'Each month, how many non-PO invoices arrive?',
+    'What is the volume and handling time for missing-GR cases?',
+    'What is the volume and handling time for price variance cases?',
+    'How many PO invoices arrive each month?',
+    'Who owns this process?',
+    'Who is the owner of this process?',
+  ];
+  const run: RunTask = async (task, input) => {
+    const r = await fake(task, input);
+    if (task.id.startsWith('merge_facts_') && 'questions' in (r.data as object)) (r.data as any).questions = asked.map((question, i) => ({ question, whyItMatters: 'w', members: [`U${i}`] }));
+    return r;
+  };
+  const { model, report } = await extractProcessModel(run, 'P', SOURCES);
+  const stored = model.openQuestions.filter(q => q.target.kind === 'meta').map(q => q.question);
+  assert.deepEqual(stored, [
+    'How many non-PO invoices arrive each month?',
+    'How many non-PO invoices are rejected each month?',
+    'What is the volume and handling time for missing-GR cases?',
+    'What is the volume and handling time for price variance cases?',
+    'How many PO invoices arrive each month?',
+    'Who owns this process?',
+    // The fake's conflict with one value, asked as a question (plan claude/plan-fewer-questions-11-dec.md).
+    'Which is right? Not really a conflict.',
+  ]);
+  assert.deepEqual(report.repeated, [
+    { question: 'Each month, how many non-PO invoices arrive?', keptAs: 'How many non-PO invoices arrive each month?' },
+    { question: 'Who is the owner of this process?', keptAs: 'Who owns this process?' },
+  ]);
 });

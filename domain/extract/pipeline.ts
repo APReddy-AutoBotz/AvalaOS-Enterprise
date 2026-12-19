@@ -5,7 +5,7 @@ import { toGatewaySegments, type IngestSegment } from '../ingest/segment.ts';
 import { buildCandidates, factsListing, flowListing, type CandidateSet, type SourceInfo, type SourcePassOutput } from './candidates.ts';
 import { assembleModel, type MergeFactsOutput, type MergeFlowOutput } from './assemble.ts';
 import { FACTS_TASKS, mergeFlow, reviewFlow, sourceFacts, sourceSteps } from './tasks.ts';
-import { factsProgress, joinFacts, listingKinds, splitAfter, startParts, type FactsStart } from './factsParts.ts';
+import { asksNothing, EMPTY_OBJECTIVE, factsProgress, joinFacts, listingKinds, splitAfter, startParts, type FactsStart } from './factsParts.ts';
 import { codeOf, spentOn, TaskError } from './failure.ts';
 import { applyReview, reviewListing, type ReviewOutput } from './review.ts';
 
@@ -43,7 +43,9 @@ export interface MergeStageResult { flow: MergeFlowOutput; facts: MergeFactsOutp
 export async function runFactsMerge(run: RunTask, set: CandidateSet, start: FactsStart = 'pairs'): Promise<{ facts: MergeFactsOutput; usage: Usage; stored: Record<string, unknown> }> {
   const stored: Record<string, unknown> = {};
   let usage: Usage = { input: 0, output: 0 };
+  const present = new Set<string>(set.items.map(c => c.kind));
   const ask = async (part: string): Promise<void> => {
+    if (asksNothing(part, present)) { stored[part] = { data: { ...EMPTY_OBJECTIVE }, usage: { input: 0, output: 0 } }; return; }
     try {
       const r = await run(FACTS_TASKS[part], { listing: factsListing(set, listingKinds(part) ?? undefined) });
       usage = addUsage(usage, r.usage);

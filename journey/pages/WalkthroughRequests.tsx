@@ -5,18 +5,18 @@
 import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import { PEOPLE_LABEL, replyLink, STATUS_LABEL, type InquiryStatus, type WalkthroughRequest } from '../../domain/site/inquiry.ts';
-import { CARD, cx, ErrorNote, messageOf, Spinner, when } from '../ui.tsx';
+import { CARD, cx, ErrorNote, troubleOf, Spinner, when } from '../ui.tsx';
 
 export function WalkthroughRequests({ store }: { store: JourneyStore }) {
   const [rows, setRows] = React.useState<WalkthroughRequest[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [confirming, setConfirming] = React.useState<string | null>(null);
   const load = React.useCallback(() => {
-    store.listWalkthroughRequests().then(r => { setRows(r); setError(null); }).catch(e => { setRows([]); setError(messageOf(e)); });
+    store.listWalkthroughRequests().then(r => { setRows(r); setError(null); }).catch(e => { setRows([]); setError(troubleOf(e)); });
   }, [store]);
   React.useEffect(() => { load(); }, [load]);
 
-  const act = async (f: () => Promise<void>) => { setError(null); try { await f(); load(); } catch (e) { setError(messageOf(e)); } };
+  const act = async (f: () => Promise<void>) => { setError(null); try { await f(); load(); } catch (e) { setError(troubleOf(e)); } };
   const contacted = (id: string) => setRows(cur => (cur ?? []).map(r => (r.id === id ? { ...r, lastContactAt: new Date().toISOString() } : r)));
 
   return (
@@ -47,7 +47,7 @@ export function WalkthroughRequests({ store }: { store: JourneyStore }) {
                       </select>
                     </label>
                     {mail && (
-                      <a href={mail} onClick={() => { contacted(r.id); store.noteWalkthroughReply(r.id).catch(e => setError(messageOf(e))); }}
+                      <a href={mail} onClick={() => { contacted(r.id); store.noteWalkthroughReply(r.id).catch(e => setError(troubleOf(e))); }}
                         className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-[#002C4B] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002C4B]">Reply by email</a>
                     )}
                     {confirming === r.id ? (

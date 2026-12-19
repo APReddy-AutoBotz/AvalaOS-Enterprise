@@ -141,7 +141,7 @@ export function askFacts(question: string, ctx: AskContext): Fact[] {
     for (const s of [...decided.unknown, ...decided.cannot, ...decided.person]) {
       out.push({ id: `f:decided:${s.stepId}`, text: `Step "${s.name}": ${decided.person.includes(s) ? `set by a person to ${APPROACH_LABEL[s.approach]}.` : s.reason}`, label: `Step ${s.no}: ${s.name}`, target: { kind: 'step', stepId: s.stepId } });
     }
-  } else if (!assessed) out.push({ id: 'f:purpose', text: `${m.meta.name} is documented as it is, not assessed: it has no score, no ranking and no recommendation. To have it assessed, change "What do you want from this process?" in The brief on the Process stage.`, label: 'The process', target: { kind: 'process' } });
+  } else if (!assessed) out.push({ id: 'f:purpose', text: `${whatFollows(m).purpose === 'decided' ? `How ${m.meta.name} will be built is already decided, so it is not assessed` : `${m.meta.name} is documented as it is, not assessed`}: it has no score, no ranking and no recommendation. To have it assessed, change "What do you want from this process?" in The brief on the Process stage.`, label: 'The process', target: { kind: 'process' } });
   for (const q of m.openQuestions.filter(x => x.status === 'open' && asksQuestion(m, x))) {
     out.push({ id: `f:oq:${q.id}`, text: `Open question: ${q.question}${q.whyItMatters ? ` Why it matters: ${q.whyItMatters}` : ''}`, label: 'Open question', target: { kind: 'process' } });
   }
@@ -192,6 +192,17 @@ export function earlierSegments(earlier: Earlier[]): { id: string; text: string 
 const settled = (f: Fact) => (f.id.startsWith('h:') ? 0 : f.id.startsWith('s:') || f.target.kind === 'within' ? 2 : 1);
 
 /**
+ * The source a fact's passage comes from, for its segment's label (#383, review of 11 December 2026): the server's
+ * rule on a person's own words reads `sourceId`, so every passage carries its source's key there. A fact that is
+ * not a passage has none.
+ */
+export function sourceOf(t: Target): string | undefined {
+  if (t.kind === 'source') return t.ref.sourceId;
+  if (t.kind === 'within') return sourceOf(t.target);
+  return undefined;
+}
+
+/**
  * The segments for one question, in the order that costs least: what does not change between questions
  * first, then what this question chose, then the earlier turns, and the question last. A provider that
  * caches the start of a request (OpenAI does, from about 1,000 tokens) then bills the settled part of a
@@ -199,7 +210,10 @@ const settled = (f: Fact) => (f.id.startsWith('h:') ? 0 : f.id.startsWith('s:') 
  * segment is still labelled by its id, and the instructions name the question by its id.
  */
 export const askSegments = (question: string, facts: Fact[], earlier: Earlier[] = []) => [
-  ...facts.map((f, i) => ({ f, i, rank: settled(f) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ f }) => ({ id: f.id, text: f.text })),
+  ...facts.map((f, i) => ({ f, i, rank: settled(f) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ f }) => {
+    const sourceId = sourceOf(f.target);
+    return sourceId ? { id: f.id, text: f.text, sourceId } : { id: f.id, text: f.text };
+  }),
   ...earlierSegments(earlier),
   { id: 'question', text: question },
 ];
@@ -277,7 +291,17 @@ export const askProcess: TaskDefinition = {
  * A failed question in plain words. A server that does not know the task yet (an older `journey-ai`,
  * as on a preview before the release) says so instead of listing its tasks.
  */
-export function askFailure(message: string): string {
-  if (/unknown task|UNKNOWN_TASK/i.test(message)) return 'Ask Avala is not switched on on the server yet. It goes live with the next release; until then questions cannot be answered here.';
+export function askFailure(message: string, code?: string): string {
+  if (/unknown task|UNKNOWN_TASK/i.test(message) || code === 'UNKNOWN_TASK') return 'Ask Avala is not switched on on the server yet. It goes live with the next release; until then questions cannot be answered here.';
+  // The AI's reply itself could not be used (second chat, 16 December 2026): the provider's own words ("Output was
+  // not valid JSON.", "Response incomplete: max_output_tokens.", or a model's refusal) were shown as they came.
+  if (code && code in ASK_REPLY_WORDS) return ASK_REPLY_WORDS[code as keyof typeof ASK_REPLY_WORDS];
   return message;
 }
+
+/** A reply the AI gave that Ask Avala cannot use, in plain words, by the gateway's code. */
+export const ASK_REPLY_WORDS = {
+  INVALID_OUTPUT: 'Ask Avala could not put an answer together this time. Ask again; nothing was saved.',
+  TRUNCATED: 'The answer ran longer than Ask Avala can take. Ask a narrower question, about one step or one source.',
+  REFUSED: 'The AI declined to answer this question. Ask it another way, about the process\'s steps, assessment or sources.',
+} as const;
