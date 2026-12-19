@@ -1,0 +1,3887 @@
+{
+ "about": "The stored extraction checks of the three made-up cases (eval/corpus: ap-invoice, refunds, onboarding), every finished one since 20 November 2026: each run's applications (id, name, kind) and its steps with the applications assembly gave them. AI-written about made-up companies. Read once, read only, from extraction_runs, night of 19 to 20 December 2026 (second chat), to find what lowered ap-invoice's applications measure (systemAccuracy) after the twenty-fourth release. storedScore is the check's own scorecard. The run on a workspace key (b0038c30) is the Anthropic check of 6 December 2026; the others are on the platform key (OpenAI). cbcdb25f and 0b6c4dbc are the two checks after the release (GitHub runs 50486103050 and 50512889048); a1ced6ea is the check before it (50307878047).",
+ "runs": [
+  {
+   "run": "85799b5d",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.875,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-1",
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Check three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "a6bd1a84",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8833,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department heads Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Raise ServiceNow request",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Warn duplicate reference",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Park invoice and request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Park invoice and refer variance",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-13",
+     "name": "Review price or quantity variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-14",
+     "name": "Amend purchase order",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Determine GL coding",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-22",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-23",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "b0a505af",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8772,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-3",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-13",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Approve non-PO invoice",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "3304ce6c",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8833,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Email",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-3",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Check three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price or quantity variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Route non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5",
+      "sys-1"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "ba4c3b6a",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8833,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoices mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Check three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "9d6899d3",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8509,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoice mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department head mapping Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Check three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park and refer variance",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Email invoice to approvers",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Determine GL account",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "d714b013",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.7143,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoice mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": []
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Return or reroute invoice",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-21",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-22",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "f35d6983",
+   "case": "ap-invoice",
+   "date": "2026-11-21",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8083,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "ap.invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Match PO, GR, invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price or quantity variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Review invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-19",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "8090a286",
+   "case": "ap-invoice",
+   "date": "2026-11-23",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.9417,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoice mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department head mapping Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-1",
+      "sys-6",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend purchase order",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Review large invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-19",
+     "name": "Post invoice and attach PDF",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "1c2655a7",
+   "case": "ap-invoice",
+   "date": "2026-11-24",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8889,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "ap.invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Confirm receipt status",
+     "systemIds": []
+    },
+    {
+     "id": "s-11",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-13",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-14",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Return or forward rejected invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-21",
+     "name": "Post invoice and attach PDF",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-22",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "c2f1fb99",
+   "case": "ap-invoice",
+   "date": "2026-11-27",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8684,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department heads mapping Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-1",
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Match PO GR invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Email invoice to approvers",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Give non-PO approval",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Review invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-19",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "46a08733",
+   "case": "ap-invoice",
+   "date": "2026-11-28",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8917,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "ap.invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Route vendor master change",
+     "systemIds": [
+      "sys-6",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price or quantity variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-19",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "b0038c30",
+   "case": "ap-invoice",
+   "date": "2026-12-06",
+   "key": "workspace (Anthropic)",
+   "storedScore": 0.725,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoices mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-3",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log the invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Return invoice to vendor",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Validate the vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Raise ServiceNow request and hold invoice",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Park invoice and request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Park invoice and refer variance to buyer",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-13",
+     "name": "Investigate price or quantity variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-14",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request credit note or revised invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-16",
+     "name": "Email non-PO invoice to approvers",
+     "systemIds": [
+      "sys-2",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review invoice four-eyes",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice and attach PDF",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close the record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "55c05876",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8667,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoice mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-1",
+      "sys-6",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Check PO match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice and attach PDF",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "eb8286a4",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8583,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoice mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department heads Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Request goods receipt",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Resolve variances",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Check approval authority",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "a1ced6ea",
+   "case": "ap-invoice",
+   "date": "2026-12-18",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8889,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "ap.invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend purchase order",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note or revised invoice",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Return or forward invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Save approval evidence",
+     "systemIds": [
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-20",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-21",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-22",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "cbcdb25f",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8246,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "ap.invoices shared mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-7",
+     "name": "Department heads mapping Excel",
+     "kind": "other"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Raise request and hold invoice",
+     "systemIds": [
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice and request GR",
+     "systemIds": [
+      "sys-1",
+      "sys-2",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Perform three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Park invoice for variance",
+     "systemIds": [
+      "sys-1",
+      "sys-5",
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Investigate variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Amend PO",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-14",
+     "name": "Request credit note",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Email invoice to approvers",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-16",
+     "name": "Review and approve invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-17",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-18",
+     "name": "Review invoice before posting",
+     "systemIds": []
+    },
+    {
+     "id": "s-19",
+     "name": "Review high-value invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-5",
+      "sys-1"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "0b6c4dbc",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.8333,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "SAP S/4HANA",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-2",
+     "name": "AP invoices mailbox",
+     "kind": "email"
+    },
+    {
+     "id": "sys-3",
+     "name": "Office scanner",
+     "kind": "scanner"
+    },
+    {
+     "id": "sys-4",
+     "name": "SharePoint AP Invoices library",
+     "kind": "document_store"
+    },
+    {
+     "id": "sys-5",
+     "name": "AP tracker",
+     "kind": "spreadsheet"
+    },
+    {
+     "id": "sys-6",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Scan paper invoice",
+     "systemIds": [
+      "sys-2",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Log invoice",
+     "systemIds": [
+      "sys-4",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check mandatory fields",
+     "systemIds": []
+    },
+    {
+     "id": "s-4",
+     "name": "Validate vendor",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-5",
+     "name": "Request vendor master change",
+     "systemIds": [
+      "sys-1",
+      "sys-6"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Check for duplicates",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Enter PO invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Park invoice for GR",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Post goods receipt",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Confirm goods not received",
+     "systemIds": []
+    },
+    {
+     "id": "s-11",
+     "name": "Check three-way match",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Park variance invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-13",
+     "name": "Review price variance",
+     "systemIds": []
+    },
+    {
+     "id": "s-14",
+     "name": "Amend purchase order",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-15",
+     "name": "Request vendor correction",
+     "systemIds": []
+    },
+    {
+     "id": "s-16",
+     "name": "Request non-PO approval",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-17",
+     "name": "Approve non-PO invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-18",
+     "name": "Enter non-PO invoice",
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-19",
+     "name": "Review large invoice",
+     "systemIds": []
+    },
+    {
+     "id": "s-20",
+     "name": "Post invoice",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-21",
+     "name": "Close record",
+     "systemIds": [
+      "sys-1",
+      "sys-5"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "83c84c71",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.9444,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Workday HCM",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-3",
+     "name": "Microsoft Entra ID",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Payroll system",
+     "kind": "other"
+    },
+    {
+     "id": "sys-5",
+     "name": "Learning portal",
+     "kind": "portal"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive signed offer",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Create employee record",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Request laptop and accounts",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Move start date",
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Create accounts",
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Order access badge",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Schedule orientation meetings",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Set up pay",
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Assign mandatory training",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Welcome new starter",
+     "systemIds": []
+    },
+    {
+     "id": "s-11",
+     "name": "Contact new starter",
+     "systemIds": []
+    },
+    {
+     "id": "s-12",
+     "name": "Disable accounts",
+     "systemIds": []
+    }
+   ]
+  },
+  {
+   "run": "bb2dd8ee",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.9444,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Workday HCM",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-3",
+     "name": "Microsoft Entra ID",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Payroll system",
+     "kind": "other"
+    },
+    {
+     "id": "sys-5",
+     "name": "Learning portal",
+     "kind": "portal"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Check signed offer",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Create employee record",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Request laptop and accounts",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Move start date",
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Notify background check complete",
+     "systemIds": []
+    },
+    {
+     "id": "s-6",
+     "name": "Create accounts",
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Order access badge",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Schedule orientation",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Set up pay",
+     "systemIds": [
+      "sys-4",
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Assign mandatory training",
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Welcome new starter",
+     "systemIds": []
+    },
+    {
+     "id": "s-12",
+     "name": "Contact new starter",
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Disable accounts",
+     "systemIds": []
+    }
+   ]
+  },
+  {
+   "run": "eeb4b6c1",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.9444,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Salesforce Service Cloud",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "Returns portal",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-3",
+     "name": "Adyen",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-4",
+     "name": "Oracle NetSuite",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-5",
+     "name": "Refunds tracker",
+     "kind": "spreadsheet"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive refund request",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Pass request to seller",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check order and return window",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Ask store manager",
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Receive returned item",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Inspect item",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Approve refund",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Refund payment card",
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Issue store credit",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Record refund in ledger",
+     "systemIds": [
+      "sys-4",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Tell customer",
+     "systemIds": [
+      "sys-1"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "5d0c103c",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "storedScore": 0.9444,
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Salesforce Service Cloud",
+     "kind": "other"
+    },
+    {
+     "id": "sys-2",
+     "name": "Returns portal",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-3",
+     "name": "Adyen",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Oracle NetSuite",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-5",
+     "name": "Refunds tracker",
+     "kind": "spreadsheet"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive refund request",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Check order and return window",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Pass request to seller",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Ask store manager",
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Receive returned item",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Inspect item",
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Approve refund",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Refund payment card",
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Issue store credit",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Record refund in ledger",
+     "systemIds": [
+      "sys-4",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Tell customer",
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review refunds report",
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  }
+ ]
+}
