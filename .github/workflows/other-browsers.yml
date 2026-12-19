@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+# For a short run while a failure is looked into: the test files to run (empty runs them all).
+env:
+  ONLY: tests/e2e/discovery.spec.ts tests/e2e/discovery-plain.spec.ts tests/e2e/call-kept.spec.ts tests/e2e/journey.spec.ts tests/e2e/my-screens-a11y.spec.ts tests/e2e/discovery-a11y.spec.ts tests/e2e/scanned-pages.spec.ts tests/e2e/demo.spec.ts tests/e2e/reach.spec.ts
+
 jobs:
   part:
     name: ${{ matrix.browser }}, part ${{ matrix.part }} of 4
@@ -35,7 +39,14 @@ jobs:
       - name: Browser tests, this part
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: results/${{ matrix.browser }}-${{ matrix.part }}.json
-        run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.part }}/4 --reporter=list,json || true
+        run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.part }}/4 --reporter=list,json $ONLY || true
+      # What the page held when a test failed (Playwright's snapshot of it), so a failure can be read from the log.
+      - name: The page at each failure
+        if: always()
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | while read -r f; do
+            echo "::group::$f"; head -c 6000 "$f"; echo; echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
