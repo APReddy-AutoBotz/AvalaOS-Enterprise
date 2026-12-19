@@ -139,6 +139,6 @@ for (const how of ['mouse'] as ('mouse' | 'enter' | 'space' | 'event')[]) test(`
     if (how === 'space') { await skip.focus(); await page.keyboard.press('Space'); }
     if (how === 'event') await skip.dispatchEvent('click');
     await page.waitForTimeout(2000);
-    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.filter(x => x.startsWith('STATE'))) });
+    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.filter(x => x.startsWith('STATE') || x.startsWith('CHAIN'))) });
   }
 });
