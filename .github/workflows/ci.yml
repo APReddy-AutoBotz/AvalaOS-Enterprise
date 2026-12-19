@@ -57,6 +57,10 @@ jobs:
       - name: The test stand-in is not in the released build
         run: node scripts/check-no-stand-ins.mjs dist
 
+      # The fingerprinted files under assets/ are cached for a year; the page is not (domain/site/caching.ts).
+      - name: The built site's caching
+        run: node scripts/check-built-headers.ts dist
+
   # The browser tests run in four parts at once (16 December 2026): everything together took 27.6 minutes in one
   # job, past its limit of 20; in parts the whole of it ends in about 12. The last job, under the check's old name,
   # proves the parts ran the same tests as one run, each once, and writes one result to read (domain/site/e2eParts.ts).
