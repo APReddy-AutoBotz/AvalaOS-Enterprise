@@ -11,6 +11,9 @@
 import { scrubBreadcrumb, scrubEvent, type ReportBreadcrumb, type ReportEvent } from '../domain/site/errors.ts';
 import { POLICY_REPORTS_PER_PAGE, policyReport, type PolicyReport } from '../domain/site/cspReport.ts';
 import { EARLY_ERRORS, keepEarly } from '../domain/site/monitorLoad.ts';
+import { traceThisVisit, tracedUrl } from '../domain/site/tracing.ts';
+import type { PublicPage } from '../domain/site/pages.ts';
+import { hasSession } from './home/visits.ts';
 
 type SentryModule = typeof import('@sentry/react');
 let sentry: SentryModule | null = null;
@@ -23,8 +26,11 @@ const policySeen = new Set<string>();
 
 const sendPolicy = (S: SentryModule, r: PolicyReport) => S.captureMessage(r.message, { level: 'warning', tags: r.tags });
 
-/** Loads the SDK once, the first time something is to be sent, and sends what was kept. */
-function load(): Promise<void> {
+/**
+ * Loads the SDK once, the first time something is to be sent, and sends what was kept. With `trace`, the visit was
+ * drawn for measuring (domain/site/tracing.ts): the page's own load is measured and nothing after it.
+ */
+function load(trace = false): Promise<void> {
   if (!address) return Promise.resolve();
   if (!loading) loading = (async () => {
     try {
@@ -33,7 +39,19 @@ function load(): Promise<void> {
         dsn: address,
         environment: location.hostname === 'avalaos.com' ? 'production' : location.hostname.endsWith('.netlify.app') ? 'preview' : 'local',
         sendDefaultPii: false,
-        tracesSampleRate: 0,
+        // The draw is made before loading (traceThisVisit), so a drawn visit is measured whole and no other is.
+        tracesSampleRate: trace ? 1 : 0,
+        ...(trace ? {
+          integrations: [S.browserTracingIntegration({ instrumentNavigation: false, instrumentPageLoad: true })],
+          // No request of the page carries Sentry's trace headers to another site.
+          tracePropagationTargets: [],
+          beforeSendTransaction: (event: Parameters<NonNullable<Parameters<typeof S.init>[0]['beforeSendTransaction']>>[0]) => {
+            const e = scrubEvent(event as ReportEvent) as typeof event;
+            if (e.transaction) e.transaction = tracedUrl(`${location.origin}${e.transaction}`).slice(location.origin.length) || '/';
+            if (e.request?.url) e.request = { url: tracedUrl(e.request.url) };
+            return e;
+          },
+        } : {}),
         beforeSend: event => scrubEvent(event as ReportEvent) as typeof event,
         beforeBreadcrumb: crumb => scrubBreadcrumb(crumb as ReportBreadcrumb) as typeof crumb | null,
       });
@@ -59,6 +77,23 @@ export function startMonitoring(dsn: string | undefined = import.meta.env.VITE_S
   };
   window.addEventListener('error', e => kept(e.error ?? e.message));
   window.addEventListener('unhandledrejection', e => kept(e.reason));
+}
+
+/**
+ * On a public page: one visit in twenty, signed out, has its page load measured (domain/site/tracing.ts). A visit
+ * not drawn changes nothing: the SDK still loads only when there is an error to send.
+ */
+export function traceIfDrawn(page: PublicPage, draw = Math.random(), dsn: string | undefined = import.meta.env.VITE_SENTRY_DSN): boolean {
+  if (!dsn || typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+  const drawn = traceThisVisit({
+    hostname: location.hostname, page, signedIn: hasSession(),
+    privacySignal: nav.doNotTrack === '1' || nav.globalPrivacyControl === true, automated: nav.webdriver === true, draw,
+  });
+  if (!drawn) return false;
+  address ??= dsn;
+  void load(true);
+  return true;
 }
 
 /** An error the product caught (a screen that failed to draw). Kept until the SDK has loaded, which it starts. */
