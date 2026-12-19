@@ -123,11 +123,16 @@ const GROUPED: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'met
  * The conflicts paragraph. "Each disagreement once" (owner, night of 18 to 19 December 2026): the extraction check of
  * 18 December listed 17 conflicts on the made-up sample, against 7 to 13 in the 15 checks before, with the same
  * candidates, instructions and model, and every expected conflict found. The extra ones are the same disagreement listed
- * again. Assembly joins any left (joinSameDisagreements in assemble.ts).
+ * again. Assembly joins any left (joinSameDisagreements in assemble.ts). Ways in (walk of the twenty-fourth release,
+ * 19 December 2026, finding 2): an application's screens and its API not switched on were listed as a conflict, with the
+ * stored words "confirmed_absent" and "reported" shown; assembly leaves such a conflict out and puts the words in
+ * words (conflictWords.ts).
  */
 export const CONFLICTS_LINE = [
   'conflicts: where candidates give different values for the same thing (for example two different tolerances, or two different monthly volumes), add a conflict with a one-sentence summary that a person can read, naming both values. The candidate ids that disagree go in "members", never in the summary. Do not pick a winner.',
   'Each disagreement once: candidates from different sources that disagree about the same thing are one conflict, with all their ids in "members".',
+  'Different ways in of one application (for example its screens, and an API that is not switched on) are not a conflict: list one about a way in only when sources disagree about that same way in.',
+  'Say a way in\'s state in plain words ("can be used", "exists, not confirmed for use", "not available"), never a stored word such as confirmed_absent.',
 ].join(' ');
 
 /**

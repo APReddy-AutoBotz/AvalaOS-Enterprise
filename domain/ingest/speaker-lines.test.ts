@@ -8,7 +8,12 @@ import { parseFile } from './parsers/index.ts';
 import { parsePlainText, speakerTurns } from './parsers/text.ts';
 import { locatorLabel } from './segment.ts';
 
-const file = (name: string) => new Uint8Array(fs.readFileSync(new URL(`../../eval/walk-24/${name}`, import.meta.url)));
+// Named in full, so the list of files in use (scripts/in-use.mjs) sees them.
+const FILES: Record<string, URL> = {
+  'made-up-refunds-call.txt': new URL('../../eval/walk-24/made-up-refunds-call.txt', import.meta.url),
+  'made-up-refunds-sop.md': new URL('../../eval/walk-24/made-up-refunds-sop.md', import.meta.url),
+};
+const file = (name: string) => new Uint8Array(fs.readFileSync(FILES[name]!));
 const read = async (name: string) => {
   const r = await parseFile({ name, bytes: file(name), sourceId: 'call' });
   assert.equal(r.status, 'ok');
