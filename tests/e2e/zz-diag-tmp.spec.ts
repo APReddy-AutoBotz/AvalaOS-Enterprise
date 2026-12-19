@@ -84,7 +84,7 @@ test('diag: time to Processes after Create organization', async ({ page, browser
   log(browserName, 'ms to Processes', Date.now() - t0);
 });
 
-for (const how of ['mouse', 'enter', 'space', 'event'] as const) test(`diag: Skip by ${how}`, async ({ page, browserName }) => {
+for (const how of ['mouse'] as const) test(`diag: Skip by ${how}`, async ({ page, browserName }) => {
   test.setTimeout(120_000);
   {
     await page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, { extraction: [first] });
@@ -99,8 +99,10 @@ for (const how of ['mouse', 'enter', 'space', 'event'] as const) test(`diag: Ski
     await q.waitFor({ timeout: 20_000 });
     await page.evaluate(() => {
       const w = window as unknown as { __ev: string[] }; w.__ev = [];
-      for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click']) document.addEventListener(t, e => {
-        const el = e.target as HTMLElement; w.__ev.push(`${t}:${el.tagName.toLowerCase()}:${(el.textContent ?? '').trim().slice(0, 12)}:${document.activeElement?.tagName.toLowerCase()}`);
+      const skipAt = () => { const b = [...document.querySelectorAll('[data-testid="discovery-card"] button')].find(x => x.textContent?.trim() === 'Skip'); const r = b?.getBoundingClientRect(); return r ? `${Math.round(r.top)},${Math.round(r.left)},${Math.round(r.height)}` : 'gone'; };
+      for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click', 'scroll', 'resize']) document.addEventListener(t, e => {
+        const el = e.target as HTMLElement; const me = e as MouseEvent;
+        w.__ev.push(`${t}:${el.tagName?.toLowerCase?.() ?? 'doc'}:${(el.textContent ?? '').trim().slice(0, 12)}:${document.activeElement?.tagName.toLowerCase()}:y${Math.round(scrollY)}:skip${skipAt()}${'clientY' in me ? `:at${Math.round(me.clientY)}` : ''}:vh${innerHeight}`);
       }, true);
     });
     const skip = card.getByRole('button', { name: 'Skip' });
@@ -110,6 +112,6 @@ for (const how of ['mouse', 'enter', 'space', 'event'] as const) test(`diag: Ski
     if (how === 'space') { await skip.focus(); await page.keyboard.press('Space'); }
     if (how === 'event') await skip.dispatchEvent('click');
     await page.waitForTimeout(2000);
-    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.slice(0, 14)) });
+    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.slice(0, 20)) });
   }
 });
