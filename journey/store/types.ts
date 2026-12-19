@@ -2,6 +2,8 @@ import type { ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import type { HeldCounts } from '../../domain/ai/holdBack.ts';
 import type { AssessmentSettings, SettingsRecord } from '../../domain/assess/settings.ts';
 import type { DocumentSettings } from '../../domain/docs/branding.ts';
+import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
+import type { UseReport } from '../../domain/ai/useReport.ts';
 // Everything the journey screens read and write goes through this interface. The Supabase store is
 // the real one; the memory store backs browser tests and local runs without a backend.
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -260,7 +262,7 @@ export interface JourneyStore {
   listMembers(workspaceId: string): Promise<Member[]>;
   /** Everyone in a workspace with their role, and pending invitations (admins only). */
   listPeople(workspaceId: string): Promise<{ members: Person[]; invites: Invite[] }>;
-  /** Admins only. Someone with an account joins at once; otherwise the invitation waits for their sign-up. */
+  /** Admins only. Someone with a confirmed account joins at once; otherwise the invitation waits for their sign-up or their confirmation. */
   invitePerson(workspaceId: string, email: string, role: RoleChoice): Promise<{ state: 'member' | 'invited' }>;
   /** Admins only. The last admin cannot be demoted. */
   changePerson(workspaceId: string, userId: string, role: RoleChoice): Promise<void>;
@@ -288,15 +290,22 @@ export interface JourneyStore {
   /** This calendar month's AI use (UTC) and, from the server, the platform allowance. Members. */
   getAiUsage(workspaceId: string): Promise<AiUsage>;
   /**
+   * Admins only: the workspace's AI use from `fromMonth` ('YYYY-MM-01', at most 24 months back) to now, summed by month,
+   * person, task, key and model, and the readings of the sources by process (domain/ai/useReport.ts). Until the
+   * migration ai_use_report is applied, this month only, read as getAiUsage reads it (`thisMonthOnly`).
+   */
+  getAiUseReport(workspaceId: string, fromMonth: string): Promise<UseReport>;
+  /**
    * The allowance alone, without the month's usage rows (night of 10 to 11 December 2026, round 2): one call to the
    * server's existing `allowance` action, for the line before a reading. Null when the server could not say. Members.
    */
   getAiAllowance(workspaceId: string): Promise<AiUsage['allowance']>;
   /**
-   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383). The readings
-   * then leave a person's own sources out. Off where the database has no such setting yet. Members.
+   * Whether the workspace keeps a person's own words away from the AI (domain/ai/keepFromAi.ts; #383), and who last
+   * switched it and when (#417; the database records both). Readers ask for `on`: the readings then leave a person's
+   * own sources out. Off where the database has no such setting yet. Members.
    */
-  getKeepFromAi(workspaceId: string): Promise<boolean>;
+  getKeepFromAi(workspaceId: string): Promise<KeepSetting>;
   /** Admins only. Emails the invitation for an open invite (server function journey-invite); throws when email is not set up. */
   sendInviteEmail(workspaceId: string, email: string): Promise<void>;
   /** Admins only. Membership changes and approvals, newest first. */
@@ -323,6 +332,8 @@ export interface JourneyStore {
   getSettings(workspaceId: string): Promise<SettingsRecord>;
   /** Admins only. */
   saveSettings(workspaceId: string, settings: AssessmentSettings): Promise<void>;
+  /** Admins only: switches keeping a person's words away from the AI on or off. Returns the setting as the database recorded it. */
+  setKeepFromAi(workspaceId: string, on: boolean): Promise<KeepSetting>;
   /** How the workspace's documents look and are laid out; the defaults when none are set. */
   getDocumentSettings(workspaceId: string): Promise<DocumentSettings>;
   /** Admins only. */
@@ -364,10 +375,21 @@ export interface JourneyStore {
   /** A version's kept documents, refused when kept in a format this release cannot read. */
   getVersion(versionId: string): Promise<KeptVersion>;
   history(processId: string): Promise<{ revisions: RevisionRow[]; edits: EditRow[] }>;
+  /**
+   * The model as it was just before edit `seq` of a revision, rebuilt from the record: the revision's starting point
+   * and each earlier edit's patch, in order (`stateBefore`). Null when it cannot be rebuilt exactly. Put back from
+   * History (night plan 3 of 13 December 2026, kept open for the owner).
+   */
+  modelBefore(revisionId: string, seq: number): Promise<ProcessModel | null>;
 
   /** Sources of a process, oldest first, without their content. Archived ones are included and marked. */
   listSources(processId: string): Promise<SourceRow[]>;
   getSourceSegments(sourceId: string): Promise<IngestSegment[]>;
+  /**
+   * The text of every source of a process, by source id, each as `getSourceSegments` gives it, in a few requests
+   * (round 3 of 11 to 12 December 2026; the workspace download read one request per source).
+   */
+  listSourceSegments(processId: string): Promise<Record<string, IngestSegment[]>>;
   addSource(processId: string, source: NewSource): Promise<SourceRow>;
   archiveSource(sourceId: string): Promise<void>;
 
@@ -411,6 +433,18 @@ export interface JourneyStore {
 
   /** The process's requirements register (every requirement ever given an ID). */
   listRequirements(processId: string): Promise<StoredRequirement[]>;
+  /**
+   * What a board's cards show of requirements, for every process of a workspace, by process, each in the order
+   * `listRequirements` gives (round 3 of 11 to 12 December 2026; a board read every process's whole register).
+   */
+  listRequirementCodes(workspaceId: string): Promise<Record<string, RequirementCode[]>>;
+  /**
+   * What My work, Processes and the Portfolio need of every process of a workspace, in one read, by process id (block 2
+   * of 12 to 13 December 2026; #431's finding 1: six reads a process, and every model downloaded one at a time). Null
+   * when the database does not have the read yet (migration `process_list_facts`): the lists then read each process as
+   * before.
+   */
+  listProcessFacts(workspaceId: string): Promise<Map<string, ProcessListRead> | null>;
   /** Inserts or updates requirements by their ID; editors and admins only. Nothing is deleted. */
   saveRequirements(processId: string, rows: StoredRequirement[]): Promise<void>;
 
@@ -418,7 +452,8 @@ export interface JourneyStore {
   listDocumentEdits(processId: string): Promise<SectionEdit[]>;
   /** Saves an edit (one per section); editors and admins only. */
   /** `readAt`: when the section's edit was last written as the person read it (null: none); refused with `CHANGED_MEANWHILE` when it moved on. Returns the new stamp. */
-  saveDocumentEdit(processId: string, edit: SectionEdit, readAt?: ReadAt): Promise<string | void>;
+  /** `was`: the key the edit read is stored under, when that is not the one it is saved under now (domain/docs/editPlace.ts): the same row, renamed in the one write. */
+  saveDocumentEdit(processId: string, edit: SectionEdit, readAt?: ReadAt, was?: string): Promise<string | void>;
   /** Removes an edit, so the section shows the generated text again ("take update"). `readAt` as for a save. */
   removeDocumentEdit(processId: string, docType: SectionEdit['docType'], sectionKey: string, readAt?: ReadAt): Promise<void>;
 
@@ -451,7 +486,22 @@ export interface JourneyStore {
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;
-  updateWorkItem(id: string, edit: WorkItemEdit): Promise<WorkItem>;
+  /**
+   * A board's cards (block 3 of 12 to 13 December 2026): its items in `listWorkItems`'s order, each without its
+   * description and acceptance criteria ('' and []), which only an item's panel shows. Read in pages.
+   */
+  listBoardCards(projectId: string): Promise<WorkItem[]>;
+  /** One item whole, for its panel; null when it is gone or not visible. */
+  getWorkItem(itemId: string): Promise<WorkItem | null>;
+  /** A person's own items on the given boards, as `listWorkItems` gives them (round 3: My work read every item). */
+  listOwnWorkItems(projectIds: string[], userId: string): Promise<WorkItem[]>;
+  /**
+   * Writes the fields `edit` names. With `readAt`, the item's stamp as the page read it (the database keeps one on every
+   * item, `delivery_work_items_touch`), the write happens only while the stamp still matches: when someone changed the
+   * item first it is refused as CHANGED_MEANWHILE (409), and GONE when it was deleted (two people at once, review of the
+   * late evening of 12 December 2026). Without it, as before.
+   */
+  updateWorkItem(id: string, edit: WorkItemEdit, readAt?: string | null): Promise<WorkItem>;
   /** An item a person adds by hand (checked by validateNewItem); editors and admins. */
   createWorkItem(projectId: string, item: ReturnType<typeof validateNewItem>): Promise<WorkItem>;
   /** Deletes an item for good; the items directly under it stay, without a parent. Editors and admins. */
@@ -465,6 +515,11 @@ export interface JourneyStore {
   deleteComment(id: string): Promise<void>;
   /** What changed on an item and who changed it, written by the database (members read). */
   listItemHistory(workItemId: string): Promise<ItemEvent[]>;
+  /**
+   * Every board item's comments and history in a workspace, by item, each list as `listComments` and
+   * `listItemHistory` give it, in a few requests (round 3; the workspace download read two requests per item).
+   */
+  listWorkspaceActivity(workspaceId: string): Promise<WorkspaceActivity>;
   /** A board's sprints (domain/workitems/sprints.ts). Members read; editors and admins change them. */
   /** The workspace's applications list, by name. Members read; editors and admins write. */
   listApplications(workspaceId: string): Promise<Application[]>;
@@ -482,3 +537,33 @@ export interface JourneyStore {
   /** Adds the items of an import (planJiraImport) in one go, all or nothing, after the board's items. Editors and admins. */
   importWorkItems(projectId: string, items: PlannedItem[]): Promise<number>;
 }
+
+/**
+ * One process as the lists read it (`listProcessFacts`): what `listRevisions`, `getModel`, `listProposals`,
+ * `getAssessmentDecisions`, `getSourceLook`, `listSectionComments`, `listSources` and `history` give, cut to what the
+ * lists use.
+ */
+export interface ProcessListRead {
+  revisions: RevisionRow[];
+  /** The working draft's model, else the latest approved revision's; null with neither (My work and Processes). */
+  model: ProcessModel | null;
+  /** The latest revision's model, whatever its state (the Portfolio's); null with no revision. */
+  latestModel: ProcessModel | null;
+  /** The states of its work proposals, as `listProposals` gives them. */
+  proposalStates: Proposal['state'][];
+  decisions: Decisions;
+  look: StoredLook | null;
+  comments: SectionComment[];
+  /** Its sources' keys and when each was added, in that order (the Portfolio's effort). */
+  sources: { key: string; createdAt: string }[];
+  /**
+   * The model's history as the effort counts it (`effortOf`): the first start from a typical process, the first
+   * reading, and the first edit by a person, each the earliest of its kind (`firstEdits`).
+   */
+  firstEdits: { origin: string; summary: string; createdAt: string }[];
+}
+
+/** A requirement as a board's card shows it (`listRequirementCodes`). */
+export interface RequirementCode { code: string; statement: string; state: StoredRequirement['state'] }
+/** Every board item's comments and history in a workspace, by item id (`listWorkspaceActivity`). */
+export interface WorkspaceActivity { comments: Record<string, ItemComment[]>; history: Record<string, ItemEvent[]> }

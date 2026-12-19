@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { ProcessModel } from '../processModel/types.ts';
 import { closeQuestions, deferQuestion } from '../processModel/patch.ts';
 import { answeredHow, stampAnswered } from '../questions/answered.ts';
-import { callFacts, callSourceFacts, callSummary, callNotesTitle } from '../meeting/words.ts';
+import { callFacts, callSourceFacts, callSummary, callNotesTitle, callTitle } from '../meeting/words.ts';
 import { historyLine } from '../questions/answered.ts';
 import { DocBuilder } from './tree.ts';
 import { callBlocks, callsSection, CALLS_WORDS, type CallSourceRow } from './evidenceCalls.ts';
@@ -176,4 +176,70 @@ test('a question left with someone by a call is that call\'s; one with no "how" 
   assert.equal(callBlocks(before, [sources[1]!], [lineOf(T1, 0, 1)]).calls[0]!.left, null);
   // With two calls and nothing to tie it by time, it is not guessed.
   assert.equal(callBlocks(onCall, sources, [lineOf(T1, 0, 1)]).calls.find(c => c.key === 'ans-3')!.left, null);
+});
+
+// ------------------------------------------------- a call asked without notes (block 3 of 12 December 2026's second pass)
+
+test('a call asked without notes is listed from History\'s line: its answers from the meeting\'s transcript and what it left with someone are its own', () => {
+  const q = open(gold);
+  const AT = '2026-12-12T09:31:00.000Z';
+  const asked = callTitle('Asha Rao', { day: '12 December 2026', start: '09:00', end: '09:30' });
+  let m = stampAnswered(answeredHow(y => closeQuestions(y, { questionIds: [q[0]!], answer: 'Within two working days (from call-2: "within two working days")' }), 'call'), { by: 'u-asha', at: AT })(gold).model;
+  m = stampAnswered(answeredHow(y => deferQuestion(y, { questionIds: [q[1]!], owner: 'Meera' }), 'call'), { by: 'u-asha', at: AT })(m).model;
+  const line = callSummary('12 December 2026', { answers: 1, kept: 0, left: 1 }, { facts: callFacts(30, ['business']), asked, transcript: 'call-2' });
+  const history = [{ summary: `${line} · Answered from the meeting's transcript: ${gold.openQuestions.find(x => x.id === q[0])!.question}` }];
+  const rows: CallSourceRow[] = [{ key: 'call-2', title: 'Made-up meeting transcript', createdAt: AT, archived: false }];
+  const { calls, untied } = callBlocks(m, rows, history);
+  assert.equal(untied, 0);
+  assert.equal(calls.length, 1);
+  assert.deepEqual({ ...calls[0], line: null }, {
+    key: 'call-2', title: asked, archived: false, by: 'Asha Rao', day: '12 December 2026', start: '09:00', end: '09:30', minutes: 30,
+    line: null, facts: '30 minutes planned, with Process owner or SME', nothingRecorded: false, answered: 1, left: 1, askedOnly: true, transcript: 'call-2',
+  });
+  // The section: its block, its notes "None", and the line saying how such a call is listed.
+  const b = new DocBuilder();
+  callsSection(b, '8', '7', m, rows, history);
+  const text = JSON.stringify(b.sections);
+  assert.ok(text.includes(JSON.stringify(CALLS_WORDS.askedIntro).slice(1, -1)));
+  assert.ok(text.includes(CALLS_WORDS.askedNotes('call-2')));
+  assert.ok(!text.includes(CALLS_WORDS.none));
+});
+
+test('a call asked without notes beside a call with notes: each keeps its own, in the order they were held; a notes call names its transcript', () => {
+  const q = open(gold);
+  const AT1 = '2026-12-11T10:31:00.000Z', AT2 = '2026-12-12T09:31:00.000Z';
+  const notesTitle = callNotesTitle('Priya Nair', { day: '11 December 2026', start: '10:00', end: '10:30' });
+  const asked = callTitle('Asha Rao', { day: '12 December 2026', start: '09:00', end: '09:30' });
+  const stamp = (m: ProcessModel, id: string, answer: string, at: string) => stampAnswered(answeredHow(y => closeQuestions(y, { questionIds: [id], answer }), 'call'), { by: 'u', at })(m).model;
+  let m = stamp(gold, q[0]!, 'A (from ans-1: "a")', AT1);
+  m = stamp(m, q[1]!, 'B (from call-1: "b")', AT1);
+  m = stamp(m, q[2]!, 'C (from call-2: "c")', AT2);
+  const history = [
+    { summary: callSummary('12 December 2026', { answers: 1, kept: 0, left: 0 }, { asked, transcript: 'call-2' }) },
+    { summary: callSummary('11 December 2026', { answers: 2, kept: 0, left: 0 }, { notes: notesTitle, transcript: 'call-1' }) },
+  ];
+  const rows: CallSourceRow[] = [
+    { key: 'ans-1', title: notesTitle, createdAt: AT1, archived: false },
+    { key: 'call-1', title: 'Made-up transcript one', createdAt: AT1, archived: false },
+    { key: 'call-2', title: 'Made-up transcript two', createdAt: AT2, archived: true },
+  ];
+  const { calls } = callBlocks(m, rows, history);
+  assert.deepEqual(calls.map(c => [c.title, c.answered, c.transcript ?? null, Boolean(c.askedOnly), c.archived]), [
+    [notesTitle, 2, 'call-1', false, false],
+    [asked, 1, 'call-2', true, true],
+  ]);
+  const b = new DocBuilder();
+  callsSection(b, '8', '7', m, rows, history);
+  const text = JSON.stringify(b.sections);
+  assert.ok(text.includes('Meeting transcript'));
+  assert.ok(text.includes(`${CALLS_WORDS.askedNotes('call-2')}, archived`));
+});
+
+test('a call\'s History line from before this change reads and lists as it did', () => {
+  // No asked call: no new line, no new row; a transcript added after Save names no call of its own.
+  const b = new DocBuilder();
+  callsSection(b, '8', '7', model(), sources, [{ summary: callSummary('12 December 2026', { answers: 1, kept: 0, left: 0 }, { transcript: 'call-9' }) }]);
+  const text = JSON.stringify(b.sections);
+  assert.ok(!text.includes(JSON.stringify(CALLS_WORDS.askedIntro).slice(1, -1)));
+  assert.ok(!text.includes('Meeting transcript'));
 });

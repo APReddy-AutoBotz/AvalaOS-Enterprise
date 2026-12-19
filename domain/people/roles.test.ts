@@ -47,4 +47,6 @@ test('audit lines read as sentences', () => {
   assert.equal(describeAudit({ kind: 'invited', actor: 'Asha', subject: 'ravi@acme.com', detail: 'Developer' }), 'Asha invited ravi@acme.com as Developer');
   assert.equal(describeAudit({ kind: 'approved', actor: 'Asha', subject: 'Vendor Invoice Processing', detail: 'version 2' }), 'Asha approved Vendor Invoice Processing (version 2)');
   assert.equal(describeAudit({ kind: 'removed', actor: 'Asha', subject: 'Ravi', detail: '' }), 'Asha removed Ravi');
+  // The database records a cancelled invitation (people_and_roles, cancel_invite); the trail showed an empty line for it.
+  assert.equal(describeAudit({ kind: 'invite_cancelled', actor: 'Asha', subject: 'ravi@acme.com', detail: '' }), 'Asha cancelled the invitation to ravi@acme.com');
 });

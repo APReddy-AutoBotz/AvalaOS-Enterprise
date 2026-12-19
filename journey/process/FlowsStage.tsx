@@ -11,6 +11,8 @@ import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
 import { modelToBpmn, parseBpmn } from '../../domain/flowchart/bpmn.ts';
 import { modelToDrawio } from '../../domain/flowchart/drawioOut.ts';
+import { pictureFileName } from '../../domain/flowchart/picture.ts';
+import { mapPngBlob, mapSvgBlob } from './mapPicture.ts';
 import { modelToBpmnVertical } from '../../domain/flowchart/svg.ts';
 import { applyFlowPlan, lintFlow, planFlowEdits, type FlowPlan } from '../../domain/flowchart/edit.ts';
 import { useModelEditor } from './useModelEditor.ts';
@@ -27,6 +29,7 @@ import { readAcross, setVisitShape, visitShape, writeAcross } from './mapShape.t
 import { ChooserContext, chosenBy } from './widgets.tsx';
 import { withTeardownComment } from '../../domain/site/teardowns.ts';
 import { useTeardown } from '../teardown.tsx';
+import { FindStep, FoundOutline } from './FindStep.tsx';
 
 const BpmnCanvas = React.lazy(() => import('./BpmnCanvas.tsx'));
 type View = 'asis' | 'tobe' | 'edit';
@@ -84,6 +87,10 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
   const [visit, setVisit] = React.useState<MapShape | null>(() => (canEdit ? null : visitShape(processId)));
   const [across, setAcross] = React.useState(readAcross);
   const [shapeBusy, setShapeBusy] = React.useState(false);
+  // The step found on the map (FindStep), outlined on whichever map is shown.
+  const [found, setFound] = React.useState<string | null>(null);
+  const [pick, setPick] = React.useState(0);
+  const onFound = (id: string | null) => { setFound(id); if (id) setPick(n => n + 1); };
   const shape = React.useMemo(() => shapeInEffect(model, visit ? { map: { shape: visit, by: '', at: '' } } : decisions), [model, decisions, visit]);
   const runsAcross = shape.shape === 'simple' && across;
   const chooseShape = async (next: MapShape, over?: DecisionsRefusal) => {
@@ -158,6 +165,14 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
     <button key={id} role="tab" aria-selected={view === id} onClick={() => { setView(id); setNote(null); }} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', view === id ? 'bg-white text-[#002C4B] shadow-sm' : 'text-slate-600 hover:text-slate-900')}>{label}</button>
   );
   const pic = view === 'tobe' ? pictures.tobe : pictures.asis;
+  // The map in view as a picture (block 3 of the overnight plan of 13 December 2026, kept open for the owner): as drawn
+  // here, whole, under its own title, the title the picture already carries for screen readers.
+  const mapName = processWords(model).intended ? 'Intended process map' : view === 'tobe' ? 'To-Be map' : 'As-Is map';
+  const savePicture = async (ext: 'png' | 'svg') => {
+    setError(null);
+    const title = `${mapName} of ${model.meta.name}`;
+    try { save(ext === 'svg' ? mapSvgBlob(pic, title) : await mapPngBlob(pic, title), pictureFileName(model.meta.name, mapName, ext)); } catch (e) { setError(messageOf(e)); }
+  };
 
   return (
     <div className="space-y-4" data-testid="flows-stage">
@@ -173,6 +188,10 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
           {view !== 'edit' && !runsAcross && <button type="button" className="font-semibold text-[#002C4B] hover:underline" onClick={() => setFull(!full)} aria-pressed={full}>{full ? 'Fit to width' : 'Full size'}</button>}
           <Button variant="secondary" onClick={() => save(new Blob([downloadXml], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : 'As-Is'}.bpmn`)}>Download BPMN</Button>
           <Button variant="secondary" onClick={() => save(new Blob([drawioFile], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : future ? 'As-Is and To-Be' : 'As-Is'}.drawio`)}>Download draw.io</Button>
+          {view !== 'edit' && <>
+            <Button variant="secondary" onClick={() => void savePicture('png')} title="A picture of this map as shown, for slides and documents">Download PNG</Button>
+            <Button variant="secondary" onClick={() => void savePicture('svg')} title="A picture of this map as shown, that stays sharp at any size">Download SVG</Button>
+          </>}
         </div>
       </div>
       <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
@@ -197,7 +216,14 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         </div>
         <figure className="rounded-xl border border-slate-200 bg-white p-4" data-testid="flow-map" data-shape={shape.shape}>
           <figcaption className="mb-2 text-sm text-slate-600">{!future ? `How the work ${words.intended ? 'is meant to go' : 'flows today'}, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.` : words.intended ? 'The intended process: nothing of it is done today. Each step is coloured by how it would be done, from the assessment; change the flow itself under Edit the intended flow.' : view === 'tobe' ? 'Each step coloured by how it will be done, from the assessment. Change the flow itself on the As-Is map.' : `How the work flows today, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.`}</figcaption>
-          <div className={cx(runsAcross ? 'overflow-x-auto' : full ? 'max-h-[75vh] overflow-auto' : '[&_svg]:h-auto [&_svg]:max-w-full')} dangerouslySetInnerHTML={{ __html: pic.svg }} />
+          <FindStep model={model} picture={pic} found={found} onFound={onFound} />
+          <div className={cx('mt-2', runsAcross ? 'overflow-x-auto' : full ? 'max-h-[75vh] overflow-auto' : '[&_svg]:h-auto [&_svg]:max-w-full')}>
+            {/* The picture in a box of its own size, so the outline of a step found is placed in its proportions. */}
+            <div className="relative inline-block max-w-full align-top [&_svg]:block" style={runsAcross || full ? { maxWidth: 'none' } : undefined}>
+              <div dangerouslySetInnerHTML={{ __html: pic.svg }} />
+              <FoundOutline picture={pic} found={found} pick={pick} />
+            </div>
+          </div>
         </figure>
         </>
       ) : (

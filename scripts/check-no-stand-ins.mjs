@@ -10,6 +10,8 @@ if (!existsSync(dir)) { console.error(`No folder ${dir}: run the build first.`);
 const files = [];
 const walk = d => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : files.push(p); } };
 walk(dir);
+// The Sources stage's hook for slowing files down (many files at once, kept open): test build only too.
+MARKS.push('__avalaReadDelayMs');
 const built = files.filter(f => /\.(js|mjs|html)$/.test(f));
 if (!built.length) { console.error(`No built scripts in ${dir}: run the build first.`); process.exit(1); }
 const found = built.flatMap(f => { const text = readFileSync(f, 'utf8'); return MARKS.filter(m => text.includes(m)).map(m => `${f}: ${m}`); });

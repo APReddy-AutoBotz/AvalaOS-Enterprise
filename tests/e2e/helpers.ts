@@ -45,3 +45,15 @@ export async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
 }
+
+/**
+ * Approves version 1 on the process page. With conflicts still open the window names them and is confirmed
+ * (domain/docs/openConflicts.ts); with none, the first approval asks nothing.
+ */
+export async function approveFirst(page: Page) {
+  await page.getByTestId('approve').click();
+  const confirm = page.getByTestId('approve-dialog').getByTestId('approve-confirm');
+  const done = page.getByTestId('revision-status').filter({ hasText: /^Approved version 1/ });
+  await expect(confirm.or(done).first()).toBeVisible({ timeout: 30_000 });
+  if (await confirm.isVisible()) await confirm.click();
+}

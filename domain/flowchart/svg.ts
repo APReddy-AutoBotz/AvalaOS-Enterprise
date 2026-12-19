@@ -38,7 +38,16 @@ function wrap(text: string, width: number, maxLines: number): string[] {
   return lines;
 }
 
-export interface FlowPicture { svg: string; width: number; height: number; drawnFlows: number; steps: number }
+export interface FlowPicture {
+  svg: string; width: number; height: number; drawnFlows: number; steps: number;
+  /**
+   * Where each step's box lies on the picture, with the number the map gives it, for finding a step on screen
+   * (find.ts). Never written into the picture, so a kept document's map is unchanged.
+   */
+  places: StepPlace[];
+}
+/** A step's box on the picture, in the picture's own units, and its number on the map (0 when it has none). */
+export interface StepPlace { id: string; no: number; x: number; y: number; w: number; h: number }
 
 // Top-to-bottom layout: one column per role, steps in rows by their place in the flow. It fits a
 // portrait page and a normal screen width, however long the process is.
@@ -77,7 +86,15 @@ function ranks(graph: FlowGraph): { rank: Map<string, number>; back: Set<string>
  * person checks the result, and a legend. Without recorded flows, the steps are placed in their order
  * with no arrows, and the picture says the flow is not recorded. Roles with no step get no column.
  */
-export interface Route { id: string; points: [number, number][]; label: { x: number; y: number } | null }
+export interface Route {
+  id: string; points: [number, number][];
+  /**
+   * Where the path's label starts. `end`: the label ends there (it is drawn to its left), in at most `chars`
+   * characters a line and `lines` lines, the rest whole on hover: a path that skips rows labelled under its own turn,
+   * clear of the other path's label (third chat, block 2 of the review of 12 December 2026's second pass).
+   */
+  label: { x: number; y: number; end?: true; chars?: number; lines?: number } | null;
+}
 export interface VerticalLayout {
   graph: FlowGraph;
   laneIds: string[];
@@ -104,6 +121,8 @@ export interface LayoutOptions { shape?: MapShape; across?: boolean }
 // same layout is turned on its side: rows become columns, so the gap along the flow is wider, for the
 // labels on paths.
 const SIMPLE_TASK_H = 70, SIMPLE_ROW = 104, ACROSS_STEP = 230, ACROSS_CROSS = 104;
+/** About how wide a character of a path's label is (10 pixels, semi-bold). */
+const LABEL_CHAR = 6;
 
 /**
  * The layout shared by the maps and the BPMN editor: rows by the place in the flow and a route for
@@ -181,6 +200,24 @@ export function verticalLayout(model: ProcessModel, opts: LayoutOptions = {}): V
         const gc = (ca.c === cb.c ? cb.c : Math.min(ca.c, cb.c)) - crossHalf - 5;
         pts = [[ca.c, a1], [ca.c, am], [gc, am], [gc, a2 - 12], [cb.c, a2 - 12], [cb.c, a2]];
         label = across ? [gc - 5, am + 6] : [gc + 4, am + 12];
+        // Down the page, its label sits in the gutter and runs right. A label long enough to reach the drop from the
+        // same shape ran across it and across the other path's label ("Yes" under a decision): such a label now ends
+        // just left of the drop, under its own turn, wrapped to the room there and to the lines that fit before the
+        // next shape below; the rest is whole on hover. A shorter one stays where it was, so its map is unchanged.
+        const reaches = e.label && gc + 4 + Math.max(...wrap(e.label, 20, 3).map(l => l.length)) * LABEL_CHAR > ca.c - 4;
+        if (!across && reaches && e.label) {
+          const right = ca.c - 6, left = gc + 4;
+          const chars = Math.floor((right - left) / LABEL_CHAR);
+          const below = graph.nodes.filter(n => { const f = flowCentre(n), h = flowHalf(n); return f.a > ca.a && f.c + h.c > left && f.c - h.c < right; })
+            .map(n => flowCentre(n).a - flowHalf(n).a);
+          const first = am + 12, room = Math.min(a2 - 12, ...below) - 3;
+          const lines = Math.min(3, Math.floor((room - first) / 11) + 1);
+          if (chars >= 6 && lines >= 1) {
+            const [lx, ly] = place(right, first);
+            routes.push({ id: e.id, points: pts.map(([c, a]) => place(c, a)), label: { x: lx, y: ly, end: true, chars, lines } });
+            continue;
+          }
+        }
       } else {
         pts = ca.c === cb.c ? [[ca.c, a1], [cb.c, a2]] : [[ca.c, a1], [ca.c, am], [cb.c, am], [cb.c, a2]];
         // The label sits on the last leg, beside the shape it leads to, so two labels from one decision never meet.
@@ -262,6 +299,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
   const shift = simple && width > mapW ? Math.round((width - mapW) / 2) : 0;
 
   const out: string[] = [];
+  const places: StepPlace[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Segoe UI, Calibri, Arial, sans-serif" role="img" aria-label="${esc(opts.title ?? model.meta.name)}">`);
   out.push('<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>');
   out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
@@ -292,11 +330,24 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
     out.push(`<path d="${d}" fill="none" stroke="#334155" stroke-width="1.3"${dash} marker-end="url(#arrow)"/>`);
     // A path's label in full, on up to three lines (owner's process, 16 November 2026: one line cut 15 labels).
     if (e.label && r.label) {
-      const ll = wrap(e.label, 20, 3);
+      const ll = wrap(e.label, r.label.chars ?? 20, r.label.lines ?? 3);
       const ly = L.across ? r.label.y - (ll.length - 1) * 11 : r.label.y;
-      out.push(`<text x="${r.label.x}" y="${ly}" font-size="10" font-weight="600" fill="#334155"><title>${esc(e.label)}</title>${ll.map((l, i) => `<tspan x="${r.label!.x}" dy="${i ? 11 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
+      out.push(`<text x="${r.label.x}" y="${ly}"${r.label.end ? ' text-anchor="end"' : ''} font-size="10" font-weight="600" fill="#334155"><title>${esc(e.label)}</title>${ll.map((l, i) => `<tspan x="${r.label!.x}" dy="${i ? 11 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
     }
   }
+  // A label beside a circle or a diamond is kept clear of the next shape in its row (round 2 of 11 to 12 December
+  // 2026: on a big simple flow an end event's name ran into the step beside it); about 5.6 pixels a character.
+  const roomRight = (n: FlowNode, from: number) => {
+    const c = centre(n);
+    let room = Infinity;
+    for (const o of graph.nodes) {
+      if (o.id === n.id) continue;
+      const oc = centre(o), oh = half(o);
+      if (oc.x > c.x && Math.abs(oc.y - c.y) < oh.h + 22) room = Math.min(room, oc.x - oh.w - from - 4);
+    }
+    return room;
+  };
+  const charsBeside = (n: FlowNode, from: number, most: number) => Math.max(8, Math.min(most, Math.floor(roomRight(n, from) / 5.6)));
   // Shapes.
   for (const n of graph.nodes) {
     const c = centre(n);
@@ -304,7 +355,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
       out.push(`<circle cx="${c.x}" cy="${c.y}" r="${EVENT / 2}" fill="#ffffff" stroke="#0F172A" stroke-width="${n.kind === 'end' ? 3.5 : 1.5}"/>`);
       out.push(`<g><title>${esc(n.label)}</title>`);
       // Beside the circle; across the page, under it, where no flow runs.
-      wrap(n.label, 20, 2).forEach((l, i) => out.push(L.across
+      (L.across ? wrap(n.label, 20, 2) : charsBeside(n, c.x + EVENT / 2 + 6, 20) < 20 ? wrap(n.label, charsBeside(n, c.x + EVENT / 2 + 6, 20), 3) : wrap(n.label, 20, 2)).forEach((l, i) => out.push(L.across
         ? `<text x="${c.x}" y="${c.y + EVENT / 2 + 12 + i * 11}" text-anchor="middle" font-size="10" fill="#334155">${esc(l)}</text>`
         : `<text x="${c.x + EVENT / 2 + 6}" y="${c.y + 4 + i * 11}" font-size="10" fill="#334155">${esc(l)}</text>`));
       out.push('</g>');
@@ -314,7 +365,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
       out.push(n.gatewayType === 'parallel'
         ? `<path d="M${c.x - 9},${c.y} H${c.x + 9} M${c.x},${c.y - 9} V${c.y + 9}" stroke="#B45309" stroke-width="3"/>`
         : `<path d="M${c.x - 7},${c.y - 7} L${c.x + 7},${c.y + 7} M${c.x + 7},${c.y - 7} L${c.x - 7},${c.y + 7}" stroke="#B45309" stroke-width="3"/>`);
-      const gl = wrap(n.label, 18, 3);
+      const gl = wrap(n.label, L.across ? 18 : charsBeside(n, c.x + g + 6, 18), 3);
       out.push(`<g><title>${esc(n.label)}</title>`);
       // Beside the diamond; across the page, above and before it, clear of the ways out.
       gl.forEach((l, i) => out.push(L.across
@@ -341,6 +392,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
         out.push(`<g data-role="${role.handover ? 'handover' : 'same'}"><title>${esc(role.title)}</title><text x="${c.x}" y="${ry + 12}" text-anchor="middle" font-size="9" font-weight="${role.handover ? 700 : 400}" fill="${role.handover ? '#0F172A' : '#475569'}">${esc(wrap(role.name, 28, 1)[0] ?? '')}</text></g>`);
       }
       const no = order.findIndex(s => s.id === n.id) + 1;
+      places.push({ id: n.id, no, x: bx + shift, y: by, w: TASK_W, h: th });
       if (no) out.push(`<text x="${bx + 6}" y="${by + 12}" font-size="9" font-weight="700" fill="${st.stroke}">${no}</text>`);
       if (m?.check) out.push(`<circle cx="${bx + TASK_W - 8}" cy="${by + 8}" r="5" fill="#F59E0B" stroke="#ffffff"><title>A person checks the result</title></circle>`);
     }
@@ -367,7 +419,7 @@ export function flowPicture(model: ProcessModel, opts: { modes?: Map<string, Ste
     }
   }
   out.push('</svg>');
-  return { svg: out.join(''), width, height, drawnFlows: drawn, steps: model.steps.length };
+  return { svg: out.join(''), width, height, drawnFlows: drawn, steps: model.steps.length, places };
 }
 
 /** A read-only Mermaid text of the same map, for Markdown and wikis. A simple flow has no lanes; each step names its role. */

@@ -12,6 +12,8 @@ import { applicationNames, ownWordsEdits, ownWordsSource, sourceDate } from '../
 import { AnswerBox } from './AnswerFromNotes.tsx';
 import { openDiscovery } from './openDiscovery.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, keptVoiceProps, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 import { troubleWords } from '../../domain/site/trouble.ts';
 import { Button, ErrorNote, messageOf } from '../ui.tsx';
 
@@ -21,6 +23,8 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
   /** Whether to ask what the team has in mind: not when the process is documented as it is (domain/plan/purpose.ts). */
   asksInMind?: boolean }) {
   const voice = useVoice(store, workspaceId);
+  // The workspace keeps a person's words from the AI: the words are kept, never read (night of 11 to 12 December 2026).
+  const kept = useKeptOn(store, workspaceId) === true;
   const [doneToday, setDoneToday] = React.useState<DoneToday | ''>('');
   const [apps, setApps] = React.useState('');
   const [inMind, setInMind] = React.useState<InMind[]>([]);
@@ -51,7 +55,8 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
     <section className="rounded-xl border border-slate-200 bg-white p-5" aria-label="Start without documents" data-testid="own-words">
       <h3 className="text-sm font-semibold text-slate-900">No documents? Tell us in your own words</h3>
       {/* Discovery (package B): Ask Avala reads what is said and asks about it. Where the workspace has AI, not in the demo. */}
-      {store.aiAvailable && store.kind !== 'demo' && (
+      {store.aiAvailable && store.kind !== 'demo' && kept && <div className="mt-2"><KeptLine line={KEPT_LINES.startWithAsk} testId="kept-start-with-ask" /></div>}
+      {store.aiAvailable && store.kind !== 'demo' && !kept && (
         <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-200" data-testid="own-words-discovery">
           <p className="text-sm leading-6 text-amber-950">Or let Ask Avala ask you: it reads what you say and asks about it, one question at a time.</p>
           <Button variant="accent" onClick={() => openDiscovery(processId)}>Start with Ask Avala</Button>
@@ -59,7 +64,7 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
       )}
       <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
         Describe how the work goes, or how it should go, in a few minutes: who does what, in which applications, what can go wrong.
-        Your words are kept as the first source, and the steps are read from them like from any document.
+        {kept ? 'Your words are kept as the first source.' : 'Your words are kept as the first source, and the steps are read from them like from any document.'}
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700">Is the work done today?
@@ -83,14 +88,14 @@ export function StartInOwnWords({ store, processId, workspaceId, onSaved, asksIn
         </div>
       </fieldset>}
       <div className="mt-4">
-        <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7} sent={store.aiAvailable && store.kind !== 'demo'}
+        <AnswerBox label="In your own words" value={words} onChange={setWords} rows={7} sent={store.aiAvailable && store.kind !== 'demo' && !kept}
           placeholder="For example: Supplier invoices arrive by email. Someone in accounts payable checks them against the purchase order in SAP…"
-          {...voiceProps(voice, store, workspaceId)} />
+          {...keptVoiceProps(kept, voiceProps(voice, store, workspaceId))} />
       </div>
       <ErrorNote message={error} />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="accent" disabled={!ready || busy} onClick={save}>{busy ? 'Saving…' : 'Save as the first source'}</Button>
-        <span className="text-xs text-slate-500">{ready ? 'Then read the process from it below.' : 'A few sentences at least.'}</span>
+        <span className="text-xs text-slate-500">{!ready ? 'A few sentences at least.' : kept ? KEPT_LINES.ownWordsKept : 'Then read the process from it below.'}</span>
       </div>
     </section>
   );

@@ -11,6 +11,7 @@ import type { QOwner } from '../questions/triage.ts';
 import type { CallState } from './kept.ts';
 import type { Suggestion } from './panel.ts';
 import type { Review } from './review.ts';
+import { transcriptLines } from './transcript.ts';
 
 /** One suggestion as the panel showed it: the card's key stays on the device; the file names it by kind and number. */
 export interface Shown {
@@ -75,7 +76,11 @@ const kindOf = (key: string) => KIND[key.split(':')[0]!] ?? 'other';
 export interface CallMeasure {
   about: string;
   version: 1;
-  call: { plannedMinutes: number; minutes: number; people: Record<QOwner, number>; provider: string };
+  call: {
+    plannedMinutes: number; minutes: number; people: Record<QOwner, number>; provider: string;
+    /** Run "Ask only" (12 to 13 December 2026, block 1): no notes and no reading during the call, so it is counted apart. */
+    askOnly: boolean;
+  };
   notes: { count: number; spoken: number; characters: number };
   readings: { count: number; tokens: number; calls: number; perThirtyMinutes: { tokens: number; calls: number } | null };
   suggestions: {
@@ -113,6 +118,11 @@ export interface CallMeasure {
     notesChangedAfter: number;
     askedBefore: number; askedAfter: number;
   } | null;
+  /**
+   * The meeting's transcript, added after the call: its size, how many questions were read against it, in how many
+   * presses and requests, what that cost, and how many answers it gave. Null when none was added. Numbers only.
+   */
+  transcript: { passages: number; characters: number; questionsRead: number; readings: number; tokens: number; calls: number; answersFound: number } | null;
   notInThisFile: string;
 }
 
@@ -157,7 +167,7 @@ export function callMeasure(s: CallState, a: { review: Review; ticked: ReadonlyS
   return {
     about: MEASURE_WORDS.about,
     version: 1,
-    call: { plannedMinutes: s.minutes, minutes, people, provider: a.provider === undefined ? 'not known' : a.provider ?? 'platform' },
+    call: { plannedMinutes: s.minutes, minutes, people, provider: a.provider === undefined ? 'not known' : a.provider ?? 'platform', askOnly: Boolean(s.askOnly) },
     notes: { count: s.notes.length, spoken: s.notes.filter(n => n.spoken).length, characters: s.notes.reduce((t, n) => t + n.text.length, 0) },
     readings: {
       count: s.readings, tokens: s.use.tokens, calls: s.use.calls,
@@ -177,7 +187,20 @@ export function callMeasure(s: CallState, a: { review: Review; ticked: ReadonlyS
       saved: a.saved,
     },
     meetingOver: overOf(s, end),
+    transcript: transcriptOf(s),
     notInThisFile: MEASURE_WORDS.notInThisFile,
+  };
+}
+
+/** The transcript's numbers: never a word of it, nor its title or file name. */
+function transcriptOf(s: CallState): CallMeasure['transcript'] {
+  const t = s.transcript;
+  if (!t) return null;
+  const lines = transcriptLines(t);
+  const ids = new Set(lines.map(l => l.id));
+  return {
+    passages: lines.length, characters: lines.reduce((n, l) => n + l.text.length, 0), questionsRead: t.readKeys.length,
+    readings: t.readings, tokens: t.use.tokens, calls: t.use.calls, answersFound: s.found.filter(f => ids.has(f.noteId)).length,
   };
 }
 

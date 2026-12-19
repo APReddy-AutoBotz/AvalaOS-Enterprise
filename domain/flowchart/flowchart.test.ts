@@ -205,3 +205,45 @@ test('the gateway accepts an image only for image tasks', () => {
   assert.equal(validateRequest({ workspaceId: ws, task: 'readFlowchart', image: `data:image/png;base64,${'A'.repeat(10_000_001)}` }, TASKS).code, 'TOO_LARGE');
   assert.equal(validateRequest({ workspaceId: ws, task: 'participants', image: img }, TASKS).code, 'INVALID_REQUEST');
 });
+
+// Found by the third chat's read-back of the maps (#478, 12 December 2026): a decision drawn with draw.io's BPMN
+// gateway (its BPMN library's diamond) was read as a step. The file is made up: a refund with an exclusive gateway,
+// a parallel split and join, and the older BPMN gateway shape.
+test('draw.io\'s BPMN gateway is read as a decision, a parallel one as parallel, as the BPMN reader reads them', async () => {
+  const file = readFileSync(new URL('./fixtures/bpmn-gateways.drawio', import.meta.url), 'utf8');
+  const g = await parseDrawio(file);
+  const node = (id: string) => g.nodes.find(n => n.id === id)!;
+  assert.deepEqual([node('decide').kind, node('decide').gatewayType], ['gateway', 'exclusive']);
+  assert.deepEqual([node('split').kind, node('split').gatewayType], ['gateway', 'parallel']);
+  assert.deepEqual([node('join').kind, node('join').gatewayType], ['gateway', 'parallel']);
+  assert.deepEqual([node('older').kind, node('older').gatewayType], ['gateway', 'exclusive']);
+  for (const id of ['check', 'pay', 'tell', 'plain']) assert.deepEqual([node(id).kind, node(id).gatewayType], ['task', undefined], id);
+  assert.deepEqual([node('start').kind, node('end').kind], ['start', 'end']);
+  // The decision's passage says so, with its two ways out, as a rhombus's does.
+  const seg = graphToSegments(g, 'flow-1').find(s => s.locator?.shapeId === 'decide')!;
+  // Its "Yes" leads to the parallel split, which has no name of its own: "Decision" until 16 December 2026.
+  assert.equal(seg.text, 'Within 30 days?\nDecision.\nNext: Yes → Parallel paths; No → Made-up: refuse the refund.');
+  assert.equal(seg.kind, 'heading');
+  // A parallel gateway decides nothing, so its passage, and its name where another passage leads to it, do not say so
+  // (found on 13 December 2026, fixed on the 16th; rule 24). Only a split says that every way out is taken.
+  const said = (id: string, graph = g) => graphToSegments(graph, 'flow-1').find(s => s.locator?.shapeId === id)!.text;
+  for (const id of ['split', 'join']) assert.doesNotMatch(said(id), /Decision/, id);
+  assert.equal(said('split'), 'Parallel paths\nParallel paths. Every way out is taken, with no decision.\nNext: Made-up: pay the refund; Made-up: tell the customer.');
+  assert.equal(said('join'), 'Parallel paths\nParallel paths.\nNext: Done.');
+  // A plain rhombus keeps no gateway type, as before.
+  const rhombus = await parseDrawio(file.replace('shape=mxgraph.bpmn.gateway2;gwType=exclusive;', 'rhombus;'));
+  assert.deepEqual([rhombus.nodes.find(n => n.id === 'decide')!.kind, rhombus.nodes.find(n => n.id === 'decide')!.gatewayType], ['gateway', undefined]);
+});
+
+test('a parallel gateway in a BPMN file: its passage says the paths are parallel, its lane does not count it as a decision, and an exclusive one reads as before', () => {
+  const xml = `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p">
+    <laneSet><lane id="l1" name="Made-up stores clerk"><flowNodeRef>s</flowNodeRef><flowNodeRef>split</flowNodeRef><flowNodeRef>a</flowNodeRef><flowNodeRef>b</flowNodeRef><flowNodeRef>x</flowNodeRef></lane></laneSet>
+    <startEvent id="s" name="Goods arrive"/><parallelGateway id="split" name="Check both"/><task id="a" name="Count the boxes"/><task id="b" name="Read the delivery note"/><exclusiveGateway id="x" name="All there?"/>
+    <sequenceFlow id="f1" sourceRef="s" targetRef="split"/><sequenceFlow id="f2" sourceRef="split" targetRef="a"/><sequenceFlow id="f3" sourceRef="split" targetRef="b"/><sequenceFlow id="f4" sourceRef="a" targetRef="x"/>
+  </process></definitions>`;
+  const segs = graphToSegments(parseBpmn(xml), 'flow-1');
+  const text = (id: string) => segs.find(s => s.locator?.shapeId === id)!.text;
+  assert.equal(text('split'), 'Check both\nParallel paths in lane Made-up stores clerk. Every way out is taken, with no decision.\nNext: Count the boxes; Read the delivery note.');
+  assert.equal(text('x'), 'All there?\nDecision in lane Made-up stores clerk.');
+  assert.equal(text('l1'), 'Made-up stores clerk\nSwimlane with 3 tasks and decisions.');
+});
