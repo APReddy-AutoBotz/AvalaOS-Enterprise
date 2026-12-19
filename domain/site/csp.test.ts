@@ -12,7 +12,7 @@ test('the policy, enforced, as the live site and its previews are sent it', () =
   assert.equal(CSP_ENFORCED, true);
   assert.equal(CSP_HEADER, 'Content-Security-Policy');
   assert.equal(cspPolicy(SITES),
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
     + "connect-src 'self' https://example-project.supabase.co https://o12345.ingest.de.sentry.io https://gateway.umami.is; "
     + "worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
 });
@@ -27,9 +27,11 @@ test("the page may connect only to the site, the build's Supabase project, Sentr
   assert.equal(secureOrigin('https://example-project.supabase.co/rest/v1?x=1'), 'https://example-project.supabase.co');
 });
 
-test('scripts come only from the site: no inline script, no eval', () => {
-  assert.deepEqual(directive('script-src'), ["'self'"]);
-  assert.doesNotMatch(cspPolicy(SITES), /unsafe-eval|wasm-unsafe-eval|strict-dynamic|nonce-|sha256-/);
+test('scripts come only from the site: no inline script, no eval; WebAssembly may start, for the scan reader', () => {
+  // 'wasm-unsafe-eval' lets the scan reader's engine, a file of the site, start (kept open for the owner); it allows no
+  // JavaScript eval, which 'unsafe-eval' would.
+  assert.deepEqual(directive('script-src'), ["'self'", "'wasm-unsafe-eval'"]);
+  assert.doesNotMatch(cspPolicy(SITES).replace("'wasm-unsafe-eval'", ''), /unsafe-eval|strict-dynamic|nonce-|sha256-/);
   assert.deepEqual(directive('object-src'), ["'none'"]);
   assert.deepEqual(directive('frame-ancestors'), ["'none'"]);
 });

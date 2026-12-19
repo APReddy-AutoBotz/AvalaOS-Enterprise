@@ -72,7 +72,24 @@ test('the security page: the invitation\'s end, the access review, and settings 
   assert.ok(pageText(TRUST.privacy).includes('and changes to membership, roles and settings.'));
   const audit = await readFile(new URL('../../supabase/migrations/20261213020000_audit_complete.sql', import.meta.url), 'utf8');
   assert.match(audit, /create trigger workspace_settings_audit/, 'settings changes are written to the audit trail');
-  assert.equal(UPDATED.security, '18 December 2026');
+  assert.ok(Date.parse(UPDATED.security!) >= Date.parse('18 December 2026'), 'the security page is dated the twenty-third release or later');
+});
+
+// The twenty-fourth release's lines (the owner's words, approved 19 December 2026): two-step sign-in (#421) on the
+// security page after the sign-in line, and on the privacy page under account details; both pages dated that day.
+test('two-step sign-in: the security page\'s line after the sign-in line, the privacy page\'s under account details', async () => {
+  const { SETTINGS } = await import('../workspace/route.ts');
+  const access = TRUST.security.sections.find(s => s.id === 'access')!.body.flatMap(b => (typeof b === 'object' && b !== null && 'list' in b ? b.list : []) as string[]);
+  const signIn = access.findIndex(l => l.startsWith('You can sign in with an email and password'));
+  assert.equal(access[signIn + 1], 'You can also turn on two-step sign-in with an authenticator app, in Settings → You; from then on each sign-in asks for a code from the app.');
+  assert.ok(SETTINGS.some(s => s.id === 'you' && s.label === 'You'), 'Settings → You is the place the line names');
+  const privacy = TRUST.privacy.sections.flatMap(s => s.body.flatMap(b => (typeof b === 'object' && b !== null && 'list' in b ? b.list : []) as string[]));
+  const account = privacy.findIndex(l => l.startsWith('Account details:'));
+  assert.match(privacy[account], /your password if you set one/);
+  assert.equal(privacy[account + 1], 'If you turn on two-step sign-in, our sign-in provider keeps the secret your authenticator app uses, so it can check your codes.');
+  assert.equal(UPDATED.security, '19 December 2026');
+  assert.equal(UPDATED.privacy, '19 December 2026');
+  assert.equal(UPDATED.terms, '11 December 2026');
 });
 
 test('the privacy notice names every AI provider a workspace may connect, and says its requests go only there', () => {
