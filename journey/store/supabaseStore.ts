@@ -2,6 +2,7 @@ import { readSoFarOf } from '../../domain/extract/readSoFar.ts';
 import type { KeepSetting } from '../../domain/ai/keepSwitch.ts';
 import { HELD_LABEL, type HeldCounts } from '../../domain/ai/holdBack.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
+import { codeNeeded, levelOf } from '../../domain/site/twoStep.ts';
 import type { AuditEntry } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
 import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
@@ -22,6 +23,7 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { WorkItem } from '../../domain/workitems/board.ts';
+import { columnsOf } from '../../domain/workitems/columns.ts';
 import { asCard, CARD_PAGE } from '../../domain/workitems/cards.ts';
 
 const ITEM_COLUMNS = 'id, project_id, parent_id, item_type, title, description, acceptance_criteria, status, priority, owner_id, estimate_hours, start_date, due_date, process_id, step_ids, details, updated_at, sort_order, labels, sprint_id';
@@ -47,6 +49,7 @@ import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import { CHOOSE_ACCOUNT, enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
 import { resetFailure } from '../../domain/auth/reset.ts';
+import { weakPasswordWords } from '../../domain/auth/password.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
@@ -107,6 +110,9 @@ const changedMeanwhile = () => new StoreError(409, 'Someone else changed this fi
 /** A unique key taken meanwhile: someone else created the row first. */
 const takenMeanwhile = (e: { code?: string } | null) => e?.code === '23505';
 
+/** A column the database does not have yet: a migration not applied (Postgres 42703, or PostgREST's own word for it). */
+const noColumn = (error: { code?: string; message?: string }) => error.code === '42703' || /column .* does not exist/i.test(error.message ?? '');
+
 function fail(error: { message: string; code?: string; status?: number } | null, fallback = 500): never {
   const code = error?.code ?? '';
   const status = /^PT\d{3}$/.test(code) ? Number(code.slice(2)) : code === '42501' ? 403 : error?.status ?? fallback;
@@ -152,6 +158,18 @@ const versionFrom = (r: Record<string, any>): VersionRow => ({
   reason: r.reason ?? null, changes: { sections: r.changes?.sections ?? [], documents: r.changes?.documents ?? [], look: r.changes?.look ?? [] }, keptAt: r.kept_at ?? null, keptByName: r.kept_by_name ?? null,
 });
 const toMe = (u: { id: string; email?: string | null } | null | undefined): Me | null => (u ? { id: u.id, email: u.email ?? '' } : null);
+/**
+ * The signed-in person from a session, with whether two-step sign-in still asks for a code (domain/site/twoStep.ts):
+ * read from the session itself (its token's level and the user's factors), so it needs no call and can run inside
+ * Supabase's own change listener.
+ */
+const meFromSession = (session: { access_token?: string; user?: { id: string; email?: string | null; factors?: { status?: string; factor_type?: string }[] | null } | null } | null | undefined): Me | null => {
+  const me = toMe(session?.user);
+  if (!me) return null;
+  return codeNeeded({ level: levelOf(session?.access_token), factors: session?.user?.factors ?? [] }) ? { ...me, codeNeeded: true } : me;
+};
+/** Supabase's sign-in errors carry their own code (`mfa_verification_failed` and the like); kept for `codeTrouble`. */
+const authFail = (e: { message: string; status?: number; code?: string }): never => { throw new StoreError(e.status ?? 400, e.message, e.code); };
 
 /** The server's counts of what it held back (`journey-ai`'s `held`); anything else is no count. */
 function heldFrom(v: unknown): HeldCounts | undefined {
@@ -218,11 +236,47 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     kind: 'supabase',
     async currentUser() {
       const { data } = await db.auth.getSession();
-      return toMe(data.session?.user);
+      return meFromSession(data.session);
     },
     onAuthChange(listener) {
-      const { data } = db.auth.onAuthStateChange((_e, session) => listener(toMe(session?.user)));
+      const { data } = db.auth.onAuthStateChange((_e, session) => listener(meFromSession(session)));
       return () => data.subscription.unsubscribe();
+    },
+
+    // Two-step sign-in (domain/site/twoStep.ts): Supabase's authenticator-app factors. The key is returned once, to
+    // the page that shows it, and is never logged or kept here.
+    async listTwoStep() {
+      const { data, error } = await db.auth.mfa.listFactors();
+      if (error) authFail(error);
+      return (data?.totp ?? []).filter(f => f.status === 'verified').map(f => ({ id: f.id, createdAt: f.created_at, name: f.friendly_name ?? null }));
+    },
+    async startTwoStep() {
+      // A setup left unfinished earlier is dropped first, so unconfirmed factors never pile up.
+      const { data: list } = await db.auth.mfa.listFactors();
+      for (const f of (list?.all ?? []).filter(f => f.factor_type === 'totp' && f.status !== 'verified')) await db.auth.mfa.unenroll({ factorId: f.id });
+      const { data, error } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator app, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}` });
+      if (error) authFail(error);
+      return { factorId: data!.id, qrCode: data!.totp.qr_code, secret: data!.totp.secret };
+    },
+    async confirmTwoStep(factorId, code) {
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) authFail(error);
+    },
+    async cancelTwoStep(factorId) {
+      const { error } = await db.auth.mfa.unenroll({ factorId });
+      if (error) authFail(error);
+    },
+    async removeTwoStep(factorId, code) {
+      // Supabase removes a confirmed factor only from a session past the second step: the code first.
+      const checked = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (checked.error) authFail(checked.error);
+      const { error } = await db.auth.mfa.unenroll({ factorId });
+      if (error) authFail(error);
+      await db.auth.refreshSession();
+    },
+    async signInCode(factorId, code) {
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) authFail(error);
     },
     async signIn(email, password) {
       const { error } = await db.auth.signInWithPassword({ email, password });
@@ -230,7 +284,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async signUp(email, password) {
       const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/work` } });
-      if (error) fail({ message: /database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message, status: error.status ?? 400 });
+      if (error) fail({ message: weakPasswordWords(error) ?? (/database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message), status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
     async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
@@ -243,7 +297,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
-      if (error) fail({ message: error.message, status: error.status ?? 400 });
+      if (error) fail({ message: weakPasswordWords(error) ?? error.message, status: error.status ?? 400 });
     },
     async signInProviders() {
       try {
@@ -675,9 +729,22 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       return new Map(whole.flatMap((w): [string, ProcessListRead][] => (w.row ? [[w.id, processListFrom(w.row)]] : [])));
     },
     async listProjects(workspaceId) {
-      const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
+      // A board's own columns since migration board_columns; before it is applied, the boards are read as before,
+      // without them, and the board offers no Columns setting (journey/pages/BoardColumns.tsx).
+      const read = (cols: string) => db.from('delivery_projects').select(cols).eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
+      let { data, error } = await read('id, name, description, board_columns');
+      if (error && noColumn(error)) ({ data, error } = await read('id, name, description'));
       if (error) fail(error);
-      return (data ?? []) as any;
+      return ((data ?? []) as any[]).map(p => ({ id: p.id, name: p.name, description: p.description, ...('board_columns' in p ? { boardColumns: p.board_columns ? columnsOf(p.board_columns) : null } : {}) }));
+    },
+    async saveBoardColumns(projectId, columns) {
+      const { data, error } = await db.from('delivery_projects').update({ board_columns: columns }).eq('id', projectId).select('board_columns');
+      if (error && noColumn(error)) throw new StoreError(501, 'This database cannot keep a board\'s own columns yet.');
+      // The shape is checked on the page first (checkColumns); a refusal here is the database's CHECK, in words.
+      if (error?.code === '23514') throw new StoreError(400, 'These columns could not be saved: they are not a shape the board takes.');
+      if (error) fail(error);
+      if (!data?.length) throw new StoreError(403, 'Changing the columns needs the editor or admin role.');
+      return columnsOf(data[0]!.board_columns);
     },
     async createProject(workspaceId, name) {
       const { data, error } = await db.from('delivery_projects').insert({ workspace_id: workspaceId, name }).select('id, name, description').single();

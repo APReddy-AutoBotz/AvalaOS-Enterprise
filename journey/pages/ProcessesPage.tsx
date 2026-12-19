@@ -21,8 +21,10 @@ import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { remember } from '../workspaceChoice.ts';
 import { IF_YOURS_ENDED } from '../../domain/people/inviteEnds.ts';
 
-// One row of the list: the process, who is named on it, what is open, where it stands, when it changed.
-const ROW = 'md:grid md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,13rem)_minmax(0,14rem)_6.5rem] md:items-center md:gap-4';
+// One row of the list: the process, who is named on it, what is open, where it stands, when it changed. In columns from
+// 1,024 pixels, with the name at least 14rem wide: from 768 the other columns' 41.5rem left the name none (the release
+// walk of 19 December 2026, finding 1); below 1,024 a row is stacked, as on a phone.
+const ROW = 'lg:grid lg:grid-cols-[minmax(14rem,1fr)_8rem_minmax(0,13rem)_minmax(0,14rem)_6.5rem] lg:items-center lg:gap-4';
 /** Cards are the opening view up to this many processes; beyond it, the list. */
 const CARDS_UP_TO = 6;
 type View = 'cards' | 'list' | 'portfolio';
@@ -222,7 +224,7 @@ function ProcessList({ store, nav, workspace, eyebrow }: { store: JourneyStore; 
                           </span>
                           <span className="min-w-0 text-sm text-slate-700">{f && (openNow.length ? openNow.join(' · ') : <span className="text-slate-500">Nothing open</span>)}</span>
                           <span>{f && <Tag tone={STATUS_TONE[f.statusTone]} className="px-2 py-1 text-xs">{f.statusLabel}</Tag>}</span>
-                          <span className="text-xs text-slate-500 md:text-right" title={when(f?.changedAt ?? p.updatedAt)}>{ago(f?.changedAt ?? p.updatedAt)}</span>
+                          <span className="text-xs text-slate-500 lg:text-right" title={when(f?.changedAt ?? p.updatedAt)}>{ago(f?.changedAt ?? p.updatedAt)}</span>
                         </a>
                       </li>
                     );

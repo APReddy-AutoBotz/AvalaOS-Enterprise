@@ -22,6 +22,7 @@ import { OrganizationParts } from './OrganizationParts.tsx';
 import { WalkthroughRequests } from './WalkthroughRequests.tsx';
 import { YourName } from './YourName.tsx';
 import { HowYouSignIn } from './HowYouSignIn.tsx';
+import { TwoStepCard } from './TwoStepSignIn.tsx';
 import { WorkspaceContent } from './WorkspaceContent.tsx';
 
 // One mark per section, drawn in the current colour, so the menu can be scanned without reading it.
@@ -69,7 +70,7 @@ export function SettingsPage({ store, nav, workspace, section, base = '' }: { st
             : section === 'ai' ? <><AiProviderSettings store={store} workspace={workspace} /><KeepFromAiSwitch store={store} workspace={workspace} /><AiUsagePanel store={store} workspace={workspace} /><AiUseReport store={store} workspace={workspace} /><ProviderMeasures store={store} workspace={workspace} /></>
             : section === 'documents' ? <DocumentBranding store={store} workspace={workspace} />
             : section === 'requests' ? <WalkthroughRequests store={store} />
-            : section === 'you' ? <><YourName store={store} /><HowYouSignIn store={store} /></>
+            : section === 'you' ? <><YourName store={store} /><TwoStepCard store={store} /><HowYouSignIn store={store} /></>
             : section === 'content' ? <WorkspaceContent store={store} workspace={workspace} />
             : <OrganizationParts store={store} workspace={workspace} />}
         </div>

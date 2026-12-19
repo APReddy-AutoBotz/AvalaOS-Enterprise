@@ -48,7 +48,7 @@ import type { Member } from '../store/types.ts';
 import { deriveRequirements } from '../../domain/requirements/derive.ts';
 import { reconcile, type StoredRequirement } from '../../domain/requirements/register.ts';
 import { RequirementsPanel } from './RequirementsPanel.tsx';
-import { applyEdits, EditError, editsOn, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
+import { applyEdits, EditError, editsOn, htmlToShow, makeEdit, savesNothing, type SectionEdit, type SectionStatus } from '../../domain/docs/edits.ts';
 import { changedSections, type SectionChange } from '../../domain/docs/changes.ts';
 import { shapeInEffect } from '../../domain/flowchart/shape.ts';
 import { viewDecisions } from './mapShape.ts';
@@ -107,7 +107,7 @@ function CellView({ c }: { c: Cell; key?: React.Key }) {
 function BlockView({ b }: { b: Block; key?: React.Key }) {
   switch (b.kind) {
     case 'paragraph': return <p className="text-sm leading-7 text-slate-800">{b.text}</p>;
-    case 'rich': return <div data-testid="edited-text" className="text-sm leading-7 text-slate-800 [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: b.html }} />;
+    case 'rich': return <div data-testid="edited-text" className="text-sm leading-7 text-slate-800 [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: htmlToShow(b.html) }} />;
     case 'figure': return <FigureView b={b} />;
     case 'list': return <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-slate-800">{b.items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
     // A warning says so in words as in Word, not by its colour alone (domain/docs/words.ts).
@@ -452,7 +452,7 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
         <SaveConflict theirsLabel={conflict.theirs ? THEIRS_WORDS.section : THEIRS_WORDS.removedSection} busy={editBusy}
           onSaveMine={() => (conflict.removing ? void takeUpdate(conflict.sectionKey, conflict.theirs) : void saveEdit(conflict.sectionKey, conflict.html!, conflict.hash!, conflict.theirs))}
           onTakeTheirs={() => { setConflict(null); setEditing(null); }}>
-          {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: conflict.theirs.html }} />}
+          {conflict.theirs && <div className="leading-7 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: htmlToShow(conflict.theirs.html) }} />}
         </SaveConflict>
       )}
       {toAnswer && (toAnswer.now.length + toAnswer.found.length + toAnswer.wait.length > 0 || toAnswer.counts.alreadyKnown > 0) && (

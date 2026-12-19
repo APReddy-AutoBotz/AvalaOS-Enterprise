@@ -48,6 +48,31 @@ export const LICENCES_ALLOWED: Record<string, string> = {
   'OFL-1.1': 'Fonts only: keep the licence with the fonts; the fonts are not sold on their own.',
 };
 
+/**
+ * Licences whose whole text goes with the code, and where it is kept in this repository (18 December 2026). The
+ * Apache License 2.0 asks that whoever receives the work gets a copy of it (section 4(a)); the file is the text as
+ * the Apache Software Foundation publishes it, byte for byte the file #517 keeps at the same path, whose terms are
+ * word for word those pdfjs-dist and htm publish.
+ */
+export const LICENCE_TEXTS: Record<string, string> = {
+  'Apache-2.0': 'LICENSES/Apache-2.0.txt',
+};
+
+/**
+ * Each Apache 2.0 package the site ships, with its copyright as the package states it and whether it has a NOTICE
+ * file (the licence asks that one be kept). The test fails on an Apache 2.0 package not here, so its copyright and
+ * NOTICE are read before it is taken.
+ */
+export const APACHE_PACKAGES: Record<string, { copyright: string; notice: boolean }> = {
+  'htm': { copyright: 'Copyright 2018 Google Inc. (its LICENSE file)', notice: false },
+  'pdfjs-dist': { copyright: 'Copyright 2024 Mozilla Foundation (the header of its files)', notice: false },
+  // #517's (scanned pages read on the device), read 19 December 2026 from each package as installed.
+  'idb-keyval': { copyright: 'Copyright 2016, Jake Archibald (its LICENCE file)', notice: false },
+  'tesseract.js': { copyright: 'None stated: its LICENSE leaves the appendix\'s "Copyright {yyyy} {name of copyright owner}" unfilled', notice: false },
+  'tesseract.js-core': { copyright: 'None stated: its LICENSE leaves the appendix\'s "Copyright {yyyy} {name of copyright owner}" unfilled; its package names antimatter15 as author', notice: false },
+  'wasm-feature-detect': { copyright: 'Copyright 2017 Google Inc. (its LICENSE file)', notice: false },
+};
+
 /** Packages whose licence is not a standard name, each allowed by name with what its licence asks. */
 export const LICENCES_BY_PACKAGE: Record<string, { licence: string; asks: string }> = {
   'bpmn-js': {
@@ -56,24 +81,15 @@ export const LICENCES_BY_PACKAGE: Record<string, { licence: string; asks: string
   },
 };
 
-/** #517 (scanned pages read on the device), kept open: the packages it adds if the owner takes it, from its own
- * package-lock.json at 9ebd886. Removed from here when it is merged, as its packages are then in the list itself. */
-export const IF_TAKEN_517: { name: string; version: string; licence: string; note?: string }[] = [
-  { name: 'tesseract.js', version: '7.0.0', licence: 'Apache-2.0' },
-  { name: 'tesseract.js-core', version: '7.0.0', licence: 'Apache-2.0' },
-  { name: '@tesseract.js-data/eng', version: '1.0.0', licence: 'MIT', note: 'The English data itself is the Tesseract project\'s trained data; its own licence to be read in the package before it is taken.' },
-  { name: 'bmp-js', version: '0.1.0', licence: 'MIT' },
-  { name: 'idb-keyval', version: '6.3.0', licence: 'Apache-2.0' },
-  { name: 'is-url', version: '1.2.4', licence: 'MIT' },
-  { name: 'node-fetch', version: '2.7.0', licence: 'MIT' },
-  { name: 'opencollective-postinstall', version: '2.0.3', licence: 'MIT' },
-  { name: 'regenerator-runtime', version: '0.13.11', licence: 'MIT' },
-  { name: 'tr46', version: '0.0.3', licence: 'MIT' },
-  { name: 'wasm-feature-detect', version: '1.10.1', licence: 'Apache-2.0' },
-  { name: 'webidl-conversions', version: '3.0.1', licence: 'BSD-2-Clause' },
-  { name: 'whatwg-url', version: '5.0.0', licence: 'MIT' },
-  { name: 'zlibjs', version: '0.3.1', licence: 'MIT' },
-];
+/**
+ * A note for one package's row, where what it ships is under another licence than the package names. The licence
+ * texts linked here are kept in LICENSES/, word for word.
+ */
+export const NOTES_BY_PACKAGE: Record<string, string> = {
+  // #517: the package names MIT, which covers its packaging. The English model it holds is the Tesseract project's
+  // (tesseract-ocr/tessdata_best, integer version), whose repositories say all their data is under Apache 2.0.
+  '@tesseract.js-data/eng': 'The English data in it (eng.traineddata, read for scanned pages) is the Tesseract project\'s, from tesseract-ocr/tessdata_best in its integer version, under Apache-2.0, not MIT; it is served unchanged. The licence text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).',
+};
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
 
@@ -132,6 +148,25 @@ export function licenceProblems(list: { name: string; version: string; licence: 
 const shownLicence = (p: { name: string; licence: string }) => LICENCES_BY_PACKAGE[p.name]?.licence ?? (p.licence || 'not stated');
 const cell = (s: string) => s.replace(/\|/g, '\\|');
 
+/** The Apache 2.0 packages shipped, with their copyright and NOTICE, and where the licence's text is; none: nothing. */
+function apacheSection(list: Shipped[]): string[] {
+  const apache = list.filter(p => p.licence === 'Apache-2.0');
+  if (!apache.length) return [];
+  const notices = apache.filter(p => APACHE_PACKAGES[p.name]?.notice);
+  return [
+    '## The packages under the Apache License 2.0',
+    '',
+    `Each is used under the Apache License, Version 2.0. Its whole text: [${LICENCE_TEXTS['Apache-2.0']}](${LICENCE_TEXTS['Apache-2.0']}). ${
+      notices.length ? `A NOTICE file comes with ${notices.map(p => p.name).join(', ')}, and is kept with it.` : (apache.length === 1 ? 'It has no NOTICE file.' : 'None has a NOTICE file.')
+    } No file of ${apache.length === 1 ? 'it' : 'theirs'} is changed: the build only bundles and minifies ${apache.length === 1 ? 'it' : 'them'} as published.`,
+    '',
+    '| Package | Version | Copyright |',
+    '| --- | --- | --- |',
+    ...apache.map(p => `| ${cell(p.name)} | ${p.version} | ${cell(APACHE_PACKAGES[p.name]?.copyright ?? 'not read yet')} |`),
+    '',
+  ];
+}
+
 /** THIRD-PARTY-NOTICES.md, as the lock file gives it. */
 export function noticesMarkdown(list: Shipped[]): string {
   const counts = new Map<string, number>();
@@ -157,6 +192,7 @@ export function noticesMarkdown(list: Shipped[]): string {
       p.oneMachine ? 'A native build for one kind of machine, used by pdf.js under Node only; never part of a web page.' : '',
       p.typesOnly ? 'Type descriptions only: no code, never part of a web page.' : '',
       LICENCES_BY_PACKAGE[p.name]?.asks ?? '',
+      NOTES_BY_PACKAGE[p.name] ?? '',
     ].filter(Boolean).join(' ')} |`),
     '',
     '## The licences allowed',
@@ -165,17 +201,10 @@ export function noticesMarkdown(list: Shipped[]): string {
     '',
     '| Licence | What it asks |',
     '| --- | --- |',
-    ...Object.entries(LICENCES_ALLOWED).map(([l, asks]) => `| ${l} | ${cell(asks)} |`),
+    ...Object.entries(LICENCES_ALLOWED).map(([l, asks]) => `| ${l} | ${cell(asks)}${LICENCE_TEXTS[l] ? ` The whole text: [${LICENCE_TEXTS[l]}](${LICENCE_TEXTS[l]}).` : ''} |`),
     ...Object.entries(LICENCES_BY_PACKAGE).map(([name, v]) => `| ${v.licence} (${name} only) | ${cell(v.asks)} |`),
     '',
-    '## If the owner takes #517 (scanned pages read on the device)',
-    '',
-    'Not part of the site today. These would join the list above, each on the list allowed:',
-    '',
-    '| Package | Version | Licence | Note |',
-    '| --- | --- | --- | --- |',
-    ...IF_TAKEN_517.map(p => `| ${cell(p.name)} | ${p.version} | ${p.licence} | ${cell(p.note ?? '')} |`),
-    '',
+    ...apacheSection(list),
   ];
   return lines.join('\n');
 }

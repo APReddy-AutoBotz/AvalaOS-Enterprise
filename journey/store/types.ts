@@ -20,6 +20,7 @@ import type { SectionComment } from '../../domain/docs/review.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { Project, validateNewItem, WorkItem, WorkItemEdit } from '../../domain/workitems/board.ts';
+import type { BoardColumn } from '../../domain/workitems/columns.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint, validateSprint } from '../../domain/workitems/sprints.ts';
 import type { PlannedItem } from '../../domain/workitems/jiraImport.ts';
@@ -35,7 +36,18 @@ import type { Fingerprints, KeptDocuments, KeptInputs, KeptLook } from '../../do
 import type { VersionChanges, WorkspaceChange } from '../../domain/docs/versions.ts';
 import type { ReadAt } from '../../domain/docs/readStamp.ts';
 
-export interface Me { id: string; email: string }
+export interface Me {
+  id: string; email: string;
+  /**
+   * Two-step sign-in (domain/site/twoStep.ts): true while this session has a confirmed authenticator app and has not
+   * yet given its code. The app then shows the code step and nothing of the product.
+   */
+  codeNeeded?: boolean;
+}
+/** A confirmed authenticator app on the signed-in person's account. Never its key. */
+export interface TwoStepFactor { id: string; createdAt: string; name: string | null }
+/** What setting up an authenticator app shows once: the QR picture (a data URL) and the key to type. Kept in the page only. */
+export interface TwoStepSetup { factorId: string; qrCode: string; secret: string }
 /** A workspace's own AI provider. The key is never here: only its last four characters. */
 export interface WorkspaceAi {
   provider: AiProvider; model: string; endpoint: string | null; keyHint: string;
@@ -256,6 +268,18 @@ export interface JourneyStore {
    */
   moveToCompanySignIn(workspaceId: string, userId: string): Promise<{ moved: number; left: number }>;
   signOut(): Promise<void>;
+  /** Two-step sign-in: the signed-in person's confirmed authenticator apps. */
+  listTwoStep(): Promise<TwoStepFactor[]>;
+  /** Starts setting up an authenticator app: a new, unconfirmed factor with its QR picture and key, shown once. */
+  startTwoStep(): Promise<TwoStepSetup>;
+  /** Confirms a factor being set up with a code from the app; the session then counts as past the second step. */
+  confirmTwoStep(factorId: string, code: string): Promise<void>;
+  /** Drops a factor whose setup was not finished (Cancel). Nothing else. */
+  cancelTwoStep(factorId: string): Promise<void>;
+  /** Removes a confirmed factor; needs a current code from it, as Supabase does. */
+  removeTwoStep(factorId: string, code: string): Promise<void>;
+  /** At sign-in, when `Me.codeNeeded`: checks a code from one of the person's apps. */
+  signInCode(factorId: string, code: string): Promise<void>;
   /** Emails a link to choose a new password, if an account uses the address (never says whether one does). */
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in person (after following the emailed link). */
@@ -484,9 +508,17 @@ export interface JourneyStore {
   /** `readAt`, for a person's save: each named row's stamp as read (null: not stored); nothing is saved when one moved on (`CHANGED_MEANWHILE`). Returns the new stamps. */
   saveProposals(processId: string, rows: Proposal[], readAt?: Record<string, string | null>): Promise<Record<string, string> | void>;
 
-  /** Delivery board projects of the workspace. */
+  /**
+   * Delivery board projects of the workspace, each with its own columns (`boardColumns`: null for the eight). Where the
+   * database cannot keep a board's own columns yet (migration board_columns not applied), `boardColumns` is left out.
+   */
   listProjects(workspaceId: string): Promise<Project[]>;
   createProject(workspaceId: string, name: string): Promise<Project>;
+  /**
+   * Sets a board's own columns (domain/workitems/columns.ts, as `checkColumns` checks them with the board's columns
+   * before and its items' statuses): none removed, none retired while it holds work. Editors and admins. Returns them as saved.
+   */
+  saveBoardColumns(projectId: string, columns: BoardColumn[]): Promise<BoardColumn[]>;
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;

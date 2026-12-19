@@ -101,9 +101,17 @@ test('an address for a teardown the demo does not hold says so, with a way to th
   await expect(page.getByRole('link', { name: 'the demo' })).toHaveAttribute('href', '/demo');
 });
 
-test('on the live site an unknown teardown address gets the homepage back, with status 200: the page still says it is not in the demo', async ({ page }) => {
-  // netlify.toml sends every unknown address to index.html with status 200, so the request for the file
-  // comes back as the homepage's HTML (review of #219, 21 November 2026).
+test('on the live site a missing teardown file gets a page of HTML back: the page still says it is not in the demo', async ({ page }) => {
+  // Since netlify.toml answers an unknown address with the not-found page and status 404 (domain/site/appPaths.ts),
+  // the request for a missing file gets that page; before it, the homepage's HTML with status 200 (review of #219,
+  // 21 November 2026), which a preview or an old tab may still meet. Both are read as "not in the demo".
+  const notFound = await (await page.request.get('/404.html')).text();
+  expect(notFound).toContain('This page does not exist');
+  await page.route('**/demo-data/teardowns/not-here.json', r => r.fulfill({ status: 404, contentType: 'text/html', body: notFound }));
+  await page.goto('/demo/teardowns/not-here');
+  await expect(page.getByRole('heading', { name: 'This teardown is not in the demo' })).toBeVisible();
+  await expect(page.getByText('The demo did not load')).toHaveCount(0);
+  await page.unroute('**/demo-data/teardowns/not-here.json');
   const home = await (await page.request.get('/')).text();
   expect(home).toContain('<div id="root">');
   await page.route('**/demo-data/teardowns/not-here.json', r => r.fulfill({ status: 200, contentType: 'text/html', body: home }));

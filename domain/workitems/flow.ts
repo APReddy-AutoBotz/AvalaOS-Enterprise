@@ -5,9 +5,14 @@
 // inside the history. An item or a day the history cannot tell is left out and counted, never guessed.
 import type { ItemEvent } from './collab.ts';
 import type { WorkItem, WorkStatus } from './board.ts';
+import { DEFAULT_COLUMNS, isDone, isWorking, type BoardColumn } from './columns.ts';
 import type { Sprint } from './sprints.ts';
 
-/** Statuses that mean the work has started and is not finished. Blocked and On hold do not start it. */
+/**
+ * Statuses that mean the work has started and is not finished, on the eight. Blocked and On hold do not start it. On a
+ * board with its own columns the kinds decide (columns.ts): every measure here takes the board's columns, and reads
+ * an old status by today's kind of its column, which is never removed, only retired.
+ */
 export const WORKING: readonly WorkStatus[] = ['in_progress', 'in_review', 'testing', 'ready_for_release'];
 /** The most days a burndown draws; a longer sprint says so instead. */
 export const BURNDOWN_MAX_DAYS = 92;
@@ -47,14 +52,14 @@ export type CycleTime =
  * Only for an item that is done now. The start is unknown when the history shows no move into work before the
  * finish (it went straight to Done), or shows the work already under way at its first recorded change.
  */
-export function cycleTime(flow: ItemFlow): CycleTime {
-  if (flow.item.status !== 'done') return { kind: 'open' };
+export function cycleTime(flow: ItemFlow, cols: readonly BoardColumn[] = DEFAULT_COLUMNS): CycleTime {
+  if (!isDone(cols, flow.item.status)) return { kind: 'open' };
   if (!flow.events) return { kind: 'unknown', why: 'not_read' };
   const changes = flow.events.filter(e => e.kind === 'changed' && e.field === 'status').sort(byTime);
   const last = changes[changes.length - 1];
-  if (!last || last.newValue !== 'done') return { kind: 'unknown', why: changes.length ? 'no_finish' : 'no_start' };
-  if (WORKING.includes(changes[0].oldValue as WorkStatus)) return { kind: 'unknown', why: 'no_start' };
-  const start = changes.find(e => WORKING.includes(e.newValue as WorkStatus));
+  if (!last || !isDone(cols, last.newValue ?? '')) return { kind: 'unknown', why: changes.length ? 'no_finish' : 'no_start' };
+  if (isWorking(cols, changes[0].oldValue ?? '')) return { kind: 'unknown', why: 'no_start' };
+  const start = changes.find(e => isWorking(cols, e.newValue ?? ''));
   if (!start || start.createdAt > last.createdAt) return { kind: 'unknown', why: 'no_start' };
   const days = (Date.parse(last.createdAt) - Date.parse(start.createdAt)) / DAY_MS;
   return { kind: 'done', days, started: start.createdAt, finished: last.createdAt };
@@ -70,8 +75,8 @@ export interface CycleSummary {
 }
 
 /** The cycle time of the work finished in a sprint: the items in it now that are done. */
-export function sprintCycleTime(sprint: Pick<Sprint, 'id'>, flows: ItemFlow[]): CycleSummary {
-  const times = flows.filter(f => (f.item.sprintId ?? null) === sprint.id).map(cycleTime);
+export function sprintCycleTime(sprint: Pick<Sprint, 'id'>, flows: ItemFlow[], cols: readonly BoardColumn[] = DEFAULT_COLUMNS): CycleSummary {
+  const times = flows.filter(f => (f.item.sprintId ?? null) === sprint.id).map(f => cycleTime(f, cols));
   const days = times.flatMap(t => (t.kind === 'done' ? [t.days] : [])).sort((a, b) => a - b);
   const n = days.length;
   const middle = n === 0 ? null : n % 2 ? days[(n - 1) / 2] : (days[n / 2 - 1] + days[n / 2]) / 2;
@@ -100,7 +105,7 @@ const endOfDay = (day: string) => `${day}T23:59:59.999Z`;
  * before it was completed, before its unfinished work moved out. Items whose history could not be read are left
  * out and counted. The guide runs from the work in the sprint at its start to none at the end of its end date.
  */
-export function burndown(sprint: Sprint, flows: ItemFlow[], now: string): Burndown {
+export function burndown(sprint: Sprint, flows: ItemFlow[], now: string, cols: readonly BoardColumn[] = DEFAULT_COLUMNS): Burndown {
   if (sprint.state === 'planned') return { kind: 'none', why: 'not_started' };
   const startAt = sprint.startedAt ?? (sprint.startsOn ? `${sprint.startsOn}T00:00:00.000Z` : null);
   if (!startAt) return { kind: 'none', why: 'no_start_date' };
@@ -116,7 +121,7 @@ export function burndown(sprint: Sprint, flows: ItemFlow[], now: string): Burndo
       const s = stateAt(f, at);
       if (!s.exists || s.sprintId !== sprint.id) continue;
       inSprint += 1;
-      if (s.status !== 'done') left += 1;
+      if (!isDone(cols, s.status)) left += 1;
     }
     return { inSprint, left };
   };

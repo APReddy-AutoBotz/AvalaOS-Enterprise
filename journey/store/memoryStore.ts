@@ -1,3 +1,4 @@
+import type { TaskAnswers } from '../../domain/extract/standInRun.ts';
 import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
@@ -25,7 +26,8 @@ import type { StoredLook } from '../../domain/assistant/sharedLook.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
-import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { BoardError, type Project, type WorkItem } from '../../domain/workitems/board.ts';
+import { checkColumns, columnsOf, firstColumn, inUse, isDone, type BoardColumn } from '../../domain/workitems/columns.ts';
 import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
@@ -43,6 +45,7 @@ import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type Vers
 import type { ProcessListRead } from './types.ts';
 import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
 import type { CompanySignInStandIn, StandIn } from './standIns.ts';
+import { TWO_STEP } from '../../domain/site/twoStep.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
@@ -85,6 +88,8 @@ interface State {
   aiUse?: (UseRow & { workspaceId: string })[];
   readingUse?: (ReadingRow & { workspaceId: string })[];
   needsEmail?: boolean;
+  /** Two-step sign-in, browser tests only (the stand-in): each address's authenticator apps, as Supabase keeps them. */
+  twoStep?: { email: string; factors: { id: string; createdAt: string; confirmed: boolean }[]; wrongTries: number }[];
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
   comments?: ItemComment[];
@@ -224,6 +229,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
   let eventSeq = Math.max(0, ...(state.itemEvents ?? []).map(x => Number(x.id)));
   const pushEvent = (e: Omit<ItemEvent, 'id' | 'createdAt' | 'actorId'>) => (state.itemEvents ??= []).push({ ...e, id: String(++eventSeq), actorId: state.me?.id ?? null, createdAt: now() });
   const logCreated = (workItemId: string) => pushEvent({ workItemId, kind: 'created', field: null, oldValue: null, newValue: null });
+  /** A board's columns: its own, or the eight. */
+  const boardColumnsOf = (projectId: string) => columnsOf((state.projects ?? []).find(p => p.id === projectId)?.boardColumns ?? null);
+  /** Where new work lands, as the database's trigger puts it: a column the board shows; "todo" on a board that does not show it goes to its first column. */
+  const placed = (projectId: string, status: string) => {
+    const cols = boardColumnsOf(projectId);
+    if (inUse(cols).some(c => c.key === status)) return status;
+    if (status === 'todo') return firstColumn(cols);
+    throw new StoreError(400, 'That column is not on this board.');
+  };
   const sprintEditable = (id: string) => {
     const sprint = (state.sprints ?? []).find(x => x.id === id);
     const project = sprint && (state.projects ?? []).find(p => p.id === sprint.projectId);
@@ -268,6 +282,28 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return ok;
   };
 
+  // Two-step sign-in in the browser tests (the stand-in): factors by address, and Supabase's answers to a code.
+  const twoStepStandIn = () => {
+    const t = options.standIn?.twoStep?.() ?? null;
+    if (!t) throw new StoreError(501, TWO_STEP.notHere);
+    return t;
+  };
+  const twoStepRow = (email: string) => {
+    const rows = (state.twoStep ??= []);
+    let row = rows.find(r => r.email === email);
+    if (!row) { row = { email, factors: [], wrongTries: 0 }; rows.push(row); }
+    return row;
+  };
+  const factorsOf = (email: string) => (state.twoStep ?? []).find(r => r.email === email)?.factors ?? [];
+  const checkCode = (email: string, code: string) => {
+    const t = twoStepStandIn();
+    const row = twoStepRow(email);
+    if (row.wrongTries >= 5) throw new StoreError(429, 'Too many requests.', 'over_request_rate_limit');
+    if (t.expiredCode && code === t.expiredCode) throw new StoreError(422, 'MFA challenge has expired.', 'mfa_challenge_expired');
+    if (code !== t.code) { row.wrongTries += 1; save(); throw new StoreError(422, 'Invalid TOTP code entered.', 'mfa_verification_failed'); }
+    row.wrongTries = 0;
+  };
+
   return {
     kind: demo ? 'demo' : 'memory',
     async currentUser() { return state.me; },
@@ -276,6 +312,57 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!email.includes('@') || password.length < 6) throw new StoreError(400, 'Enter an email address and a password of at least 6 characters.');
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
       state.companySession = false;
+      // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
+      if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+
+    // Two-step sign-in: only the browser tests' stand-in stands in for Supabase's factor calls (journey/store/
+    // standIns.ts, window.__avalaTwoStep); the demo and the local mode say it needs the server.
+    async listTwoStep() {
+      const me = requireMe();
+      return factorsOf(me.email).filter(f => f.confirmed).map(f => ({ id: f.id, createdAt: f.createdAt, name: null }));
+    },
+    async startTwoStep() {
+      const me = requireMe();
+      const t = twoStepStandIn();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.confirmed);
+      const factor = { id: uuid(), createdAt: now(), confirmed: false };
+      row.factors.push(factor);
+      save();
+      return { factorId: factor.id, qrCode: t.qrCode, secret: t.secret };
+    },
+    async confirmTwoStep(factorId, code) {
+      const me = requireMe();
+      const f = factorsOf(me.email).find(x => x.id === factorId);
+      if (!f) throw new StoreError(404, 'That setup has ended. Start again.');
+      checkCode(me.email, code);
+      f.confirmed = true;
+      state.me = { id: me.id, email: me.email };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+    async cancelTwoStep(factorId) {
+      const me = requireMe();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId || f.confirmed);
+      save();
+    },
+    async removeTwoStep(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'Two-step sign-in is already removed.');
+      checkCode(me.email, code);
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId);
+      save();
+    },
+    async signInCode(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'That app is no longer on your account. Sign in again.');
+      checkCode(me.email, code);
+      state.me = { id: me.id, email: me.email };
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -727,7 +814,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
         throw new StoreError(r.status, r.message, r.code, { runId: r.runId });
       }
       const read = sourceIds.map(id => state.sources.find(x => x.id === id && x.processId === processId)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-      const model = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) }))) as ProcessModel;
+      const given = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) })));
+      // A reading the test gave task by task (`{ tasks }`, domain/extract/standInRun.ts): the server's own steps run on
+      // those answers here, the quotes checked word for word and assembly included (18 December 2026). Loaded only then, so the
+      // reading's code stays out of the page.
+      const tasks = (given as { tasks?: TaskAnswers } | null)?.tasks;
+      const name = state.processes.find(p => p.id === processId)?.name ?? 'Process';
+      const model = (tasks
+        ? (await (await import('../../domain/extract/standInRun.ts')).readOnAnswers(name, read.map(x => ({ sourceId: x.key, title: x.title, kind: x.kind, inferred: x.inferred, segments: x.segments.map(g => ({ ...g, sourceId: x.key })) })), tasks)).model
+        : given) as ProcessModel;
       const at = now();
       const run = { id: uuid(), processId, createdBy: me.id, status: 'running' as const, error: null, createdAt: at, updatedAt: at, model: null, sourceIds: [...sourceIds], tokens: 0, done: model };
       (state.extractions ??= []).push(run);
@@ -764,7 +859,22 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async listProjects(workspaceId) {
       requireMe();
-      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => p);
+      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => ({ ...structuredClone(p), boardColumns: p.boardColumns ?? null }));
+    },
+    async saveBoardColumns(projectId, columns) {
+      requireMe();
+      const project = (state.projects ?? []).find(p => p.id === projectId);
+      const w = project && state.workspaces.find(x => x.id === project.workspaceId);
+      if (!project || !w) throw new StoreError(404, 'Project not found.');
+      if (w.role === 'viewer') throw new StoreError(403, 'Changing the columns needs the editor or admin role.');
+      // As the database (migration board_columns): the shape, none removed, none retired while it holds work.
+      let saved: BoardColumn[];
+      try {
+        saved = checkColumns(columns, columnsOf(project.boardColumns ?? null), (state.workItems ?? []).filter(i => i.projectId === projectId).map(i => i.status));
+      } catch (e) { if (e instanceof BoardError) throw new StoreError(400, e.message); throw e; }
+      project.boardColumns = saved;
+      save();
+      return structuredClone(saved);
     },
     async createProject(workspaceId, name) {
       requireMe();
@@ -774,7 +884,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const p = { id: crypto.randomUUID(), name, description: '', workspaceId };
       (state.projects ??= []).push(p);
       save();
-      return { id: p.id, name: p.name, description: '' };
+      return { id: p.id, name: p.name, description: '', boardColumns: null };
     },
     async confirmProposals(processId, projectId, keys) {
       requireMe();
@@ -791,7 +901,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
           if (p.state !== 'selected') throw new StoreError(409, `Not selected: ${p.title}`);
           if (p.parentKey && pending.includes(p.parentKey)) continue;
           const parent = list.find(x => x.key === p.parentKey && x.state === 'confirmed')?.workItemId ?? null;
-          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: 'todo', priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
+          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: placed(projectId, 'todo'), priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
           (state.workItems ??= []).push(item);
           logCreated(item.id);
           p.state = 'confirmed'; p.workItemId = item.id;
@@ -963,6 +1073,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const item = (state.workItems ?? []).find(i => i.id === id);
       if (!item) throw new StoreError(readAt ? 409 : 404, readAt ? 'Someone else removed this first.' : 'Work item not found.', readAt ? 'GONE' : undefined);
       if (readAt && (item.updatedAt ?? null) !== readAt) throw changedMeanwhile();
+      // As the database: an item goes only to a column its board shows (migration board_columns).
+      if (e.status !== undefined && e.status !== item.status && !inUse(boardColumnsOf(item.projectId)).some(c => c.key === e.status)) throw new StoreError(400, 'That column is not on this board.');
       const before = structuredClone(item);
       Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)));
       touchItem(item);
@@ -977,7 +1089,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!project || !w) throw new StoreError(404, 'Project not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Adding an item needs the editor or admin role.');
       const item: WorkItem = {
-        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: n.status,
+        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: placed(projectId, n.status),
         priority: n.priority, ownerId: n.ownerId, estimateHours: n.estimateHours, startDate: n.startDate, dueDate: n.dueDate, processId: null, stepIds: [],
         requirements: [], snapshot: {}, updatedAt: new Date().toISOString(), sortOrder: n.sortOrder, labels: n.labels,
       };
@@ -1093,7 +1205,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (sprint.state !== 'active') throw new StoreError(400, 'Only the active sprint can be completed');
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
-      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
+      for (const i of state.workItems ?? []) if (i.sprintId === id && !isDone(boardColumnsOf(i.projectId), i.status)) { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
       sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
@@ -1118,7 +1230,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       planned.forEach((p, n) => {
         (state.workItems ??= []).push({
           id: ids[n]!, projectId, parentId: p.parent === null ? null : ids[p.parent]!, type: p.type, title: p.title, description: p.description, acceptance: [],
-          status: p.status, priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
+          status: placed(projectId, p.status), priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
           processId: null, stepIds: [], requirements: [], snapshot: {}, updatedAt: now(), sortOrder: base + n + 1, labels: p.labels, sprintId: null,
         });
         logCreated(ids[n]!);

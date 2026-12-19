@@ -87,6 +87,15 @@ const NOT_RECORDED: Record<string, string> = {
   companySignInStatus: 'reads how the person signed in and their organizations\' company sign-in; it changes nothing',
   testWorkspaceAi: 'tries the key; it changes no setting, and its result shows under AI provider',
   setMyName: 'a person\'s own name, not a setting of the workspace',
+  // Two-step sign-in (#421, Settings → You): the person's own authenticator app on their own account, not a setting of
+  // the workspace; Supabase keeps it, and the database records nothing of it.
+  listTwoStep: 'reads the person\'s own authenticator apps; it changes nothing',
+  startTwoStep: 'begins setting up the person\'s own authenticator app, on their own account; not a setting of the workspace',
+  confirmTwoStep: 'confirms the person\'s own authenticator app, on their own account; not a setting of the workspace',
+  cancelTwoStep: 'drops an app the person began to set up and did not confirm; not a setting of the workspace',
+  removeTwoStep: 'removes the person\'s own authenticator app from their own account; not a setting of the workspace',
+  signInCode: 'gives the code from the person\'s own app to finish their own sign-in; changes nothing',
+  signOut: 'the code step\'s "another account": signs the person out; changes nothing in the workspace',
   listWalkthroughRequests: 'a read',
   noteWalkthroughReply: 'the Avala OS team\'s list of visitors\' requests, not a workspace\'s',
   setWalkthroughRequestStatus: 'the Avala OS team\'s list of visitors\' requests, not a workspace\'s',
