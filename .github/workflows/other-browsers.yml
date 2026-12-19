@@ -14,7 +14,7 @@ permissions:
 
 # For a short run while a failure is looked into: the test files to run (empty runs them all).
 env:
-  ONLY: tests/e2e/discovery.spec.ts tests/e2e/discovery-plain.spec.ts tests/e2e/call-kept.spec.ts tests/e2e/journey.spec.ts tests/e2e/my-screens-a11y.spec.ts tests/e2e/discovery-a11y.spec.ts tests/e2e/scanned-pages.spec.ts tests/e2e/demo.spec.ts tests/e2e/reach.spec.ts
+  ONLY: tests/e2e/zz-diag-tmp.spec.ts
 
 jobs:
   part:
