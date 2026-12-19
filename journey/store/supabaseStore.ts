@@ -48,6 +48,7 @@ import { readKept } from '../../domain/docs/keep.ts';
 import { DRAFT_CHANGES_SHOWN, StoreError, type VersionRow, type VersionStateRow, type Draft, type ExtractionRow, type JourneyStore, type Me, type Member, type Person, type Invite, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import { CHOOSE_ACCOUNT, enabledProviders, providerScopes } from '../../domain/auth/providers.ts';
 import { resetFailure } from '../../domain/auth/reset.ts';
+import { weakPasswordWords } from '../../domain/auth/password.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import type { Module } from '../../domain/workspace/modules.ts';
@@ -278,7 +279,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async signUp(email, password) {
       const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/work` } });
-      if (error) fail({ message: /database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message, status: error.status ?? 400 });
+      if (error) fail({ message: weakPasswordWords(error) ?? (/database error|invitation/i.test(error.message) ? `Sign-up is by invitation. Ask a workspace admin to invite this email address, then create the account with it. ${IF_YOURS_ENDED}` : error.message), status: error.status ?? 400 });
       return { needsConfirmation: !data.session };
     },
     async signOut() { held.clear(); forgetOnSignOut(); await db.auth.signOut(); },
@@ -291,7 +292,7 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     },
     async setNewPassword(password) {
       const { error } = await db.auth.updateUser({ password });
-      if (error) fail({ message: error.message, status: error.status ?? 400 });
+      if (error) fail({ message: weakPasswordWords(error) ?? error.message, status: error.status ?? 400 });
     },
     async signInProviders() {
       try {
