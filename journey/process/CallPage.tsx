@@ -436,7 +436,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
   const endDialog = (
     <div role="dialog" aria-modal="true" aria-label={W.endCall} className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4">
       <div className={cx(CARD, 'max-w-md p-6')}>
-        <p className="text-sm text-slate-800">{W.endAsk}</p>
+        <p className="text-sm text-slate-800">{call?.askOnly ? W.endAskOnly : W.endAsk}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={end} disabled={busy} className="min-h-11" data-testid="end-and-review">{W.endAndReview}</Button>
           <Button variant="secondary" onClick={() => setEnding(false)} disabled={busy} className="min-h-11">{W.backToCall}</Button>
@@ -534,7 +534,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
         <Button variant="ghost" onClick={() => window.close()}>{W.closeWindow}</Button>
       </div>
       {savedMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
-      {savedCall.current && canEdit && (
+      {savedCall.current && !savedCall.current.transcript && canEdit && (
         <div className="border-t border-slate-200 pt-3" data-testid="after-save-transcript">
           <p className="text-sm text-slate-700">{W.afterSaveHelp}</p>
           <AfterSaveTranscript busy={busy} onAdd={addAfterSave} />

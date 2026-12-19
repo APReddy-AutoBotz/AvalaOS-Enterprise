@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
+import { THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -134,7 +134,8 @@ test('Flows and Work items: the map\'s shape chosen by both, and work items chan
   await expect(page.getByTestId('flow-map')).toHaveAttribute('data-shape', 'simple');
   await ravi.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
   const shape = ravi.getByTestId('save-conflict');
-  await expect(shape).toContainText(TROUBLE_WORDS.changed);
+  await expect(shape).toContainText('Someone else changed this first');
+  await expect(shape).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(shape.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
   await shape.getByRole('button', { name: 'Take theirs' }).click();
   await expect(ravi.getByTestId('flow-map')).toHaveAttribute('data-shape', 'simple');
@@ -161,7 +162,8 @@ test('Flows and Work items: the map\'s shape chosen by both, and work items chan
   // A click, not check(): the selection is refused, so the box does not stay ticked.
   await ravi.getByTestId('work-items').getByLabel(`Select ${first}`, { exact: true }).click();
   const item = ravi.getByTestId('save-conflict');
-  await expect(item).toContainText(TROUBLE_WORDS.changed);
+  await expect(item).toContainText('Someone else changed this first');
+  await expect(item).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(item.getByTestId('theirs')).toContainText('Made-up item, by the analyst');
   await item.getByRole('button', { name: 'Take theirs' }).click();
   await expect(ravi.getByTestId('work-items').getByTestId('proposal').filter({ hasText: 'Made-up item, by the analyst' })).toHaveCount(1);
@@ -237,7 +239,8 @@ test('the board: edits and moves by each at once are kept or the second is told,
   await heard('Made-up story 4', x => x.status === 'done');
   await panel(ravi).getByLabel('Status').selectOption({ label: 'In review' });
   const both = panel(ravi).getByTestId('save-conflict');
-  await expect(both).toContainText(TROUBLE_WORDS.changed);
+  await expect(both).toContainText(THEIRS_WORDS.choose);
+  await expect(both).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(both.getByTestId('theirs')).toHaveText('Status: Done');
   await expect(both.getByTestId('mine')).toHaveText('Status: In review');
   await expect(panel(ravi).getByLabel('Status')).toHaveValue('done');
