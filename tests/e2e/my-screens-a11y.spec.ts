@@ -41,6 +41,19 @@ async function nothingCutOff(page: Page, selector: string, what: string) {
 }
 
 /**
+ * One press of Tab. Past the page's last control, Chrome brings the focus round to the top of the page; Firefox sends it
+ * to its own address bar, which a test browser does not have, so the focus stays put. A person's next press would come
+ * back to the top: so does this.
+ */
+async function tabOnce(page: Page) {
+  const before = await page.evaluateHandle(() => document.activeElement);
+  await page.keyboard.press('Tab');
+  const stuck = await before.evaluate(el => el !== null && el !== document.body && document.activeElement === el);
+  await before.dispose();
+  if (stuck) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+/**
  * Presses Tab until the control has the focus, within `max` presses: it is reached by keyboard. With `fromTop`, the
  * keyboard starts from the top of the page, as after a page opens, whatever an earlier step left focused.
  */
@@ -49,7 +62,7 @@ async function tabTo(page: Page, control: Locator, max = 80, fromTop = false) {
   if (fromTop) await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
   for (let i = 0; i < max; i++) {
     if (await control.evaluate(el => el === document.activeElement)) return;
-    await page.keyboard.press('Tab');
+    await tabOnce(page);
   }
   await expect(control).toBeFocused();
 }

@@ -83,3 +83,33 @@ test('diag: time to Processes after Create organization', async ({ page, browser
   await page.getByRole('heading', { name: 'Processes', exact: true }).waitFor({ timeout: 60_000 });
   log(browserName, 'ms to Processes', Date.now() - t0);
 });
+
+for (const how of ['mouse', 'enter', 'space', 'event'] as const) test(`diag: Skip by ${how}`, async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  {
+    await page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, { extraction: [first] });
+    await signInAndCreateProcess(page);
+    await page.getByTestId('own-words-discovery').getByRole('button', { name: 'Start with Ask Avala' }).click();
+    const discovery = page.getByTestId('discovery');
+    await discovery.getByLabel('In your own words').fill(WORDS);
+    await discovery.getByRole('button', { name: 'Save and read it' }).click();
+    await discovery.getByRole('button', { name: 'Start the process from this' }).click({ timeout: 20_000 });
+    const card = discovery.getByTestId('discovery-card');
+    const q = card.getByTestId('discovery-question');
+    await q.waitFor({ timeout: 20_000 });
+    await page.evaluate(() => {
+      const w = window as unknown as { __ev: string[] }; w.__ev = [];
+      for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click']) document.addEventListener(t, e => {
+        const el = e.target as HTMLElement; w.__ev.push(`${t}:${el.tagName.toLowerCase()}:${(el.textContent ?? '').trim().slice(0, 12)}:${document.activeElement?.tagName.toLowerCase()}`);
+      }, true);
+    });
+    const skip = card.getByRole('button', { name: 'Skip' });
+    const before = await q.textContent();
+    if (how === 'mouse') await skip.click();
+    if (how === 'enter') { await skip.focus(); await page.keyboard.press('Enter'); }
+    if (how === 'space') { await skip.focus(); await page.keyboard.press('Space'); }
+    if (how === 'event') await skip.dispatchEvent('click');
+    await page.waitForTimeout(2000);
+    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.slice(0, 14)) });
+  }
+});

@@ -30,11 +30,24 @@ async function axe(page: Page, selector: string, what: string) {
   expect(result.violations.map(v => `${what}: ${v.id} (${v.nodes.map(n => n.target.join(' ')).join(', ')})`)).toEqual([]);
 }
 
+/**
+ * One press of Tab. Past the page's last control, Chrome brings the focus round to the top of the page; Firefox sends it
+ * to its own address bar, which a test browser does not have, so the focus stays put. A person's next press would come
+ * back to the top: so does this.
+ */
+async function tabOnce(page: Page) {
+  const before = await page.evaluateHandle(() => document.activeElement);
+  await page.keyboard.press('Tab');
+  const stuck = await before.evaluate(el => el !== null && el !== document.body && document.activeElement === el);
+  await before.dispose();
+  if (stuck) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 /** Presses Tab until the control has the focus: it is reached by keyboard, in order, within `max` presses. */
 async function tabTo(page: Page, control: Locator, max = 60) {
   for (let i = 0; i < max; i++) {
     if (await control.evaluate(el => el === document.activeElement)) return;
-    await page.keyboard.press('Tab');
+    await tabOnce(page);
   }
   await expect(control).toBeFocused();
 }
