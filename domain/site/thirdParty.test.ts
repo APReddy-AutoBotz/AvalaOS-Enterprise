@@ -1,12 +1,12 @@
 // Third-party notices and the licence check (domain/site/thirdParty.ts): the file in the repository is what the lock
 // file gives, every licence is on the list allowed, the server functions use no outside package, and #517's
-// packages, if taken, are each allowed and none is in the list already.
+// packages (scanned pages) are in the list, each allowed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  APACHE_PACKAGES, IF_TAKEN_517, isTypesOnly, LICENCE_TEXTS, LICENCES_ALLOWED, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
+  APACHE_PACKAGES, isTypesOnly, LICENCE_TEXTS, LICENCES_ALLOWED, NOTES_BY_PACKAGE, LICENCES_BY_PACKAGE, licenceProblems, noticesMarkdown, shippedPackages, type Lock,
 } from './thirdParty.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -21,10 +21,10 @@ test('every package the site ships has a licence on the list allowed', () => {
   assert.deepEqual(licenceProblems(shippedPackages(lock)), []);
 });
 
-test('#517\'s packages, if the owner takes it, each have a licence on the list allowed and none is shipped already', () => {
-  assert.deepEqual(licenceProblems(IF_TAKEN_517), []);
-  const shipped = new Set(shippedPackages(lock).map(p => p.name));
-  assert.deepEqual(IF_TAKEN_517.filter(p => shipped.has(p.name)).map(p => p.name), [], 'once #517 is merged, take IF_TAKEN_517 out');
+test('#517\'s packages (scanned pages read on the device) are in the list, each on the list allowed', () => {
+  const shipped = new Map(shippedPackages(lock).map(p => [p.name, p]));
+  for (const name of ['tesseract.js', 'tesseract.js-core', '@tesseract.js-data/eng']) assert.ok(shipped.has(name), name);
+  assert.deepEqual(licenceProblems([...shipped.values()].filter(p => /tesseract/.test(p.name))), []);
 });
 
 test('the list follows package.json\'s dependencies and leaves out what only builds and tests the site', () => {
@@ -91,6 +91,19 @@ test('bpmn-js is allowed by name only, with what its licence asks; no standard n
   assert.equal(licenceProblems([{ name: 'bpmn-js', version: '18.31.1', licence: 'SEE LICENSE IN LICENSE' }]).length, 0);
   assert.match(LICENCES_BY_PACKAGE['bpmn-js'].asks, /logo .* fully visible/);
   assert.ok(!('GPL-3.0-only' in LICENCES_ALLOWED) && !('AGPL-3.0-only' in LICENCES_ALLOWED) && !('UNLICENSED' in LICENCES_ALLOWED));
+});
+
+test('the Tesseract English data is named under Apache 2.0, with the licence text it links kept in LICENSES/', () => {
+  const row = read('THIRD-PARTY-NOTICES.md').split('\n').find(l => l.startsWith('| @tesseract.js-data/eng |'));
+  assert.ok(row, 'the row for @tesseract.js-data/eng');
+  assert.match(row!, /Tesseract project's, from tesseract-ocr\/tessdata_best .* under Apache-2\.0/);
+  for (const note of Object.values(NOTES_BY_PACKAGE)) {
+    for (const [, path] of note.matchAll(/\]\(([^)]+)\)/g)) {
+      const text = read(path);
+      assert.match(text, /^\s*Apache License\s+Version 2\.0, January 2004/, path);
+      assert.match(text, /END OF TERMS AND CONDITIONS/, path);
+    }
+  }
 });
 
 test('the Apache 2.0 text is in the repository, linked from the notices, and every Apache 2.0 package shipped has its copyright and NOTICE read', () => {
