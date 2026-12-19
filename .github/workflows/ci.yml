@@ -104,7 +104,7 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         env:
           PLAYWRIGHT_PART: ${{ matrix.part }}
-        run: npx playwright test --shard=${{ matrix.part }}/4
+        run: npx playwright test --project=chromium --shard=${{ matrix.part }}/4
 
       # The agent's workspace cannot download artifacts, so on its branches the screenshots are
       # also printed to the log (base64 JPEG) for visual review.
@@ -172,7 +172,7 @@ jobs:
 
       - name: List every test, as one run would run them
         if: steps.scope.outputs.needed == 'true'
-        run: npx playwright test --list --reporter=json > "$RUNNER_TEMP/list.json"
+        run: npx playwright test --project=chromium --list --reporter=json > "$RUNNER_TEMP/list.json"
 
       - name: Fetch the parts' results
         if: steps.scope.outputs.needed == 'true'
