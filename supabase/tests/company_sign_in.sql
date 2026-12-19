@@ -360,6 +360,7 @@ begin
     safe jsonb := jsonb_build_object(
       'company_sign_in_status', 'what the screens read before anything else: how this session signed in and the person''s own organizations, names and domains only',
       'take_company_invitations', 'acts only for an account made through the provider this session came through, on that account''s own address',
+      'two_step_status', 'what the screens read before the code is given: the session''s level and the person''s own organizations, names only',
       'set_needs_email', 'the person''s own email setting; no workspace''s content',
       'can_create_organization', 'whether the person may create an organization; no workspace''s content',
       'create_organization', 'makes a new organization, which has no company sign-in; touches no existing workspace',
@@ -393,6 +394,9 @@ begin
       'move_to_company_sign_in', format('select public.move_to_company_sign_in(%L, %L)', ws_req, other_u),
       'remove_member', format('select public.remove_member(%L, %L)', ws_req, other_u),
       'set_organization_modules', format('select public.set_organization_modules(%L, array[%L])', org_req, 'assess'),
+      'set_two_step_required', format('select public.set_two_step_required(%L, false)', org_req),
+      'two_step_removal_allowed', format('select public.two_step_removal_allowed(%L, %L)', ws_req, other_u),
+      'record_two_step_removed', format('select public.record_two_step_removed(%L, %L, 1)', ws_req, other_u),
       'set_workspace_ai', format('select public.set_workspace_ai(%L, %L, %L, null, null)', ws_req, 'openai', 'made-up-model'),
       'workspace_audit_log', format('select public.workspace_audit_log(%L, 10)', ws_req));
     for fn in select p.proname from pg_proc p

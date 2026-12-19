@@ -72,6 +72,8 @@ export const AUDIT_KINDS = [
   'ai_set', 'ai_cleared', 'parts_changed',
   'company_sign_in_added', 'company_sign_in_required', 'company_sign_in_optional', 'company_sign_in_removed',
   'company_second_step_confirmed', 'company_second_step_withdrawn', 'moved_to_company_sign_in',
+  // Two-step sign-in required (migration 20261219020000_two_step_required, #437's words).
+  'two_step_required', 'two_step_not_required', 'two_step_removed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 /**
@@ -112,6 +114,9 @@ export function describeAudit(e: Pick<AuditEntry, 'kind' | 'actor' | 'subject' |
     case 'company_second_step_confirmed': return `Avala OS recorded that the company sign-in of ${e.subject} asks for a second factor, so it counts as two-step sign-in`;
     case 'company_second_step_withdrawn': return `Avala OS recorded that the company sign-in of ${e.subject} no longer counts as two-step sign-in`;
     case 'moved_to_company_sign_in': return `${e.actor} moved ${e.subject} from a password to their company account`;
+    case 'two_step_required': return `${e.actor} required two-step sign-in for everyone in ${e.subject}`;
+    case 'two_step_not_required': return `${e.actor} stopped requiring two-step sign-in in ${e.subject}`;
+    case 'two_step_removed': return `${e.actor} removed the two-step sign-in of ${e.subject}${e.detail ? ` (${e.detail})` : ''}`;
   }
   // A kind this page does not know yet (a database ahead of the screens): still a line, never an empty one.
   return `${e.actor} made a change in Settings`;
