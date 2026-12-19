@@ -103,6 +103,16 @@ for (const how of ['mouse'] as ('mouse' | 'enter' | 'space' | 'event')[]) test(`
       const all = () => [...document.body.querySelectorAll('*')] as HTMLElement[];
       let heights = new Map<Element, number>();
       document.addEventListener('pointerdown', () => { heights = new Map(all().map(el => [el, el.getBoundingClientRect().height])); }, true);
+      const state = (when: string) => {
+        const why = [...document.querySelectorAll('[data-testid="discovery-card"] p')].find(x => x.textContent?.startsWith('Why it matters')) as HTMLElement | undefined;
+        const card = document.querySelector('[data-testid="discovery-card"]') as HTMLElement | null;
+        const loaded = [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family}/${f.weight}`).join(';');
+        w.__ev.push(`STATE ${when}: why ${why?.getBoundingClientRect().width.toFixed(1)}x${why?.getBoundingClientRect().height} font ${why ? getComputedStyle(why).fontFamily.slice(0, 40) : ''} card ${card?.getBoundingClientRect().width.toFixed(1)} bar ${innerWidth - document.documentElement.clientWidth} doc ${document.documentElement.scrollHeight} fonts ${document.fonts.status} [${loaded}]`);
+      };
+      document.addEventListener('pointerdown', () => state('down'), true);
+      document.addEventListener('focusin', () => state('focusin'), true);
+      document.addEventListener('pointerup', () => state('up'), true);
+      state('ready');
       document.addEventListener('focusin', () => {
         if (!heights.size) return;
         const changed = all().filter(el => heights.has(el) ? Math.abs(heights.get(el)! - el.getBoundingClientRect().height) > 1 : el.getBoundingClientRect().height > 1);
@@ -123,6 +133,6 @@ for (const how of ['mouse'] as ('mouse' | 'enter' | 'space' | 'event')[]) test(`
     if (how === 'space') { await skip.focus(); await page.keyboard.press('Space'); }
     if (how === 'event') await skip.dispatchEvent('click');
     await page.waitForTimeout(2000);
-    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.slice(0, 20)) });
+    log(browserName, `skip by ${how}`, { moved: (await q.textContent()) !== before, events: await page.evaluate(() => (window as unknown as { __ev: string[] }).__ev.filter(x => x.startsWith('STATE'))) });
   }
 });
