@@ -1,7 +1,8 @@
 // The site's content security policy (docs/next-plan.md, section 3e; plan `claude/csp-and-tiptap-plan-24-nov.md`
-// in the owner's project, approved 24 November 2026). Report-only first: the browser blocks nothing and tells
-// the page what it would have blocked (journey/monitoring.ts sends that through the existing error reports).
-// Enforcement is its own pull request and its own release, on the owner's yes.
+// in the owner's project, approved 24 November 2026). It only reported from the twelfth release (26 November
+// 2026) until the release that enforces it, after the owner read Sentry on 10 December 2026 (plan
+// `claude/csp-enforce-plan-9-dec.md`): the browser then blocks what the policy does not allow, and the page
+// still hears of each breach and sends it through the existing error reports (journey/monitoring.ts).
 //
 // The policy is built when the site is built, from the build's own settings: the Supabase project's address
 // (VITE_SUPABASE_URL) and Sentry's (the host of VITE_SENTRY_DSN, never its key). So no project address is
@@ -13,8 +14,17 @@
 
 import { UMAMI } from './visits.ts';
 
-/** The header's name while it only reports. */
-export const CSP_HEADER = 'Content-Security-Policy-Report-Only';
+/**
+ * Whether the browser blocks what the policy does not allow. The way back to report-only is this one word,
+ * false, and its test, released (after Netlify's "Publish deploy" of the deploy before, which is at once).
+ */
+export const CSP_ENFORCED: boolean = true;
+
+/** The header's name: enforcing, or only reporting. */
+export const cspHeaderName = (enforced: boolean) => (enforced ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only');
+
+/** The header the site sends. */
+export const CSP_HEADER = cspHeaderName(CSP_ENFORCED);
 
 /** The build's settings the policy reads. */
 export interface CspSites { supabaseUrl?: string; sentryDsn?: string }
@@ -54,5 +64,5 @@ export function cspDirectives(sites: CspSites = {}): CspDirective[] {
 export const cspPolicy = (sites: CspSites = {}) => cspDirectives(sites).map(d => `${d.name} ${d.values.join(' ')}`).join('; ');
 
 /** Netlify's `_headers` file for the built site: the policy on every page. */
-export const cspHeadersFile = (policy: string) =>
-  `# The content security policy, report-only, built from domain/site/csp.ts by vite.config.ts.\n/*\n  ${CSP_HEADER}: ${policy}\n`;
+export const cspHeadersFile = (policy: string, header: string = CSP_HEADER) =>
+  `# The content security policy, ${header === 'Content-Security-Policy' ? 'enforced' : 'report-only'}, built from domain/site/csp.ts by vite.config.ts.\n/*\n  ${header}: ${policy}\n`;

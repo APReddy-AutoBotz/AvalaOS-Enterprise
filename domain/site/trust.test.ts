@@ -92,6 +92,13 @@ test('two-step sign-in: the security page\'s line after the sign-in line, the pr
   assert.equal(UPDATED.terms, '11 December 2026');
 });
 
+test('the security page says the enforced content security policy once, after the cleaning line (owner, 19 December 2026)', () => {
+  const app = TRUST.security.sections.find(s => s.id === 'app')!.body.flatMap(b => (typeof b === 'object' && b !== null && 'list' in b ? b.list : []) as string[]);
+  const cleaned = app.findIndex(l => l.startsWith('Text that people edit is cleaned'));
+  assert.equal(app[cleaned + 1], 'Browsers are told which scripts may run and where a page may connect: only the site\'s own scripts run, and a page connects only to the site, our database and sign-in provider, our error reports and the visit counter. Anything else is blocked.');
+  assert.equal(pageText(TRUST.security).split('Browsers are told which scripts may run').length - 1, 1);
+});
+
 test('the privacy notice names every AI provider a workspace may connect, and says its requests go only there', () => {
   const text = pageText(TRUST.privacy);
   for (const p of ['Azure OpenAI', 'Anthropic', 'Amazon Bedrock', 'Mistral AI', 'OpenAI-compatible endpoint']) assert.ok(text.includes(p), p);
