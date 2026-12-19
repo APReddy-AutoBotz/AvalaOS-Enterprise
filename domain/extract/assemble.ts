@@ -15,6 +15,7 @@ import { sameQuestion } from '../questions/same.ts';
 import { sameMatter } from '../questions/matter.ts';
 import { formatMetric, type Candidate, type CandidateSet } from './candidates.ts';
 import { withSourceTitles } from '../processModel/conflictSummary.ts';
+import { conflictAsking, notOneWayIn, plainStatusWords, wayInValue } from './conflictWords.ts';
 
 export interface MergeFlowOutput {
   roles: { key: string; name: string; kind: Role['kind']; members: string[] }[];
@@ -60,6 +61,10 @@ export interface AssembleReport {
   repeated: RepeatedQuestion[];
   /** Conflicts joined into an earlier one as the same disagreement (`joinSameDisagreements`), each with the one kept. */
   joined: JoinedConflict[];
+  /** Conflicts left out because their members were different ways in of one application (`notOneWayIn`), by summary. */
+  waysIn?: string[];
+  /** Questions not stored because a listed conflict is the same disagreement (`conflictAsking`), each with its conflict. */
+  askedAsConflict?: { question: string; conflict: string }[];
 }
 
 /** A conflict joined into an earlier one, by its summary, and the summary of the one kept. */
@@ -374,13 +379,19 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
   // that the facts merge no longer also asks it (plan claude/plan-fewer-questions-11-dec.md).
   const conflicts: Conflict[] = [];
   const unseen: string[] = [];
+  const waysIn: string[] = [];
   for (const k of facts.conflicts) {
-    const ms = membersOf(k.members, ['rule', 'metric', 'interface', 'step', 'exception']);
+    const all = membersOf(k.members, ['rule', 'metric', 'interface', 'step', 'exception']);
+    // Different ways in of one application are not a disagreement (walk of the twenty-fourth release, finding 2).
+    const keep = notOneWayIn(all.map(c => c.kind !== 'interface' ? null
+      : { application: (findSystem(String(c.data.system ?? ''))?.id ?? String(c.data.system ?? '').trim().toLowerCase()) || null, method: String(c.data.method ?? ''), access: String(c.data.access ?? '') }));
+    if (!keep.length) { dropped.push(`conflict "${k.summary}": different ways in of one application, not a conflict`); waysIn.push(k.summary); continue; }
+    const ms = keep.map(i => all[i]!);
     const values = new Map<string, SourceRef[]>();
     for (const c of ms) {
       const v = c.kind === 'metric' ? `${formatMetric(c.data)}${c.data.period ? ` (${c.data.period})` : ''}`
         : c.kind === 'rule' ? String(c.data.condition)
-          : c.kind === 'interface' ? `${c.data.name || c.data.method}: ${c.data.access}`
+          : c.kind === 'interface' ? wayInValue(c.data)
             : c.ref.excerpt;
       values.set(v, [...(values.get(v) ?? []), c.ref]);
     }
@@ -392,7 +403,8 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     if (k.about === 'rule' && ruleId && rules.some(r => r.id === ruleId)) target = { kind: 'rule', id: ruleId, field: 'condition' };
     else if (k.about === 'metric' && metricId && metrics.some(m => m.id === metricId)) target = { kind: 'metric', id: metricId, field: 'value' };
     // Codes the merge still wrote into the summary become the titles of their sources (walk of 18 December 2026).
-    const summary = withSourceTitles(k.summary, code => { const c = set.items.find(x => x.id === code); return c ? set.sources.find(s => s.sourceId === c.sourceId)?.title ?? null : null; });
+    // The stored status words ("confirmed_absent") are put in words (finding 2).
+    const summary = plainStatusWords(withSourceTitles(k.summary, code => { const c = set.items.find(x => x.id === code); return c ? set.sources.find(s => s.sourceId === c.sourceId)?.title ?? null : null; }));
     conflicts.push({ id: nextId('k'), target, summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
   }
 
@@ -422,15 +434,21 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
   // Questions: from the merge pass, then interfaces nobody has confirmed, then the gap pass.
   const questions: OpenQuestion[] = [];
   const repeated: RepeatedQuestion[] = [];
-  const addQuestion = (target: ElementTarget, question: string, whyItMatters: string) => {
+  const askedAsConflict: { question: string; conflict: string }[] = [];
+  const targetWords = (t: ElementTarget) => t.kind === 'rule' ? rules.find(r => r.id === t.id)?.condition ?? ''
+    : t.kind === 'metric' ? metrics.find(m => m.id === t.id)?.label ?? '' : '';
+  const addQuestion = (target: ElementTarget, question: string, whyItMatters: string, asConflict = true) => {
     if (!question.trim()) return;
+    // A disagreement listed as a conflict is not asked again (walk of the twenty-fourth release, finding 3).
+    const listed = asConflict ? conflictAsking(question, target, conflicts, targetWords) : null;
+    if (listed) { askedAsConflict.push({ question: question.trim(), conflict: listed.summary }); return; }
     const keptAs = repeatOf(questions, target, question);
     if (keptAs !== null) { repeated.push({ question: question.trim(), keptAs }); return; }
     questions.push({ id: nextId('q'), target, question: question.trim(), whyItMatters: whyItMatters.trim(), owner: null, status: 'open' });
   };
   for (const q of facts.questions) addQuestion({ kind: 'meta' }, q.question, q.whyItMatters);
-  for (const summary of unseen) addQuestion({ kind: 'meta' }, disagreementQuestion(summary), DISAGREEMENT_WHY);
-  if (objective.ask) addQuestion({ kind: 'meta', field: 'objective' }, objective.ask, 'The BRD\'s first requirement is the objective; a person says which it is.');
+  for (const summary of unseen) addQuestion({ kind: 'meta' }, disagreementQuestion(summary), DISAGREEMENT_WHY, false);
+  if (objective.ask) addQuestion({ kind: 'meta', field: 'objective' }, objective.ask, 'The BRD\'s first requirement is the objective; a person says which it is.', false);
   for (const s of systems) {
     for (const a of s.access) {
       if (a.access !== 'unknown' && a.access !== 'reported') continue;
@@ -450,7 +468,7 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   const v = validateModel(model);
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
-  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated, joined: once.joined } };
+  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated, joined: once.joined, waysIn, askedAsConflict } };
 }
 
 /** A disagreement the reading named but could not show as two values side by side, asked as a question. */

@@ -28,7 +28,7 @@ const conflict = (summary: string, target: Conflict['target'], values: [string, 
 const RULE = { kind: 'rule' as const, id: 'br-1', field: 'condition' };
 
 test('the instruction: each disagreement once, word for word, wherever the conflicts are asked', () => {
-  assert.equal(CONFLICTS_LINE.split('. Each disagreement once')[1],
+  assert.equal(CONFLICTS_LINE.split('. Each disagreement once')[1].split(' Different ways in')[0],
     ': candidates from different sources that disagree about the same thing are one conflict, with all their ids in "members".');
   for (const part of ['conflicts-questions', 'conflicts'] as const) {
     assert.ok(FACTS_TASKS[part].instructions.split('\n').includes(CONFLICTS_LINE), part);
