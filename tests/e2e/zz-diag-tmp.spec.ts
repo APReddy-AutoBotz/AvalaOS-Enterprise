@@ -84,7 +84,7 @@ test('diag: time to Processes after Create organization', async ({ page, browser
   log(browserName, 'ms to Processes', Date.now() - t0);
 });
 
-for (const how of ['mouse'] as const) test(`diag: Skip by ${how}`, async ({ page, browserName }) => {
+for (const how of ['mouse'] as ('mouse' | 'enter' | 'space' | 'event')[]) test(`diag: Skip by ${how}`, async ({ page, browserName }) => {
   test.setTimeout(120_000);
   {
     await page.addInitScript(r => { (window as unknown as { __avalaStandIns: unknown }).__avalaStandIns = r; }, { extraction: [first] });
@@ -100,6 +100,17 @@ for (const how of ['mouse'] as const) test(`diag: Skip by ${how}`, async ({ page
     await page.evaluate(() => {
       const w = window as unknown as { __ev: string[] }; w.__ev = [];
       const skipAt = () => { const b = [...document.querySelectorAll('[data-testid="discovery-card"] button')].find(x => x.textContent?.trim() === 'Skip'); const r = b?.getBoundingClientRect(); return r ? `${Math.round(r.top)},${Math.round(r.left)},${Math.round(r.height)}` : 'gone'; };
+      const all = () => [...document.body.querySelectorAll('*')] as HTMLElement[];
+      let heights = new Map<Element, number>();
+      document.addEventListener('pointerdown', () => { heights = new Map(all().map(el => [el, el.getBoundingClientRect().height])); }, true);
+      document.addEventListener('focusin', () => {
+        if (!heights.size) return;
+        const changed = all().filter(el => heights.has(el) ? Math.abs(heights.get(el)! - el.getBoundingClientRect().height) > 1 : el.getBoundingClientRect().height > 1);
+        const leaves = changed.filter(el => !changed.some(o => o !== el && el.contains(o)));
+        w.__ev.push('CHANGED ' + leaves.slice(0, 6).map(el => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 80)}[${heights.get(el) ?? 'new'}→${Math.round(el.getBoundingClientRect().height)}]"${(el.textContent ?? '').trim().slice(0, 60)}"`).join(' | '));
+        w.__ev.push('GONE ' + [...heights.keys()].filter(el => !el.isConnected).slice(0, 4).map(el => `${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).slice(0, 80)}"${(el.textContent ?? '').trim().slice(0, 60)}"`).join(' | '));
+        heights = new Map();
+      }, true);
       for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click', 'scroll', 'resize']) document.addEventListener(t, e => {
         const el = e.target as HTMLElement; const me = e as MouseEvent;
         w.__ev.push(`${t}:${el.tagName?.toLowerCase?.() ?? 'doc'}:${(el.textContent ?? '').trim().slice(0, 12)}:${document.activeElement?.tagName.toLowerCase()}:y${Math.round(scrollY)}:skip${skipAt()}${'clientY' in me ? `:at${Math.round(me.clientY)}` : ''}:vh${innerHeight}`);
