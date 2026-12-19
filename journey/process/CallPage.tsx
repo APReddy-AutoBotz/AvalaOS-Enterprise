@@ -19,6 +19,7 @@ import { addDraftAtEnd, addNote, continueCall, editNote, keepDraft, meetingIsOve
 import { askedList, askNow, dismissFound, leaveWithName, markAsked, readingDue, skipQuestion, type Readings } from '../../domain/meeting/panel.ts';
 import { askedNotListed, buildReview, callNotesSource, type SaveChoice } from '../../domain/meeting/review.ts';
 import { saveCall, savedBy } from '../../domain/meeting/save.ts';
+import { othersRunning, runningLine, type RunningCall } from '../../domain/meeting/running.ts';
 import { callAsked } from '../../domain/meeting/asked.ts';
 import { CALL_WORDS as W, day, nextMonthName } from '../../domain/meeting/words.ts';
 import type { JourneyStore, Me, RevisionRow, SourceRow, Workspace } from '../store/types.ts';
@@ -49,6 +50,8 @@ const nowIso = () => new Date().toISOString();
 interface Loaded {
   name: string; workspace: Workspace; model: ProcessModel; working: { id: string; seq: number } | null;
   sources: SourceRow[]; session: ReturnType<typeof readState> | null; myName: string;
+  /** Calls others are running on the process now (readiness plan 1.4); empty when none, or none could be read. */
+  running: RunningCall[];
 }
 
 /** The record as it stands now (the working draft, else the approved revision); null when it cannot be read. */
@@ -63,9 +66,11 @@ async function readRecordNow(store: JourneyStore, processId: string): Promise<Pr
 async function load(store: JourneyStore, processId: string, me: Me): Promise<Loaded | string> {
   const process = await store.getProcess(processId);
   if (!process) return 'This process could not be found, or you are not a member of its workspace.';
-  const [revisions, workspaces, sources, session, members] = await Promise.all([
+  const [revisions, workspaces, sources, session, members, running] = await Promise.all([
     store.listRevisions(processId), store.listWorkspaces(), store.listSources(processId),
     store.getDiscoverySession(processId).catch(() => null), store.listMembers(process.workspaceId).catch(() => []),
+    // The line is a courtesy: a store without it, or a failed read, shows nothing and stops nothing.
+    (store.listRunningCalls?.(processId) ?? Promise.resolve([])).catch(() => [] as RunningCall[]),
   ]);
   const workspace = workspaces.find(w => w.id === process.workspaceId);
   if (!workspace) return 'This process could not be found, or you are not a member of its workspace.';
@@ -77,6 +82,7 @@ async function load(store: JourneyStore, processId: string, me: Me): Promise<Loa
   return {
     name: process.name, workspace, model, working: working ? { id: working.id, seq: working.seq } : null, sources: sources.filter(s => !s.archived),
     session: session ? readState(session.state) : null, myName: mine && mine !== 'Unnamed member' ? mine : '',
+    running: othersRunning(running, me.id, new Date().toISOString()),
   };
 }
 
@@ -269,13 +275,19 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  // Readiness plan 1.4: who is running a call on the process, noted at the start and removed at Save and Discard;
+  // a courtesy for others, so a failure is not shown and stops nothing.
+  const noteRunning = (minutes: number) => { void store.markCallRunning?.(processId, data.workspace.id, minutes).catch(() => undefined); };
+  const noteDone = () => { void store.markCallDone?.(processId).catch(() => undefined); };
   const discard = () => {
     if (!window.confirm(W.discardAsk)) return;
     forgetCall(processId); latest.current = null; setCallState(null); setView('briefing');
+    noteDone();
   };
   const start = () => {
     const s = newCall({ processId, at: nowIso(), attendees: choices.attendees, minutes: choices.minutes, arranged: choices.arranged, own: choices.own, askOnly: Boolean(choices.askOnly) });
     latest.current = s; setCallState(s); keepCall(s); setView('panel');
+    noteRunning(s.minutes);
   };
   const end = async () => {
     // Words still in the notes box are the last note: nothing typed is lost at End (overnight plan of 13 December 2026).
@@ -361,6 +373,7 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       setSavedKeys({ notes: r.key, transcript: r.transcriptKey });
       setSavedKey(null); setSavedTranscriptKey(null); setTStatus({ kind: 'idle' });
       forgetCall(processId); latest.current = null; setCallState(null);
+      noteDone();
       setResult(meetingResult(r.before, r.after));
       setRecorded(r.counts);
       const opened = data.working?.id;
@@ -450,14 +463,14 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       <p className="text-sm text-slate-800">{unfinishedLine(call, nowIso(), ZONE)}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {/* An ended call goes back to its review, never to the panel, where End would read the notes again. */}
-        <Button onClick={() => { setCall(s => continueCall(s, nowIso())); setView(call.endedAt ? 'review' : 'panel'); }}>{W.continue}</Button>
+        <Button onClick={() => { setCall(s => continueCall(s, nowIso())); setView(call.endedAt ? 'review' : 'panel'); noteRunning(call.minutes); }}>{W.continue}</Button>
         <Button variant="secondary" onClick={discard}>{W.discard}</Button>
         {hasNotes(call) && <Button variant="ghost" onClick={download}>{W.download}</Button>}
       </div>
     </section>);
 
   if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} running={runningLine(data.running, ZONE)} onStart={start} onOpenFiles={onOpenFiles} />);
 
   if (view === 'panel' && call?.askOnly) return shell(<>
     <AskOnlyPanel process={data.name} s={call} list={list} triage={triage} now={now} zone={ZONE}
