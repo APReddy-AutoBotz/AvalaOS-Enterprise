@@ -129,9 +129,18 @@ A proposal for the owner. The check names any package whose licence is not one o
 | 0BSD | Nothing asked. |
 | BSD-2-Clause | Keep the copyright and licence notice. |
 | BSD-3-Clause | Keep the copyright and licence notice; do not use the authors' names to promote the product. |
-| Apache-2.0 | Keep the licence and any NOTICE file; say if a file was changed. |
+| Apache-2.0 | Keep the licence and any NOTICE file; say if a file was changed. The whole text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). |
 | OFL-1.1 | Fonts only: keep the licence with the fonts; the fonts are not sold on their own. |
 | bpmn.io License (bpmn-js only) | MIT terms, and the bpmn.io logo the map editor draws on each map stays fully visible, unchanged and not covered by anything (tests/e2e/bpmn-logo.spec.ts). |
+
+## The packages under the Apache License 2.0
+
+Each is used under the Apache License, Version 2.0. Its whole text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). None has a NOTICE file. No file of theirs is changed: the build only bundles and minifies them as published.
+
+| Package | Version | Copyright |
+| --- | --- | --- |
+| htm | 3.1.1 | Copyright 2018 Google Inc. (its LICENSE file) |
+| pdfjs-dist | 6.2.108 | Copyright 2024 Mozilla Foundation (the header of its files) |
 
 ## If the owner takes #517 (scanned pages read on the device)
 
