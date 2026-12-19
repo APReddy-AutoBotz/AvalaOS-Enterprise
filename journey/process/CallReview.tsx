@@ -129,8 +129,8 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
 
       {review.choose.length > 0 && (
         <section className={cx(CARD, 'p-5')} data-testid="review-choose">
-          <h2 className="text-sm font-semibold text-slate-900">{W.chooseHeading(review.choose.length)}</h2>
-          <p className="mt-1 text-xs text-slate-600">{W.chooseLine}</p>
+          <h2 className="text-sm font-semibold text-slate-900">{W.chooseHeading(review.choose.length, answersFrom(review.choose))}</h2>
+          <p className="mt-1 text-xs text-slate-600">{W.chooseLine(answersFrom(review.choose))}</p>
           <ul className="mt-2 space-y-3">
             {review.choose.map(c => (
               <li key={c.id} className="text-sm">
@@ -217,4 +217,10 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
       {onMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
     </div>
   );
+}
+
+/** Where the answers to pick come from, by their quotes: an "Ask only" call's come from the transcript alone. */
+function answersFrom(xs: readonly { transcript?: unknown }[]): 'notes' | 'transcript' | 'both' {
+  const t = xs.filter(x => x.transcript).length;
+  return t === 0 ? 'notes' : t === xs.length ? 'transcript' : 'both';
 }

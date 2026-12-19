@@ -232,15 +232,15 @@ const CASE: [string, string][] = [
 ];
 
 // Which files it reads, under the tour's sentence (owner's words, 12 December 2026; Visio from the twenty-second
-// release). Keep it to what the Sources page accepts (domain/sources).
-const READS = 'Reads Word, Excel and PDF files, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.';
+// release; PowerPoint and .eml approved on 18 December 2026). Keep it to what the Sources page accepts (domain/sources).
+const READS = 'Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.';
 
 // What comes out, one line each. The evidence pack and the simple flow are in the product since the
 // release of 16 November 2026.
 const OUTPUTS: [string, string][] = [
   ['The documents this process needs', 'PDD and SDD, BRD and FRD, or an agent definition, chosen by rule. In Word, in your company’s template.'],
   ['Test cases', 'One for each acceptance criterion. Testers edit and add their own; the pack downloads for Excel.'],
-  ['As-Is and To-Be flows', 'Drawn from the process, as swimlanes or a simple flow. Both download as BPMN or draw.io.'],
+  ['As-Is and To-Be flows', 'Drawn from the process, as swimlanes or a simple flow. Both download as BPMN, draw.io or a picture.'],
   ['A backlog and a Delivery board', 'Epics, stories and tasks with acceptance criteria. Run delivery here, with sprints, burndown and cycle time, or move it to Jira or Azure DevOps as CSV.'],
   ['A portfolio view', 'Every assessed process side by side, by value against ease of implementation.'],
   ['An evidence pack', 'Each requirement traced to its source, its approval, its work and its tests, in one document.'],

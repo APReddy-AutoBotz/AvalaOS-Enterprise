@@ -4,6 +4,10 @@
     "name": "Vendor invoice processing (India, company code 1000)",
     "objective": {
       "value": "Pay suppliers accurately and on time; reduce receipt-to-posting cycle time, meet the MSE 45-day payment rule and capture early payment discounts.",
+      "matchKeywords": [
+        "suppliers",
+        "on time"
+      ],
       "status": "inferred",
       "sources": [
         {

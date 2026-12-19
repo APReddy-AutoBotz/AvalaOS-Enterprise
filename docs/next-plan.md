@@ -12,6 +12,13 @@ Proven on real documents so far: two of the owner's own processes (Questionnaire
 
 Releases (owner, 17 November 2026): 65 Netlify credits are left, about 15 a production deploy, so about 4 deploys; 1,000 credits are added on 22 November 2026. From then credits no longer limit releases; changes are still bundled so each release is reviewed on the preview first.
 
+**Update, 18 December 2026: the twenty-third release is live.** Pull request #578, merge commit `ef51f12` on `main`, merged by the review chat on the owner's word at 10:32 UTC (16:02 IST), from `next` at `d229b04`, after its walk of preview 578. `main` and `next` hold the same code. It carries trains A to L, History's put-back, the invitation that waits for a confirmed address and ends after 14 days, PowerPoint and email sources, AI use by month and the access review, and the privacy and security pages dated 18 December 2026 (`AGENTS.md` lists every pull request).
+- **The functions:** `journey-ai` 92, `journey-extract` 95, `journey-inquiry` 20, `journey-invite` 28, `journey-notify` 28. The way back is `claude/functions-before-twenty-third-release` at `b569c67`.
+- **The database:** 61 migrations live, the same as `supabase/recorded-migrations.txt`. Not applied: `audit_complete` (first, straight after the release) and `ai_use_report`, each on its own trial with the owner at the screen.
+- **Still to do:** the extraction check `ap-invoice` on the owner's yes; the first weekday email on `journey-notify` 28 (Monday 21 December 2026); the walk's findings for a later release (`claude/twenty-third-release-walk-18-dec.md`).
+
+**Update, 13 and 17 December 2026: the twenty-second release.** Pull request #469, merge commit `b569c67` on `main`, from `next` at `031f469`. Its functions were deployed on 17 December 2026, once the owner had set a new Supabase token: `journey-ai` 91, `journey-extract` 94, `journey-inquiry` 19, `journey-invite` 27, `journey-notify` 27. Where the updates below call it planned, read "released".
+
 **Update, 12 December 2026 (round 3 of the same night): the first chat, nothing merged or released that night** (`claude/review-round-2-and-round-3-12-dec.md`; report under "Round 3" in `claude/overnight-first-chat-12-dec.md`).
 - **#437:** its test now holds every owner-rights function to the two-step rule by name. It found and fixed one that leaked a draft without the code. The owner's questions now include whose two-step sign-in an admin may remove.
 - **#440, the weekday email one workspace at a time:** the load check's finding 2, built and in `next` since 12 December 2026. Migration not applied, function not deployed. A second schedule call the same morning stays advice.
