@@ -129,7 +129,7 @@ test('an organization of two workspaces: the wall between them, a person in both
   await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
   const ownerId = await page.evaluate(KEY => JSON.parse(localStorage.getItem(KEY)!).me.id, KEY);
   const owner: Who = { id: ownerId, ...OWNER };
-  await openSettings(page, 'Your name');
+  await openSettings(page, 'You');
   await page.getByTestId('your-name').getByLabel('Name').fill(OWNER.name);
   await page.getByTestId('your-name').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('your-name').getByRole('status')).toHaveText('Saved.');

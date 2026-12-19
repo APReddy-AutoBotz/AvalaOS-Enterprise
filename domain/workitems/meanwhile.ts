@@ -5,7 +5,7 @@
 // had read them. And what the save brings back says what else changed meanwhile (another field moved, the sprint
 // completed and the item sent back to the backlog), so the person is told rather than left looking at the old item.
 // What one save cannot know is a field both changed: the second writes over the first (listed in the report). Pure.
-import { STATUS_LABEL, type WorkItem, type WorkItemEdit } from './board.ts';
+import { STATUS_LABEL, type WorkItem, type WorkItemEdit, type WorkStatus } from './board.ts';
 
 const FIELDS: [keyof WorkItemEdit, string][] = [
   ['title', 'the title'], ['description', 'the description'], ['status', 'the status'], ['priority', 'the priority'], ['ownerId', 'the owner'],
@@ -27,11 +27,11 @@ export function changedMeanwhile(shown: WorkItem, saved: WorkItem, edit: WorkIte
 }
 
 /** What the person is told after such a save: what moved, and what it is now where that is short to say. */
-export function changedMeanwhileLine(fields: readonly (keyof WorkItemEdit)[], shown: WorkItem, saved: WorkItem, sprintName: (id: string) => string | null | undefined): string {
+export function changedMeanwhileLine(fields: readonly (keyof WorkItemEdit)[], shown: WorkItem, saved: WorkItem, sprintName: (id: string) => string | null | undefined, statusName?: (key: string) => string): string {
   if (!fields.length) return '';
   const words = fields.map(k => {
     const label = FIELDS.find(f => f[0] === k)![1];
-    if (k === 'status') return `${label} (now ${STATUS_LABEL[saved.status]})`;
+    if (k === 'status') return `${label} (now ${statusName ? statusName(saved.status) : STATUS_LABEL[saved.status as WorkStatus] ?? saved.status})`;
     if (k === 'sprintId') return shown.sprintId && !saved.sprintId ? `the sprint (it is no longer in ${sprintName(shown.sprintId) ?? 'its sprint'})` : `the sprint (now ${saved.sprintId ? sprintName(saved.sprintId) ?? 'another sprint' : 'the backlog'})`;
     return label;
   });
@@ -49,7 +49,11 @@ export function sameFieldChanged(shown: WorkItem, theirs: WorkItem, edit: WorkIt
 }
 
 /** What to call things when a field's value is shown in words. */
-export interface ItemNames { sprint: (id: string) => string | null | undefined; person: (id: string) => string | null | undefined; item: (id: string) => string | null | undefined }
+export interface ItemNames {
+  sprint: (id: string) => string | null | undefined; person: (id: string) => string | null | undefined; item: (id: string) => string | null | undefined;
+  /** A status's name on this board; the eight's names when not given. */
+  status?: (key: string) => string;
+}
 
 /** A field's value in words, as the panel shows it: "Status: In review". */
 export function fieldLine(k: keyof WorkItemEdit, v: unknown, names: ItemNames): string {
@@ -58,7 +62,7 @@ export function fieldLine(k: keyof WorkItemEdit, v: unknown, names: ItemNames): 
   const none = 'Not set';
   const text = (() => {
     if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return k === 'sprintId' ? 'Backlog (no sprint)' : k === 'ownerId' ? 'Nobody' : none;
-    if (k === 'status') return STATUS_LABEL[v as WorkItem['status']] ?? String(v);
+    if (k === 'status') return names.status ? names.status(String(v)) : STATUS_LABEL[v as WorkStatus] ?? String(v);
     if (k === 'priority') return String(v)[0]!.toUpperCase() + String(v).slice(1);
     if (k === 'sprintId') return names.sprint(String(v)) ?? 'Another sprint';
     if (k === 'ownerId') return names.person(String(v)) ?? 'A former member';

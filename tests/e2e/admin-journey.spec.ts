@@ -85,7 +85,7 @@ test('an admin from the first sign-in to people, roles, the AI key, the switch, 
   await expect(people.getByLabel('Role of asha.rao')).toHaveValue('admin');
 
   // The name: set once, and People shows it in place of the one made from the address.
-  await openSettings(page, 'Your name');
+  await openSettings(page, 'You');
   const you = page.getByTestId('your-name');
   await you.getByLabel('Name').fill(ME);
   await you.getByRole('button', { name: 'Save' }).click();

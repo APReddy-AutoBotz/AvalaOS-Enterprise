@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
 import { THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 
 const KEY = 'avala.journey.memory.v1';
@@ -51,7 +50,9 @@ test('a merge whose source someone else changed first writes nothing: no merged 
   // Me: the merge, with the stamps I read. Refused whole.
   await items.getByRole('button', { name: 'Merge 2 selected into one' }).click();
   const conflict = page.getByTestId('save-conflict');
-  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  // No choice here (several work items at once): the line above the list since #580 (walk of 18 December 2026).
+  await expect(conflict).toContainText(THEIRS_WORDS.refused);
+  await expect(conflict).not.toContainText('Reload the page');
   await expect(conflict).toContainText(THEIRS_WORDS.several);
   const after = await stored(page);
   expect(JSON.stringify(after)).toBe(before);

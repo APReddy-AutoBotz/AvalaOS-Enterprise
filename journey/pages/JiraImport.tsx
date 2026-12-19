@@ -2,7 +2,8 @@
 // then adds it to this board in one go. Rules: domain/workitems/jiraImport.ts.
 import React from 'react';
 import type { JourneyStore, Member } from '../store/types.ts';
-import { STATUS_LABEL } from '../../domain/workitems/board.ts';
+import { labelOf } from '../../domain/workitems/columns.ts';
+import { useBoardColumns } from './BoardColumns.tsx';
 import { ImportError, planJiraImport, type ImportPlan } from '../../domain/workitems/jiraImport.ts';
 import { Button, ErrorNote, troubleOf, TypeGlyph, WORK_TYPE, useModalFocus } from '../ui.tsx';
 
@@ -11,6 +12,7 @@ const SHOWN = 12;
 export function JiraImportDialog({ store, projectId, projectName, members, onDone, onClose }: { store: JourneyStore; projectId: string; projectName: string; members: Member[]; onDone: (count: number) => void; onClose: () => void }) {
   const modal = React.useRef<HTMLDivElement>(null);
   useModalFocus(modal);
+  const cols = useBoardColumns();
   const [plan, setPlan] = React.useState<ImportPlan | null>(null);
   const [fileName, setFileName] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
@@ -24,7 +26,7 @@ export function JiraImportDialog({ store, projectId, projectName, members, onDon
     setPlan(null); setError(null);
     if (!file) return;
     setFileName(file.name);
-    try { setPlan(planJiraImport(await file.text(), members)); } catch (x) { setError(x instanceof ImportError ? x.message : troubleOf(x)); }
+    try { setPlan(planJiraImport(await file.text(), members, cols)); } catch (x) { setError(x instanceof ImportError ? x.message : troubleOf(x)); }
   };
   const go = async () => {
     if (!plan) return;
@@ -60,7 +62,7 @@ export function JiraImportDialog({ store, projectId, projectName, members, onDon
                       <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">{i.ref}</td>
                       <td className="px-3 py-2"><span className="flex items-center gap-2"><TypeGlyph type={i.type} /><span className="text-slate-900">{i.title}</span></span></td>
                       <td className="px-3 py-2 text-slate-600">{i.parent === null ? '' : plan.items[i.parent]!.title}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-slate-700">{STATUS_LABEL[i.status]}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-700">{labelOf(cols, i.status)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-700">{owner(i.ownerId) ?? ''}</td>
                     </tr>
                   ))}

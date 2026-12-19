@@ -73,3 +73,31 @@ test('the window names the conflicts still open, at version 1 and at version 2, 
   await expect(kept).toContainText(CONFLICT_WORDS.approvedWith(1));
   await expect(kept.getByRole('cell', { name: price!.summary })).toHaveCount(0);
 });
+
+// No working codes on the screens (walk of the twenty-third release, 18 December 2026, finding 2): a conflict stored
+// with the reading's codes in its summary is shown by its values and their sources, on Conflicts and in the window.
+test('a stored summary with the reading\'s codes: Conflicts and the approval window show its values and their sources', async ({ page }) => {
+  test.setTimeout(120_000);
+  const coded: ProcessModel = { ...gold, conflicts: gold.conflicts.map((k, i) => (i === 0 ? { ...k, summary: 'Price tolerance: B2/B4/B9/M2 say 2%, while B6 says 5%.' } : k)) };
+  await signInAndCreateProcess(page);
+  const processUrl = page.url().replace(/\/sources$/, '');
+  await page.goto(`${processUrl}/process`);
+  await page.getByRole('button', { name: 'Start the process model' }).click();
+  await expect(page.getByTestId('save-state')).toBeVisible();
+  await page.evaluate(({ coded, KEY }) => {
+    const s = JSON.parse(localStorage.getItem(KEY)!);
+    s.revisions.find((r: { state: string }) => r.state === 'working').model = coded;
+    localStorage.setItem(KEY, JSON.stringify(s));
+  }, { coded, KEY });
+  await page.goto(`${processUrl}/process`);
+  const card = page.getByTestId('conflict').first();
+  await page.getByRole('tab', { name: /^Conflicts/ }).click();
+  await expect(card.locator('p').first()).toHaveText(/^Price tolerance: "[^"]+" \(.+\) or "[^"]+" \(.+\)\.$/);
+  await expect(card).not.toContainText('B2/B4');
+  await expect(page.locator('main')).not.toContainText('B2/B4');
+  await page.getByTestId('approve').click();
+  const named = page.getByTestId('approve-dialog').getByTestId('approve-conflicts');
+  await expect(named.getByRole('listitem').first()).toHaveText(/^Price tolerance: "[^"]+" \(.+\) or "[^"]+" \(.+\)\.$/, { timeout: 30_000 });
+  await expect(named).not.toContainText('B2/B4');
+  await expect(named.getByRole('listitem').nth(1)).toHaveText(volume!.summary);
+});
