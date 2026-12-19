@@ -55,7 +55,7 @@ const START = new Set([
 // Every script package.json or a workflow names.
 // AGENTS.md names the tools a person runs by hand (for example the demo-data tool).
 const named = [fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'), fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8'), ...tracked.filter(f => f.startsWith('.github/workflows/')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8'))].join('\n');
-for (const m of named.matchAll(/(?:^|[\s"'`])((?:scripts|eval|tests|domain|journey)\/[A-Za-z0-9_./-]+\.(?:mjs|js|ts|tsx))/g)) if (trackedSet.has(m[1])) START.add(m[1]);
+for (const m of named.matchAll(/(?:^|[\s"'`])((?:scripts|eval|tests|domain|journey)\/[A-Za-z0-9_./-]+\.(?:mjs|js|ts|tsx|py))/g)) if (trackedSet.has(m[1])) START.add(m[1]);
 // index.html's own local files (script, link, icons).
 for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/(?:src|href)="\/?([^"#?:]+)"/g)) {
   if (trackedSet.has(m[1])) START.add(m[1]);
@@ -116,6 +116,13 @@ for (const f of tracked.filter(f => f.startsWith('public/'))) {
   const hit = texts.find(([g, t]) => g !== f && (t.includes(served) || (t.includes(`${dir}/\${`) && (t.includes(`'${base}'`) || t.includes(`"${base}"`)))));
   const reason = hit ? hit[0] : BY_NAME.has(f) ? 'asked for by its own name' : KEPT_ON_WORD.has(f) ? "the current mark, kept on the owner's word" : null;
   if (reason) { used.add(f); why.set(f, reason); }
+}
+
+// A smaller copy of a picture in use, `name-960.webp` beside `name.webp`, is in use with it: the page offers both and the
+// browser chooses (domain/site/pictures.ts; scripts/picture-sizes.py makes them).
+for (const f of tracked.filter(f => f.startsWith('public/') && !used.has(f))) {
+  const m = f.match(/^(.*)-\d{3,}(\.[a-z]+)$/);
+  if (m && used.has(m[1] + m[2])) { used.add(f); why.set(f, `a smaller copy of ${m[1] + m[2]}`); }
 }
 
 const unused = tracked.filter(f => !used.has(f));
