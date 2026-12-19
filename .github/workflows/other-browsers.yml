@@ -1,11 +1,12 @@
 # The browser tests in Firefox and WebKit (Safari's engine), the 50-item check's item 48 (19 December 2026). Not a
-# required check: Chromium runs on every change in ci.yml. This runs when the browser settings or this file change,
-# or by hand (Actions → "Browser tests in Firefox and WebKit" → Run workflow), and lists what fails in each browser.
+# required check: Chromium runs on every change in ci.yml. This runs when the browser settings, this file or a
+# browser test change, or by hand (Actions → "Browser tests in Firefox and WebKit" → Run workflow, once it is on
+# main), and lists what fails in each browser.
 name: Browser tests in Firefox and WebKit
 
 on:
   pull_request:
-    paths: ['playwright.config.ts', '.github/workflows/other-browsers.yml', 'scripts/other-browsers.ts']
+    paths: ['playwright.config.ts', '.github/workflows/other-browsers.yml', 'scripts/other-browsers.ts', 'tests/e2e/**']
   workflow_dispatch:
 
 permissions:
