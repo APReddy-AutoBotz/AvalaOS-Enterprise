@@ -41,7 +41,7 @@ test('signing in with the company account: a domain nobody set up is said, one t
   await page.getByRole('button', { name: 'Continue' }).click();
   await createOrganization(page);
 
-  await openSettings(page, 'Your name');
+  await openSettings(page, 'You');
   const how = page.getByTestId('how-you-sign-in');
   await expect(how).toContainText('You signed in with your company account.');
   await expect(how).toContainText('Acme Made-up can use its company account (acme-made-up.test). Your password still works.');
@@ -103,7 +103,7 @@ test('required: People marks who is not moved yet, an admin moves a person to th
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByTestId('audit')).toContainText('moved Meera Made-up from a password to their company account');
 
-  await openSettings(page, 'Your name');
+  await openSettings(page, 'You');
   await expect(page.getByTestId('how-you-sign-in')).toContainText('Acme Made-up requires its company account. Your password is not needed for it: your company’s sign-in covers it.');
 });
 
@@ -113,7 +113,7 @@ test('required: a password sign-in reaches none of its workspaces, and the line 
   await signInWithCompany(page, 'analyst@acme-made-up.test');
   await createOrganization(page);
   await expect(page.getByTestId('company-sign-in-notice')).toHaveCount(0);
-  await openSettings(page, 'Your name');
+  await openSettings(page, 'You');
   await expect(page.getByTestId('how-you-sign-in')).toContainText('Your password and an authenticator app are not needed for it');
 
   await signOut(page);
