@@ -147,7 +147,10 @@ test('with the setting off, every call screen is as today: the line to tell peop
   await expect(call.getByTestId('no-ai-line')).toHaveCount(0);
   const panel = await startPanel(call);
   await expect(panel.getByTestId('panel-line')).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Speak your answer' })).toBeVisible();
+  // The microphone is offered wherever the browser can record. The WebKit that browser tests use has no MediaRecorder
+  // (Safari itself has had it since 14.1), and there the answer box rightly offers typing only.
+  const canRecord = await call.evaluate(() => typeof MediaRecorder !== 'undefined');
+  await expect(panel.getByRole('button', { name: 'Speak your answer' })).toHaveCount(canRecord ? 1 : 0);
   await expect(call.getByRole('textbox', { name: 'Your notes' })).toHaveAccessibleDescription(SENT_LINE);
   await addNote(call, 'Made up for Avala OS: invoices arrive by email.');
   await expect.poll(() => aiCalls(call), { timeout: 20_000 }).toBeGreaterThan(0);
