@@ -15,6 +15,7 @@ const WHOLE: MergeFactsOutput = {
   metrics: [{ label: 'Invoices a month', chosen: 'M1', members: ['M1', 'M2'] }],
   conflicts: [{ summary: 'Tolerance 2% against 5%; volume 8,500 against 9,000.', about: 'rule', members: ['B1', 'B2', 'M1'] }],
   questions: [{ question: 'Who approves above the limit?', whyItMatters: 'Routing.', members: ['U1'] }],
+  objective: [{ text: 'Pay suppliers on time.', members: ['G1'] }],
 } as MergeFactsOutput;
 
 const answer = (part: string) => ({ data: pick(part, WHOLE), usage });
@@ -89,10 +90,10 @@ test('the parts, joined, give back the single answer, in the order assembly give
 });
 
 test('in any order of arrival, the merge is complete exactly once every needed part is in, and the join is always the same', () => {
-  // The first parts, with the first one split into its two kinds: five stored things in all.
+  // The first parts, with the first one split into its two kinds, and the objective's: six stored things in all.
   const events: [string, unknown][] = [
     ['rules-exceptions', split('rules-exceptions')], ['rules', answer('rules')], ['exceptions', answer('exceptions')],
-    ['interfaces-metrics', answer('interfaces-metrics')], ['conflicts-questions', answer('conflicts-questions')],
+    ['interfaces-metrics', answer('interfaces-metrics')], ['conflicts-questions', answer('conflicts-questions')], ['objective', answer('objective')],
   ];
   let checked = 0;
   for (const order of orders(events)) {
@@ -111,18 +112,18 @@ test('in any order of arrival, the merge is complete exactly once every needed p
     assert.equal(completions, 1);
     checked += 1;
   }
-  assert.equal(checked, 120);
+  assert.equal(checked, 720);
 });
 
 test('a split part counts as missing until the parts that replace it are in; its own note never stands for an answer', () => {
   const stored: Record<string, unknown> = {
-    'rules-exceptions': split('rules-exceptions'), 'interfaces-metrics': answer('interfaces-metrics'), 'conflicts-questions': answer('conflicts-questions'),
+    'rules-exceptions': split('rules-exceptions'), 'interfaces-metrics': answer('interfaces-metrics'), 'conflicts-questions': answer('conflicts-questions'), objective: answer('objective'),
   };
-  assert.deepEqual(factsProgress('pairs', stored), { complete: false, leaves: ['rules', 'exceptions', 'interfaces-metrics', 'conflicts-questions'], missing: ['rules', 'exceptions'] });
+  assert.deepEqual(factsProgress('pairs', stored), { complete: false, leaves: ['rules', 'exceptions', 'interfaces-metrics', 'conflicts-questions', 'objective'], missing: ['rules', 'exceptions'] });
   stored.rules = answer('rules');
   assert.deepEqual(factsProgress('pairs', stored).missing, ['exceptions']);
   // A note that names no known part is not followed.
-  assert.deepEqual(factsProgress('pairs', { 'rules-exceptions': { splitInto: ['nonsense'], reason: 'TRUNCATED', usage } }).missing, ['interfaces-metrics', 'conflicts-questions']);
+  assert.deepEqual(factsProgress('pairs', { 'rules-exceptions': { splitInto: ['nonsense'], reason: 'TRUNCATED', usage } }).missing, ['interfaces-metrics', 'conflicts-questions', 'objective']);
 });
 
 test('a cut-off answer is split into its kinds; a time-out only on its second try; a single kind never', () => {

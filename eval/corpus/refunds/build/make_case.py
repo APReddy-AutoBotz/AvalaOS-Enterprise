@@ -136,8 +136,10 @@ gold = {
     'schemaVersion': 1,
     'meta': {
         'name': 'Customer refunds (Kestrel Lane Homewares, made up)',
-        'objective': fact('Every customer is refunded correctly within five working days of the item coming back.', 'stated',
-                          R('sop', 'Every customer is refunded correctly within five working days of the item coming back.')),
+        # matchKeywords: how the scorer's "objective found" knows a reading's objective as this one (19 December 2026).
+        'objective': {**fact('Every customer is refunded correctly within five working days of the item coming back.', 'stated',
+                             R('sop', 'Every customer is refunded correctly within five working days of the item coming back.')),
+                      'matchKeywords': ['refund', 'five working days']},
         'owner': fact('Marta Quinlan, Head of Customer Operations', 'stated', R('sop', 'Process owner: Marta Quinlan, Head of Customer Operations.'),
                       R('call-1', 'I own refunds end to end')),
         'scopeIn': [{'id': 'in-1', 'text': 'Refunds for items sold online and in the 14 stores', 'status': 'stated',

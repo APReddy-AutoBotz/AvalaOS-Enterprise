@@ -38,6 +38,12 @@ export interface Scorecard {
    * gold has none. Reported, not a target.
    */
   ownerFound: OwnerFound;
+  /**
+   * The objective (19 December 2026): "found" when the reading's objective holds every keyword of the gold's
+   * (`matchKeywords`, written by the case's generator), "asked" when it set none and asks what the process is for,
+   * "missed" when it has none, "wrong" when it has another. Reported, not a target.
+   */
+  objectiveFound: ObjectiveFound;
   /** Candidate elements with at least one source excerpt. */
   provenanceRate: number;
   /** Excerpts found verbatim in the source text, of those whose source text was supplied. */
@@ -58,6 +64,17 @@ export interface Scorecard {
 export type OwnerFound = 'found' | 'in a conflict' | 'missed' | 'wrong' | 'none named, rightly';
 /** A name's first part, lower case: "Meera Iyer, Manager - Accounts Payable" and "Meera Iyer" are one owner. */
 const ownerHead = (name: string) => name.split(/,|\(|\s[-–—]\s/)[0]!.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+
+export type ObjectiveFound = 'found' | 'asked' | 'missed' | 'wrong' | 'none named, rightly';
+/** How the reading did on the process objective, against the gold's (`objectiveFound` above). */
+export function objectiveFound(candidate: Pick<ProcessModel, 'meta' | 'openQuestions'>, gold: Pick<ProcessModel, 'meta'>): ObjectiveFound {
+  const want = gold.meta.objective as { value: string | null; matchKeywords?: string[] };
+  const got = candidate.meta.objective.status !== 'unknown' ? candidate.meta.objective.value : null;
+  if (!want.value) return got ? 'wrong' : 'none named, rightly';
+  const keywords = want.matchKeywords ?? tokens(want.value).slice(0, 2);
+  if (got) return containsAll(got, keywords) ? 'found' : 'wrong';
+  return candidate.openQuestions.some(q => q.target.kind === 'meta' && q.target.field === 'objective') ? 'asked' : 'missed';
+}
 
 /** How the reading did on the process owner, against the gold's (`ownerFound` above). */
 export function ownerFound(candidate: Pick<ProcessModel, 'meta' | 'conflicts'>, gold: Pick<ProcessModel, 'meta'>): OwnerFound {
@@ -232,6 +249,7 @@ export function score(gold: ProcessModel, candidate: ProcessModel, sourceTexts: 
     openQuestionRecall: ratio(qHits, g.openQuestions.length),
     conflictRecall: ratio(kHits, g.conflicts.length),
     ownerFound: ownerFound(candidate, g),
+    objectiveFound: objectiveFound(candidate, g),
     provenanceRate: ratio(withSource, elements.length),
     verifiedExcerptRate: ratio(checked - unverified.length, checked),
     excerptsChecked: checked,

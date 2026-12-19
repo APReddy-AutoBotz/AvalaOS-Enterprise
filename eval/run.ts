@@ -79,7 +79,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     console.log(`Case: ${caseName}${candidatePath ? '' : ' (gold scored against itself)'}\n`);
     for (const t of card.targetResults) console.log(`${t.pass ? 'PASS' : 'FAIL'}  ${t.name.padEnd(20)} ${t.name === 'apiOverclaims' ? t.value : pct(t.value)}  (target ${t.name === 'apiOverclaims' ? `<= ${t.target}` : pct(t.target)})`);
-    console.log(`\nAlso: rules ${pct(card.ruleRecall)}, exceptions ${pct(card.exceptionRecall)}, metrics ${pct(card.metricRecall)}, conflicts ${pct(card.conflictRecall)}, owner ${card.ownerFound}, provenance ${pct(card.provenanceRate)}, excerpts checked ${card.excerptsChecked}`);
+    console.log(`\nAlso: rules ${pct(card.ruleRecall)}, exceptions ${pct(card.exceptionRecall)}, metrics ${pct(card.metricRecall)}, conflicts ${pct(card.conflictRecall)}, owner ${card.ownerFound}, objective ${card.objectiveFound}, provenance ${pct(card.provenanceRate)}, excerpts checked ${card.excerptsChecked}`);
     for (const [label, list] of [['Missed steps', card.missedSteps], ['Extra steps', card.extraSteps], ['Unmatched roles and systems', card.unmatchedEntities], ['API overclaims', card.overclaims], ['Unverified excerpts', card.unverifiedExcerpts.map(u => `${u.sourceId}: ${u.excerpt}`)]] as const)
       if (list.length) console.log(`\n${label}:\n${list.map(x => `  - ${x}`).join('\n')}`);
   }
