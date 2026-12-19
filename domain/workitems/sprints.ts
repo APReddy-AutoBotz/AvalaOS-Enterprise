@@ -2,6 +2,7 @@
 // then completed. Completing one moves its unfinished work to a planned sprint or to the backlog;
 // done work stays with it. The database enforces the same (migration board_collaboration, close_sprint).
 import { BoardError, type WorkItem } from './board.ts';
+import { DEFAULT_COLUMNS, isDone, type BoardColumn } from './columns.ts';
 
 export type SprintState = 'planned' | 'active' | 'closed';
 export interface Sprint {
@@ -45,9 +46,9 @@ export function startProblem(sprint: Sprint, sprints: Sprint[]): string | null {
 }
 
 /** The work in a sprint, and what completing it would do. */
-export function sprintSummary(sprint: Sprint, items: WorkItem[]): { done: number; open: number; total: number } {
+export function sprintSummary(sprint: Sprint, items: WorkItem[], cols: readonly BoardColumn[] = DEFAULT_COLUMNS): { done: number; open: number; total: number } {
   const work = items.filter(i => i.sprintId === sprint.id);
-  const done = work.filter(i => i.status === 'done').length;
+  const done = work.filter(i => isDone(cols, i.status)).length;
   return { done, open: work.length - done, total: work.length };
 }
 
@@ -56,8 +57,8 @@ export function moveTargets(sprint: Sprint, sprints: Sprint[]): Sprint[] {
   return sprintOrder(sprints).filter(s => s.state === 'planned' && s.projectId === sprint.projectId && s.id !== sprint.id);
 }
 
-export function closeEffect(sprint: Sprint, items: WorkItem[], target: Sprint | null): string {
-  const { done, open } = sprintSummary(sprint, items);
+export function closeEffect(sprint: Sprint, items: WorkItem[], target: Sprint | null, cols: readonly BoardColumn[] = DEFAULT_COLUMNS): string {
+  const { done, open } = sprintSummary(sprint, items, cols);
   const doneText = done ? `${done} done ${done === 1 ? 'item stays' : 'items stay'} with ${sprint.name}.` : '';
   if (!open) return `Complete ${sprint.name}? ${doneText || 'It has no work in it.'}`.trim();
   const where = target ? `move to ${target.name}` : 'go back to the backlog';

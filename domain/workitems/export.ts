@@ -6,7 +6,8 @@
 // decisions become a Task with a label. Azure DevOps (Agile process): an epic here is a Feature, work
 // directly under it is a User Story (tagged when it is a task, spike or decision), work under a
 // story is a Task. Azure creates every imported item as New, so the status goes into the tags.
-import { lanesOf, STATUS_LABEL, type WorkItem } from './board.ts';
+import { lanesOf, type WorkItem } from './board.ts';
+import { DEFAULT_COLUMNS, kindOf, labelOf, type BoardColumn } from './columns.ts';
 
 /** One CSV document (RFC 4180): quoted where needed, CRLF lines, and a mark so Excel reads it as UTF-8. */
 export function csv(rows: (string | number | null)[][]): string {
@@ -59,7 +60,8 @@ const JIRA_LABELS = 6;
  * are the kind (spike, decision), the board's own labels, then the requirement codes, up to six (the codes are in
  * the description too).
  */
-export function toJiraCsv(items: WorkItem[], ownerName: (id: string) => string | null, sprintName?: (id: string) => string | null): string {
+/** `cols`: the board's columns, for each status's name (the eight when not given). */
+export function toJiraCsv(items: WorkItem[], ownerName: (id: string) => string | null, sprintName?: (id: string) => string | null, cols: readonly BoardColumn[] = DEFAULT_COLUMNS): string {
   const nodes = inOrder(items);
   const no = new Map(nodes.map((n, i) => [n.item.id, i + 1]));
   const type = (n: Node) => (n.item.type === 'epic' ? 'Epic' : n.parent && n.parent.type !== 'epic' ? 'Sub-task' : n.item.type === 'story' ? 'Story' : n.item.type === 'bug' ? 'Bug' : 'Task');
@@ -68,7 +70,7 @@ export function toJiraCsv(items: WorkItem[], ownerName: (id: string) => string |
     const i = n.item;
     const labels = [...new Set([...(i.type === 'spike' ? ['spike'] : i.type === 'decision' ? ['decision'] : []), ...(i.labels ?? []), ...i.requirements])].slice(0, JIRA_LABELS);
     return [
-      no.get(i.id)!, n.parent ? no.get(n.parent.id)! : null, type(n), i.title, body(i, sprintLine(i, sprintName)), STATUS_LABEL[i.status],
+      no.get(i.id)!, n.parent ? no.get(n.parent.id)! : null, type(n), i.title, body(i, sprintLine(i, sprintName)), labelOf(cols, i.status),
       i.priority ? i.priority[0].toUpperCase() + i.priority.slice(1) : null, i.ownerId ? ownerName(i.ownerId) : null,
       i.startDate, i.dueDate, i.estimateHours === null ? null : Math.round(i.estimateHours * 3600),
       ...Array.from({ length: JIRA_LABELS }, (_, k) => labels[k] ?? null),
@@ -80,7 +82,8 @@ export function toJiraCsv(items: WorkItem[], ownerName: (id: string) => string |
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 const AZURE_PRIORITY = { high: 1, medium: 2, low: 3 } as const;
 /** Azure DevOps CSV import (Agile process). New items only: no ID, no State. Deeper levels than three stay at the third. */
-export function toAzureCsv(items: WorkItem[], ownerName: (id: string) => string | null, sprintName?: (id: string) => string | null): string {
+/** Azure makes every item New, so a status of a "Not started" column adds no tag; any other goes in by its name. */
+export function toAzureCsv(items: WorkItem[], ownerName: (id: string) => string | null, sprintName?: (id: string) => string | null, cols: readonly BoardColumn[] = DEFAULT_COLUMNS): string {
   const head = ['Work Item Type', 'Title 1', 'Title 2', 'Title 3', 'Description', 'Priority', 'Tags'];
   const rows = inOrder(items).map(n => {
     const i = n.item;
@@ -95,7 +98,7 @@ export function toAzureCsv(items: WorkItem[], ownerName: (id: string) => string 
       ...sprintLine(i, sprintName),
     ];
     return [type, level === 0 ? i.title : null, level === 1 ? i.title : null, level === 2 ? i.title : null, html(body(i, extra)),
-      i.priority ? AZURE_PRIORITY[i.priority] : null, [...new Set([...(kind ? [kind] : []), ...(i.status !== 'todo' ? [STATUS_LABEL[i.status]] : []), ...(i.labels ?? []), ...i.requirements])].join('; ')];
+      i.priority ? AZURE_PRIORITY[i.priority] : null, [...new Set([...(kind ? [kind] : []), ...(kindOf(cols, i.status) !== 'todo' ? [labelOf(cols, i.status)] : []), ...(i.labels ?? []), ...i.requirements])].join('; ')];
   });
   return csv([head, ...rows]);
 }
