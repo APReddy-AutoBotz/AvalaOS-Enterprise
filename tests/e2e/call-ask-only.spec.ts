@@ -80,6 +80,8 @@ async function askThree(call: Page, panel: ReturnType<Page['getByTestId']>) {
   await panel.getByRole('button', { name: 'Leave it with them' }).click();
   await expect(panel.getByTestId('asked-list')).toContainText(FIRST);
   await call.getByTestId('end-call').click();
+  // No notes to read once more (walk of the twenty-third release, 18 December 2026).
+  await expect(call.getByRole('dialog', { name: W.endCall })).toContainText(W.endAskOnly);
   await call.getByTestId('end-and-review').click();
   const review = call.getByTestId('call-review');
   await expect(review).toBeVisible({ timeout: 20_000 });
@@ -142,6 +144,8 @@ test('Ask only: the question large, no notes box and no reading; the transcript 
   expect(q.status).toBe('answered');
   expect(q.answer).toContain(`(from ${kept.key}: "buyers answer a variance within two working days")`);
   expect((await sent(call)).length).toBe(1);
+  // Its transcript was read and kept: the saved screen does not offer to add one (walk of 18 December 2026).
+  await expect(call.getByTestId('after-save-transcript')).toHaveCount(0);
 });
 
 test('a transcript added once the call is saved: its own review, and Save keeps only the transcript and its answer', async ({ page, context }) => {

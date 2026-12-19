@@ -27,7 +27,7 @@ import { looksLikeTranscript, parsePlainText, parseSrt, parseTranscriptText, par
 import { parseDocx } from '../../../domain/ingest/parsers/docx.ts';
 import { buildCandidates, factsListing, flowListing, type SourcePassOutput } from '../../../domain/extract/candidates.ts';
 import { FACTS_TASKS, mergeFlow, reviewFlow, sourceFacts, sourceSteps } from '../../../domain/extract/tasks.ts';
-import { factsProgress, factsStartFor, isFactsPart, joinFacts, listingKinds, splitAfter, startParts, startsSmallerParts, type FactsStart } from '../../../domain/extract/factsParts.ts';
+import { asksNothing, EMPTY_OBJECTIVE, factsProgress, factsStartFor, isFactsPart, joinFacts, listingKinds, splitAfter, startParts, startsSmallerParts, type FactsStart } from '../../../domain/extract/factsParts.ts';
 import {
   TaskError, classify, codeOf, isStalled, plainFailure, spentOn, stepOfRun, STALL_MS, type FailureCode, type ReadingStep,
 } from '../../../domain/extract/failure.ts';
@@ -471,6 +471,12 @@ async function stageMergeFlow(run: Run, token: string) {
 async function stageFactsPart(run: Run, token: string, part: string, retried: boolean) {
   const { set } = await candidatesOf(run);
   const task = FACTS_TASKS[part];
+  // No source states what the process is for: the objective's part is stored empty, with no AI call.
+  if (asksNothing(part, new Set<string>(set.items.map(c => c.kind)))) {
+    await putPart(run.id, `facts:${part}`, { data: { ...EMPTY_OBJECTIVE }, usage: { input: 0, output: 0 }, ms: 0 }, { input: 0, output: 0 });
+    await joinFactsWhenComplete(run, token);
+    return;
+  }
   const conn = await connectionFor(run);
   const started = Date.now();
   try {

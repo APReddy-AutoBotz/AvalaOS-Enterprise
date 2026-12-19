@@ -47,7 +47,7 @@ Avala OS is built with the open-source packages below. Each is the work of its a
 | @supabase/realtime-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/storage-js | 2.105.0 | MIT | @supabase/supabase-js |  |
 | @supabase/supabase-js | 2.105.0 | MIT | itself |  |
-| @tesseract.js-data/eng | 1.0.0 | MIT | itself |  |
+| @tesseract.js-data/eng | 1.0.0 | MIT | itself | The English data in it (eng.traineddata, read for scanned pages) is the Tesseract project's, from tesseract-ocr/tessdata_best in its integer version, under Apache-2.0, not MIT; it is served unchanged. The licence text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). |
 | @tiptap/core | 3.35.0 | MIT | @tiptap/extension-bold, @tiptap/extension-document, @tiptap/extension-hard-break, @tiptap/extension-heading, @tiptap/extension-italic, @tiptap/extension-list, @tiptap/extension-paragraph, @tiptap/extension-text, @tiptap/extensions, @tiptap/react |  |
 | @tiptap/extension-bold | 3.35.0 | MIT | itself |  |
 | @tiptap/extension-bubble-menu | 3.35.0 | MIT | @tiptap/react |  |
@@ -143,6 +143,19 @@ A proposal for the owner. The check names any package whose licence is not one o
 | 0BSD | Nothing asked. |
 | BSD-2-Clause | Keep the copyright and licence notice. |
 | BSD-3-Clause | Keep the copyright and licence notice; do not use the authors' names to promote the product. |
-| Apache-2.0 | Keep the licence and any NOTICE file; say if a file was changed. |
+| Apache-2.0 | Keep the licence and any NOTICE file; say if a file was changed. The whole text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). |
 | OFL-1.1 | Fonts only: keep the licence with the fonts; the fonts are not sold on their own. |
 | bpmn.io License (bpmn-js only) | MIT terms, and the bpmn.io logo the map editor draws on each map stays fully visible, unchanged and not covered by anything (tests/e2e/bpmn-logo.spec.ts). |
+
+## The packages under the Apache License 2.0
+
+Each is used under the Apache License, Version 2.0. Its whole text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). None has a NOTICE file. No file of theirs is changed: the build only bundles and minifies them as published.
+
+| Package | Version | Copyright |
+| --- | --- | --- |
+| htm | 3.1.1 | Copyright 2018 Google Inc. (its LICENSE file) |
+| idb-keyval | 6.3.0 | Copyright 2016, Jake Archibald (its LICENCE file) |
+| pdfjs-dist | 6.2.108 | Copyright 2024 Mozilla Foundation (the header of its files) |
+| tesseract.js | 7.0.0 | None stated: its LICENSE leaves the appendix's "Copyright {yyyy} {name of copyright owner}" unfilled |
+| tesseract.js-core | 7.0.0 | None stated: its LICENSE leaves the appendix's "Copyright {yyyy} {name of copyright owner}" unfilled; its package names antimatter15 as author |
+| wasm-feature-detect | 1.10.1 | Copyright 2017 Google Inc. (its LICENSE file) |

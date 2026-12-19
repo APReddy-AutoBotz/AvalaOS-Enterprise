@@ -14,6 +14,7 @@ import { gaps } from '../processModel/selectors.ts';
 import { sameQuestion } from '../questions/same.ts';
 import { sameMatter } from '../questions/matter.ts';
 import { formatMetric, type Candidate, type CandidateSet } from './candidates.ts';
+import { withSourceTitles } from '../processModel/conflictSummary.ts';
 
 export interface MergeFlowOutput {
   roles: { key: string; name: string; kind: Role['kind']; members: string[] }[];
@@ -31,6 +32,8 @@ export interface MergeFactsOutput {
   metrics: { label: string; chosen: string; members: string[] }[];
   conflicts: { summary: string; about: 'rule' | 'metric' | 'interface' | 'other'; members: string[] }[];
   questions: { question: string; whyItMatters: string; members: string[] }[];
+  /** What the process is for: at most one (19 December 2026). Absent from a reading merged before then. */
+  objective?: { text: string; members: string[] }[];
 }
 
 /** A way in recorded as not available that one of its own passages says exists but is not switched on. */
@@ -55,6 +58,44 @@ export interface AssembleReport {
   members: MemberCounts;
   /** Questions not stored because an earlier one is the same question (`repeatOf`), each with the one kept. */
   repeated: RepeatedQuestion[];
+  /** Conflicts joined into an earlier one as the same disagreement (`joinSameDisagreements`), each with the one kept. */
+  joined: JoinedConflict[];
+}
+
+/** A conflict joined into an earlier one, by its summary, and the summary of the one kept. */
+export interface JoinedConflict { summary: string; keptAs: string }
+
+/** A value as compared for "the same disagreement": lower case, single spaces, no closing full stop. */
+const valueKey = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+const targetKey = (t: ElementTarget) => `${t.kind}|${t.id ?? ''}|${t.field ?? ''}`;
+
+/**
+ * Each disagreement once, with no AI call (owner, night of 18 to 19 December 2026): conflicts on the same target that
+ * share a value are the same disagreement listed again, and become one. The first keeps its place and its summary; it
+ * takes every value and every source of the others, so nothing either side said is lost. Conflicts on different
+ * targets, or that share no value, stay apart. One already resolved is never joined. A chain (A shares a value with
+ * B, B with C) is one disagreement.
+ */
+export function joinSameDisagreements(list: Conflict[]): { conflicts: Conflict[]; joined: JoinedConflict[] } {
+  const kept: Conflict[] = [];
+  const joined: JoinedConflict[] = [];
+  for (const k of list) {
+    const keys = new Set(k.values.map(v => valueKey(v.value)));
+    const into = k.resolution ? undefined : kept.find(c => !c.resolution && targetKey(c.target) === targetKey(k.target) && c.values.some(v => keys.has(valueKey(v.value))));
+    if (!into) { kept.push({ ...k, values: k.values.map(v => ({ ...v, sources: [...v.sources] })) }); continue; }
+    for (const v of k.values) {
+      const same = into.values.find(x => valueKey(x.value) === valueKey(v.value));
+      if (same) same.sources = dedupeRefs([...same.sources, ...v.sources]);
+      else into.values.push({ value: v.value, sources: [...v.sources] });
+    }
+    joined.push({ summary: k.summary, keptAs: into.summary });
+  }
+  // A conflict kept apart may now share a value with one that grew: join again until nothing changes.
+  if (joined.length) {
+    const again = joinSameDisagreements(kept);
+    if (again.joined.length) return { conflicts: again.conflicts, joined: [...joined, ...again.joined] };
+  }
+  return { conflicts: kept, joined };
 }
 
 /** A question left out of the stored list, and the question already there that asks the same. */
@@ -328,8 +369,11 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     metrics.push(m);
   }
 
-  // Conflicts: two or more distinct stated values, never resolved here.
+  // Conflicts: two or more distinct stated values, never resolved here. One whose values cannot be told apart is not a
+  // conflict, but the sources still disagree: it is asked as a question below, so the disagreement does not vanish now
+  // that the facts merge no longer also asks it (plan claude/plan-fewer-questions-11-dec.md).
   const conflicts: Conflict[] = [];
+  const unseen: string[] = [];
   for (const k of facts.conflicts) {
     const ms = membersOf(k.members, ['rule', 'metric', 'interface', 'step', 'exception']);
     const values = new Map<string, SourceRef[]>();
@@ -340,22 +384,35 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
             : c.ref.excerpt;
       values.set(v, [...(values.get(v) ?? []), c.ref]);
     }
-    if (values.size < 2) { dropped.push(`conflict "${k.summary}": fewer than two distinct values`); continue; }
+    if (values.size < 2) { dropped.push(`conflict "${k.summary}": fewer than two distinct values, asked as a question`); unseen.push(k.summary); continue; }
     let target: ElementTarget = { kind: 'meta' };
     const ruleId = ms.map(c => ruleOfCandidate.get(c.id)).find(Boolean);
     const metricId = ms.map(c => metricOfCandidate.get(c.id)).find(Boolean);
     // Only an element that is in the model can be pointed at.
     if (k.about === 'rule' && ruleId && rules.some(r => r.id === ruleId)) target = { kind: 'rule', id: ruleId, field: 'condition' };
     else if (k.about === 'metric' && metricId && metrics.some(m => m.id === metricId)) target = { kind: 'metric', id: metricId, field: 'value' };
-    conflicts.push({ id: nextId('k'), target, summary: k.summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
+    // Codes the merge still wrote into the summary become the titles of their sources (walk of 18 December 2026).
+    const summary = withSourceTitles(k.summary, code => { const c = set.items.find(x => x.id === code); return c ? set.sources.find(s => s.sourceId === c.sourceId)?.title ?? null : null; });
+    conflicts.push({ id: nextId('k'), target, summary, values: [...values].map(([value, sources]) => ({ value, sources: dedupeRefs(sources) })), resolution: null });
   }
+
+  // The process owner (walk of the twenty-third release, 18 December 2026, finding 1), with no AI call: one name in every
+  // source that names one becomes the owner, as stated; different names become a conflict on the owner, with no winner.
+  // Each disagreement once: the same disagreement listed again joins the first, with every value and source.
+  const once = joinSameDisagreements(conflicts);
+  conflicts.splice(0, conflicts.length, ...once.conflicts);
+  const owners = ownersOf(set);
+  if (owners.conflict) conflicts.push({ id: nextId('k'), ...owners.conflict });
+  // The objective (19 December 2026): the merge's one answer, with the passages of its members. None when the
+  // candidates disagree on what the process is for; then it is asked, below, not set as a conflict.
+  const objective = objectiveOf(set, facts.objective ?? [], membersOf);
 
   const model: ProcessModel = {
     schemaVersion: PROCESS_MODEL_SCHEMA_VERSION,
     meta: {
       name: processName,
-      objective: { value: null, status: 'unknown', sources: [] },
-      owner: { value: null, status: 'unknown', sources: [] },
+      objective: objective.fact,
+      owner: owners.owner,
       scopeIn: [], scopeOut: [], metrics,
     },
     roles, systems, events, steps, gateways, flows: keptFlows, rules, exceptions,
@@ -372,6 +429,8 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
     questions.push({ id: nextId('q'), target, question: question.trim(), whyItMatters: whyItMatters.trim(), owner: null, status: 'open' });
   };
   for (const q of facts.questions) addQuestion({ kind: 'meta' }, q.question, q.whyItMatters);
+  for (const summary of unseen) addQuestion({ kind: 'meta' }, disagreementQuestion(summary), DISAGREEMENT_WHY);
+  if (objective.ask) addQuestion({ kind: 'meta', field: 'objective' }, objective.ask, 'The BRD\'s first requirement is the objective; a person says which it is.');
   for (const s of systems) {
     for (const a of s.access) {
       if (a.access !== 'unknown' && a.access !== 'reported') continue;
@@ -391,8 +450,77 @@ export function assembleModel(processName: string, set: CandidateSet, flow: Merg
 
   const v = validateModel(model);
   if (!v.valid) throw new Error(`Assembled model is invalid: ${errorsOf(v).slice(0, 5).map(e => `${e.path} ${e.message}`).join('; ')}`);
-  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated } };
+  return { model, report: { dropped, questionsFromGaps: questions.length - before, corrected: corrections, members: { ...reader.counts }, repeated, joined: once.joined } };
 }
+
+/** A disagreement the reading named but could not show as two values side by side, asked as a question. */
+export const disagreementQuestion = (summary: string) => `Which is right? ${summary.trim().replace(/[.\s]+$/, '')}.`;
+export const DISAGREEMENT_WHY = 'The sources disagree here, but the reading could not quote the two values side by side, so a person must say which holds.';
+
+/**
+ * Who owns the process, as its sources name it (the `owner` candidates). Two names are the same owner when their first
+ * part agrees ("Meera Iyer" and "Meera Iyer, Manager - Accounts Payable"); the fullest form is kept. Several owners
+ * named: no owner, and a conflict that names each with its sources. None named: unknown, as before.
+ */
+export function ownersOf(set: CandidateSet): { owner: ProcessModel['meta']['owner']; conflict: Omit<Conflict, 'id'> | null } {
+  const groups = new Map<string, { names: string[]; refs: SourceRef[]; inferred: boolean }>();
+  const inferred = new Set(set.sources.filter(s => s.inferred).map(s => s.sourceId));
+  for (const c of set.items.filter(x => x.kind === 'owner')) {
+    const name = String(c.data.name ?? '').replace(/\s+/g, ' ').trim();
+    const key = ownerKey(name);
+    if (!key) continue;
+    const g = groups.get(key) ?? { names: [], refs: [], inferred: true };
+    g.names.push(name);
+    g.refs.push(c.ref);
+    g.inferred &&= inferred.has(c.sourceId);
+    groups.set(key, g);
+  }
+  const named = [...groups.values()].map(g => ({ value: [...g.names].sort((a, b) => b.length - a.length)[0]!, sources: dedupeRefs(g.refs), inferred: g.inferred }));
+  if (!named.length) return { owner: { value: null, status: 'unknown', sources: [] }, conflict: null };
+  if (named.length === 1) return { owner: { value: named[0]!.value, status: named[0]!.inferred ? 'inferred' : 'stated', sources: named[0]!.sources }, conflict: null };
+  return {
+    owner: { value: null, status: 'unknown', sources: [] },
+    conflict: {
+      target: { kind: 'meta', field: 'owner' },
+      summary: `Process owner: the sources name ${named.length} different owners (${named.map(n => n.value).join('; ')}).`,
+      values: named.map(n => ({ value: n.value, sources: n.sources })),
+      resolution: null,
+    },
+  };
+}
+/**
+ * The process's objective from the facts merge's answer (19 December 2026). Its text is the merge's one sentence; its
+ * sources the passages of its members. "Stated" when the sentence is found in a member's passage (the sources' own
+ * words), else "inferred"; "inferred" too when only images say it. When the sources state purposes and the merge
+ * returned none, they put it differently: no objective, and a question that quotes them.
+ */
+export function objectiveOf(set: CandidateSet, answer: readonly { text: string; members: string[] }[], membersOf: (ids: string[], kinds: Candidate['kind'][]) => Candidate[]): { fact: ProcessModel['meta']['objective']; ask: string | null } {
+  const unknown = { value: null, status: 'unknown' as const, sources: [] };
+  const stated = set.items.filter(c => c.kind === 'objective');
+  const first = answer.find(a => String(a.text ?? '').trim() && membersOf(a.members, ['objective']).length);
+  if (first) {
+    const ms = membersOf(first.members, ['objective']);
+    const text = String(first.text).replace(/\s+/g, ' ').trim();
+    const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const inferred = new Set(set.sources.filter(s => s.inferred).map(s => s.sourceId));
+    const ownWords = ms.some(c => flat(c.ref.excerpt).includes(flat(text)) || flat(String(c.data.text ?? '')) === flat(text));
+    const onlyImages = ms.every(c => inferred.has(c.sourceId));
+    return { fact: { value: text, status: ownWords && !onlyImages ? 'stated' : 'inferred', sources: dedupeRefs(ms.map(c => c.ref)) }, ask: null };
+  }
+  if (stated.length < 2) {
+    // One purpose stated and the merge gave none back: take it as the source says it.
+    const c = stated[0];
+    if (!c) return { fact: unknown, ask: null };
+    const inferred = set.sources.find(s => s.sourceId === c.sourceId)?.inferred;
+    return { fact: { value: String(c.data.text ?? c.ref.excerpt).trim(), status: inferred ? 'inferred' : 'stated', sources: [c.ref] }, ask: null };
+  }
+  const title = (id: string) => set.sources.find(s => s.sourceId === id)?.title ?? id;
+  const quotes = stated.map(c => `“${c.ref.excerpt.replace(/\s+/g, ' ').trim().slice(0, 120)}” (${title(c.sourceId)})`).join('; ');
+  return { fact: unknown, ask: `What is this process for? The sources put it differently: ${quotes}.`.slice(0, 400) };
+}
+
+/** A name's first part, for comparing: before a comma, a bracket or a dash between words; lower case, single spaces. */
+const ownerKey = (name: string) => name.split(/,|\(|\s[-–—]\s/)[0]!.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
 /** An element supported only by sources read from images is "inferred", not "stated". */
 export function downgradeInferred(model: ProcessModel, inferredSources: Set<string>): void {

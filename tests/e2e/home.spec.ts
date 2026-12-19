@@ -52,8 +52,10 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   // The first letters of the five stages spell the name. They are amber in the list of stages, where they line
   // up, and nowhere else: the sentence above it is plain (owner, 17 November 2026).
   await expect(page.locator('#tour')).toContainText('to the board: Assess, Validate, Assemble, Launch, Audit.');
-  // Under it, which files it reads (owner's words, 12 December 2026), as the Sources page accepts them.
-  await expect(page.locator('#tour')).toContainText('Reads Word, Excel and PDF files, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
+  // Under it, which files it reads (owner's words, 12 and 18 December 2026), as the Sources page accepts them.
+  await expect(page.locator('#tour')).toContainText('Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
+  // What the flows download as (owner's words, 18 December 2026).
+  await expect(page.getByText('Both download as BPMN, draw.io or a picture.')).toBeVisible();
   const initials = page.getByRole('list', { name: 'The five stages' }).locator('[data-initial]');
   await expect(initials).toHaveText(['A', 'V', 'A', 'L', 'A']);
   for (let i = 0; i < 5; i++) await expect(initials.nth(i)).toHaveCSS('color', 'rgb(242, 178, 30)');

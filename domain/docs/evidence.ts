@@ -163,6 +163,24 @@ function passagesCell(refs: SourceRef[], titles: Map<string, string>): Cell {
   return { text: out.length > 3 ? `${out.slice(0, 3).join('; ')}; and ${out.length - 3} more` : out.join('; ') };
 }
 
+/** How each part of the process is held: by a source's word, read from it, or by a person. */
+const FACT_STATE: Record<string, string> = { stated: 'Stated in a source', inferred: 'Inferred from the sources', 'user-confirmed': 'Confirmed by a person', assumed: 'An assumption to confirm', typical: 'Typical, not confirmed', unknown: NOT_RECORDED };
+/** The table that names the process's objective and owner, and the passages each came from (19 December 2026). */
+export const META_WORDS = {
+  table: 'The process\'s objective and owner',
+  intro: 'What the process is for and who owns it, with the source passages behind each. A value a person typed has none.',
+  columns: ['Part', 'What', 'Source passages', 'State'],
+  rows: { objective: 'Objective', owner: 'Owner' },
+} as const;
+function metaTable(b: DocBuilder, m: ProcessModel, titles: Map<string, string>) {
+  b.paragraph(META_WORDS.intro);
+  b.table(META_WORDS.table, [...META_WORDS.columns], (['objective', 'owner'] as const).map(f => {
+    const fact = m.meta[f];
+    const known = fact.status !== 'unknown' && fact.value;
+    return [META_WORDS.rows[f], known ? String(fact.value) : notRecorded(), known ? passagesCell(fact.sources, titles) : notRecorded(), known ? FACT_STATE[fact.status] ?? NOT_RECORDED : notRecorded()];
+  }), '');
+}
+
 /** Owner-approved (24 November 2026): the pack's first line when it is kept with a version (part I). */
 export function keptAsLine(k: EvidenceKeptAs): string {
   const who = personCell(k.approverName);
@@ -258,6 +276,8 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   b.table('Requirements', ['Code', 'Requirement', 'Derived from', 'Source passages', 'Wording'],
     reqs.map(r => { const o = origins.get(r.code)!; return [r.code, r.statement || r.title, o.from, passagesCell(o.refs, titles), r.edited || r.origin === 'user' ? 'Changed by a person' : 'As derived']; }),
     'No requirements are recorded yet.');
+  // The objective, which BR-001 states, and the owner, with their passages (19 December 2026).
+  metaTable(b, m, titles);
 
   // ---- 4 From requirement to work to test
   b.section('4', 'From requirement to work to test', 1);
@@ -387,7 +407,7 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
 
   b.section('3', 'The process and where each part came from', 1);
   b.paragraph('Every step, business rule, exception and control of the process, with the source passages behind it and whether a person confirmed it.');
-  const STATE: Record<string, string> = { stated: 'Stated in a source', inferred: 'Inferred from the sources', 'user-confirmed': 'Confirmed by a person', assumed: 'An assumption to confirm', typical: 'Typical, not confirmed', unknown: NOT_RECORDED };
+  const STATE = FACT_STATE;
   type Part = { kind: string; name: string; status: string; refs: SourceRef[] };
   const parts: Part[] = [
     ...order.map((s, i) => ({ kind: `Step ${i + 1}`, name: s.name, status: s.status, refs: s.sources })),
@@ -398,6 +418,8 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   b.table('The process', ['Part', 'What', 'Source passages', 'State'],
     parts.map(p => [p.kind, p.name, passagesCell(p.refs, titles), STATE[p.status] ?? NOT_RECORDED]),
     'No steps are recorded yet.');
+  // What the process is for and who owns it, with their passages (19 December 2026).
+  metaTable(b, m, titles);
 
   questionsAnsweredSection(b, '4', m, answeredCtx(input));
   callsSection(b, '5', '4', m, input.allSources, input.history);
