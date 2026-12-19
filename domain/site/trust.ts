@@ -345,6 +345,7 @@ const security: TrustPage = {
             'The site cannot be shown inside another site\'s frame, browsers are told not to guess content types, and pages send a limited referrer.',
             'No analytics or advertising scripts from other companies run on Avala OS. Visits to the public pages are counted by a few lines of our own, which send each count to Umami, only when you are not signed in. The fonts are served from our own site.',
             'Text that people edit is cleaned before it is stored or shown, so it cannot carry scripts.',
+            'Browsers are told which scripts may run and where a page may connect: only the site\'s own scripts run, and a page connects only to the site, our database and sign-in provider, our error reports and the visit counter. Anything else is blocked.',
             'Every proposed change to the code is checked automatically, including a scan for secrets.',
           ],
         },
