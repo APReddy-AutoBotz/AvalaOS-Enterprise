@@ -20,6 +20,9 @@ test('diag: history after a reload', async ({ page, browserName }) => {
   const stages = page.getByRole('navigation', { name: 'Stages' }).getByRole('link');
   for (const name of ['Process', 'Work items', 'Process']) { await stages.filter({ hasText: name }).click(); await page.waitForTimeout(300); }
   log(browserName, 'before reload', await page.evaluate(() => ({ url: location.pathname, len: history.length, state: history.state })));
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
+  await page.waitForTimeout(500);
+  log(browserName, 'after location.reload', await page.evaluate(() => ({ url: location.pathname, len: history.length })));
   await page.reload();
   await page.waitForTimeout(500);
   log(browserName, 'after reload', await page.evaluate(() => ({ url: location.pathname, len: history.length, state: history.state })));
@@ -44,7 +47,9 @@ test('diag: Discovery Skip', async ({ page, browserName }) => {
   log(browserName, 'skip', { enabled: await skip.isEnabled(), visible: await skip.isVisible() });
   await skip.click();
   await page.waitForTimeout(2500);
-  log(browserName, 'card after', (await card.innerText()).slice(0, 600));
+  log(browserName, 'card after', (await card.innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+  log(browserName, 'alerts', await page.locator('[role="alert"], [data-testid="discovery-card-refused"], [data-testid="discovery-error"]').allInnerTexts());
+  log(browserName, 'discovery text', (await discovery.innerText()).replace(/\s+/g, ' ').slice(0, 1500));
   log(browserName, 'session', await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('avala.journey.memory.v1')!); return (s.discovery ?? []).map((d: { version: number; state: { skipped?: unknown; queue?: unknown } }) => ({ v: d.version, keys: Object.keys(d.state), skipped: d.state.skipped })); }));
   log(browserName, 'errors', errs);
 });
@@ -59,9 +64,22 @@ test('diag: Tab order in Discovery', async ({ page, browserName }) => {
   await discovery.getByRole('button', { name: 'Start the process from this' }).click({ timeout: 20_000 });
   await discovery.getByTestId('discovery-question').waitFor({ timeout: 20_000 });
   const seen: string[] = [];
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 45; i++) {
     await page.keyboard.press('Tab');
-    seen.push(await page.evaluate(() => { const e = document.activeElement as HTMLElement | null; if (!e) return 'none'; return `${e.tagName.toLowerCase()}${e.getAttribute('type') ? `[${e.getAttribute('type')}]` : ''}${e.getAttribute('name') ? `{${e.getAttribute('name')}}` : ''}:${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)}`; }));
+    seen.push(await page.evaluate(() => { const e = document.activeElement as HTMLElement | null; if (!e) return 'none'; const r = e.getBoundingClientRect(); return `#${[...document.querySelectorAll('button,a,input,select,textarea,[tabindex]')].indexOf(e)}@${Math.round(r.x)},${Math.round(r.y)} ${e.tagName.toLowerCase()}${e.getAttribute('type') ? `[${e.getAttribute('type')}]` : ''}${e.getAttribute('name') ? `{${e.getAttribute('name')}}` : ''}:${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)}`; }));
   }
   log(browserName, 'tab order', seen.join(' | '));
+});
+
+test('diag: time to Processes after Create organization', async ({ page, browserName }) => {
+  await page.goto('/processes');
+  await page.getByLabel('Email').fill('analyst@example.test');
+  await page.getByLabel('Password').fill('secret-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Organization').fill('Kaveri Industrial Components');
+  await page.getByLabel('First workspace').fill('Finance Operations');
+  const t0 = Date.now();
+  await page.getByRole('button', { name: 'Create organization' }).click();
+  await page.getByRole('heading', { name: 'Processes', exact: true }).waitFor({ timeout: 60_000 });
+  log(browserName, 'ms to Processes', Date.now() - t0);
 });
