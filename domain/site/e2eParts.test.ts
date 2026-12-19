@@ -87,12 +87,14 @@ test('the workflow runs four parts, each a shard of the same run, and one last j
   const ci = fs.readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
   assert.equal(PARTS, 4);
   assert.match(ci, /part: \[1, 2, 3, 4\]/);
-  assert.match(ci, /npx playwright test --shard=\$\{\{ matrix\.part \}\}\/4/);
+  // The required run is Chromium's alone (Firefox and WebKit run in .github/workflows/other-browsers.yml).
+  assert.match(ci, /npx playwright test --project=chromium --shard=\$\{\{ matrix\.part \}\}\/4/);
   assert.match(ci, /PLAYWRIGHT_PART: \$\{\{ matrix\.part \}\}/);
   assert.match(ci, /fail-fast: false/);
   // The check keeps its name, waits for every part and fails when one did not finish well.
   assert.match(ci, /  e2e:\n    name: Browser tests \(process journey\)\n    needs: e2e-part\n    if: \$\{\{ always\(\)/);
-  assert.match(ci, /npx playwright test --list --reporter=json/);
+  assert.match(ci, /npx playwright test --project=chromium --list --reporter=json/, 'the list names the same browser as the parts');
+  assert.equal((ci.match(/npx playwright test /g) ?? []).length, (ci.match(/npx playwright test --project=chromium /g) ?? []).length, 'every run in ci.yml names chromium');
   assert.match(ci, /node scripts\/e2e-parts\.ts/);
   assert.match(ci, /needs\.e2e-part\.result != 'success'/);
   // A part run again replaces its own file (17 December 2026: the last job read the first attempt's and stayed red).
