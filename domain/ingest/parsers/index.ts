@@ -11,6 +11,7 @@ import { kindOf, LIMIT_WORDS, limitLine, protectedOffice, READ_LIMITS, ReadLimit
 import { checkXml } from '../xmlShape.ts';
 import { READER_WORDS } from './words.ts';
 import { PENDING_SCAN, readScanned, type ScanReader } from '../scan.ts';
+import { PENDING_PICTURES, readPictures } from '../pictures.ts';
 import { parseDrawio } from '../../flowchart/drawio.ts';
 import { parseBpmn } from '../../flowchart/bpmn.ts';
 import { parseVsdx, VISIO_WORDS } from '../../flowchart/visio.ts';
@@ -42,6 +43,9 @@ export async function parseFile(file: { name: string; bytes: Uint8Array; sourceI
   // Scanned pages are read after the reading, with their own time (a few seconds a page): `domain/ingest/scan.ts`.
   const pending = PENDING_SCAN.get(r);
   if (pending && opts.scan) r = await readScanned(r, pending, file.bytes, file.sourceId, opts.scan);
+  // Pictures inside a Word or PowerPoint file, read on this device too: domain/ingest/pictures.ts.
+  const pictures = PENDING_PICTURES.get(r);
+  if (pictures && opts.scan?.readPictures) { const scan = opts.scan; r = await readPictures(r, pictures, file.sourceId, { readPictures: x => scan.readPictures!(x) }); }
   if (r.status !== 'ok') return r;
   // A reading the database would refuse is refused here, in plain words (`READ_LIMITS.storedPassages`, `storedBytes`).
   if (r.segments.length > READ_LIMITS.storedPassages) return { status: 'unsupported', format: r.format, message: LIMIT_WORDS.tooManyPassages(r.segments.length) };
@@ -102,13 +106,17 @@ async function readFile(file: { name: string; bytes: Uint8Array; sourceId: strin
       }
       // A PowerPoint presentation (kept open for the owner): its slides in order, with their notes (parsers/pptx.ts).
       if (e === 'pptx' || e === 'pptm') {
-        const r = await parsePptx(bytes, sourceId);
-        return r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
+        const r = await parsePptx(bytes, sourceId, { pictures: Boolean(opts.scan?.readPictures) });
+        const out: ParseResult = r.segments.length ? { status: 'ok', format: 'pptx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'pptx', message: READER_WORDS.noSlideText };
+        if (r.found?.length) PENDING_PICTURES.set(out, { pictures: r.found, format: 'pptx' });
+        return out;
       }
       if (e === 'docx' || e === 'docm' || e === '') {
-        const r = await readDocx(bytes, sourceId);
-        if (!r.segments.length && r.pictures) return { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures };
-        return r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        const r = await readDocx(bytes, sourceId, { pictures: Boolean(opts.scan?.readPictures) });
+        const out: ParseResult = !r.segments.length && r.pictures ? { status: 'needs_ocr', format: 'docx', message: READER_WORDS.onlyPictures }
+          : r.segments.length ? { status: 'ok', format: 'docx', segments: r.segments, warnings: r.warnings } : { status: 'empty', format: 'docx', message: 'No text was found.' };
+        if (r.found?.length) PENDING_PICTURES.set(out, { pictures: r.found, format: 'docx' });
+        return out;
       }
       return { status: 'unsupported', format: 'unknown', message: `.${e} files are not supported here.` };
     }
