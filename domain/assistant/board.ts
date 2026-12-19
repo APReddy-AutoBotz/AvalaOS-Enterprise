@@ -6,7 +6,7 @@
 // chosen by what needs attention and how well they match the question.
 import type { TaskDefinition } from '../ai/gateway.ts';
 import type { WorkItem } from '../workitems/board.ts';
-import { STATUS_LABEL } from '../workitems/board.ts';
+import { columnsOf, inUse, isDone, kindOf, labelOf, type BoardColumn } from '../workitems/columns.ts';
 import type { Sprint } from '../workitems/sprints.ts';
 import { askProcess, type Fact } from './ask.ts';
 import { PLATFORM_FACTS, PLATFORM_LABEL } from './platform.ts';
@@ -15,6 +15,8 @@ export const BOARD_LIMITS = { items: 200 } as const;
 
 export interface BoardContext {
   project: { id: string; name: string };
+  /** The board's own columns; the eight when not given. Done, open and held are counted by their kinds. */
+  columns?: readonly BoardColumn[] | null;
   items: WorkItem[];
   sprints: Sprint[];
   /** The workspace's people by name (never an email address). */
@@ -50,7 +52,6 @@ export function boardProcessFacts(about: BoardProcess[] | undefined, project: { 
   });
 }
 
-const OPEN = (i: WorkItem) => i.status !== 'done';
 const KIND: Record<string, string> = { subtask: 'sub-task' };
 const KINDS: Record<string, string> = { story: 'stories', subtask: 'sub-tasks' };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -61,6 +62,10 @@ const words = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? 
 /** Every fact Ask Avala may answer from about one board, with where each one leads. */
 export function boardFacts(question: string, ctx: BoardContext): Fact[] {
   const { project, items, sprints, today } = ctx;
+  const cols = columnsOf(ctx.columns ?? null);
+  const OPEN = (i: WorkItem) => !isDone(cols, i.status);
+  // Every column an item is in, in the board's order (a retired one, holding none, never counts).
+  const byColumn = (list: WorkItem[]) => cols.map(c => [c.label, list.filter(i => i.status === c.key).length] as const).filter(([, n]) => n > 0);
   const name = (id: string | null) => (id ? ctx.members.find(m => m.userId === id)?.name ?? null : null);
   const sprintOf = new Map(sprints.map(s => [s.id, s]));
   const byId = new Map(items.map(i => [i.id, i]));
@@ -70,22 +75,27 @@ export function boardFacts(question: string, ctx: BoardContext): Fact[] {
 
   // ---- counts, by rule
   const open = items.filter(OPEN);
-  const statusCounts = Object.entries(STATUS_LABEL).map(([s, label]) => [label, items.filter(i => i.status === s).length] as const).filter(([, n]) => n > 0);
+  const statusCounts = byColumn(items);
   const types = [...new Set(items.map(i => i.type))].map(t => plural(items.filter(i => i.type === t).length, KIND[t] ?? t, KINDS[t]));
   summary('summary', items.length
     ? `The board "${project.name}" has ${plural(items.length, 'item')}: ${statusCounts.map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ')}. By kind: ${types.join(', ')}. Open (not done): ${open.length}.`
     : `The board "${project.name}" has no items yet.`);
-  const blocked = open.filter(i => i.status === 'blocked'), held = open.filter(i => i.status === 'on_hold');
+  // Held apart: Blocked on its own, as always; every other held column (On hold on the eight) together.
+  const isHeld = (i: WorkItem) => kindOf(cols, i.status) === 'held';
+  const blocked = open.filter(i => i.status === 'blocked' && isHeld(i)), held = open.filter(i => isHeld(i) && i.status !== 'blocked');
+  const heldNames = [...new Set(held.map(i => labelOf(cols, i.status)))];
   const overdue = open.filter(i => i.dueDate && i.dueDate < today);
   const unowned = open.filter(i => !i.ownerId && i.type !== 'epic');
   summary('blocked', blocked.length ? `${plural(blocked.length, 'item is', 'items are')} blocked: ${quoted(blocked)}.` : 'No item on the board is blocked.');
-  summary('on-hold', held.length ? `${plural(held.length, 'item is', 'items are')} on hold: ${quoted(held)}.` : 'No item on the board is on hold.');
+  summary('on-hold', held.length
+    ? held.every(i => i.status === 'on_hold') ? `${plural(held.length, 'item is', 'items are')} on hold: ${quoted(held)}.` : `${plural(held.length, 'item is', 'items are')} held apart, in ${heldNames.map(n => `"${n}"`).join(', ')}: ${quoted(held)}.`
+    : inUse(cols).some(c => c.key === 'on_hold') || !inUse(cols).some(c => c.kind === 'held') ? 'No item on the board is on hold.' : 'No item on the board is held apart.');
   summary('overdue', overdue.length ? `${overdue.length === 1 ? '1 open item is past its due date' : `${overdue.length} open items are past their due date`}: ${quoted(overdue)}.` : `No open item is past its due date${open.some(i => i.dueDate) ? '' : '; no open item has a due date'}.`);
   summary('no-owner', unowned.length ? `${plural(unowned.length, 'open item has', 'open items have')} no owner (epics not counted): ${quoted(unowned)}.` : 'Every open item has an owner (epics not counted).');
   for (const m of ctx.members) {
     const mine = items.filter(i => i.ownerId === m.userId);
     if (!mine.length) continue;
-    const by = Object.entries(STATUS_LABEL).map(([s, l]) => [l, mine.filter(i => i.status === s).length] as const).filter(([, n]) => n > 0);
+    const by = byColumn(mine);
     summary(`owner:${m.userId}`, `${m.name} owns ${plural(mine.length, 'item')}: ${by.map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ')}.`);
   }
   // Sprints: the active one first, then those planned; completed ones only counted.
@@ -93,7 +103,7 @@ export function boardFacts(question: string, ctx: BoardContext): Fact[] {
   if (!sprints.length) summary('sprints', 'The board has no sprints.');
   for (const s of [...(active ? [active] : []), ...sprints.filter(x => x.state === 'planned')]) {
     const inIt = items.filter(i => i.sprintId === s.id);
-    summary(`sprint:${s.id}`, `${s.state === 'active' ? 'Active' : 'Planned'} sprint "${s.name}"${s.goal ? `, goal: ${s.goal.trim().replace(/[.\s]+$/, '')}` : ''}${s.startsOn ? `, from ${s.startsOn}` : ''}${s.endsOn ? ` to ${s.endsOn}` : ''}: ${plural(inIt.length, 'item')}, ${inIt.filter(i => i.status === 'done').length} done.`);
+    summary(`sprint:${s.id}`, `${s.state === 'active' ? 'Active' : 'Planned'} sprint "${s.name}"${s.goal ? `, goal: ${s.goal.trim().replace(/[.\s]+$/, '')}` : ''}${s.startsOn ? `, from ${s.startsOn}` : ''}${s.endsOn ? ` to ${s.endsOn}` : ''}: ${plural(inIt.length, 'item')}, ${inIt.filter(i => isDone(cols, i.status)).length} done.`);
   }
   const closed = sprints.filter(s => s.state === 'closed').length;
   if (closed) summary('sprints-closed', `${plural(closed, 'sprint has', 'sprints have')} been completed.`);
@@ -104,7 +114,7 @@ export function boardFacts(question: string, ctx: BoardContext): Fact[] {
 
   // ---- the items: what needs attention first, then what the question names, then the rest
   const q = words(question);
-  const weight = (i: WorkItem) => (i.status === 'blocked' || i.status === 'on_hold' ? 4 : 0) + (overdue.includes(i) ? 4 : 0) + (OPEN(i) ? 1 : 0)
+  const weight = (i: WorkItem) => (isHeld(i) ? 4 : 0) + (overdue.includes(i) ? 4 : 0) + (OPEN(i) ? 1 : 0)
     + 2 * [...words(i.title)].filter(w => q.has(w)).length;
   const chosen = items.map((i, n) => ({ i, n, w: weight(i) })).sort((a, b) => b.w - a.w || a.n - b.n).slice(0, BOARD_LIMITS.items).sort((a, b) => a.n - b.n).map(x => x.i);
   for (const i of chosen) {
@@ -112,7 +122,7 @@ export function boardFacts(question: string, ctx: BoardContext): Fact[] {
     const proc = i.processId ? ctx.processes.find(p => p.id === i.processId)?.name : null;
     const sprint = i.sprintId ? sprintOf.get(i.sprintId)?.name : null;
     const parts = [
-      `status ${STATUS_LABEL[i.status]}`,
+      `status ${labelOf(cols, i.status)}`,
       name(i.ownerId) ? `owner ${name(i.ownerId)}` : 'no owner',
       i.priority ? `priority ${i.priority}` : '',
       i.dueDate ? `due ${i.dueDate}` : '',

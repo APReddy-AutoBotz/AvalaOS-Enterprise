@@ -17,6 +17,7 @@ import { keepInputFrom } from '../../domain/docs/approving.ts';
 import { buildKeptDocuments } from '../../domain/docs/keep.ts';
 import type { DocTree } from '../../domain/docs/tree.ts';
 import { loadRecord } from '../process/keepVersion.ts';
+import type { BoardColumn } from '../../domain/workitems/columns.ts';
 
 export interface ReadProgress { done: number; total: number; line: string }
 
@@ -150,7 +151,7 @@ async function readProcess(store: JourneyStore, workspace: Workspace, row: { id:
   };
 }
 
-async function readBoard(store: JourneyStore, project: { id: string; name: string; description: string }, attempt: Attempt, activity: WorkspaceActivity | null): Promise<BoardInput> {
+async function readBoard(store: JourneyStore, project: { id: string; name: string; description: string; boardColumns?: BoardColumn[] | null }, attempt: Attempt, activity: WorkspaceActivity | null): Promise<BoardInput> {
   const where = `The board ${project.name}`;
   const [sprints, items] = await Promise.all([
     attempt(where, 'the sprints', () => store.listSprints(project.id)),
@@ -167,5 +168,5 @@ async function readBoard(store: JourneyStore, project: { id: string; name: strin
     ]);
     comments[item.id] = c; history[item.id] = h;
   }
-  return { id: project.id, name: project.name, description: project.description, sprints, items, comments, history };
+  return { id: project.id, name: project.name, description: project.description, columns: project.boardColumns ?? null, sprints, items, comments, history };
 }

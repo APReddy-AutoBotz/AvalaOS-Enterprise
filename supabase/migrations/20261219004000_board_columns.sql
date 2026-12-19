@@ -1,7 +1,9 @@
 -- The team's own status columns on a board (third chat, block 3 of the review of 12 December 2026; the plan is
 -- `claude/plan-board-columns-13-dec.md` in the project; the rule is domain/workitems/columns.ts). A FILE ONLY until
--- the owner's yes: nothing reads or writes the new column yet, and every board keeps the eight columns until its team
--- sets its own, so the code works the same before and after it is applied.
+-- the owner's yes. Its screens (journey/pages/BoardColumns.tsx, 19 December 2026) read the new column where it exists
+-- and offer no Columns setting where it does not (the store reads the boards as before), and every board keeps the
+-- eight columns until its team sets its own, so the app works the same before it is applied. Named 20261219004000,
+-- after the last file the live database recorded, so files and the live record keep one order (was 20261212150000).
 --
 -- A board's columns are `delivery_projects.board_columns`: null for the eight of today, else a list of
 -- {key, label, kind, retired?}. The kind ('todo', 'working', 'done', 'held') decides what counts as finished. A column

@@ -135,3 +135,41 @@ export function importColumn(cols: readonly BoardColumn[], name: string, categor
   const kind = CATEGORY_KIND[norm(category)] ?? (known ? DEFAULT_COLUMNS.find(c => c.key === known)?.kind : undefined);
   return kind ? shown.find(c => c.kind === kind)?.key ?? null : null;
 }
+
+// ---- Editing a board's columns (the Columns setting, journey/pages/BoardColumns.tsx): plain steps on a draft ----
+
+/** Moves a shown column one place left (-1) or right (1) among the shown ones; retired ones keep their place. */
+export function moveColumn(cols: readonly BoardColumn[], key: string, by: -1 | 1): BoardColumn[] {
+  const out = cols.map(c => ({ ...c }));
+  const shown = out.flatMap((c, i) => (c.retired ? [] : [i]));
+  const at = shown.findIndex(i => out[i]!.key === key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= shown.length) return out;
+  const a = shown[at]!, b = shown[to]!;
+  [out[a], out[b]] = [out[b]!, out[a]!];
+  return out;
+}
+
+/** Retires a column, or brings a retired one back where it was. */
+export const setRetired = (cols: readonly BoardColumn[], key: string, retired: boolean): BoardColumn[] =>
+  cols.map(c => (c.key !== key ? { ...c } : retired ? { ...c, retired: true } : { key: c.key, label: c.label, kind: c.kind }));
+
+/** A new column, after the last one shown, "Started, not finished" until the team says otherwise. */
+export function addColumn(cols: readonly BoardColumn[], label = 'New column', kind: ColumnKind = 'working'): BoardColumn[] {
+  const out = cols.map(c => ({ ...c }));
+  const last = out.reduce((n, c, i) => (c.retired ? n : i), -1);
+  out.splice(last + 1, 0, { key: newColumnKey(label, out), label, kind });
+  return out;
+}
+
+/** A column added in this draft takes its key from the name it is saved with; one the board had keeps its key. */
+export function keysFromNames(draft: readonly BoardColumn[], before: readonly BoardColumn[]): BoardColumn[] {
+  const had = new Set(before.map(c => c.key));
+  const out: BoardColumn[] = [];
+  for (const [i, c] of draft.entries()) {
+    if (had.has(c.key)) { out.push({ ...c }); continue; }
+    const others = [...out, ...draft.slice(i + 1)];
+    out.push({ ...c, key: newColumnKey(c.label.trim() || 'column', [...before, ...others]) });
+  }
+  return out;
+}

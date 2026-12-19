@@ -26,7 +26,8 @@ import type { StoredLook } from '../../domain/assistant/sharedLook.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
-import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { BoardError, type Project, type WorkItem } from '../../domain/workitems/board.ts';
+import { checkColumns, columnsOf, firstColumn, inUse, isDone, type BoardColumn } from '../../domain/workitems/columns.ts';
 import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
@@ -222,6 +223,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
   let eventSeq = Math.max(0, ...(state.itemEvents ?? []).map(x => Number(x.id)));
   const pushEvent = (e: Omit<ItemEvent, 'id' | 'createdAt' | 'actorId'>) => (state.itemEvents ??= []).push({ ...e, id: String(++eventSeq), actorId: state.me?.id ?? null, createdAt: now() });
   const logCreated = (workItemId: string) => pushEvent({ workItemId, kind: 'created', field: null, oldValue: null, newValue: null });
+  /** A board's columns: its own, or the eight. */
+  const boardColumnsOf = (projectId: string) => columnsOf((state.projects ?? []).find(p => p.id === projectId)?.boardColumns ?? null);
+  /** Where new work lands, as the database's trigger puts it: a column the board shows; "todo" on a board that does not show it goes to its first column. */
+  const placed = (projectId: string, status: string) => {
+    const cols = boardColumnsOf(projectId);
+    if (inUse(cols).some(c => c.key === status)) return status;
+    if (status === 'todo') return firstColumn(cols);
+    throw new StoreError(400, 'That column is not on this board.');
+  };
   const sprintEditable = (id: string) => {
     const sprint = (state.sprints ?? []).find(x => x.id === id);
     const project = sprint && (state.projects ?? []).find(p => p.id === sprint.projectId);
@@ -783,7 +793,22 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async listProjects(workspaceId) {
       requireMe();
-      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => p);
+      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => ({ ...structuredClone(p), boardColumns: p.boardColumns ?? null }));
+    },
+    async saveBoardColumns(projectId, columns) {
+      requireMe();
+      const project = (state.projects ?? []).find(p => p.id === projectId);
+      const w = project && state.workspaces.find(x => x.id === project.workspaceId);
+      if (!project || !w) throw new StoreError(404, 'Project not found.');
+      if (w.role === 'viewer') throw new StoreError(403, 'Changing the columns needs the editor or admin role.');
+      // As the database (migration board_columns): the shape, none removed, none retired while it holds work.
+      let saved: BoardColumn[];
+      try {
+        saved = checkColumns(columns, columnsOf(project.boardColumns ?? null), (state.workItems ?? []).filter(i => i.projectId === projectId).map(i => i.status));
+      } catch (e) { if (e instanceof BoardError) throw new StoreError(400, e.message); throw e; }
+      project.boardColumns = saved;
+      save();
+      return structuredClone(saved);
     },
     async createProject(workspaceId, name) {
       requireMe();
@@ -793,7 +818,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const p = { id: crypto.randomUUID(), name, description: '', workspaceId };
       (state.projects ??= []).push(p);
       save();
-      return { id: p.id, name: p.name, description: '' };
+      return { id: p.id, name: p.name, description: '', boardColumns: null };
     },
     async confirmProposals(processId, projectId, keys) {
       requireMe();
@@ -810,7 +835,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
           if (p.state !== 'selected') throw new StoreError(409, `Not selected: ${p.title}`);
           if (p.parentKey && pending.includes(p.parentKey)) continue;
           const parent = list.find(x => x.key === p.parentKey && x.state === 'confirmed')?.workItemId ?? null;
-          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: 'todo', priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
+          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: placed(projectId, 'todo'), priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
           (state.workItems ??= []).push(item);
           logCreated(item.id);
           p.state = 'confirmed'; p.workItemId = item.id;
@@ -974,6 +999,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const item = (state.workItems ?? []).find(i => i.id === id);
       if (!item) throw new StoreError(readAt ? 409 : 404, readAt ? 'Someone else removed this first.' : 'Work item not found.', readAt ? 'GONE' : undefined);
       if (readAt && (item.updatedAt ?? null) !== readAt) throw changedMeanwhile();
+      // As the database: an item goes only to a column its board shows (migration board_columns).
+      if (e.status !== undefined && e.status !== item.status && !inUse(boardColumnsOf(item.projectId)).some(c => c.key === e.status)) throw new StoreError(400, 'That column is not on this board.');
       const before = structuredClone(item);
       Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)));
       touchItem(item);
@@ -988,7 +1015,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!project || !w) throw new StoreError(404, 'Project not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Adding an item needs the editor or admin role.');
       const item: WorkItem = {
-        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: n.status,
+        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: placed(projectId, n.status),
         priority: n.priority, ownerId: n.ownerId, estimateHours: n.estimateHours, startDate: n.startDate, dueDate: n.dueDate, processId: null, stepIds: [],
         requirements: [], snapshot: {}, updatedAt: new Date().toISOString(), sortOrder: n.sortOrder, labels: n.labels,
       };
@@ -1104,7 +1131,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (sprint.state !== 'active') throw new StoreError(400, 'Only the active sprint can be completed');
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
-      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
+      for (const i of state.workItems ?? []) if (i.sprintId === id && !isDone(boardColumnsOf(i.projectId), i.status)) { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
       sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
@@ -1129,7 +1156,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       planned.forEach((p, n) => {
         (state.workItems ??= []).push({
           id: ids[n]!, projectId, parentId: p.parent === null ? null : ids[p.parent]!, type: p.type, title: p.title, description: p.description, acceptance: [],
-          status: p.status, priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
+          status: placed(projectId, p.status), priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
           processId: null, stepIds: [], requirements: [], snapshot: {}, updatedAt: now(), sortOrder: base + n + 1, labels: p.labels, sprintId: null,
         });
         logCreated(ids[n]!);

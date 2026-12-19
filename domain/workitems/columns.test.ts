@@ -114,7 +114,7 @@ test('an imported item goes to the team\'s column of its name, else its kind\'s 
 });
 
 test('the database\'s eight are the rule\'s eight, with the same kinds (migration board_columns)', () => {
-  const sql = fs.readFileSync(new URL('../../supabase/migrations/20261212150000_board_columns.sql', import.meta.url), 'utf8');
+  const sql = fs.readFileSync(new URL('../../supabase/migrations/20261219004000_board_columns.sql', import.meta.url), 'utf8');
   const m = /default_board_columns\(\) returns jsonb[\s\S]*?select '(\[[^']*\])'::jsonb/.exec(sql);
   assert.ok(m, 'the eight are in the migration');
   assert.deepEqual(JSON.parse(m![1]!), DEFAULT_COLUMNS);
