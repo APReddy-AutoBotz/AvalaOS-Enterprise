@@ -141,6 +141,41 @@ def make_scanned_pdf(path):
     c.save()
 
 
+# A made-up scanned SOP page (13 December 2026, scanned pages kept open for the owner): print drawn as a picture at
+# about 150 dots an inch, turned half a degree and speckled, as a page from an office scanner is. No text to select.
+SCANNED_SOP_LINES = [
+    '4.2 Matching invoices to purchase orders',
+    '',
+    'The AP clerk opens each made-up invoice in the shared',
+    'mailbox and checks the supplier name, the invoice number',
+    'and the amount against the purchase order.',
+    '',
+    'Differences above two percent are sent to the buyer,',
+    'who replies within three working days.',
+]
+
+
+def make_scanned_sop_pdf(path):
+    import random
+    from PIL import Image, ImageDraw, ImageFont
+    from reportlab.lib.utils import ImageReader
+    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf', 30)
+    img = Image.new('L', (1240, 1754), 250)
+    d = ImageDraw.Draw(img)
+    y = 160
+    for line in SCANNED_SOP_LINES:
+        d.text((130, y), line, fill=25, font=font)
+        y += 52
+    rnd = random.Random(7)
+    for _ in range(4000):
+        d.point((rnd.randrange(1240), rnd.randrange(1754)), fill=rnd.randrange(120, 220))
+    img = img.rotate(0.5, fillcolor=250, resample=Image.BICUBIC)
+    c = canvas.Canvas(path, pagesize=A4, invariant=1)
+    c.drawImage(ImageReader(img), 0, 0, width=A4[0], height=A4[1])
+    c.showPage()
+    c.save()
+
+
 def make_xlsx(path):
     wb = Workbook()
     ws = wb.active
@@ -161,5 +196,6 @@ if __name__ == '__main__':
     make_docx(os.path.join(HERE, 'numbered-sop.docx'))
     make_text_pdf(os.path.join(HERE, 'text-sop.pdf'))
     make_scanned_pdf(os.path.join(HERE, 'scanned.pdf'))
+    make_scanned_sop_pdf(os.path.join(HERE, 'scanned-sop.pdf'))
     make_xlsx(os.path.join(HERE, 'tracker.xlsx'))
     print('fixtures written')

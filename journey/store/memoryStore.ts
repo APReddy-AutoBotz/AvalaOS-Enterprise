@@ -1,8 +1,11 @@
+import type { TaskAnswers } from '../../domain/extract/standInRun.ts';
+import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
 import { standInReadSoFar, type ReadSoFar } from '../../domain/extract/readSoFar.ts';
 import { readingRefusal, startRefused } from '../../domain/extract/startLimit.ts';
 import { forgetOnSignOut } from '../forgetOnSignOut.ts';
-import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry } from '../../domain/people/roles.ts';
+import { leavesNoAdmin, PeopleError, roleOf, validateEmail, type AuditEntry, type AuditKind } from '../../domain/people/roles.ts';
 import type { SectionComment } from '../../domain/docs/review.ts';
+import { COMMENT_GONE, COMMENT_GONE_CODE } from '../../domain/docs/commentGone.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import { findRecorded, NOT_RECORDED, type RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { documentSettingsFrom, validateBranding, type DocumentSettings } from '../../domain/docs/branding.ts';
@@ -13,7 +16,8 @@ import { DEFAULT_SETTINGS, settingsFrom, validateSettings, type AssessmentSettin
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { hashModel } from '../../domain/processModel/hash.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
-import { applyPatch } from '../../domain/processModel/jsonPatch.ts';
+import { applyPatch, type JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
+import { stateBefore } from '../../domain/processModel/putBack.ts';
 import { validateModel, errorsOf } from '../../domain/processModel/validate.ts';
 import { StoreError, type WorkspaceAi, type Draft, type EditRow, type JourneyStore, type Me, type Person, type Invite, type RoleChoice, type ProcessRow, type RevisionRow, type SourceRow, type Workspace } from './types.ts';
 import type { IngestSegment } from '../../domain/ingest/segment.ts';
@@ -22,12 +26,15 @@ import type { StoredLook } from '../../domain/assistant/sharedLook.ts';
 import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
-import type { Project, WorkItem } from '../../domain/workitems/board.ts';
+import { BoardError, type Project, type WorkItem } from '../../domain/workitems/board.ts';
+import { checkColumns, columnsOf, firstColumn, inUse, isDone, type BoardColumn } from '../../domain/workitems/columns.ts';
+import { asCard } from '../../domain/workitems/cards.ts';
 import { changedFields, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
-import { validateModules } from '../../domain/workspace/modules.ts';
+import { planOf, validateModules } from '../../domain/workspace/modules.ts';
 import { providerLabel } from '../../domain/auth/providers.ts';
-import { keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { AI_PROVIDERS, keyHint, validateAiChoice, validateApiKey } from '../../domain/ai/providers.ts';
+import { firstMonth, REPORT_MONTHS, type ReadingRow, type UseRow } from '../../domain/ai/useReport.ts';
 import { KEY_TEST_REFUSED } from '../../domain/ai/keyTest.ts';
 import { validateApplication, type Application } from '../../domain/workspace/applications.ts';
 import type { WalkthroughRequest } from '../../domain/site/inquiry.ts';
@@ -35,7 +42,10 @@ import { readKept, KeptFormatError, type Fingerprints, type KeptDocuments, type 
 import { reasonProblem } from '../../domain/docs/versions.ts';
 import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
+import type { ProcessListRead } from './types.ts';
+import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
 import type { StandIn } from './standIns.ts';
+import { TWO_STEP } from '../../domain/site/twoStep.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
@@ -50,7 +60,8 @@ interface State {
   workspaces: Workspace[];
   processes: ProcessRow[];
   revisions: StoredRevision[];
-  edits: (EditRow & { processId: string })[];
+  /** `patch` kept with each edit since the put-back from History (night plan 3 of 13 December 2026), as the database keeps it. */
+  edits: (EditRow & { processId: string; patch?: JsonPatchOp[] })[];
   sources: (SourceRow & { processId: string; segments: IngestSegment[] })[];
   assessments?: { processId: string; revisionId: string; decisions: Decisions; result: unknown; /** When the row was last written, as the database stamps it (block 1 of 10 December). */ updatedAt?: string }[];
   requirements?: Record<string, StoredRequirement[]>;
@@ -69,7 +80,15 @@ interface State {
   people?: Record<string, { members: Person[]; invites: Invite[]; audit: AuditEntry[] }>;
   /** Only what the browser may know of a key: its last four characters. */
   ai?: Record<string, WorkspaceAi>;
+  /**
+   * AI use as the database records it (ai_usage, extraction_runs), summed by month. The in-browser store calls no AI,
+   * so these are empty unless a browser test writes them; Settings → AI's report for an admin reads them.
+   */
+  aiUse?: (UseRow & { workspaceId: string })[];
+  readingUse?: (ReadingRow & { workspaceId: string })[];
   needsEmail?: boolean;
+  /** Two-step sign-in, browser tests only (the stand-in): each address's authenticator apps, as Supabase keeps them. */
+  twoStep?: { email: string; factors: { id: string; createdAt: string; confirmed: boolean }[]; wrongTries: number }[];
   /** The signed-in person's own name, once they set it (Settings → Your name); else the address's first part. */
   myName?: string;
   comments?: ItemComment[];
@@ -113,6 +132,8 @@ let lastStamp = '';
 const stampNow = () => { let t = now(); if (t <= lastStamp) t = new Date(Date.parse(lastStamp) + 1).toISOString(); lastStamp = t; return t; };
 /** A save refused because the row changed since it was read (domain/docs/readStamp.ts). */
 const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
+/** A board item's stamp, as the database's touch trigger writes it on every update: always later than the one before. */
+const touchItem = (i: { updatedAt?: string | null }) => { i.updatedAt = new Date(Math.max(Date.now(), i.updatedAt ? Date.parse(i.updatedAt) + 1 : 0)).toISOString(); };
 const strip = ({ processId: _p, model: _m, ...row }: StoredRevision): RevisionRow => row;
 
 export interface MemoryStoreOptions {
@@ -202,6 +223,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
   let eventSeq = Math.max(0, ...(state.itemEvents ?? []).map(x => Number(x.id)));
   const pushEvent = (e: Omit<ItemEvent, 'id' | 'createdAt' | 'actorId'>) => (state.itemEvents ??= []).push({ ...e, id: String(++eventSeq), actorId: state.me?.id ?? null, createdAt: now() });
   const logCreated = (workItemId: string) => pushEvent({ workItemId, kind: 'created', field: null, oldValue: null, newValue: null });
+  /** A board's columns: its own, or the eight. */
+  const boardColumnsOf = (projectId: string) => columnsOf((state.projects ?? []).find(p => p.id === projectId)?.boardColumns ?? null);
+  /** Where new work lands, as the database's trigger puts it: a column the board shows; "todo" on a board that does not show it goes to its first column. */
+  const placed = (projectId: string, status: string) => {
+    const cols = boardColumnsOf(projectId);
+    if (inUse(cols).some(c => c.key === status)) return status;
+    if (status === 'todo') return firstColumn(cols);
+    throw new StoreError(400, 'That column is not on this board.');
+  };
   const sprintEditable = (id: string) => {
     const sprint = (state.sprints ?? []).find(x => x.id === id);
     const project = sprint && (state.projects ?? []).find(p => p.id === sprint.projectId);
@@ -218,12 +248,38 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const all = (state.people ??= {});
     return (all[workspaceId] ??= { members: [{ userId: me.id, name: nameOf(), email: me.email, role: 'admin', job: null, canApprove: true, since: now() }], invites: [], audit: [] });
   };
+  // A line in the audit trail, as the database's triggers write it (migration audit_complete): the change, who, when.
+  const noteAudit = (workspaceId: string, kind: AuditKind, subject = '', detail = '') => {
+    peopleOf(workspaceId).audit.unshift({ id: uuid(), at: now(), kind, actor: nameOf(), subject, detail });
+  };
   const adminOf = (workspaceId: string, strict = true) => {
     peopleOf(workspaceId);
     const w = state.workspaces.find(x => x.id === workspaceId);
     const ok = w?.role === 'admin';
     if (!ok && strict) throw new StoreError(403, 'Only an admin can do that.');
     return ok;
+  };
+
+  // Two-step sign-in in the browser tests (the stand-in): factors by address, and Supabase's answers to a code.
+  const twoStepStandIn = () => {
+    const t = options.standIn?.twoStep?.() ?? null;
+    if (!t) throw new StoreError(501, TWO_STEP.notHere);
+    return t;
+  };
+  const twoStepRow = (email: string) => {
+    const rows = (state.twoStep ??= []);
+    let row = rows.find(r => r.email === email);
+    if (!row) { row = { email, factors: [], wrongTries: 0 }; rows.push(row); }
+    return row;
+  };
+  const factorsOf = (email: string) => (state.twoStep ?? []).find(r => r.email === email)?.factors ?? [];
+  const checkCode = (email: string, code: string) => {
+    const t = twoStepStandIn();
+    const row = twoStepRow(email);
+    if (row.wrongTries >= 5) throw new StoreError(429, 'Too many requests.', 'over_request_rate_limit');
+    if (t.expiredCode && code === t.expiredCode) throw new StoreError(422, 'MFA challenge has expired.', 'mfa_challenge_expired');
+    if (code !== t.code) { row.wrongTries += 1; save(); throw new StoreError(422, 'Invalid TOTP code entered.', 'mfa_verification_failed'); }
+    row.wrongTries = 0;
   };
 
   return {
@@ -233,6 +289,57 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async signIn(email, password) {
       if (!email.includes('@') || password.length < 6) throw new StoreError(400, 'Enter an email address and a password of at least 6 characters.');
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
+      // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
+      if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+
+    // Two-step sign-in: only the browser tests' stand-in stands in for Supabase's factor calls (journey/store/
+    // standIns.ts, window.__avalaTwoStep); the demo and the local mode say it needs the server.
+    async listTwoStep() {
+      const me = requireMe();
+      return factorsOf(me.email).filter(f => f.confirmed).map(f => ({ id: f.id, createdAt: f.createdAt, name: null }));
+    },
+    async startTwoStep() {
+      const me = requireMe();
+      const t = twoStepStandIn();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.confirmed);
+      const factor = { id: uuid(), createdAt: now(), confirmed: false };
+      row.factors.push(factor);
+      save();
+      return { factorId: factor.id, qrCode: t.qrCode, secret: t.secret };
+    },
+    async confirmTwoStep(factorId, code) {
+      const me = requireMe();
+      const f = factorsOf(me.email).find(x => x.id === factorId);
+      if (!f) throw new StoreError(404, 'That setup has ended. Start again.');
+      checkCode(me.email, code);
+      f.confirmed = true;
+      state.me = { id: me.id, email: me.email };
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+    async cancelTwoStep(factorId) {
+      const me = requireMe();
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId || f.confirmed);
+      save();
+    },
+    async removeTwoStep(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'Two-step sign-in is already removed.');
+      checkCode(me.email, code);
+      const row = twoStepRow(me.email);
+      row.factors = row.factors.filter(f => f.id !== factorId);
+      save();
+    },
+    async signInCode(factorId, code) {
+      const me = requireMe();
+      if (!factorsOf(me.email).some(f => f.id === factorId && f.confirmed)) throw new StoreError(404, 'That app is no longer on your account. Sign in again.');
+      checkCode(me.email, code);
+      state.me = { id: me.id, email: me.email };
       save();
       listeners.forEach(l => l(state.me));
     },
@@ -312,7 +419,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const list = state.workspaces.filter(w => (w.organizationId ?? w.id) === organizationId);
       if (!list.length) throw new StoreError(404, 'Organization not found');
       const chosen = validateModules(modules);
+      const changed = !same(list[0]!.modules, chosen);
       for (const w of list) w.modules = [...chosen];
+      if (changed) for (const w of list) noteAudit(w.id, 'parts_changed', w.organizationName, planOf(chosen)!.label);
       save();
       return chosen;
     },
@@ -330,6 +439,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const before = (state.settings ?? []).find(x => x.workspaceId === workspaceId)?.assessment;
       state.settings = [...(state.settings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, assessment: valid, updatedBy: me.email, updatedAt: now() }];
       if (!same(before, valid)) noteChange(workspaceId, null, 'assessment_settings');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'assessment_changed');
       save();
     },
     async getKeepFromAi(workspaceId) {
@@ -347,6 +457,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (was !== on) {
         state.keepFromAi = on ? [...(state.keepFromAi ?? []), workspaceId] : (state.keepFromAi ?? []).filter(x => x !== workspaceId);
         state.keepBy = [...(state.keepBy ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, byId: me.id, at: now() }];
+        noteAudit(workspaceId, on ? 'keep_from_ai_on' : 'keep_from_ai_off');
         save();
       }
       const by = (state.keepBy ?? []).find(x => x.workspaceId === workspaceId);
@@ -366,6 +477,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       state.documentSettings = [...(state.documentSettings ?? []).filter(x => x.workspaceId !== workspaceId), { workspaceId, settings: valid }];
       if (!same(before?.layouts ?? {}, valid.layouts ?? {})) noteChange(workspaceId, null, 'layout');
       if (before && !same(before.branding, valid.branding)) noteChange(workspaceId, null, 'look');
+      if (!same(before ?? {}, valid)) noteAudit(workspaceId, 'documents_changed');
       save();
     },
     async listProcesses(workspaceId) {
@@ -391,6 +503,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       return state.revisions.filter(r => r.processId === processId).sort((a, b) => b.revNo - a.revNo).map(strip);
     },
     async getModel(revisionId) { requireMe(); return state.revisions.find(r => r.id === revisionId)?.model ?? null; },
+    async modelBefore(revisionId, seq) {
+      requireMe();
+      readDraftsAgain();
+      const rev = state.revisions.find(r => r.id === revisionId);
+      if (!rev) return null;
+      const base = rev.basedOn ? state.revisions.find(r => r.id === rev.basedOn)?.model : emptyModel(state.processes.find(p => p.id === rev.processId)?.name ?? '');
+      if (!base) return null;
+      return stateBefore(base, state.edits.filter(e => e.revisionId === revisionId).map(e => ({ seq: e.seq, patch: e.patch ?? null })), seq);
+    },
     async startDraft(processId) {
       requireMe();
       // What another tab saved counts, as on the server: the drafts are read again first (two people, readiness 1.4).
@@ -425,7 +546,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       rev.model = next;
       rev.seq += 1;
       rev.modelHash = hashModel(next);
-      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length });
+      state.edits.push({ processId: rev.processId, revisionId, seq: rev.seq, origin, summary, createdAt: now(), operations: patch.length, patch });
       // As the database does: an edit moves the draft's own time; the process row's moves when the process itself changes.
       rev.updatedAt = now();
       save();
@@ -585,7 +706,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       const { w } = workspaceOf(processId);
       if (w.role === 'viewer') throw new StoreError(403, 'Adding sources needs the editor or admin role.');
-      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, 'A source with this key exists.');
+      if (state.sources.some(x => x.processId === processId && x.key === input.key)) throw new StoreError(409, SOURCE_KEY_TAKEN_WORDS, SOURCE_KEY_TAKEN);
       if (!input.segments.length) throw new StoreError(422, 'The source has no content.');
       const row: SourceRow = {
         id: uuid(), key: input.key, title: input.title.trim().slice(0, 200) || 'Untitled source', fileName: input.fileName, format: input.format, kind: input.kind,
@@ -627,7 +748,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
         throw new StoreError(r.status, r.message, r.code, { runId: r.runId });
       }
       const read = sourceIds.map(id => state.sources.find(x => x.id === id && x.processId === processId)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-      const model = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) }))) as ProcessModel;
+      const given = options.standIn.read(read.map(x => ({ key: x.key, passages: x.segments.map(g => ({ text: g.text, place: g.locator?.heading ?? null })) })));
+      // A reading the test gave task by task (`{ tasks }`, domain/extract/standInRun.ts): the server's own steps run on
+      // those answers here, the quotes checked word for word and assembly included (18 December 2026). Loaded only then, so the
+      // reading's code stays out of the page.
+      const tasks = (given as { tasks?: TaskAnswers } | null)?.tasks;
+      const name = state.processes.find(p => p.id === processId)?.name ?? 'Process';
+      const model = (tasks
+        ? (await (await import('../../domain/extract/standInRun.ts')).readOnAnswers(name, read.map(x => ({ sourceId: x.key, title: x.title, kind: x.kind, inferred: x.inferred, segments: x.segments.map(g => ({ ...g, sourceId: x.key })) })), tasks)).model
+        : given) as ProcessModel;
       const at = now();
       const run = { id: uuid(), processId, createdBy: me.id, status: 'running' as const, error: null, createdAt: at, updatedAt: at, model: null, sourceIds: [...sourceIds], tokens: 0, done: model };
       (state.extractions ??= []).push(run);
@@ -664,7 +793,22 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
     async listProjects(workspaceId) {
       requireMe();
-      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => p);
+      return (state.projects ?? []).filter(p => p.workspaceId === workspaceId).map(({ workspaceId: _w, ...p }) => ({ ...structuredClone(p), boardColumns: p.boardColumns ?? null }));
+    },
+    async saveBoardColumns(projectId, columns) {
+      requireMe();
+      const project = (state.projects ?? []).find(p => p.id === projectId);
+      const w = project && state.workspaces.find(x => x.id === project.workspaceId);
+      if (!project || !w) throw new StoreError(404, 'Project not found.');
+      if (w.role === 'viewer') throw new StoreError(403, 'Changing the columns needs the editor or admin role.');
+      // As the database (migration board_columns): the shape, none removed, none retired while it holds work.
+      let saved: BoardColumn[];
+      try {
+        saved = checkColumns(columns, columnsOf(project.boardColumns ?? null), (state.workItems ?? []).filter(i => i.projectId === projectId).map(i => i.status));
+      } catch (e) { if (e instanceof BoardError) throw new StoreError(400, e.message); throw e; }
+      project.boardColumns = saved;
+      save();
+      return structuredClone(saved);
     },
     async createProject(workspaceId, name) {
       requireMe();
@@ -674,7 +818,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const p = { id: crypto.randomUUID(), name, description: '', workspaceId };
       (state.projects ??= []).push(p);
       save();
-      return { id: p.id, name: p.name, description: '' };
+      return { id: p.id, name: p.name, description: '', boardColumns: null };
     },
     async confirmProposals(processId, projectId, keys) {
       requireMe();
@@ -691,7 +835,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
           if (p.state !== 'selected') throw new StoreError(409, `Not selected: ${p.title}`);
           if (p.parentKey && pending.includes(p.parentKey)) continue;
           const parent = list.find(x => x.key === p.parentKey && x.state === 'confirmed')?.workItemId ?? null;
-          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: 'todo', priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
+          const item: WorkItem = { id: crypto.randomUUID(), projectId, parentId: parent, type: p.type, title: p.title, description: p.description, acceptance: p.acceptance, status: placed(projectId, 'todo'), priority: null, ownerId: null, estimateHours: null, startDate: null, dueDate: null, processId, stepIds: p.stepIds, requirements: p.requirements, snapshot: Object.fromEntries(reqs.filter(r => p.requirements.includes(r.code)).map(r => [r.code, r.statement])), updatedAt: new Date().toISOString() };
           (state.workItems ??= []).push(item);
           logCreated(item.id);
           p.state = 'confirmed'; p.workItemId = item.id;
@@ -705,6 +849,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listWorkItems(projectId) {
       requireMe();
       return structuredClone((state.workItems ?? []).filter(i => i.projectId === projectId));
+    },
+    async listBoardCards(projectId) {
+      return (await this.listWorkItems(projectId)).map(asCard);
+    },
+    async getWorkItem(itemId) {
+      requireMe();
+      const i = (state.workItems ?? []).find(x => x.id === itemId);
+      return i ? structuredClone(i) : null;
     },
     async listOwnWorkItems(projectIds, userId) {
       requireMe();
@@ -760,7 +912,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!m) throw new StoreError(404, 'That person is not in this workspace');
       if (leavesNoAdmin(p.members.map(x => ({ userId: x.userId, access: x.role })), userId, null)) throw new StoreError(400, 'a workspace needs at least one admin');
       p.members = p.members.filter(x => x.userId !== userId);
-      for (const i of state.workItems ?? []) if (i.ownerId === userId) i.ownerId = null;
+      // Only this workspace's work, as the server's remove_member does: a person removed from one workspace keeps the
+      // items they own in another (found by the organization's journey, 12 December 2026).
+      const boards = new Set((state.projects ?? []).filter(x => x.workspaceId === workspaceId).map(x => x.id));
+      for (const i of state.workItems ?? []) if (i.ownerId === userId && boards.has(i.projectId)) i.ownerId = null;
       for (const pr of state.processes) if (pr.workspaceId === workspaceId) { if (pr.analystId === userId) pr.analystId = null; if (pr.architectId === userId) pr.architectId = null; if (pr.approverId === userId) pr.approverId = null; }
       p.audit.unshift({ id: uuid(), at: now(), kind: 'removed', actor: nameOf(), subject: m.name, detail: '' });
       save();
@@ -774,10 +929,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!input.apiKey && (!current || current.provider !== choice.provider)) throw new StoreError(422, 'Paste the API key for this provider.');
       const hint = input.apiKey ? keyHint(validateApiKey(input.apiKey)) : current!.keyHint;
       state.ai = { ...(state.ai ?? {}), [workspaceId]: { ...choice, keyHint: hint, updatedAt: now(), lastUsedAt: null, lastTestedAt: null, lastTestOk: null } };
+      noteAudit(workspaceId, 'ai_set', AI_PROVIDERS[choice.provider].label, `model ${choice.model}${!current || hint !== current.keyHint ? ', with a new key' : ''}`);
       save();
     },
     async clearWorkspaceAi(workspaceId) {
       adminOf(workspaceId, true);
+      if (state.ai?.[workspaceId]) noteAudit(workspaceId, 'ai_cleared');
       if (state.ai) delete state.ai[workspaceId];
       save();
     },
@@ -812,23 +969,41 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     // Browser tests only: the platform owner's line about the platform key, when a test set one (standIns.ts).
     async getAiUsage(workspaceId) { peopleOf(workspaceId); return { rows: [], allowance: options.standIn?.allowance?.() ?? null, partial: false, keyTrouble: options.standIn?.keyTrouble() ?? null }; },
     // The in-browser store has no allowance; a browser test may stand one in (window.__avalaAllowance, standIns.ts).
+    async getAiUseReport(workspaceId, fromMonth) {
+      adminOf(workspaceId);
+      // The database holds to 24 months back, and so does this store.
+      const oldest = firstMonth(new Date(), REPORT_MONTHS - 1).slice(0, 7);
+      const from = fromMonth.slice(0, 7) < oldest ? oldest : fromMonth.slice(0, 7);
+      const strip = <T extends { workspaceId: string; month: string }>(rows: T[] | undefined) =>
+        (rows ?? []).filter(r => r.workspaceId === workspaceId && r.month >= from).map(({ workspaceId: _w, ...r }) => r);
+      return { from, use: strip(state.aiUse), readings: strip(state.readingUse) };
+    },
     async getAiAllowance(workspaceId) { peopleOf(workspaceId); return options.standIn?.allowance?.() ?? null; },
     async cancelInvite(workspaceId, email) {
       adminOf(workspaceId);
       const p = peopleOf(workspaceId);
-      p.invites = p.invites.filter(i => i.email !== email.trim().toLowerCase());
+      const addr = email.trim().toLowerCase();
+      // As cancel_invite does: the trail records it, by the address, only when there was an invitation to cancel.
+      if (p.invites.some(i => i.email === addr)) p.audit.unshift({ id: uuid(), at: now(), kind: 'invite_cancelled', actor: nameOf(), subject: addr, detail: '' });
+      p.invites = p.invites.filter(i => i.email !== addr);
       save();
     },
     async auditLog(workspaceId) {
       adminOf(workspaceId);
       return structuredClone(peopleOf(workspaceId).audit);
     },
-    async updateWorkItem(id, e) {
+    async updateWorkItem(id, e, readAt) {
       requireMe();
+      // As the database: another page's save counts, and a write that names its reading is refused once the item moved on.
+      if (!demo && readAt) state = { ...state, workItems: load().workItems ?? state.workItems };
       const item = (state.workItems ?? []).find(i => i.id === id);
-      if (!item) throw new StoreError(404, 'Work item not found.');
+      if (!item) throw new StoreError(readAt ? 409 : 404, readAt ? 'Someone else removed this first.' : 'Work item not found.', readAt ? 'GONE' : undefined);
+      if (readAt && (item.updatedAt ?? null) !== readAt) throw changedMeanwhile();
+      // As the database: an item goes only to a column its board shows (migration board_columns).
+      if (e.status !== undefined && e.status !== item.status && !inUse(boardColumnsOf(item.projectId)).some(c => c.key === e.status)) throw new StoreError(400, 'That column is not on this board.');
       const before = structuredClone(item);
-      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)), { updatedAt: new Date().toISOString() });
+      Object.assign(item, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)));
+      touchItem(item);
       logChange(before, item);
       save();
       return structuredClone(item);
@@ -840,7 +1015,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!project || !w) throw new StoreError(404, 'Project not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Adding an item needs the editor or admin role.');
       const item: WorkItem = {
-        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: n.status,
+        id: crypto.randomUUID(), projectId, parentId: n.parentId, type: n.type, title: n.title, description: n.description, acceptance: [], status: placed(projectId, n.status),
         priority: n.priority, ownerId: n.ownerId, estimateHours: n.estimateHours, startDate: n.startDate, dueDate: n.dueDate, processId: null, stepIds: [],
         requirements: [], snapshot: {}, updatedAt: new Date().toISOString(), sortOrder: n.sortOrder, labels: n.labels,
       };
@@ -857,7 +1032,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (!item || !w) throw new StoreError(404, 'Work item not found.');
       if (w.role === 'viewer') throw new StoreError(403, 'Deleting needs the editor or admin role.');
       state.workItems = (state.workItems ?? []).filter(i => i.id !== id);
-      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; logChange(before, i); } // as the database: on delete set null
+      for (const i of state.workItems) if (i.parentId === id) { const before = structuredClone(i); i.parentId = null; touchItem(i); logChange(before, i); } // as the database: on delete set null
       state.comments = (state.comments ?? []).filter(c => c.workItemId !== id);
       state.itemEvents = (state.itemEvents ?? []).filter(x => x.workItemId !== id);
       for (const list of Object.values(state.proposals ?? {})) for (const p of list) if (p.workItemId === id) p.workItemId = null;
@@ -905,6 +1080,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const v = validateApplication(input, mine, id);
       if (id && !mine.some(a => a.id === id)) throw new StoreError(404, 'Application not found.');
       const app: Application = { id: id ?? uuid(), ...v, updatedAt: now(), updatedBy: me.id };
+      const was = id ? mine.find(a => a.id === id) : undefined;
+      const seen = (a: object) => { const { id: _i, updatedAt: _u, updatedBy: _b, workspaceId: _w, ...rest } = a as Application & { workspaceId?: string }; return rest; };
+      if (!was) noteAudit(workspaceId, 'application_added', app.name);
+      else if (!same(seen(was), seen(app))) noteAudit(workspaceId, 'application_changed', app.name, was.name !== app.name ? was.name : '');
       state.applications = [...(state.applications ?? []).filter(a => a.id !== app.id), { ...app, workspaceId }];
       save();
       return app;
@@ -914,6 +1093,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       const a = (state.applications ?? []).find(x => x.id === id);
       if (!a) return;
       if (state.workspaces.find(x => x.id === a.workspaceId)?.role === 'viewer') throw new StoreError(403, 'Changing the applications list needs the editor or admin role.');
+      noteAudit(a.workspaceId, 'application_removed', a.name);
       state.applications = (state.applications ?? []).filter(x => x.id !== id);
       save();
     },
@@ -951,15 +1131,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       if (sprint.state !== 'active') throw new StoreError(400, 'Only the active sprint can be completed');
       if (moveTo && !(state.sprints ?? []).some(x => x.id === moveTo && x.projectId === sprint.projectId && x.state === 'planned')) throw new StoreError(400, 'Open work can move to a planned sprint of this project, or to the backlog');
       let moved = 0;
-      for (const i of state.workItems ?? []) if (i.sprintId === id && i.status !== 'done') { const before = structuredClone(i); i.sprintId = moveTo; logChange(before, i); moved++; }
-      sprint.state = 'closed'; sprint.closedAt = now();
+      for (const i of state.workItems ?? []) if (i.sprintId === id && !isDone(boardColumnsOf(i.projectId), i.status)) { const before = structuredClone(i); i.sprintId = moveTo; touchItem(i); logChange(before, i); moved++; }
+      sprint.state = 'closed'; sprint.closedAt = (moved && state.itemEvents?.at(-moved)?.createdAt) || now(); // the first move's time: the server stamps the close and its moves with one now()
       save();
       return moved;
     },
     async deleteSprint(id) {
       requireMe();
       sprintEditable(id);
-      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; logChange(before, i); }
+      for (const i of state.workItems ?? []) if (i.sprintId === id) { const before = structuredClone(i); i.sprintId = null; touchItem(i); logChange(before, i); }
       state.sprints = (state.sprints ?? []).filter(x => x.id !== id);
       save();
     },
@@ -976,7 +1156,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       planned.forEach((p, n) => {
         (state.workItems ??= []).push({
           id: ids[n]!, projectId, parentId: p.parent === null ? null : ids[p.parent]!, type: p.type, title: p.title, description: p.description, acceptance: [],
-          status: p.status, priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
+          status: placed(projectId, p.status), priority: p.priority, ownerId: p.ownerId, estimateHours: p.estimateHours, startDate: p.startDate, dueDate: p.dueDate,
           processId: null, stepIds: [], requirements: [], snapshot: {}, updatedAt: now(), sortOrder: base + n + 1, labels: p.labels, sprintId: null,
         });
         logCreated(ids[n]!);
@@ -1018,15 +1198,17 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       workspaceOf(processId);
       return structuredClone((state.docEdits ?? {})[processId] ?? []);
     },
-    async saveDocumentEdit(processId, edit, readAt?: ReadAt) {
+    async saveDocumentEdit(processId, edit, readAt?: ReadAt, wasKey?: string) {
       requireMe();
       if (workspaceOf(processId).w.role === 'viewer') throw new StoreError(403, 'Editing documents needs the editor or admin role.');
       if (!demo) state = { ...state, docEdits: load().docEdits ?? state.docEdits };
       state.docEdits ??= {};
-      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey);
+      const was = (state.docEdits[processId] ?? []).find(e => e.docType === edit.docType && e.sectionKey === (wasKey ?? edit.sectionKey));
       if (movedOn(readAt, was?.updatedAt ?? null)) throw changedMeanwhile();
-      if (!was || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
-      const list = (state.docEdits[processId] ?? []).filter(e => !(e.docType === edit.docType && e.sectionKey === edit.sectionKey));
+      // Renamed over another row: the database's unique key refuses it (one edit per process, document and key).
+      if (wasKey && wasKey !== edit.sectionKey && (state.docEdits[processId] ?? []).some(e => e.docType === edit.docType && e.sectionKey === edit.sectionKey)) throw changedMeanwhile();
+      if (!was || was.sectionKey !== edit.sectionKey || was.html !== edit.html || was.baseHash !== edit.baseHash) noteChange(workspaceOf(processId).w.id, processId, 'section_edit', true, was ? 'changed' : 'added', [`${edit.docType}:${edit.sectionKey}`]);
+      const list = (state.docEdits[processId] ?? []).filter(e => e !== was);
       const at = stampNow();
       list.push({ ...structuredClone(edit), updatedBy: state.me?.email, updatedAt: at });
       state.docEdits[processId] = list;
@@ -1060,6 +1242,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async editSectionComment(id, body) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (!c || c.authorId !== me.id) throw new StoreError(403, 'Only the person who wrote a comment can change it.');
       if (c.body !== body) { c.body = body; c.editedAt = now(); }
       save();
@@ -1069,7 +1252,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async resolveSectionComment(id, resolved) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
-      if (!c) throw new StoreError(404, 'Comment not found.');
+      if (!c) throw new StoreError(404, COMMENT_GONE, COMMENT_GONE_CODE);
       if (c.authorId !== me.id && workspaceOf(c.processId).w.role === 'viewer') throw new StoreError(403, 'Only the author or an editor can resolve a comment.');
       if (resolved !== Boolean(c.resolvedAt)) { c.resolvedAt = resolved ? now() : null; c.resolvedBy = resolved ? me.id : null; }
       save();
@@ -1079,6 +1262,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async deleteSectionComment(id) {
       const me = requireMe();
       const c = (state.sectionComments ?? []).find(x => x.id === id);
+      if (!c) return; // Deleted meanwhile: what the person wanted is done.
       if (!c || (c.authorId !== me.id && workspaceOf(c.processId).w.role !== 'admin')) throw new StoreError(403, 'Only the person who wrote a comment, or an admin, can delete it.');
       state.sectionComments = (state.sectionComments ?? []).filter(x => x.id !== id);
       save();
@@ -1109,6 +1293,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       workspaceOf(processId);
       return structuredClone((state.requirements ?? {})[processId] ?? []).sort((a, b) => a.order - b.order);
+    },
+    async listProcessFacts(workspaceId) {
+      requireMe();
+      // What each of the store's own reads gives, cut to what the lists use, as process_list_facts does on the server.
+      const out = new Map<string, ProcessListRead>();
+      for (const p of await this.listProcesses(workspaceId)) {
+        const revisions = await this.listRevisions(p.id);
+        const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
+        const history = await this.history(p.id);
+        out.set(p.id, {
+          revisions, model: current ? await this.getModel(current.id) : null, latestModel: revisions[0] ? await this.getModel(revisions[0].id) : null,
+          proposalStates: (await this.listProposals(p.id)).map(x => x.state), decisions: await this.getAssessmentDecisions(p.id),
+          look: await this.getSourceLook(p.id), comments: await this.listSectionComments(p.id),
+          sources: (await this.listSources(p.id)).map(x => ({ key: x.key, createdAt: x.createdAt })),
+          firstEdits: firstEdits(history.edits as HistoryEdit[]),
+        });
+      }
+      return out;
     },
     async listRequirementCodes(workspaceId) {
       requireMe();
@@ -1235,7 +1437,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       requireMe();
       return {
         revisions: await this.listRevisions(processId),
-        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, ...e }) => e),
+        edits: state.edits.filter(e => e.processId === processId).map(({ processId: _p, patch: _patch, ...e }) => e),
       };
     },
   };

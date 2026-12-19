@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { signInAndCreateProcess } from './helpers.ts';
+import { approveFirst, signInAndCreateProcess } from './helpers.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { PLATFORM_UNAVAILABLE } from '../../domain/ai/refused.ts';
 
@@ -55,6 +55,7 @@ async function prepareCall(page: Page, processUrl: string) {
   await page.getByTestId('questions-line').getByRole('button', { name: 'Answer them' }).click();
   const prepare = page.getByTestId('gaps-assistant').getByTestId('prepare-call');
   const [call] = await Promise.all([page.waitForEvent('popup'), prepare.getByRole('button', { name: 'Prepare a call' }).click()]);
+  await call.waitForURL(/\/call$/); // a new window has no address for a moment
   // Under the journey's own prefix (none here), not the page's address (review chat, 29 November 2026).
   expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
@@ -383,6 +384,7 @@ test('"Prepare a call" in Discovery\'s "Where discovery stands" opens the same c
   const summary = discovery.getByTestId('discovery-summary');
   await expect(summary.getByTestId('discovery-prepare-call')).toContainText('Ask the people who know in a call');
   const [call] = await Promise.all([page.waitForEvent('popup'), summary.getByRole('button', { name: 'Prepare a call' }).click()]);
+  await call.waitForURL(/\/call$/); // a new window has no address for a moment
   expect(new URL(call.url()).pathname).toMatch(/^\/process\/[0-9a-f-]{36}\/call$/);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
 });
@@ -400,6 +402,7 @@ test('"Prepare a call" from Discovery run on My work opens the call, not My work
   const discovery = panel.getByTestId('discovery');
   await discovery.getByRole('button', { name: 'Where discovery stands' }).click();
   const [call] = await Promise.all([page.waitForEvent('popup'), discovery.getByTestId('discovery-summary').getByRole('button', { name: 'Prepare a call' }).click()]);
+  await call.waitForURL(/\/call$/); // a new window has no address for a moment
   expect(new URL(call.url()).pathname).toBe(`/process/${id}/call`);
   await expect(call.getByTestId('call-briefing')).toBeVisible();
   await expect(page).toHaveURL(/\/work$/);
@@ -525,7 +528,7 @@ test('an approved process: a call saved with nothing ticked moves no edit number
   const processUrl = await processWithRecord(page);
   await page.goto(`${processUrl}/process`);
   const status = page.getByTestId('revision-status');
-  await page.getByTestId('approve').click();
+  await approveFirst(page);
   await expect(status).toHaveText('Approved version 1', { timeout: 30_000 });
   const approved = await memory(page);
   const seqOf = (m: any) => m.revisions.map((r: { state: string; seq: number }) => `${r.state}:${r.seq}`).join(',');

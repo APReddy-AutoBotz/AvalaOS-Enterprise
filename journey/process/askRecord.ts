@@ -8,7 +8,7 @@ import { assessProcess } from '../../domain/assess/process.ts';
 import { whatFollows } from '../../domain/plan/purpose.ts';
 import type { Override } from '../../domain/assess/decisions.ts';
 import type { AskContext, Passage } from '../../domain/assistant/ask.ts';
-import { STATUS_LABEL } from '../../domain/workitems/board.ts';
+import { columnsOf, labelOf } from '../../domain/workitems/columns.ts';
 import { sourcesToRead } from './keptSources.ts';
 
 export async function loadAskRecord(store: JourneyStore, p: { processId: string; workspaceId: string; model: ProcessModel; sources: SourceRow[] }): Promise<Omit<AskContext, 'model'>> {
@@ -18,8 +18,10 @@ export async function loadAskRecord(store: JourneyStore, p: { processId: string;
     store.listRequirements(processId).catch(() => []), store.listProjects(workspaceId).catch(() => []), store.listMembers(workspaceId).catch(() => []),
   ]);
   const items = (await Promise.all(projects.map(x => store.listWorkItems(x.id).catch(() => [])))).flat().filter(i => i.processId === processId);
-  // With the workspace keeping a person's own words away from the AI, their sources are not among the passages (#383).
-  const read = await sourcesToRead(store, workspaceId, sources);
+  // An archived source is not read, as no reading, look or brief reads one (second chat, 16 December 2026: Ask
+  // Avala alone read and cited them). With the workspace keeping a person's own words away from the AI, their
+  // sources are not among the passages either (#383).
+  const read = await sourcesToRead(store, workspaceId, sources.filter(s => !s.archived));
   const passages: Passage[] = (await Promise.all(read.map(async s => (await store.getSourceSegments(s.id).catch(() => []))
     .map(seg => ({ sourceKey: s.key, sourceTitle: s.title, locator: seg.locator, text: seg.text }))))).flat();
   const name = (id: string | null) => (id ? members.find(m => m.userId === id)?.name ?? null : null);
@@ -28,7 +30,7 @@ export async function loadAskRecord(store: JourneyStore, p: { processId: string;
     // Decided (package 9): worked out for what the approach can do step by step; askFacts sends no score from it.
     assessment: whatFollows(model).assessed || whatFollows(model).purpose === 'decided' ? assessProcess(model, { rate: decisions?.rate ?? null, decisions, ...(settings ? { settings: settings.settings } : {}) }) : null,
     requirements: requirements.filter(r => r.state === 'active').map(r => ({ code: r.code, statement: r.statement })),
-    items: items.map(i => ({ id: i.id, projectId: i.projectId, title: i.title, type: i.type, status: STATUS_LABEL[i.status], owner: name(i.ownerId) })),
+    items: items.map(i => ({ id: i.id, projectId: i.projectId, title: i.title, type: i.type, status: labelOf(columnsOf(projects.find(x => x.id === i.projectId)?.boardColumns ?? null), i.status), owner: name(i.ownerId) })),
     passages,
     overrides: (decisions ? Object.values(decisions.overrides) as Override[] : []).map(o => ({ stepId: o.stepId, approach: o.approach, rationale: o.rationale })),
   };

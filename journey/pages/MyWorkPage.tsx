@@ -12,7 +12,7 @@ import React from 'react';
 import type { JourneyStore, Workspace } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import type { WorkItem, WorkStatus } from '../../domain/workitems/board.ts';
-import { STATUS_LABEL } from '../../domain/workitems/board.ts';
+import { columnsOf, isDone, kindOf, labelOf, type BoardColumn, type ColumnKind } from '../../domain/workitems/columns.ts';
 import { roleOf } from '../../domain/people/roles.ts';
 import { asksQuestions, commentNeeds, homeSummary, itemsFor, needsByProcess, needsFor, openOn, processesFor, questionsLanding, type Need, type Person } from '../../domain/work/home.ts';
 import { cardTotals } from '../../domain/assess/portfolio.ts';
@@ -20,7 +20,7 @@ import type { StageId } from '../../domain/workspace/route.ts';
 import { Button, CARD, cx, EmptyState, ErrorNote, troubleOf, PageHead, Spinner, Tag, TypeGlyph } from '../ui.tsx';
 import { has, stagesFor } from '../../domain/workspace/modules.ts';
 import { openGaps } from '../process/openGaps.ts';
-import { loadProcessFacts, versionRows, type LoadedFacts } from '../processFacts.ts';
+import { loadProcessFacts, loadWorkspaceFacts, versionRows, type LoadedFacts } from '../processFacts.ts';
 import { cardLine, DUTY, Figures, hrs, People, Pill, StatusPill } from '../processCard.tsx';
 import { SetNameLine } from './YourName.tsx';
 
@@ -37,8 +37,11 @@ const DOT: Record<WorkStatus, string> = {
   todo: 'bg-slate-400', in_progress: 'bg-sky-600', in_review: 'bg-violet-600', testing: 'bg-amber-600',
   ready_for_release: 'bg-teal-600', done: 'bg-emerald-600', blocked: 'bg-red-600', on_hold: 'bg-slate-500',
 };
+/** A team's own column takes its kind's colour. */
+const KIND_DOT: Record<ColumnKind, string> = { todo: 'bg-slate-400', working: 'bg-sky-600', done: 'bg-emerald-600', held: 'bg-slate-500' };
+const dotOf = (cols: readonly BoardColumn[], status: string) => DOT[status as WorkStatus] ?? KIND_DOT[kindOf(cols, status) ?? 'todo'];
 
-interface Loaded { facts: LoadedFacts[]; items: WorkItem[]; names: Map<string, string> }
+interface Loaded { facts: LoadedFacts[]; items: WorkItem[]; names: Map<string, string>; columns: Map<string, BoardColumn[]> }
 
 export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneyStore; nav: Nav; workspace: Workspace; userId: string }) {
   const role = roleOf({ access: workspace.role, canApprove: workspace.canApprove, job: workspace.job ?? null }).label;
@@ -62,8 +65,10 @@ export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneySt
         // The person's own board items only (round 3 of 11 to 12 December 2026), where it read every item of every board.
         const items = userId ? await store.listOwnWorkItems(projects.map(p => p.id), userId) : [];
         const versions = assess ? await versionRows(store, workspace.id) : new Map();
-        const facts = await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
-        if (live) setData({ facts, items, names: new Map(members.map(m => [m.userId, m.name])) });
+        // Every process in one read where the database has it (block 2 of 12 to 13 December 2026), else one at a time.
+        const facts = !processes.length ? [] : (await loadWorkspaceFacts(store, workspace.id, processes, settings, versions))
+          ?? await Promise.all(processes.map(p => loadProcessFacts(store, p, settings, versions.get(p.id))));
+        if (live) setData({ facts, items, names: new Map(members.map(m => [m.userId, m.name])), columns: new Map(projects.map(p => [p.id, columnsOf(p.boardColumns ?? null)])) });
       } catch (e) { if (live) setError(troubleOf(e)); }
     })();
     return () => { live = false; };
@@ -76,7 +81,8 @@ export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneySt
   // Work of the person's duties, then open review comments on processes they are named on (as the weekday email lists them).
   const needs = [...needsFor(person, data.facts), ...commentNeeds(person, data.facts)];
   const groups = needsByProcess(needs);
-  const mine = itemsFor(userId, data.items, today());
+  const colsOf = (i: WorkItem) => data.columns.get(i.projectId) ?? columnsOf(null);
+  const mine = itemsFor(userId, data.items, today(), i => isDone(colsOf(i), i.status));
   const { mine: myProcesses, unassigned } = processesFor<LoadedFacts>(person, data.facts);
   const nothing = needs.length === 0 && mine.length === 0 && myProcesses.length === 0 && unassigned.length === 0;
   const name = data.names.get(userId);
@@ -161,7 +167,7 @@ export function MyWorkPage({ store, nav, workspace, userId }: { store: JourneySt
                         <TypeGlyph type={item.type} />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">{item.title}</span>
                         {item.dueDate && <span className={cx('whitespace-nowrap text-xs tabular-nums', overdue ? 'font-semibold text-red-700' : 'text-slate-500')}>{overdue ? 'Overdue · ' : 'Due '}{dueText(item.dueDate)}</span>}
-                        <span className="flex w-36 shrink-0 items-center gap-2 text-[13px] text-slate-600"><span aria-hidden className={cx('h-2 w-2 rounded-full', DOT[item.status])} />{STATUS_LABEL[item.status]}</span>
+                        <span className="flex w-36 shrink-0 items-center gap-2 text-[13px] text-slate-600"><span aria-hidden className={cx('h-2 w-2 rounded-full', dotOf(colsOf(item), item.status))} />{labelOf(colsOf(item), item.status)}</span>
                       </button>
                     </li>
                   ))}

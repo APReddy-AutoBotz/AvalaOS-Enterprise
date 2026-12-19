@@ -4,6 +4,11 @@
 // code or a provider's own documentation does not support; when the product changes, change the page.
 // Inline links are written [text](href).
 import type { TrustPageId } from './pages.ts';
+import { KEEP_PRIVACY_SENTENCE } from '../ai/keepSwitch.ts';
+import { AI_RATE_LIMIT } from '../ai/usage.ts';
+import { READING_LIMIT } from '../extract/startLimit.ts';
+import { INVITE_SEND_LIMIT } from '../people/inviteLimit.ts';
+import { INVITE_DAYS } from '../people/inviteEnds.ts';
 
 export const OPERATOR = 'AP Reddy';
 export const CONTACT_EMAIL = 'hello@avalaos.com';
@@ -25,9 +30,21 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * dates are set by the own commit of the release that carries it. The privacy page's Sentry line changes too,
  * once the server functions report errors (#354; the owner's yes to the words, 10 December 2026): that release's
  * own commit sets UPDATED.privacy, and UPDATED.terms and UPDATED.security for the spelling, to the release date:
- * the twenty-first release, 11 December 2026.
+ * the twenty-first release, 11 December 2026. The privacy page changes again with the switch that keeps what people
+ * type, say or note away from the AI (#417; the owner's words, approved 12 December 2026, `KEEP_PRIVACY_SENTENCE`):
+ * the twenty-second release's own commit sets UPDATED.privacy to its date. The security page changes with it too
+ * (claude/public-pages-and-guide-plan-12-dec.md, S1 to S5: backups, the hold-back and keep-from-AI lines, the limits,
+ * "version", error reports), so the same commit sets UPDATED.security to the release date. Terms do not change.
+ * The privacy page changes again with the meeting's transcript a call keeps in the browser until it is saved or
+ * discarded (#446, train C), and with the audit trail's settings ("and settings", true once audit_complete is applied,
+ * straight after the release). The security page changes with it: the 14 days an invitation lasts (#567), the access
+ * review (#518) and the audit trail's settings (the owner's yes of 18 December, 12:48). The twenty-third release's own
+ * commit sets both dates, 18 December 2026. Terms do not change, so its date stands. Two-step sign-in (#421, train O)
+ * adds a line to each: the security page's after the sign-in line, the privacy page's under account details (the
+ * owner's words, approved 19 December 2026); the twenty-fourth release's own commit sets both dates, 19 December 2026.
+ * Terms do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '11 December 2026', terms: '11 December 2026', security: '11 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '19 December 2026', terms: '11 December 2026', security: '19 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -35,6 +52,8 @@ export const DELETE_DAYS = 30;
 export const BACKUP_DAYS = 30;
 /** Days a customer has to export its content after the agreement ends. */
 export const EXPORT_DAYS = 30;
+/** Days the nightly backup keeps each encrypted copy (.github/workflows/backup.yml, retention-days). */
+export const NIGHTLY_COPY_DAYS = 30;
 /** OpenAI's stated longest default retention of API inputs and outputs, for abuse monitoring. */
 export const OPENAI_RETENTION_DAYS = 30;
 
@@ -68,12 +87,13 @@ const privacy: TrustPage = {
         {
           list: [
             'Account details: your email address, your display name, your password if you set one (kept by our sign-in provider as a one-way hash, never as text), the workspaces you belong to and your role in each.',
+            'If you turn on two-step sign-in, our sign-in provider keeps the secret your authenticator app uses, so it can check your codes.',
             'If you sign in with Google or Microsoft: your name, your email address and whether that provider has verified it. We never see your Google or Microsoft password, and we ask for nothing else from those accounts.',
             'Invitations: the email address and role an admin enters to invite someone.',
             'Walkthrough requests: the name, work email and company you send us from our homepage, and, if you give them, the process you have in mind and how many people work on it. They are kept in our database only, and read only by us.',
             'Workspace content: the text read from the files you add as sources, with each file\'s name and size; process models, assessments, requirements, documents and your edits to them; flows; work items and the Delivery board; document branding, including any logo you upload; and answers you give to open questions, and, in a discovery session, the questions Avala OS raised with the words each quotes; and the notes you take in a call, once you save them. Files are read in your browser, and only the text read from them is stored, not the file itself.',
             'Voice answers: when you answer by speaking, the recording is sent to be turned into text. Only the text is kept.',
-            'Records of activity: who edited, approved or confirmed what and when, and changes to membership and roles.',
+            'Records of activity: who edited, approved or confirmed what and when, and changes to membership, roles and settings.',
             'AI usage: for each request to the AI provider, the workspace, the person, the kind of task, the model, the number of tokens used and whether it succeeded. Not the content of the request.',
             'Technical data: our hosting and database providers keep standard request logs, such as IP address, browser and time.',
             'Visits to our public pages: when you are not signed in, we count visits to the homepage, these legal pages, the opening of the demo and of each published-process teardown in it, without cookies. A count holds the page and its title, the site you came from, the campaign words in the link, your browser\'s language and screen size, the kind of browser and device, and whether you opened or sent a walkthrough request, opened a "Read more", picked a stage of the tour, or opened a teardown\'s documents. Never anything you type. Nothing else is counted inside the demo or the product, and nothing is sent when your browser asks not to be tracked.',
@@ -85,7 +105,7 @@ const privacy: TrustPage = {
     {
       id: 'browser', title: 'Cookies and browser storage',
       body: [
-        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, the notes of a call you have not saved yet, and answers typed into "Answer several from notes" until you save or discard them. These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call\'s notes not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
+        'Avala OS sets no cookies of its own. In your browser\'s storage it keeps your sign-in session, the last workspace you opened, how you like lists and maps shown, and, for processes you have opened, a copy of what was found in their sources and what you set aside, whether you closed the line asking you to set your name, the notes of a call you have not saved yet, a meeting\'s transcript added to a call until you save or discard it, answers typed into "Answer several from notes" until you save or discard them, and, for a Discovery session, the numbers that measure how it went (counts and times, never its words). These are needed for the service to work and none is used for tracking. Signing out removes all of them except how you like lists and maps shown in general; with a call not saved yet, it asks first. The demo has no sign-in, so its copy, which is about the made-up sample or a published teardown only, stays until you clear this site\'s data in your browser; so does what you add yourself to a call there, its notes or a transcript, unless you save or discard it. Counting visits keeps nothing in your browser. Only if you open one of our pages with ?count=off does it keep a note that visits from that browser are not counted; ?count=on removes it.',
       ],
     },
     {
@@ -108,6 +128,7 @@ const privacy: TrustPage = {
       body: [
         'When you ask Avala OS to read sources, read a flowchart image, turn a voice answer into text, draft the wording of a document section, answer a question in Ask Avala, read answers from notes or a transcript, read what you say in a discovery session and ask about it, or read the notes you take in a call to suggest the next question, the text or image needed for that request is sent from our server to the workspace\'s AI provider: OpenAI\'s API on our key, unless the workspace has its own key (below). Requests never go from your browser to the AI provider directly.',
         'Before any text is sent to an AI provider, our server holds back the numbers it recognizes as identifying a payment card, a bank account or a person (card numbers, IBANs and bank account numbers, bank routing numbers, identity numbers such as Aadhaar, PAN and Social Security numbers, and phone numbers), and keys or passwords pasted by mistake, and sends a marker such as “[card number 1]” in their place; the answer is matched back to your words inside Avala OS, so the provider does not receive them. It recognizes them by their form, so leave out personal data the process does not need. Names and email addresses are not held back: they are sent as typed. Speech is sent as audio to be written down, and a picture of a flowchart is sent as an image, so neither can be held back before it is sent.',
+        KEEP_PRIVACY_SENTENCE,
         'A workspace\'s administrator may connect the workspace\'s own key with Azure OpenAI, Anthropic, Amazon Bedrock (Claude), Mistral AI or an OpenAI-compatible endpoint the organization runs. That workspace\'s requests then go only to that provider, under the organization\'s own agreement with it, and never to OpenAI on our key. Settings → AI provider shows which provider a workspace uses.',
         `On our key, we ask OpenAI not to store the responses. OpenAI states that it does not train its models on API data by default, and that it may keep API inputs and outputs for up to ${OPENAI_RETENTION_DAYS} days to provide the service and detect abuse, or longer where the law requires.`,
         'Scores and recommendations are worked out by fixed rules, not by the AI. Anything the AI reads or drafts is shown to a person to confirm or edit.',
@@ -278,6 +299,7 @@ const security: TrustPage = {
       body: [
         'Workspace data is stored in a PostgreSQL database run by Supabase in its Sydney, Australia region. Supabase states that customer data is encrypted at rest with AES-256 and in transit with TLS. The website is served by Netlify over HTTPS.',
         'Files you add as sources are read in your browser. Only the text read from them is sent to the server and stored.',
+        `Every night the database is copied, encrypted with AES-256 and kept for ${NIGHTLY_COPY_DAYS} days outside Supabase. The same night the copy is restored into a separate database, and every table is checked against the number of rows the live database held.`,
       ],
     },
     {
@@ -285,12 +307,15 @@ const security: TrustPage = {
       body: [
         {
           list: [
-            'Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account\'s email address is confirmed, whether by email or by Google or Microsoft.',
+            `Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account's email address is confirmed, whether by email or by Google or Microsoft. An invitation ends ${INVITE_DAYS} days after it was sent.`,
             'You can sign in with an email and password, or with Google or Microsoft. For Microsoft we ask Microsoft to say whether it has verified the email address, so an address nobody has verified cannot take up someone else\'s invitation.',
+            'You can also turn on two-step sign-in with an authenticator app, in Settings → You; from then on each sign-in asks for a code from the app.',
             'Every table in the database has row-level security: a person can read or change a workspace\'s data only if they are a member of it, and only as far as their role allows.',
-            'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a revision.',
+            'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a version.',
             'Only admins can invite, change or remove members. The last admin of a workspace cannot be removed.',
-            'Approved versions of a process and its documents are kept unchanged. Edits are recorded with who made them and when, and admins can see an audit trail of approvals and membership changes.',
+            `A workspace can email one address an invitation at most ${INVITE_SEND_LIMIT.perAddressDay} times in any 24 hours, and send at most ${INVITE_SEND_LIMIT.perWorkspaceHour} invitations in any hour.`,
+            'Approved versions of a process and its documents are kept unchanged. Edits are recorded with who made them and when, and admins can see an audit trail of approvals and of membership and settings changes.',
+            'An admin can review who has access to each workspace of their organization, in what role, who invited them and when, which invitations are waiting, and who can see a given process, and download that review.',
           ],
         },
       ],
@@ -303,6 +328,9 @@ const security: TrustPage = {
             'AI requests are made only by our server functions. Before anything is sent to the AI provider, they check who is signed in and that the person belongs to the workspace; reading sources also needs the editor or admin role.',
             'The AI provider\'s key is held only on the server. It never reaches the browser and is not in the code repository.',
             'Every AI request is recorded against its workspace by its size, not its content.',
+            `One person can start at most ${AI_RATE_LIMIT.perPerson} AI requests a minute, and a workspace on our key at most ${AI_RATE_LIMIT.perWorkspace}. One person can start at most ${READING_LIMIT.perPersonHour} readings of sources an hour.`,
+            'Before text is sent to the AI provider, the server holds back the card, bank account and identity numbers it recognizes, and keys or passwords pasted by mistake (see the [Privacy notice](/privacy)).',
+            'A workspace can stop the AI reading what its people type, say or note in Discovery, answers and calls (see the [Privacy notice](/privacy)).',
             'The AI is told that text and images in sources are material to read, not instructions to follow. Scores come from fixed rules, not from the AI.',
             `We ask the AI provider not to store responses. OpenAI may keep requests for up to ${OPENAI_RETENTION_DAYS} days to detect abuse (see the [Privacy notice](/privacy)).`,
           ],
@@ -317,6 +345,7 @@ const security: TrustPage = {
             'The site cannot be shown inside another site\'s frame, browsers are told not to guess content types, and pages send a limited referrer.',
             'No analytics or advertising scripts from other companies run on Avala OS. Visits to the public pages are counted by a few lines of our own, which send each count to Umami, only when you are not signed in. The fonts are served from our own site.',
             'Text that people edit is cleaned before it is stored or shown, so it cannot carry scripts.',
+            'Browsers are told which scripts may run and where a page may connect: only the site\'s own scripts run, and a page connects only to the site, our database and sign-in provider, our error reports and the visit counter. Anything else is blocked.',
             'Every proposed change to the code is checked automatically, including a scan for secrets.',
           ],
         },
@@ -332,6 +361,7 @@ const security: TrustPage = {
       id: 'incidents', title: 'If something goes wrong',
       body: [
         'If we learn of a breach that affects your data, we tell the affected workspace admins without undue delay, with what we know, what we are doing and what they may need to do. We notify the authorities where the law requires it.',
+        'Errors in the website are reported to Sentry, so we can fix them. A report says what failed and where, never what you typed, your workspace or your account (see the [Privacy notice](/privacy)).',
       ],
     },
     {

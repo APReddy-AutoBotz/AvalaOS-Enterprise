@@ -6,6 +6,7 @@ import type { JourneyStore } from '../store/types.ts';
 import { BoardError, type WorkItem } from '../../domain/workitems/board.ts';
 import { closeEffect, daysLeft, daysLeftText, moveTargets, nextSprintName, SPRINT_STATE_LABEL, sprintOrder, sprintSummary, startProblem, validateSprint, type Sprint } from '../../domain/workitems/sprints.ts';
 import { Button, cx, ErrorNote, troubleOf, Progress, Tag, useModalFocus } from '../ui.tsx';
+import { useBoardColumns } from './BoardColumns.tsx';
 
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 const fmt = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null);
@@ -15,7 +16,8 @@ const errorText = (x: unknown) => (x instanceof BoardError ? x.message : trouble
 
 /** The strip above the board when one sprint is shown: its goal, dates, progress, and Start or Complete. */
 export function SprintBar({ sprint, sprints, items, canEdit, onStart, onComplete }: { sprint: Sprint; sprints: Sprint[]; items: WorkItem[]; canEdit: boolean; onStart: () => Promise<void>; onComplete: () => void }) {
-  const sum = sprintSummary(sprint, items);
+  const cols = useBoardColumns();
+  const sum = sprintSummary(sprint, items, cols);
   const left = daysLeftText(daysLeft(sprint, today()));
   const problem = sprint.state === 'planned' ? startProblem(sprint, sprints) : null;
   const [error, setError] = React.useState<string | null>(null);
@@ -45,7 +47,14 @@ export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }
   const [to, setTo] = React.useState(targets[0]?.id ?? '');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const { open } = sprintSummary(sprint, items);
+  const cols = useBoardColumns();
+  const { open } = sprintSummary(sprint, items, cols);
+  // Escape closes it, as the Sprints dialog does (found by the keyboard test of 12 December 2026); not while completing.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/25 px-4 py-24" onClick={onClose}>
       <div ref={modal} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Complete ${sprint.name}`} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white p-6 shadow-[0_24px_56px_-20px_rgba(15,23,42,0.45)]" data-testid="complete-sprint">
@@ -58,7 +67,7 @@ export function CompleteSprintDialog({ sprint, sprints, items, onDone, onClose }
             </select>
           </label>
         )}
-        <p className="mt-4 text-sm leading-6 text-slate-700">{closeEffect(sprint, items, targets.find(t => t.id === to) ?? null)} A completed sprint cannot be started again.</p>
+        <p className="mt-4 text-sm leading-6 text-slate-700">{closeEffect(sprint, items, targets.find(t => t.id === to) ?? null, cols)} A completed sprint cannot be started again.</p>
         <ErrorNote message={error} />
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -76,6 +85,7 @@ export function SprintsDialog({ store, projectId, sprints, items, canEdit, onCha
 }) {
   const modal = React.useRef<HTMLDivElement>(null);
   useModalFocus(modal);
+  const cols = useBoardColumns();
   const [editing, setEditing] = React.useState<{ id: string | null; name: string; goal: string; startsOn: string; endsOn: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -121,7 +131,7 @@ export function SprintsDialog({ store, projectId, sprints, items, canEdit, onCha
         {!sprints.length && !editing && <p className="mt-6 text-sm text-slate-500">{canEdit ? 'No sprints yet. Add one with New sprint.' : 'No sprints yet.'}</p>}
         <ul className="mt-4 divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
           {sprintOrder(sprints).map(s => {
-            const sum = sprintSummary(s, items);
+            const sum = sprintSummary(s, items, cols);
             const problem = startProblem(s, sprints);
             if (editing?.id === s.id) return <li key={s.id} className="p-3">{form}</li>;
             return (

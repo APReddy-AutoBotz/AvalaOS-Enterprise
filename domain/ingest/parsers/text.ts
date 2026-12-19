@@ -29,7 +29,7 @@ export interface CueNotes { together: number }
 /** A cue's words as one passage per person: several voices, or lines that each begin with a dash. */
 function perPerson(body: string, voiced: boolean): { speaker?: string; text: string }[] | null {
   if (voiced) {
-    const voices = [...body.matchAll(/<v(?:\.[\w.]+)?\s+([^>]+)>([\s\S]*?)(?=<v[\s.]|$)/g)];
+    const voices = [...body.matchAll(/<v(?:\.[\w.]+)?\s+([^<>]+)>([\s\S]*?)(?=<v[\s.]|$)/g)];
     if (voices.length < 2) return null;
     return voices.map(v => ({ speaker: v[1].trim(), text: clean(v[2]) })).filter(v => v.text);
   }
@@ -42,7 +42,7 @@ function perPerson(body: string, voiced: boolean): { speaker?: string; text: str
 /** A line that starts with a dash marking a new voice: a dash, at most one space, then not a digit or a sign of money. */
 export const VOICE_DASH = /^-\s?[^\s\d.,$€£₹¥+-]/u;
 
-const clean = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ').trim();
+const clean = (s: string) => s.replace(/<[^<>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ').trim();
 
 function splitSpeaker(text: string): { speaker?: string; text: string } {
   const m = SPEAKER_PREFIX.exec(text);
@@ -59,16 +59,16 @@ export function parseVtt(text: string, sourceId: string, notes?: CueNotes): Inge
     const start = clock(TIMING.exec(ls[t])![1]);
     let body = ls.slice(t + 1).join('\n');
     const voiced = /<v[\s.]/.test(body);
-    const people = perPerson(voiced ? body : body.replace(/<[^>]+>/g, ''), voiced);
+    const people = perPerson(voiced ? body : body.replace(/<[^<>]+>/g, ''), voiced);
     if (people) {
       if (notes) notes.together++;
       for (const said of people) b.add('cue', said.text, said.speaker ? { timestamp: start, speaker: said.speaker } : { timestamp: start });
       continue;
     }
     let speaker: string | undefined;
-    const voice = /<v(?:\.[\w.]+)?\s+([^>]+)>/.exec(body);
+    const voice = /<v(?:\.[\w.]+)?\s+([^<>]+)>/.exec(body);
     if (voice) speaker = voice[1].trim();
-    body = body.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ');
+    body = body.replace(/<[^<>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n/g, ' ');
     if (!speaker) ({ speaker, text: body } = splitSpeaker(body));
     const locator: SourceLocator = { timestamp: start };
     if (speaker) locator.speaker = speaker;
@@ -84,13 +84,13 @@ export function parseSrt(text: string, sourceId: string, notes?: CueNotes): Inge
     const t = ls.findIndex(l => TIMING.test(l));
     if (t < 0) continue;
     const start = clock(TIMING.exec(ls[t])![1]);
-    const people = perPerson(ls.slice(t + 1).map(l => l.replace(/<[^>]+>/g, '')).join('\n'), false);
+    const people = perPerson(ls.slice(t + 1).map(l => l.replace(/<[^<>]+>/g, '')).join('\n'), false);
     if (people) {
       if (notes) notes.together++;
       for (const said of people) b.add('cue', said.text, said.speaker ? { timestamp: start, speaker: said.speaker } : { timestamp: start });
       continue;
     }
-    const body = ls.slice(t + 1).join(' ').replace(/<[^>]+>/g, '');
+    const body = ls.slice(t + 1).join(' ').replace(/<[^<>]+>/g, '');
     const { speaker, text: said } = splitSpeaker(body);
     const locator: SourceLocator = { timestamp: start };
     if (speaker) locator.speaker = speaker;
@@ -156,6 +156,26 @@ export function transcriptWarnings(segments: IngestSegment[], notes?: CueNotes):
   return out;
 }
 
+/**
+ * Notes with one person speaking per line ("Tomas: Approval is needed above 300 EUR now."), the lines not blank between
+ * them: each such line starts a passage of its own, so a quote's place is its own line (walk of the twenty-fourth
+ * release, 19 December 2026, finding 5: every quote from such notes said the paragraph's first line). Only when two or
+ * more lines of the paragraph begin with a name and a colon, so a lone "Note: …" in prose stays in its paragraph. A line
+ * that does not begin with a name stays with the line before it. The words are kept as written, name included.
+ */
+export function speakerTurns(para: { text: string[]; start: number; end: number }): { text: string[]; start: number; end: number }[] {
+  const turns = para.text.map(l => SPEAKER_PREFIX.test(l));
+  if (turns.filter(Boolean).length < 2) return [para];
+  const out: { text: string[]; start: number; end: number }[] = [];
+  para.text.forEach((line, i) => {
+    const n = para.start + i;
+    const last = out[out.length - 1];
+    if (turns[i] || !last) out.push({ text: [line], start: n, end: n });
+    else { last.text.push(line); last.end = n; }
+  });
+  return out;
+}
+
 /** Plain text and Markdown: headings, list items and paragraphs, with line numbers and sections. */
 export function parsePlainText(text: string, sourceId: string, markdown: boolean): IngestSegment[] {
   const b = new SegmentBuilder(sourceId);
@@ -170,10 +190,12 @@ export function parsePlainText(text: string, sourceId: string, markdown: boolean
   };
   const flush = () => {
     if (!para) return;
-    const t = para.text.join(markdown ? ' ' : '\n');
-    const s = leadingSection(t);
-    if (s) section = s;
-    b.add('paragraph', t, loc(para.start, para.end));
+    for (const part of markdown ? [para] : speakerTurns(para)) {
+      const t = part.text.join(markdown ? ' ' : '\n');
+      const s = leadingSection(t);
+      if (s) section = s;
+      b.add('paragraph', t, loc(part.start, part.end));
+    }
     para = null;
   };
   let fenced = false;

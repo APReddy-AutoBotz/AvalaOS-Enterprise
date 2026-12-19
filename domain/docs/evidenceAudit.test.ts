@@ -197,3 +197,26 @@ test('the onboarding process lacks its owner and objective: the pack now lists t
   for (const g of gaps) assert.ok(items.includes(g), g);
   assert.ok(Number(inShort(d)['Gaps in the record']) >= 2);
 });
+
+import { META_WORDS } from './evidence.ts';
+// The pack names the objective and the owner, with the passages each came from (19 December 2026). Before, an owner
+// read from a source appeared nowhere in the pack, and the objective only as BR-001's origin.
+test('the pack names the objective and the owner with their passages, in both kinds of pack', () => {
+  const rowsOf = (d: DocTree) => {
+    const t = d.sections.flatMap(s => s.blocks).find(b => b.kind === 'table' && b.caption === META_WORDS.table) as Extract<DocTree['sections'][number]['blocks'][number], { kind: 'table' }> | undefined;
+    assert.ok(t, 'the table is in the pack');
+    assert.deepEqual(t.columns, [...META_WORDS.columns]);
+    return t.rows.map(r => r.map(text));
+  };
+  const typed: ProcessModel = { ...gold, meta: { ...gold.meta, owner: { value: 'Made-up Anil Rao', status: 'user-confirmed', sources: [] }, objective: { value: null, status: 'unknown', sources: [] } } };
+  for (const m of [gold, setPurpose(gold, { value: 'as_is', by: 'u-ana', at: '2026-12-01T09:00:00Z' }).model]) {
+    assert.deepEqual(rowsOf(buildEvidence(inputFor(m, {}))), [
+      ['Objective', gold.meta.objective.value, 'sop (section 1); call-1 (00:07:51, Meera Iyer)', 'Inferred from the sources'],
+      ['Owner', gold.meta.owner.value, 'sop (Table 1, row 4)', 'Stated in a source'],
+    ]);
+  }
+  assert.deepEqual(rowsOf(buildEvidence(inputFor(typed, {}))), [
+    ['Objective', NOT, NOT, NOT],
+    ['Owner', 'Made-up Anil Rao', NOT, 'Confirmed by a person'],
+  ]);
+});
