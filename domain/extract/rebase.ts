@@ -286,6 +286,10 @@ function plan(current: ProcessModel, extracted: ProcessModel): Plan {
   for (const f of ['objective', 'owner'] as const) {
     const c = current.meta[f], e = extracted.meta[f];
     if (e.value === null || norm(String(c.value ?? '')) === norm(String(e.value))) continue;
+    // An objective a person confirmed is never set against the sources (19 December 2026): a typed sentence and a read
+    // one nearly always differ in words, so comparing them would ask at every reading. A later reading fills an
+    // unknown objective, or changes one read before. The owner keeps the comparison.
+    if (f === 'objective' && c.status === 'user-confirmed') continue;
     if (c.status === 'user-confirmed') changes.push({ id: `conflict:meta:${f}`, kind: 'conflict', element: 'meta', currentId: f, label: `Process ${f}`, detail: `You confirmed "${show(c.value)}"; the sources say "${show(e.value)}".`, defaultSelected: true, ...(c.sources.length ? {} : { asks: true as const }) });
     else changes.push({ id: `update:meta:${f}`, kind: 'update', element: 'meta', currentId: f, label: `Process ${f}`, detail: `${show(c.value)} → ${show(e.value)}`, defaultSelected: true });
   }
