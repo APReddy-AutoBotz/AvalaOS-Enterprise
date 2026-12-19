@@ -23,9 +23,20 @@ export async function signInAndCreateProcess(page: Page) {
   await expect(page.getByRole('heading', { name: 'Set up your organization' })).toBeVisible();
   await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
+  // TEMPORARY (other browsers, 20 December 2026): what the page saw if this click comes to nothing.
+  await page.evaluate(() => {
+    const w = window as unknown as { __ev: string[] }; w.__ev = [];
+    for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click', 'submit']) document.addEventListener(t, e => {
+      const el = e.target as HTMLElement; const me = e as MouseEvent;
+      w.__ev.push(`${performance.now().toFixed(0)} ${t}:${el.tagName?.toLowerCase()}:${(el.textContent ?? '').trim().slice(0, 14)}${'clientY' in me ? `@${Math.round(me.clientX)},${Math.round(me.clientY)}` : ''}`);
+    }, true);
+  });
+  const t0 = Date.now();
   await page.getByRole('button', { name: 'Create organization' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible().catch(async e => {
+    console.log(`DIAG create organization missed: ${JSON.stringify({ ms: Date.now() - t0, box: await page.getByRole('button', { name: 'Create organization' }).boundingBox().catch(() => null), events: await page.evaluate(() => (window as unknown as { __ev?: string[] }).__ev).catch(() => 'page gone'), url: page.url() })}`);
+    throw e;
+  });
   await shot(page, `01-processes-empty`);
   await page.getByLabel('Process name').fill('Vendor invoice processing');
   await page.getByRole('button', { name: 'Add process' }).click();

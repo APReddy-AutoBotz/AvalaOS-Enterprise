@@ -14,6 +14,8 @@ const withStandIns = (page: Page, replies: unknown) => page.addInitScript(r => {
 
 // Found by the Firefox and WebKit run, 20 December 2026. In WebKit the scrollbar left as Skip was pressed, the card grew 9 px wider, "Why it matters" fitted on one
 // line and Skip moved up 24 px under the pointer: the press was lost. Chrome on Linux has scrollbars that take room too.
+// In WebKit "scrollbar-gutter: stable" fails this test (the room comes back once the panel scrolls); a scrollbar that
+// is always there passes in all three browsers.
 test('the panel keeps room for its scrollbar, so the card does not change width when the panel starts or stops scrolling', async ({ page }) => {
   await withStandIns(page, { extraction: [first] });
   await signInAndCreateProcess(page);
