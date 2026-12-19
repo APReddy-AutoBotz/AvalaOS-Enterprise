@@ -1,6 +1,7 @@
 // The invitation email an admin's invite sends. Pure: the server function `journey-invite` fills it from
 // the workspace, the invitation and the inviter, and sends it. It says only what is true of the invite:
 // who invited, to which workspace, as which role, and how to sign in with the invited address.
+import { EMAIL_ENDS } from './inviteEnds.ts';
 import { roleOf, validateEmail, type MemberFacts } from './roles.ts';
 
 export interface InviteEmailInput {
@@ -39,6 +40,7 @@ export function inviteEmail(input: InviteEmailInput): InviteEmail {
     '- create an account with this address and a password.',
     '',
     'You join the workspace as soon as your address is confirmed.',
+    EMAIL_ENDS,
     "If you were not expecting this invitation, you can ignore this email; nothing happens unless you sign in.",
     '',
     `Avala OS · ${site} · Privacy: ${site}/privacy`,
@@ -50,7 +52,7 @@ export function inviteEmail(input: InviteEmailInput): InviteEmail {
 <p style="margin:0 0 16px;font-size:16px;line-height:24px">${esc(inviter)} has invited you to ${esc(where)} on Avala OS, as <strong>${esc(role)}</strong>.</p>
 <p style="margin:0 0 20px;font-size:15px;line-height:22px">To accept, sign in with this email address (<strong>${esc(to)}</strong>): choose Continue with Google or Continue with Microsoft if it is your Google or Microsoft account, or create an account with it and a password.</p>
 <p style="margin:0 0 24px"><a href="${esc(signIn)}" style="display:inline-block;background:#002C4B;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">Sign in to Avala OS</a></p>
-<p style="margin:0 0 8px;font-size:13px;line-height:20px;color:#475569">You join the workspace as soon as your address is confirmed. If you were not expecting this invitation, you can ignore this email; nothing happens unless you sign in.</p>
+<p style="margin:0 0 8px;font-size:13px;line-height:20px;color:#475569">You join the workspace as soon as your address is confirmed. ${esc(EMAIL_ENDS)} If you were not expecting this invitation, you can ignore this email; nothing happens unless you sign in.</p>
 </td></tr>
 <tr><td style="padding:16px 32px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">Avala OS · <a href="${esc(site)}" style="color:#64748b">${esc(site.replace(/^https?:\/\//, ''))}</a> · <a href="${esc(site)}/privacy" style="color:#64748b">Privacy</a></td></tr>
 </table></body></html>`;

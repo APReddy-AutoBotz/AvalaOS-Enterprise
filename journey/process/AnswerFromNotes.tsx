@@ -17,11 +17,15 @@ import { checksWhole, WHOLE_PROCESS_LINE } from '../../domain/questions/wholePro
 import type { OpResult } from '../../domain/processModel/patch.ts';
 import type { JsonPatchOp } from '../../domain/processModel/jsonPatch.ts';
 import { useVoice, voiceProps } from './voice.ts';
+import { KeptLine, keptVoiceProps, useKeptOn } from './keptOn.tsx';
+import { KEPT_LINES } from '../../domain/questions/keptOffers.ts';
 import { cutLine } from '../../domain/ai/voice.ts';
 import { SENT_LINE } from '../../domain/ai/sentLine.ts';
 import { heldCounts, heldLine } from '../../domain/ai/holdBack.ts';
 import { voiceFailedLine } from '../../domain/ai/unavailable.ts';
 import { partlyReadLine, readInBatches, readingFailedLine, readingLine, SEVERAL_LIMIT, SEVERAL_WORDS, severalKey, sourceToReuse } from '../../domain/questions/several.ts';
+import { answersTitle } from '../../domain/questions/answersTitle.ts';
+import { ChooserContext } from './widgets.tsx';
 
 export interface NotesContext { store: JourneyStore; workspaceId: string; processId: string; me: string; sourceKeys: string[]; onSourcesChanged: () => void }
 
@@ -144,6 +148,11 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
   onSaved?: (before: ProcessModel) => void;
 }) {
   const voice = useVoice(ctx.store, ctx.workspaceId);
+  // The workspace keeps a person's words from the AI: Closing the gaps does not offer this then; wherever it is shown,
+  // it says so and reads nothing (night of 11 to 12 December 2026, block 1).
+  const keptOn = useKeptOn(ctx.store, ctx.workspaceId) === true;
+  // Who saves, by name, for the title of the notes kept as a source (never an email address).
+  const chooser = React.useContext(ChooserContext);
   // What is typed is kept on this device until it is saved or discarded (readiness 1.2); sign-out removes it.
   const kept = severalKey(ctx.processId);
   const [notes, setNotesState] = React.useState(() => initialNotes || readKept(kept));
@@ -190,7 +199,7 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     setBusy('Saving the answers…'); setError(null);
     try {
       const before = model;
-      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes);
+      const key = sourceToReuse(savedSource.current, notes) ?? await saveNotesSource(ctx, notes, chooser.name);
       savedSource.current = { key, notes };
       const ops = ticked.map(p => { const item = items.find(i => i.key === p.itemKey); return item ? buildAnswer(item, model, p.answer, `from ${key}: "${p.quote.slice(0, 160)}"`) : null; }).filter((x): x is NonNullable<typeof x> => Boolean(x));
       if (!ops.length) return;
@@ -200,10 +209,11 @@ export function SeveralAnswers({ model, items, editor, ctx, initialNotes = '', o
     finally { setBusy(null); }
   };
 
+  if (keptOn) return <KeptLine line={KEPT_LINES.several} testId="kept-several" />;
   return (
     <div className="space-y-3" data-testid="answer-several">
       {!proposals && <>
-        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...voiceProps(voice, ctx.store, ctx.workspaceId)}
+        <AnswerBox label="Your answers" value={notes} onChange={setNotes} onSpoken={() => setSpoken(true)} rows={7} disabled={Boolean(busy)} maxLength={SEVERAL_LIMIT} sent {...keptVoiceProps(keptOn, voiceProps(voice, ctx.store, ctx.workspaceId))}
           placeholder={'Answer any of the numbered questions, in any order, as you would say it. You can also paste meeting notes or an email reply.\nFor example: MIRO and FB60 can be used by the automation user; MIGO is not available to AP.'} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!notes.trim() || Boolean(busy)} onClick={find}>Find the answers</Button>
@@ -258,14 +268,16 @@ function writeKept(key: string, value: string): void {
   try { if (value.trim()) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* the words stay in the box */ }
 }
 
-/** Keeps what the person said as a source of the process, so answers can name it. Returns its key. */
-export async function saveNotesSource(ctx: NotesContext, notes: string): Promise<string> {
+/**
+ * Keeps what the person said as a source of the process, so answers can name it. Returns its key. The title names
+ * the person by `name` (their name in the workspace), never by `ctx.me`, which may be their email address.
+ */
+export async function saveNotesSource(ctx: NotesContext, notes: string, name = ''): Promise<string> {
   let n = 1; while (ctx.sourceKeys.includes(`ans-${n}`)) n++;
   const key = `ans-${n}`;
   const paras = notes.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
   const segments: IngestSegment[] = paras.map((text, i) => ({ id: `${key}:${i + 1}`, sourceId: key, kind: 'paragraph', text, locator: { lineStart: i + 1 } }));
-  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  await ctx.store.addSource(ctx.processId, { key, title: `Answers from ${ctx.me || 'a reviewer'}, ${date}`, fileName: '', format: 'txt', kind: 'Answers session', segments, inferred: false, warnings: [], byteSize: new Blob([notes]).size });
+  await ctx.store.addSource(ctx.processId, { key, title: answersTitle(name, new Date().toISOString()), fileName: '', format: 'txt', kind: 'Answers session', segments, inferred: false, warnings: [], byteSize: new Blob([notes]).size });
   ctx.sourceKeys.push(key);
   ctx.onSourcesChanged();
   return key;

@@ -55,6 +55,10 @@ export function tidy(graph: FlowGraph): FlowGraph {
 
 const KIND_LABEL: Record<FlowNodeKind, string> = { start: 'Start event', end: 'End event', task: 'Task', gateway: 'Decision', subprocess: 'Subprocess' };
 
+/** A parallel gateway decides nothing: every way out of it is taken, so its passage does not call it a decision. */
+const isParallel = (n: FlowNode | undefined) => n?.kind === 'gateway' && n.gatewayType === 'parallel';
+const kindLabel = (n: FlowNode | undefined) => (isParallel(n) ? 'Parallel paths' : KIND_LABEL[n?.kind ?? 'task']);
+
 /**
  * One segment per lane, then one per shape. The label is the first line, so it can be quoted on its
  * own; the lane and the connections follow, so extraction sees the structure. The locator carries
@@ -64,16 +68,17 @@ export function graphToSegments(graph: FlowGraph, sourceId: string): IngestSegme
   const b = new SegmentBuilder(sourceId);
   if (graph.title) b.add('heading', graph.title, {}, 1);
   for (const l of graph.lanes) {
-    const count = graph.nodes.filter(n => n.laneId === l.id && n.kind !== 'start' && n.kind !== 'end').length;
+    const count = graph.nodes.filter(n => n.laneId === l.id && n.kind !== 'start' && n.kind !== 'end' && !isParallel(n)).length;
     b.add('paragraph', `${l.name}\nSwimlane with ${count} task${count === 1 ? '' : 's'} and decision${count === 1 ? '' : 's'}.`, { shapeId: l.id });
   }
   const node = new Map(graph.nodes.map(n => [n.id, n]));
   const lane = new Map(graph.lanes.map(l => [l.id, l.name]));
-  const name = (id: string) => node.get(id)?.label.trim() || KIND_LABEL[node.get(id)?.kind ?? 'task'];
+  const name = (id: string) => node.get(id)?.label.trim() || kindLabel(node.get(id));
   for (const n of orderNodes(graph)) {
-    const lines = [n.label.trim() || KIND_LABEL[n.kind]];
-    lines.push(`${KIND_LABEL[n.kind]}${n.laneId ? ` in lane ${lane.get(n.laneId)}` : ''}.`);
     const outs = graph.edges.filter(e => e.from === n.id);
+    const lines = [n.label.trim() || kindLabel(n)];
+    // A split says that every way out is taken; a join, with one way out or none, says only what it is.
+    lines.push(`${kindLabel(n)}${n.laneId ? ` in lane ${lane.get(n.laneId)}` : ''}.${isParallel(n) && outs.length > 1 ? ' Every way out is taken, with no decision.' : ''}`);
     if (outs.length) lines.push(`Next: ${outs.map(e => `${e.label ? `${e.label.trim()} → ` : ''}${name(e.to)}`).join('; ')}.`);
     const loc: { shapeId: string; speaker?: string } = { shapeId: n.id };
     if (n.laneId && lane.get(n.laneId)) loc.speaker = lane.get(n.laneId)!;

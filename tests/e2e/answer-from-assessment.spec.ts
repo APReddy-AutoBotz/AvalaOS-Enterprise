@@ -49,9 +49,13 @@ test('the Assessment stage counts the questions that could change the recommenda
   await page.goto(`${processUrl}/process`);
   await page.getByRole('button', { name: 'Start the process model' }).click();
   await expect(page.getByTestId('save-state')).toBeVisible();
+  // The person has a name (made up). The page also holds their address (analyst@example.test), which the notes'
+  // title must never show (review chat, 11 December 2026).
   await page.evaluate(({ gold, KEY }) => {
     const state = JSON.parse(localStorage.getItem(KEY)!);
     state.revisions.find((r: { state: string }) => r.state === 'working').model = gold;
+    state.myName = 'Asha Rao';
+    for (const p of Object.values(state.people ?? {}) as { members: { name: string }[] }[]) for (const m of p.members) m.name = 'Asha Rao';
     localStorage.setItem(KEY, JSON.stringify(state));
   }, { gold, KEY });
   await page.goto(`${processUrl}/assessment`);
@@ -110,6 +114,11 @@ test('the Assessment stage counts the questions that could change the recommenda
   // The figures match the saved process: the answers and the notes as a source, the interfaces settled.
   const after = await kept(page);
   expect(after.sources).toBe(before.sources + 1);
+  // The notes' source names the person by name, never by address, on the product's day ("11 December 2026").
+  // Fails on the old title, "Answers from analyst@example.test, 11 Dec 2026".
+  const title = await page.evaluate(KEY => (JSON.parse(localStorage.getItem(KEY)!).sources as { key: string; title: string }[]).find(x => x.key === 'ans-1')!.title, KEY);
+  expect(title).not.toContain('@');
+  expect(title).toMatch(/^Answers from Asha Rao, \d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}$/);
   expect(after.edits).toBeGreaterThan(before.edits);
   const access = (id: string) => after.model.systems.find((s: { id: string }) => s.id === id).access.map((a: { access: string }) => a.access);
   expect(access('sys-servicenow')).toEqual(['confirmed']);

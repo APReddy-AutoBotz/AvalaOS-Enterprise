@@ -11,6 +11,7 @@ import { asksQuestion, purposeOf, type PurposeValue } from '../plan/purpose.ts';
 import { APPROACH_LABEL, NON_INTEGRABLE } from '../assess/scoring.ts';
 import { choicesFor } from './answer.ts';
 import { closedByPerson, gapClosed } from './closedGaps.ts';
+import { sameQuestion } from './same.ts';
 
 export type QGroup = 'decides' | 'signoff' | 'detail';
 export type QOwner = 'business' | 'it' | 'finance';
@@ -61,41 +62,9 @@ const IT = /\b(api|apis|sap|system|integration|interface|enable|it|access|fiori|
 const FINANCE = /\b(tolerance|threshold|approv\w*|policy|doa|controller|gl account|lakh|audit|tax|gst|payment terms?)\b/i;
 const ORDER: Record<QGroup, number> = { decides: 0, signoff: 1, detail: 2 };
 
-// Two wordings of one question (a merge across sources often keeps both): the same words that carry
-// meaning, the same numbers, and no "not" or "non" on one side only. Stricter than "about the same
-// topic", because answering the merged question closes both: "volume of PO invoices" and "volume of
-// non-PO invoices" stay two questions.
-const STOP = new Set('a an and any are as at be been by can could do does for from has have how if in into is it its of on or should that the their them there these this those to was were what when where which who whom why will with would'.split(' '));
-const NEGATION = new Set(['no', 'non', 'not', 'never', 'without', 'except', 'unless']);
-/**
- * The words of a question that carry its meaning, lower case, without common words. Kept once worked out (night 2,
- * item 3): on a process of 400 questions triage compares wordings pairwise, and working the words out again each time
- * was most of its time. The set returned is shared: read it, never change it.
- */
-const WORDS_KEPT = new Map<string, ReadonlySet<string>>();
-const WORDS_KEPT_MAX = 20_000;
-export const contentWords = (s: string): ReadonlySet<string> => {
-  const kept = WORDS_KEPT.get(s);
-  if (kept) return kept;
-  if (WORDS_KEPT.size >= WORDS_KEPT_MAX) WORDS_KEPT.clear();
-  const words: ReadonlySet<string> = new Set(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)));
-  WORDS_KEPT.set(s, words);
-  return words;
-};
-/** Shared content words, from 0 (none) to 1 (the same words). */
-export function wordOverlap(a: string, b: string): number {
-  const x = contentWords(a), y = contentWords(b);
-  if (!x.size || !y.size) return 0;
-  let common = 0;
-  for (const w of x) if (y.has(w)) common++;
-  return (2 * common) / (x.size + y.size);
-}
-export function sameQuestion(a: string, b: string): boolean {
-  if (wordOverlap(a, b) < 0.85) return false;
-  const x = contentWords(a), y = contentWords(b);
-  const only = [...x].filter(w => !y.has(w)).concat([...y].filter(w => !x.has(w)));
-  return !only.some(w => NEGATION.has(w) || /\d/.test(w));
-}
+// Two wordings of one question: the rule is in its own small file (night of 10 to 11 December 2026, round 2), so
+// journey-extract's assembly can load it without the rest of triage. Re-exported here for everything that read it here.
+export { contentWords, sameQuestion, wordOverlap } from './same.ts';
 const VALUE_METRICS = new Set(['volume', 'handling_time', 'exception_rate', 'fte']);
 
 function kindOf(t: ElementTarget): AnswerKind {
@@ -251,8 +220,14 @@ export function triage(m: ProcessModel, a: ProcessAssessment): Triage {
       seen.add(q.key);
       const target: ElementTarget = q.target.kind === 'trait' ? { kind: 'step', id: q.target.stepId, field: `traits.${q.target.trait}` } : { kind: 'system', id: q.target.systemId, field: 'uiStable' };
       const n = a.steps.filter(x => x.decided?.status === 'unknown' && x.decided.questions.some(y => y.key === q.key)).length;
-      asked.push({ key: `decided:${q.key}`, question: q.question, target, questionIds: [], kind: 'choice', choices: choicesFor(q.target.kind === 'trait' ? q.target.trait : 'uiStable'),
-        assignedTo: null, deferred: false, group: 'decides', owner: q.target.kind === 'screens' ? 'it' : 'business', uses: n,
+      // A question already stored for the same fact (left with someone with "Not known, ask someone", or asked by a
+      // person) is this choice: it takes it over, so the fact is asked once and stays with whoever it was left with.
+      // Before, the stored question was listed apart and the choice asked again as if nobody had been asked (found by
+      // the walk from an answer to the documents, 13 December 2026).
+      const mine = stored.filter(x => x.target.kind === target.kind && x.target.id === target.id && x.target.field === target.field);
+      for (const x of mine) { const at = asked.findIndex(i => i.key === x.id); if (at >= 0) asked.splice(at, 1); }
+      asked.push({ key: `decided:${q.key}`, question: q.question, target, questionIds: mine.map(x => x.id), kind: 'choice', choices: choicesFor(q.target.kind === 'trait' ? q.target.trait : 'uiStable'),
+        assignedTo: mine.find(x => x.owner)?.owner ?? null, deferred: mine.length > 0 && mine.every(x => x.status === 'deferred'), group: 'decides', owner: q.target.kind === 'screens' ? 'it' : 'business', uses: n,
         affects: [`Settles whether ${label} can do ${n} ${n === 1 ? 'step' : 'steps'}`] });
     }
   }

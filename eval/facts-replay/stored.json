@@ -1,0 +1,249 @@
+{
+ "about": "The stored extraction checks of the made-up sample (eval/corpus/ap-invoice), every finished one since the reading split, 20 November to 7 December 2026: what the facts merge's conflicts-and-questions answer gave, before assembly (merge:facts), and what that answer cost (facts:conflicts-questions, or facts:conflicts and facts:questions for the one started one kind per answer; none for the first two, whose facts merge was one answer). 'missed' names the sample's expected questions (eval/corpus/ap-invoice/expected.model.json) that the answer's own questions do not find by the scorer's rule (questionsFound in eval/scorer.ts); 'assembledRecall' is the check's scorecard, on the questions after assembly. 'key' is the platform key, or a workspace's own connection (the Anthropic check of 6 December 2026). Counts only: no question, no passage. Read once from extraction_runs and extraction_run_parts, read only, 11 December 2026 (round 2, second chat, block 2).",
+ "runs": [
+  {
+   "run": "85799b5d-f10b-4056-afcf-fe6edc329a16",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 21,
+   "conflicts": 7,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": null
+  },
+  {
+   "run": "a6bd1a84-f54c-4294-9f9b-569cfa61a0ee",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 30,
+   "conflicts": 9,
+   "missed": [
+    "q-aht-nonpo"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 9092,
+    "output": 2540
+   }
+  },
+  {
+   "run": "b0a505af-2dbe-4173-a7fe-e40e2c789678",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 30,
+   "conflicts": 10,
+   "missed": [
+    "q-aht-nonpo"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 9146,
+    "output": 2437
+   }
+  },
+  {
+   "run": "3304ce6c-146e-42ad-ace6-169476a0b794",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 20,
+   "conflicts": 9,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": null
+  },
+  {
+   "run": "ba4c3b6a-eb88-4478-8394-bccf26a482f3",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 25,
+   "conflicts": 10,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 8460,
+    "output": 2096
+   }
+  },
+  {
+   "run": "9d6899d3-32aa-4720-a10c-29b96f201e7a",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 22,
+   "conflicts": 8,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.8,
+   "answerTokens": {
+    "input": 9045,
+    "output": 2014
+   }
+  },
+  {
+   "run": "d714b013-3bd5-41b8-81d0-f20a4d36e174",
+   "date": "2026-11-20",
+   "key": "platform",
+   "start": "kinds",
+   "questions": 23,
+   "conflicts": 7,
+   "missed": [
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 16126,
+    "output": 2660
+   }
+  },
+  {
+   "run": "f35d6983-32d6-486f-b37e-4795385ee96c",
+   "date": "2026-11-21",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 29,
+   "conflicts": 10,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.8,
+   "answerTokens": {
+    "input": 8448,
+    "output": 2542
+   }
+  },
+  {
+   "run": "8090a286-103d-46df-a9a7-5125859a2bee",
+   "date": "2026-11-23",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 28,
+   "conflicts": 9,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 8328,
+    "output": 2331
+   }
+  },
+  {
+   "run": "1c2655a7-29eb-432b-b573-d2b4a83f24ab",
+   "date": "2026-11-24",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 25,
+   "conflicts": 10,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 8836,
+    "output": 2352
+   }
+  },
+  {
+   "run": "c2f1fb99-0655-4f1a-8669-ea271753ee60",
+   "date": "2026-11-27",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 26,
+   "conflicts": 9,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api",
+    "q-dept-head"
+   ],
+   "assembledRecall": 0.8,
+   "answerTokens": {
+    "input": 9264,
+    "output": 2465
+   }
+  },
+  {
+   "run": "46a08733-7895-4d74-a38f-31853f3b2a25",
+   "date": "2026-11-28",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 27,
+   "conflicts": 13,
+   "missed": [
+    "q-aht-nonpo",
+    "q-invoice-api"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 8353,
+    "output": 2428
+   }
+  },
+  {
+   "run": "b0038c30-3cac-42f4-ab76-dd1cc0c9c70e",
+   "date": "2026-12-06",
+   "key": "workspace",
+   "start": "pairs",
+   "questions": 23,
+   "conflicts": 10,
+   "missed": [
+    "q-aht-nonpo"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 11300,
+    "output": 4604
+   }
+  },
+  {
+   "run": "55c05876-e5d1-45bd-a96e-5da7372daaa5",
+   "date": "2026-12-07",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 26,
+   "conflicts": 12,
+   "missed": [
+    "q-aht-nonpo"
+   ],
+   "assembledRecall": 0.9,
+   "answerTokens": {
+    "input": 8917,
+    "output": 2273
+   }
+  },
+  {
+   "run": "eb8286a4-4b0d-45d1-b272-2a254bfa5978",
+   "date": "2026-12-07",
+   "key": "platform",
+   "start": "pairs",
+   "questions": 24,
+   "conflicts": 9,
+   "missed": [
+    "q-invoice-api"
+   ],
+   "assembledRecall": 1.0,
+   "answerTokens": {
+    "input": 8968,
+    "output": 1927
+   }
+  }
+ ]
+}

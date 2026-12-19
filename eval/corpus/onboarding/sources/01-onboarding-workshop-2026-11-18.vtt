@@ -1,0 +1,115 @@
+WEBVTT
+
+NOTE Made up for Avala OS: not a real company, person or meeting.
+
+1
+00:00:04.000 --> 00:00:19.000
+<v Hannah Lindqvist>Thanks for coming. I'm Hannah, HR coordinator. Tom is IT service desk lead, Grace hires for engineering, Sam runs payroll. We want to write down how onboarding really works.
+
+2
+00:00:20.000 --> 00:00:31.000
+<v Hannah Lindqvist>It starts when the candidate signs the offer. The signed offer comes back to me and I check it in Workday.
+
+3
+00:00:32.000 --> 00:00:44.000
+<v Hannah Lindqvist>Then I create the employee record in Workday, with the start date, the team and the manager.
+
+4
+00:00:45.000 --> 00:00:52.000
+<v Hannah Lindqvist>After that HR raises the laptop request in ServiceNow.
+
+5
+00:00:53.000 --> 00:01:06.000
+<v Grace Okafor>No, sorry, that's not right any more. I raise it. The hiring manager raises the laptop and accounts request in ServiceNow. HR stopped doing that last year.
+
+6
+00:01:07.000 --> 00:01:12.000
+<v Hannah Lindqvist>You're right, the managers raise it now.
+
+7
+00:01:13.000 --> 00:01:30.000
+<v Tom Becker>And once the request is in, the IT service desk creates the accounts in Microsoft Entra ID. Email, Teams, the engineering drive.
+
+8
+00:01:31.000 --> 00:01:40.000
+<v Hannah Lindqvist>The accounts have to be ready two days before the start date.
+
+9
+00:01:41.000 --> 00:01:55.000
+<v Tom Becker>Five working days, Hannah. We changed it in March so the laptop can be set up with the accounts on it. Not earlier than five working days, though, because of the security rule.
+
+10
+00:01:56.000 --> 00:02:01.000
+<v Hannah Lindqvist>Five working days. Sorry, I keep saying two.
+
+11
+00:02:02.000 --> 00:02:20.000
+<v Tom Becker>And we don't touch the accounts until HR tells us the background check is complete. No check, no accounts.
+
+12
+00:02:21.000 --> 00:02:35.000
+<v Hannah Lindqvist>Facilities order the access badge through ServiceNow as well. Facilities never told us how long a badge takes to make.
+
+13
+00:02:36.000 --> 00:02:52.000
+<v Hannah Lindqvist>I schedule the orientation meetings in the onboarding plan in Workday. HR welcome, the safety briefing, IT setup.
+
+14
+00:02:53.000 --> 00:03:10.000
+<v Sam Patel>And I set up pay in the payroll system once Workday sends the new starter over. Anyone starting after the 15th is paid in the following month.
+
+15
+00:03:11.000 --> 00:03:25.000
+<v Hannah Lindqvist>I assign the mandatory training in the Learning portal: safety, data protection and the code of conduct.
+
+16
+00:03:26.000 --> 00:03:42.000
+<v Grace Okafor>On day one I welcome the new starter in person. Nothing is recorded anywhere for that.
+
+17
+00:03:43.000 --> 00:03:55.000
+<v Sam Patel>Hannah, you own onboarding, don't you? You're the one who chases everybody.
+
+18
+00:03:56.000 --> 00:04:10.000
+<v Hannah Lindqvist>I own the orientation schedule. Nobody has ever said who owns onboarding as a whole.
+
+19
+00:04:11.000 --> 00:04:22.000
+<v Grace Okafor>How many people start? About twenty-five a month?
+
+20
+00:04:23.000 --> 00:04:38.000
+<v Hannah Lindqvist>About 25 people start each month, yes. More in September with the graduates.
+
+21
+00:04:39.000 --> 00:04:55.000
+<v Hannah Lindqvist>From the signed offer to the first day it's about fifteen working days on average.
+
+22
+00:04:56.000 --> 00:05:10.000
+<v Hannah Lindqvist>It's about three hours of my own time for each starter, mostly chasing.
+
+23
+00:05:11.000 --> 00:05:30.000
+<v Grace Okafor>The laptop arrives late for about one starter in five. They spend the first morning with nothing to do.
+
+24
+00:05:31.000 --> 00:05:48.000
+<v Grace Okafor>If someone doesn't turn up on day one I call them. If we can't reach them, IT disables the accounts after five working days.
+
+25
+00:05:49.000 --> 00:06:05.000
+<v Tom Becker>What about contractors? Do they go through all this?
+
+26
+00:06:06.000 --> 00:06:20.000
+<v Hannah Lindqvist>Contractors... we've never agreed that. Some get accounts, some don't.
+
+27
+00:06:21.000 --> 00:06:35.000
+<v Grace Okafor>The 30-day check-in is mine, but that's part of the performance process, not onboarding.
+
+28
+00:06:36.000 --> 00:06:52.000
+<v Tom Becker>One more thing for the record: Workday has an API for new hires, but nobody has approved it for onboarding yet. We only use the screens.

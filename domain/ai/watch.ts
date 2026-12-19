@@ -171,7 +171,7 @@ export const RECOVERED_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 /** The platform owner's line once a call on the key has worked again, with both times already in words. */
 export function platformRecoveredLine(kind: KeyTrouble, failedWhen: string, workedWhen: string): string {
   const why = kind === 'refused' ? 'refused' : 'refused for credit or quota';
-  return `The platform AI key last failed at ${failedWhen}: ${why}. Calls on it have worked again since ${workedWhen}.`;
+  return `The platform AI key last failed on ${failedWhen}: ${why}. Calls on it have worked again since ${workedWhen}.`;
 }
 
 /** Whether to still show a trouble that has since been mended: for RECOVERED_SHOWN_MS after it worked again. */

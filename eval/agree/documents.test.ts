@@ -6,9 +6,9 @@
 //   - the open questions agree: the PDD and the BRD list the same ones, every one recorded and every one the
 //     process itself raises; the pack counts every one recorded, as the PDD lists them; My work, the weekday email
 //     and Closing the gaps count the same, and My work and the email ask the same of the same people.
-// One disagreement is found and left to the third chat, whose screen the evidence pack is (round 2, rule 17): the
-// number the pack gives for the screens leaves out the questions the process raises itself. Its test is a "todo":
-// reported, not failing, and it passes once the pack is fixed.
+// One disagreement was found and left to the third chat, whose screen the evidence pack is (round 2, rule 17): the
+// number the pack gave for the screens left out the questions the process raises itself. #382 fixed it; the test
+// below now holds it (it was a "todo" until then).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
@@ -125,9 +125,7 @@ for (const [name, m] of PROCESSES) {
     assert.deepEqual(openOn(inEmail), openOn(onMyWork));
   });
 
-  test(`${name}: the number the evidence pack gives for the screens is the number they show`, {
-    todo: 'For the third chat (the evidence pack, round 2 rule 17): openCountNote counts only stored questions, so on the sample the pack says "The screens show 7" where Closing the gaps, My work and the email show 12, and on onboarding and refunds it gives no number beside 10 and 9 where they show 27 and 29',
-  }, () => {
+  test(`${name}: the number the evidence pack gives for the screens is the number they show`, () => {
     const stored = m.openQuestions.filter(q => q.status === 'open');
     const note = openCountNote(m, assessment, stored);
     assert.ok(textOf(docs.evidence!).includes(JSON.stringify(note).slice(1, -1)), 'the note is in the pack');

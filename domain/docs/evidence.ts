@@ -23,6 +23,7 @@ import { NOT_RECORDED_WHO, whoChose } from '../assess/decisions.ts';
 import type { ProcessAssessment } from '../assess/process.ts';
 import { GONE_MEMBER, questionsAnsweredSection } from './answeredQuestions.ts';
 import { callsSection } from './evidenceCalls.ts';
+import { CONFLICT_WORDS, openConflicts, type OpenConflict } from './openConflicts.ts';
 
 /**
  * The sentence under the pack's count of open questions (review of 16 November 2026: the pack said 44 where
@@ -162,12 +163,42 @@ function passagesCell(refs: SourceRef[], titles: Map<string, string>): Cell {
   return { text: out.length > 3 ? `${out.slice(0, 3).join('; ')}; and ${out.length - 3} more` : out.join('; ') };
 }
 
+/** How each part of the process is held: by a source's word, read from it, or by a person. */
+const FACT_STATE: Record<string, string> = { stated: 'Stated in a source', inferred: 'Inferred from the sources', 'user-confirmed': 'Confirmed by a person', assumed: 'An assumption to confirm', typical: 'Typical, not confirmed', unknown: NOT_RECORDED };
+/** The table that names the process's objective and owner, and the passages each came from (19 December 2026). */
+export const META_WORDS = {
+  table: 'The process\'s objective and owner',
+  intro: 'What the process is for and who owns it, with the source passages behind each. A value a person typed has none.',
+  columns: ['Part', 'What', 'Source passages', 'State'],
+  rows: { objective: 'Objective', owner: 'Owner' },
+} as const;
+function metaTable(b: DocBuilder, m: ProcessModel, titles: Map<string, string>) {
+  b.paragraph(META_WORDS.intro);
+  b.table(META_WORDS.table, [...META_WORDS.columns], (['objective', 'owner'] as const).map(f => {
+    const fact = m.meta[f];
+    const known = fact.status !== 'unknown' && fact.value;
+    return [META_WORDS.rows[f], known ? String(fact.value) : notRecorded(), known ? passagesCell(fact.sources, titles) : notRecorded(), known ? FACT_STATE[fact.status] ?? NOT_RECORDED : notRecorded()];
+  }), '');
+}
+
 /** Owner-approved (24 November 2026): the pack's first line when it is kept with a version (part I). */
 export function keptAsLine(k: EvidenceKeptAs): string {
   const who = personCell(k.approverName);
   const first = `Approved version ${k.number}, approved by ${who.text} on ${date(k.approvedAt)}`;
   return k.kept ? `${first}; kept after approval on ${date(k.kept.at)} by ${personCell(k.kept.name).text}` : first;
 }
+
+/** Kept with a version approved while the sources still disagreed: said at the top (the owner, 17 December 2026). */
+const saidConflicts = (b: DocBuilder, input: EvidenceInput) => {
+  const n = input.keptAs ? openConflicts(input.model).length : 0;
+  if (n) b.callout(CONFLICT_WORDS.approvedWith(n), 'warning');
+};
+/** Each open conflict: what it is about, and each value with the passages that say it. */
+const conflictsTable = (b: DocBuilder, open: OpenConflict[], titles: Map<string, string>) => {
+  if (!open.length) return;
+  b.table(CONFLICT_WORDS.table, [...CONFLICT_WORDS.columns], open.map(c => [c.summary,
+    c.values.map(v => `“${v.value}”${v.sources.length ? `: ${passagesCell(v.sources, titles).text}` : ''}`).join('; ') || notRecorded()]), '');
+};
 
 /**
  * Section 1's record of approvals, shared by both packs: the revision, the approved versions (number, who,
@@ -227,6 +258,7 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   // ---- 1 What the pack covers
   b.section('1', 'What this pack covers', 1);
   if (input.keptAs) b.paragraph(keptAsLine(input.keptAs));
+  saidConflicts(b, input);
   if (!approved) b.callout('Built from a working draft: this pack is not evidence of an approved state. Approve the revision, then take the pack again.', 'warning');
   b.paragraph(`The record Avala OS holds for "${m.meta.name}": where each requirement came from, who approved the process, and which work and test cover each requirement. Everything here is read from the record; nothing is written for the pack.`);
   approvalsCover(b, input, approved);
@@ -244,6 +276,8 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   b.table('Requirements', ['Code', 'Requirement', 'Derived from', 'Source passages', 'Wording'],
     reqs.map(r => { const o = origins.get(r.code)!; return [r.code, r.statement || r.title, o.from, passagesCell(o.refs, titles), r.edited || r.origin === 'user' ? 'Changed by a person' : 'As derived']; }),
     'No requirements are recorded yet.');
+  // The objective, which BR-001 states, and the owner, with their passages (19 December 2026).
+  metaTable(b, m, titles);
 
   // ---- 4 From requirement to work to test
   b.section('4', 'From requirement to work to test', 1);
@@ -320,9 +354,11 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   // What the record itself lacks and no open question asks (an unknown objective or owner, a step with no role, a
   // figure with no number), as the documents' open items list it (overnight plan, round 2, item 8).
   const gapsLeft = openGapsOf(m);
+  const conflicts = openConflicts(m);
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
     ['Gaps in the record', String(gapsLeft.length)],
+    [CONFLICT_WORDS.count, String(conflicts.length)],
     ['Typical items not confirmed', String(typical)],
     ['Requirements with no source passage', String(noSource.length)],
     ['Functional requirements with no work item', String(noWork.length)],
@@ -333,11 +369,12 @@ export function buildEvidence(input: EvidenceInput): DocTree {
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
   list('Gaps in the record', gapsLeft.map(g => g.label));
+  conflictsTable(b, conflicts, titles);
   list('Requirements with no source passage', noSource.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no work item', noWork.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements with no test case', noTest.map(r => `${r.code}: ${r.title}`));
   list('Functional requirements whose test has no expected result', noExpected.map(r => `${r.code}: ${r.title}`));
-  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !conflicts.length && !typical && !noSource.length && !noWork.length && !noTest.length && !noExpected.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }
@@ -358,6 +395,7 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
 
   b.section('1', 'What this pack covers', 1);
   if (input.keptAs) b.paragraph(keptAsLine(input.keptAs));
+  saidConflicts(b, input);
   if (!approved) b.callout('Built from a working draft: this pack is not evidence of an approved state. Approve the revision, then take the pack again.', 'warning');
   b.paragraph(`The record Avala OS holds for "${m.meta.name}", documented as it is: where each step, rule, exception and control came from, and who approved the process. Everything here is read from the record; nothing is written for the pack.`);
   approvalsCover(b, input, approved);
@@ -369,7 +407,7 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
 
   b.section('3', 'The process and where each part came from', 1);
   b.paragraph('Every step, business rule, exception and control of the process, with the source passages behind it and whether a person confirmed it.');
-  const STATE: Record<string, string> = { stated: 'Stated in a source', inferred: 'Inferred from the sources', 'user-confirmed': 'Confirmed by a person', assumed: 'An assumption to confirm', typical: 'Typical, not confirmed', unknown: NOT_RECORDED };
+  const STATE = FACT_STATE;
   type Part = { kind: string; name: string; status: string; refs: SourceRef[] };
   const parts: Part[] = [
     ...order.map((s, i) => ({ kind: `Step ${i + 1}`, name: s.name, status: s.status, refs: s.sources })),
@@ -380,6 +418,8 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   b.table('The process', ['Part', 'What', 'Source passages', 'State'],
     parts.map(p => [p.kind, p.name, passagesCell(p.refs, titles), STATE[p.status] ?? NOT_RECORDED]),
     'No steps are recorded yet.');
+  // What the process is for and who owns it, with their passages (19 December 2026).
+  metaTable(b, m, titles);
 
   questionsAnsweredSection(b, '4', m, answeredCtx(input));
   callsSection(b, '5', '4', m, input.allSources, input.history);
@@ -398,9 +438,11 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   const noSource = parts.filter(p => !p.refs.length && p.status !== 'user-confirmed');
   // The record's gaps a process documented as it is still asks (as its PDD lists them; overnight plan, round 2, item 8).
   const gapsLeft = openGapsOf(m).filter(g => asksQuestion(m, { target: g.target, question: g.label }));
+  const conflicts = openConflicts(m);
   b.keyValue('In short', [
     ['Open questions', String(openQs.length)],
     ['Gaps in the record', String(gapsLeft.length)],
+    [CONFLICT_WORDS.count, String(conflicts.length)],
     ['Typical items not confirmed', String(typical)],
     ['Parts of the process with no source passage and not confirmed by a person', String(noSource.length)],
   ]);
@@ -408,8 +450,9 @@ function buildEvidenceAsIs(input: EvidenceInput): DocTree {
   const list = (title: string, items: string[]) => { if (items.length) { b.paragraph(`${title}:`); b.list(items); } };
   list('Open questions', openQs.map(q => q.question));
   list('Gaps in the record', gapsLeft.map(g => g.label));
+  conflictsTable(b, conflicts, titles);
   list('Parts with no source passage', noSource.map(p => `${p.kind}: ${p.name}`));
-  if (!openQs.length && !gapsLeft.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
+  if (!openQs.length && !gapsLeft.length && !conflicts.length && !typical && !noSource.length) b.paragraph('Everything the pack covers is evidenced.');
 
   return { type: 'evidence', title: 'Evidence pack', subtitle: m.meta.name, control: controlOf(input), sections: b.sections, openItems: [] };
 }

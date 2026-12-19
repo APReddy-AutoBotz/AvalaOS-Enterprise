@@ -123,7 +123,9 @@ meta = {
     'objective': el(value='Pay suppliers accurately and on time; reduce receipt-to-posting cycle time, meet the MSE 45-day payment rule and capture early payment discounts.',
                     status='inferred',
                     sources=[('sop', 'so that suppliers are paid accurately and on time and statutory requirements are met'),
-                             ('call-1', 'Under four days would be very good.')]),
+                             ('call-1', 'Under four days would be very good.')],
+                    # How the scorer's "objective found" knows a reading's objective as this one (19 December 2026).
+                    matchKeywords=['suppliers', 'on time']),
     'owner': el(value='Meera Iyer, Manager - Accounts Payable', sources=[('sop', 'Meera Iyer, Manager - Accounts Payable')]),
     'scopeIn': [
         el(id='in-1', text='PO and non-PO vendor invoices for company code 1000 (India)', sources=[('sop', 'Purchase-order (PO) and non-PO vendor invoices for company code 1000 (India).')]),

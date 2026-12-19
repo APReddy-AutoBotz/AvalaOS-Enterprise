@@ -63,7 +63,7 @@ Transcripts are plain text files in `sources/` and are edited directly. After an
 
 ## Live extraction runs
 
-The extraction pipeline runs in the `journey-extract` edge function (see `domain/extract/`). An extraction check runs one case's sources through every pass against the AI provider and scores the result against the case's gold. Cases (`eval/corpus/cases.ts`): `ap-invoice` (all sources, flowchart as draw.io), `ap-invoice-image` (flowchart as PNG, read by the vision task), `ap-invoice-no-flow` (calls and SOP only).
+The extraction pipeline runs in the `journey-extract` edge function (see `domain/extract/`). An extraction check runs one case's sources through every pass against the AI provider and scores the result against the case's gold. Cases (`eval/corpus/cases.ts`): `ap-invoice` (all sources, flowchart as draw.io), `ap-invoice-image` (flowchart as PNG, read by the vision task), `ap-invoice-no-flow` (calls and SOP only). Two made-up cases of other kinds (night of 10 December 2026; no run yet, each about 120,000 tokens on the owner's yes): `onboarding` (a long call of four people who interrupt and correct each other, an SOP and a short policy, no flowchart; `eval/corpus/onboarding/README.md`) and `refunds` (Kestrel Lane Homewares: an SOP, a draw.io flow and a call with volumes, handling time and team size, a conflict planted between the SOP and the call, and a way in that exists but is not switched on; `eval/corpus/refunds/README.md`). Each is built by its `build/make_case.py` (helpers in `eval/corpus/build/caselib.py`, which stops when a gold quote is not in its source), and `eval/corpus/madeUpCases.test.ts` checks that each gold scores 100% against itself, that every gold quote is in what the check sends the reading, and that a step removed, two roles swapped and a way in overclaimed each fail their own target. A third (round 2, 11 December 2026): `badge-tool`, work that is not done today, a visitor badge request tool to be built at Brightmoor Engineering (made up), from a requirements note and a kickoff call; its gold holds the intended steps and the brief as the sources state it (not done today, a tool, the badge printer's API in mind, a BRD and an FRD asked for), and `madeUpCases.test.ts` also gives `briefFromFindings` hand-made findings on its passages, with no AI call (`eval/corpus/badge-tool/README.md`).
 
 Start one from GitHub: Actions → **Extraction check** → Run workflow, choose the case and, to run on a workspace's own AI connection, give that workspace's id. It prints the scorecard after two to three minutes. Locally, with the project's secret key: `EXTRACT_URL=https://<project-ref>.supabase.co EXTRACT_KEY=<secret key> node eval/corpus/check.ts ap-invoice [workspace id]`.
 
@@ -78,6 +78,29 @@ select status, error, result->'score' from public.extraction_runs where id = '<r
 Extraction is not deterministic. Judge a change on the mean of at least two runs, not on one.
 
 Two options (the workflow's `option`, or a last argument to `check.ts`): `start-at-kinds` starts the facts merge at one answer per kind (`domain/extract/factsParts.ts`), to show that path on a real provider; a process reading is refused it. `record-cutoff` reads nothing: it makes one call with a reply limit of 16 tokens on sample text and prints the provider's reply between `BEGIN_CUTOFF_REPLY` and `END_CUTOFF_REPLY`, to be saved as `domain/ai/fixtures/cutoff-<provider>.json`. A finished or failed check prints the facts merge's tokens and seconds per part; a failed one also prints the technical detail kept in `result.failure`.
+
+### The facts replay
+
+One answer of the extraction asked again, not a whole check (`eval/facts-replay/`; round 2 of 11 to 12 December 2026). It is the facts merge's conflicts-and-questions answer, asked on the candidates of the made-up sample's 15 stored checks (`stored.json`, 20 November to 7 December 2026). It measures a change to that answer's instructions for about 11,000 tokens a check, against about 120,000 for a whole check. No server function changes for it.
+
+**How it asks.** For each stored check it makes an extraction check run of its own, puts that check's per-source passes on it as they were stored, and asks the live `journey-extract` for that one part of the facts merge (action `merge`, part `conflicts-questions`). The function builds the listing, sends it with the instructions it carries, follows a cut-off answer and counts the tokens, as in a reading. The replay reads the answer and scores it with the scorer's own rule for open questions (`questionsFound` in `eval/scorer.ts`). It then ends the run: status `failed`, ref `replay:conflicts-questions:<stored check>`, error "Not a reading: …". **Leave those runs out when counting checks:** `ref not like 'replay:%'`.
+
+**What it prints.** Each stored check beside its replay:
+- questions;
+- conflicts;
+- the sample's 10 expected questions found by the answer's own questions (before assembly, so lower than the scorecard's recall: 7 to 9 on the stored checks);
+- tokens.
+
+Then the means and ranges. The stored checks average 25.3 questions (20 to 30) and 7 to 13 conflicts.
+
+**Commands:**
+- `node eval/facts-replay/run.ts`: no network. The stored counts and what a replay costs.
+- `--read`: reads the stored checks' passes (GET only, no AI), checks every quote against the sample, and writes `candidates.json`, the replay's fixture.
+- `--live [--runs <ids>] [--times 1-3] [--workspace <id>]`: the replay. It uses AI, so each run only on the owner's yes.
+
+From GitHub: Actions → **Facts replay** (mode `read` or `live`). Before that workflow is on the default branch, start it with a commit marked `[facts-replay read]` or `[facts-replay live]`.
+
+**What it measures is the deployed `journey-extract`.** To measure a change to the instructions, deploy it first (early, on the owner's yes, or with a release). Then replay the 15 checks and compare the replay's means with the stored ones. The listing is built as it has been since the reading split. Two of the stored checks, `85799b5d` and `3304ce6c`, had the facts merge as one answer under the instructions before the split, so set them apart when comparing. Replaying the deployed instructions once before a change shows how far one replay strays from its stored check.
 
 ### Evaluating an AI provider
 

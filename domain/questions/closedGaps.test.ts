@@ -96,8 +96,10 @@ test('figures on a draft shaped like the owner\'s test process: 6 steps, no one 
   for (const g of gaps(m).filter(x => x.kind === 'step_without_role').slice(0, 2)) after = closeGap(after, g.target, g.label).model;
   // The two "Who does …?" closed with "Not applicable" leave the first list; on this shape they were among what can
   // wait, so the line and the tab are unchanged and "wait" goes down by two.
-  assert.deepEqual(before, { line: 2, tab: 2, first: { now: 2, found: 0, wait: 23 } });
-  assert.deepEqual(figures(after), { line: 2, tab: 2, first: { now: 2, found: 0, wait: 21 } });
+  // 32 can wait since 11 December 2026: the 19 questions differ only by a number, and until then the ten with one
+  // digit (0 to 9) were taken for one question (domain/questions/same.ts), which made it 23.
+  assert.deepEqual(before, { line: 2, tab: 2, first: { now: 2, found: 0, wait: 32 } });
+  assert.deepEqual(figures(after), { line: 2, tab: 2, first: { now: 2, found: 0, wait: 30 } });
 });
 
 test('an application\'s access is never closed by a worded answer: listed, counted, and in the PDD and the BRD as before (review, 25 November 2026)', () => {

@@ -18,6 +18,7 @@ import type { ModelEditor } from './useModelEditor.ts';
 import { API_CHOICES, parseTrait, STEP_COLUMNS, YES_NO } from './AssessmentInputs.tsx';
 import { Button, cx, messageOf } from '../ui.tsx';
 import { ChooserContext, chosenBy } from './widgets.tsx';
+import { DecisionsConflictNote, useDecisionsStamp, type DecisionsRefusal, type WriteDecisions } from './DecisionsConflict.tsx';
 
 const input = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 const CHOICES: Approach[] = ['rpa', 'api', 'ai_assist', 'agent'];
@@ -34,15 +35,22 @@ export function DecidedPanel({ model, assessment, names, meId, canEdit, editor, 
   const chooser = React.useContext(ChooserContext);
   const [open, setOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // The decisions with the stamp of the row they came from (round 2 of 10 to 11 December, block 1): the page takes
+  // the decisions read with the stamp, and a save names it.
+  const stamped = useDecisionsStamp(store, processId, d => { if (JSON.stringify(d) !== JSON.stringify(decisions)) onDecisions(d); });
   if (!summary) return null;
 
-  const saveDecisions = async (next: Decisions) => {
+  const write: WriteDecisions = (next, read) => {
+    const result = assessProcess(model, { rate: next.rate, decisions: next });
+    return store.saveAssessment(processId, { revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: next, result: assessmentResult(result, next), ...read });
+  };
+  const saveDecisions = async (next: Decisions, over?: DecisionsRefusal) => {
     setError(null);
     try {
-      const result = assessProcess(model, { rate: next.rate, decisions: next });
-      await store.saveAssessment(processId, { revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: next, result: assessmentResult(result, next) });
-      await followChoices(store, processId, model, decisions, next);
-      onDecisions(next);
+      const done = await stamped.save(decisions, next, write, over);
+      if (!done) return; // refused: theirs are on the page, mine waits in the note
+      await followChoices(store, processId, model, done.before, done.saved);
+      onDecisions(done.saved);
     } catch (e) { setError(messageOf(e)); }
   };
   const answer = (q: DecidedQuestion, v: string) => {
@@ -63,6 +71,12 @@ export function DecidedPanel({ model, assessment, names, meId, canEdit, editor, 
         <button type="button" className="text-sm font-semibold text-[#002C4B] hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the steps' : 'Which steps, and why'}</button>
       </div>
       {error && <p className="mt-2 text-sm text-red-700" role="alert">{error}</p>}
+      {stamped.refusal && (
+        <div className="mt-2">
+          <DecisionsConflictNote refusal={stamped.refusal} model={model} busy={stamped.busy}
+            onSaveMine={canEdit ? () => void saveDecisions(stamped.refusal!.mine, stamped.refusal!) : undefined} onTakeTheirs={stamped.dismiss} />
+        </div>
+      )}
       {open && (
         <div className="mt-4 space-y-5 border-t border-slate-100 pt-4 text-sm" data-testid="decided-steps">
           {summary.unknown.length > 0 && (

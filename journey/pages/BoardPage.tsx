@@ -5,35 +5,39 @@
 // linked requirements, and warns when a requirement changed after the item was confirmed; the item
 // itself is never changed for you.
 import React from 'react';
-import type { JourneyStore, Member, Workspace } from '../store/types.ts';
+import { StoreError, type JourneyStore, type Member, type RequirementCode, type Workspace } from '../store/types.ts';
+import { CHANGED_MEANWHILE } from '../../domain/docs/readStamp.ts';
+import { SaveConflict } from '../process/SaveConflict.tsx';
 import type { Nav } from '../JourneyApp.tsx';
 import type { Workspaces } from '../TopBar.tsx';
-import { allowedParents, BoardError, boardLabels, COLUMNS, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, STATUS_LABEL, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit, type WorkStatus } from '../../domain/workitems/board.ts';
-import type { StoredRequirement } from '../../domain/requirements/register.ts';
+import { allowedParents, BoardError, boardLabels, criterionParts, deleteEffect, initials, joinStory, lanesOf, MANUAL_TYPES, needsParent, planningFacts, splitStory, upstreamChanges, validateEdit, validateNewItem, validateProjectName, type ManualType, type Project, type WorkItem, type WorkItemEdit } from '../../domain/workitems/board.ts';
+import { columnsOf, inUse, isDone, kindOf, labelOf, type BoardColumn } from '../../domain/workitems/columns.ts';
+import { BoardColumnsContext, ColumnsDialog, dotOf, StatusLabel, useBoardColumns } from './BoardColumns.tsx';
 import { toAzureCsv, toJiraCsv } from '../../domain/workitems/export.ts';
+import { withFull } from '../../domain/workitems/cards.ts';
 import { Button, cx, EmptyState, ErrorNote, troubleOf, Progress, Spinner, Tag, TypeGlyph, when, WORK_TYPE, useModalFocus } from '../ui.tsx';
 import { ItemActivity, LabelsField } from './ItemActivity.tsx';
 import { CompleteSprintDialog, SprintBar, SprintsDialog } from './SprintsPanel.tsx';
+import { SprintFlow } from './SprintFlow.tsx';
 import { JiraImportDialog } from './JiraImport.tsx';
 import { has, offMessage } from '../../domain/workspace/modules.ts';
 import { defaultView, inView, sprintChoices, sprintOrder, type Sprint, type SprintView } from '../../domain/workitems/sprints.ts';
+import { changedMeanwhile, changedMeanwhileLine, fieldLine, onlyChanged, refreshed, sameFieldChanged, type ItemNames } from '../../domain/workitems/meanwhile.ts';
 
-const MAIN: WorkStatus[] = ['todo', 'in_progress', 'in_review', 'testing', 'ready_for_release', 'done'];
-const TRACK = 'grid grid-cols-[repeat(6,minmax(13.5rem,1fr))] gap-[3px]';
-
-// One colour per status and per type, used the same way on the board and in the panel.
-const STATUS_DOT: Record<WorkStatus, string> = { todo: 'bg-slate-400', in_progress: 'bg-sky-600', in_review: 'bg-violet-500', testing: 'bg-amber-500', ready_for_release: 'bg-teal-500', done: 'bg-emerald-600', blocked: 'bg-red-600', on_hold: 'bg-slate-500' };
+// The columns drawn side by side: every column shown that is not held apart (on the eight, To do to Done); held work
+// (Blocked, On hold) is listed above its lane as "Not moving". One colour per status and per type (BoardColumns.tsx).
+const mainOf = (cols: readonly BoardColumn[]) => inUse(cols).filter(c => c.kind !== 'held');
+const track = (n: number): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: `repeat(${n}, minmax(13.5rem, 1fr))`, gap: '3px' });
 const TYPE = WORK_TYPE;
-const StatusLabel = ({ status, className }: { status: WorkStatus; className?: string }) => (
-  <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-600', className)}><span className={cx('h-1.5 w-1.5 rounded-full', STATUS_DOT[status])} aria-hidden />{STATUS_LABEL[status]}</span>
-);
 const ChangedTag = () => <Tag tone="warn">Upstream changed</Tag>;
 export function BoardPage({ store, nav, ws, projectId, itemId }: { store: JourneyStore; nav: Nav; ws: Workspaces; projectId?: string; itemId?: string }) {
   const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
   const [projects, setProjects] = React.useState<Project[] | null>(null);
   const [items, setItems] = React.useState<WorkItem[] | null>(null);
-  const [reqs, setReqs] = React.useState<Record<string, StoredRequirement[]>>({});
+  const [reqs, setReqs] = React.useState<Record<string, RequirementCode[]>>({});
   const [error, setError] = React.useState<string | null>(null);
+  // Two people at once (review of the evening of 12 December, block 3): what someone else changed meanwhile, said.
+  const [meanwhile, setMeanwhile] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [newName, setNewName] = React.useState('');
   const [query, setQuery] = React.useState('');
@@ -52,7 +56,12 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   const [completing, setCompleting] = React.useState<Sprint | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [columnsOpen, setColumnsOpen] = React.useState(false);
   const [me, setMe] = React.useState('');
+  // The items read whole (block 3 of 12 to 13 December 2026): a board reads its cards without their long texts, and an
+  // item's panel reads its own when it opens. An item saved here comes back whole too.
+  const [whole, setWhole] = React.useState<Set<string>>(new Set());
+  const [textError, setTextError] = React.useState<string | null>(null);
   React.useEffect(() => { store.currentUser().then(u => setMe(u?.id ?? '')).catch(() => {}); }, [store]);
 
   React.useEffect(() => {
@@ -74,32 +83,106 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the workspace is fixed for this page; the project only matters on arrival
   }, [store]);
   const project = projects?.find(p => p.id === projectId) ?? null;
+  const shownId = project?.id ?? null;
+  // The board's columns: its own, or the eight (the database keeps a board's own since migration board_columns).
+  const cols = React.useMemo(() => columnsOf(project?.boardColumns ?? null), [project?.boardColumns]);
   React.useEffect(() => {
     if (projects && !projectId && projects[0]) nav.go({ page: 'board', projectId: projects[0].id }, { replace: true });
   }, [projects, projectId, nav]);
   React.useEffect(() => {
-    if (!project) { setItems(null); return; }
-    store.listSprints(project.id).then(list => { setSprints(list); setView(defaultView(list)); }).catch(() => { setSprints([]); setView('all'); });
-    store.listWorkItems(project.id).then(async list => {
-      setItems(list);
-      const procs = [...new Set(list.map(i => i.processId).filter((x): x is string => Boolean(x)))];
-      const all = await Promise.all(procs.map(p => store.listRequirements(p).then(r => [p, r] as const)));
-      setReqs(Object.fromEntries(all));
+    if (!shownId) { setItems(null); return; }
+    store.listSprints(shownId).then(list => { setSprints(list); setView(defaultView(list)); }).catch(() => { setSprints([]); setView('all'); });
+    store.listBoardCards(shownId).then(async list => {
+      setItems(list); setWhole(new Set());
+      // What the cards show of requirements, for the whole workspace in one read (round 3 of 11 to 12 December 2026).
+      if (list.some(i => i.processId)) setReqs(await store.listRequirementCodes(ws.current.id));
     }).catch(e => setError(troubleOf(e)));
-  }, [store, project]);
+  }, [store, shownId]); // eslint-disable-line react-hooks/exhaustive-deps -- the workspace is fixed for this page
 
+  // The board is read again when its page comes back into view (review of the late evening of 12 December 2026), so
+  // another person's moves show without a reload. The item open in its panel is not touched, nor is anything typed;
+  // nothing is read while a card is being dragged; the sprints are not read while a sprint's dialog is open.
+  const now = React.useRef({ items, whole, itemId, dragging, sprintsOpen, completing, importing });
+  now.current = { items, whole, itemId, dragging, sprintsOpen, completing, importing };
+  React.useEffect(() => {
+    if (!shownId) return;
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || now.current.dragging || !now.current.items) return;
+      store.listBoardCards(shownId).then(list => {
+        const at = now.current;
+        if (!at.items || at.dragging) return;
+        const r = refreshed(at.items, list, at.whole, at.itemId ?? null);
+        setItems(r.items); setWhole(r.whole);
+      }).catch(() => { /* the board stays as it was; the next save says what it must */ });
+      if (!now.current.sprintsOpen && !now.current.completing && !now.current.importing) store.listSprints(shownId).then(setSprints).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [store, shownId]);
+
+  // An item's panel reads the item whole when it opens: the cards hold no description and no criteria.
+  React.useEffect(() => {
+    if (!itemId || !items || whole.has(itemId) || !items.some(i => i.id === itemId)) return;
+    let live = true;
+    setTextError(null);
+    store.getWorkItem(itemId).then(full => {
+      if (!live) return;
+      if (full) { setItems(cur => withFull(cur ?? [], full)); setWhole(w => new Set([...w, full.id])); }
+      else setTextError(ITEM_GONE);
+    }).catch(x => { if (live) setTextError(troubleOf(x)); });
+    return () => { live = false; };
+  }, [store, itemId, items, whole]);
+
+  // The same field changed by someone else first (review of the late evening of 12 December 2026): what it reads now,
+  // what was mine, and the choice. The item's panel is drawn again on "Take theirs", so what was typed goes too.
+  const [conflict, setConflict] = React.useState<{ id: string; edit: WorkItemEdit; fields: (keyof WorkItemEdit)[]; theirs: WorkItem } | null>(null);
+  const [panelGen, setPanelGen] = React.useState(0);
+  const names: ItemNames = { sprint: id => sprints.find(x => x.id === id)?.name, person: id => members.find(m => m.userId === id)?.name, item: id => items?.find(i => i.id === id)?.title, status: k => labelOf(cols, k) };
   const update = async (item: WorkItem, e: WorkItemEdit) => {
-    setError(null);
+    setError(null); setMeanwhile(null); setConflict(null);
     try {
-      const next = await store.updateWorkItem(item.id, validateEdit(item, e, items ?? []));
-      setItems(cur => (cur ?? []).map(x => (x.id === item.id ? next : x)));
+      const sent = validateEdit(item, e, items ?? [], cols);
+      // The write names the stamp the page read: someone else's save first refuses it (both stores).
+      let next: WorkItem;
+      try { next = await store.updateWorkItem(item.id, sent, item.updatedAt ?? null); } catch (x) {
+        if (!(x instanceof StoreError) || x.code !== CHANGED_MEANWHILE) throw x;
+        const theirs = await store.getWorkItem(item.id);
+        if (!theirs) throw new BoardError(ITEM_GONE);
+        setItems(cur => withFull(cur ?? [], theirs));
+        setWhole(w => new Set([...w, theirs.id]));
+        // A field both changed: nothing is written; the person sees what it reads now and chooses.
+        const both = sameFieldChanged(item, theirs, sent);
+        if (both.length) { setConflict({ id: item.id, edit: sent, fields: both, theirs }); return; }
+        // Different fields: mine goes on over the newer item, once, and what moved is said below.
+        next = await store.updateWorkItem(item.id, sent, theirs.updatedAt ?? null);
+      }
+      setItems(cur => withFull(cur ?? [], next));
+      setWhole(w => new Set([...w, next.id]));
+      // What the save brought back that the person did not change and did not see: say so. A card read without its
+      // long texts (a move on the board) does not count the description as changed.
+      const moved = changedMeanwhile(item, next, sent).filter(k => k !== 'description' || whole.has(item.id));
+      if (moved.length) setMeanwhile(changedMeanwhileLine(moved, item, next, id => sprints.find(x => x.id === id)?.name, k => labelOf(cols, k)));
     } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
+  const conflictBox = (c: NonNullable<typeof conflict>) => (
+    <SaveConflict theirsLabel="What it reads now:" mine={c.fields.map(k => <p key={k}>{fieldLine(k, c.edit[k], names)}</p>)}
+      onSaveMine={() => void update(c.theirs, c.edit)} onTakeTheirs={() => { setConflict(null); setPanelGen(g => g + 1); }}>
+      {c.fields.map(k => <p key={k}>{fieldLine(k, c.theirs[k as keyof WorkItem], names)}</p>)}
+    </SaveConflict>
+  );
   const addItem = async (n: Parameters<typeof validateNewItem>[0]) => {
     if (!project) return;
-    const created = await store.createWorkItem(project.id, validateNewItem(n, items ?? []));
+    const created = await store.createWorkItem(project.id, validateNewItem(n, items ?? [], cols));
     setItems(cur => [...(cur ?? []), created]);
+    setWhole(w => new Set([...w, created.id]));
     setCreating(false);
+  };
+  const saveColumns = async (next: BoardColumn[]) => {
+    if (!project) return;
+    const saved = await store.saveBoardColumns(project.id, next);
+    setProjects(cur => (cur ?? []).map(p => (p.id === project.id ? { ...p, boardColumns: saved } : p)));
+    setColumnsOpen(false);
+    setNotice(`The columns of ${project.name} are saved.`);
   };
   const remove = async (item: WorkItem) => {
     await store.deleteWorkItem(item.id);
@@ -111,7 +194,9 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     setError(null);
     try {
       const p = await store.createProject(workspace.id, validateProjectName(newName));
-      setProjects(cur => [...(cur ?? []), p]); setNewName(''); setAdding(false);
+      // Read again: the list says whether the database keeps a board's own columns (the Columns setting).
+      const list = await store.listProjects(workspace.id).catch(() => null);
+      setProjects(cur => (list?.some(x => x.id === p.id) ? list : [...(cur ?? []), p])); setNewName(''); setAdding(false);
       nav.go({ page: 'board', projectId: p.id });
     } catch (x) { setError(x instanceof BoardError ? x.message : troubleOf(x)); }
   };
@@ -129,9 +214,17 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
     && (!q || i.title.toLowerCase().includes(q) || i.requirements.some(c => c.toLowerCase().includes(q)) || TYPE[i.type].label.toLowerCase() === q || (nameOf(i.ownerId) ?? '').toLowerCase().includes(q) || (i.labels ?? []).some(l => l.toLowerCase() === q));
   const filtering = Boolean(q || who || label || view !== 'all');
   const shownSprint = sprints.find(x => x.id === view) ?? null;
-  const reloadItems = async () => { if (project) setItems(await store.listWorkItems(project.id)); };
+  const reloadItems = async () => { if (project) { setItems(await store.listBoardCards(project.id)); setWhole(new Set()); } };
   const completeSprint = async (sp: Sprint, moveTo: string | null) => {
-    await store.closeSprint(sp.id, moveTo);
+    setMeanwhile(null);
+    try { await store.closeSprint(sp.id, moveTo); } catch (x) {
+      // Completed a moment ago by someone else, or in another window: say so and show it, rather than the server's refusal.
+      const now = project ? await store.listSprints(project.id).catch(() => null) : null;
+      if (!now?.some(n => n.id === sp.id && n.state === 'closed')) throw x;
+      setSprints(now); await reloadItems(); setCompleting(null); setView(sp.id);
+      setMeanwhile(`${sp.name} was completed a moment ago, by someone else or in another window. The board shows it as it is now.`);
+      return;
+    }
     if (project) setSprints(await store.listSprints(project.id));
     await reloadItems();
     setCompleting(null);
@@ -139,13 +232,18 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
   };
   const startSprint = async (sp: Sprint) => { const n = await store.updateSprint(sp.id, { state: 'active' }); setSprints(cur => cur.map(x => (x.id === n.id ? n : x))); };
   const labels = boardLabels(items ?? []);
-  const lanes = lanesOf(items ?? []);
+  const lanes = lanesOf(items ?? [], cols);
+  const MAIN = mainOf(cols);
+  const held = (i: WorkItem) => kindOf(cols, i.status) === 'held';
+  // Where the database cannot keep a board's own columns yet, the boards come without them and no setting is offered.
+  const columnsKept = projects.some(p => p.boardColumns !== undefined);
   const work = (items ?? []).filter(i => i.type !== 'epic');
   // Lanes with work come first; an epic with nothing on the board yet is a single line below them.
   const shown = lanes.map(l => ({ ...l, cards: l.items.filter(matches) })).filter(l => !filtering || l.cards.length).sort((a, b) => Number(!a.items.length) - Number(!b.items.length));
   const field = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 
   return (
+    <BoardColumnsContext.Provider value={cols}>
     <section className="space-y-5" data-testid="board">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="font-display text-2xl font-semibold text-slate-900">Delivery board</h1>
@@ -166,7 +264,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
             <Button variant="ghost" onClick={() => setSprintsOpen(true)}>Sprints</Button>
           </span>
         )}
-        {view === 'all' && work.length > 0 && <Progress done={work.filter(i => i.status === 'done').length} total={work.length} />}
+        {view === 'all' && work.length > 0 && <Progress done={work.filter(i => isDone(cols, i.status)).length} total={work.length} />}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {work.length > 0 && members.length > 0 && (
             <select aria-label="Show work of" value={who} onChange={e => setWho(e.target.value)} className={field}>
@@ -195,7 +293,8 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
                       ['Azure DevOps', 'azure-devops', toAzureCsv, 'In Azure Boards, open Queries and choose Import work items (Agile process). An epic arrives as a Feature, a story as a User Story, its tasks as a Task. Azure creates every item as New, so the status is in the tags.'],
                     ] as const).map(([label, slug, build, how]) => (
                       <div key={slug} className="rounded-lg bg-slate-50 p-3">
-                        <Button variant="secondary" onClick={() => download(`${fileName(project.name)}-${slug}.csv`, build(items, id => members.find(m => m.userId === id)?.name ?? null))}>Download for {label} (CSV)</Button>
+                        {/* The file holds every item whole: the cards hold no descriptions or criteria, so it reads them first. */}
+                        <Button variant="secondary" onClick={() => void store.listWorkItems(project.id).then(full => download(`${fileName(project.name)}-${slug}.csv`, build(full, id => members.find(m => m.userId === id)?.name ?? null, id => sprints.find(x => x.id === id)?.name ?? null, cols))).catch(x => setError(troubleOf(x)))}>Download for {label} (CSV)</Button>
                         <p className="mt-2 text-xs leading-5 text-slate-600">{how}</p>
                       </div>
                     ))}
@@ -204,6 +303,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
               )}
             </div>
           )}
+          {canEdit && columnsKept && project && items && <Button variant="secondary" onClick={() => setColumnsOpen(true)}>Columns</Button>}
           {canEdit && project && items && <Button variant="secondary" onClick={() => setImporting(true)}>Import from Jira</Button>}
           {canEdit && project && items && <Button onClick={() => setCreating(true)}>New item</Button>}
           {canEdit && (adding
@@ -217,18 +317,21 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       </div>
       {/* While an item's panel is open, its failed saves show inside the panel, where the person is looking. */}
       <ErrorNote message={open ? null : error} />
+      {meanwhile && !open && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="board-meanwhile">{meanwhile}</p>}
+      {conflict && !open && conflictBox(conflict)}
       {notice && <p role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200">{notice}<button type="button" onClick={() => setNotice(null)} className="ml-auto text-xs font-medium hover:underline">Dismiss</button></p>}
-      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} /></React.Fragment>}
+      {shownSprint && items && <React.Fragment key={shownSprint.id + shownSprint.state}><SprintBar sprint={shownSprint} sprints={sprints} items={items} canEdit={canEdit} onStart={() => startSprint(shownSprint)} onComplete={() => setCompleting(shownSprint)} />
+        {shownSprint.state !== 'planned' && <SprintFlow store={store} sprint={shownSprint} items={items} />}</React.Fragment>}
       {!projects.length && <EmptyState title="No projects yet">Start a project with New project, then add epics, stories, tasks and bugs to it. Work items confirmed from a process also arrive on a project's board.</EmptyState>}
       {project && !items && <Spinner />}
-      {project && items && !items.length && <EmptyState title="Nothing on this board yet">{canEdit ? 'Add an item with New item, bring a board over with Import from Jira, or confirm work items from a process. New items arrive in To do.' : 'Items appear here when the team adds them.'}</EmptyState>}
+      {project && items && !items.length && <EmptyState title="Nothing on this board yet">{canEdit ? `Add an item with New item, bring a board over with Import from Jira, or confirm work items from a process. New items arrive in ${inUse(cols)[0]!.label}.` : 'Items appear here when the team adds them.'}</EmptyState>}
       {project && items && items.length > 0 && (
         <div className="overflow-x-auto pb-2">
-          <div className="min-w-[84rem]">
-            <div className={cx(TRACK, 'px-0 pb-2')} aria-hidden>
-              {MAIN.map(status => (
+          <div style={{ minWidth: `${MAIN.length * 14}rem` }}>
+            <div style={track(MAIN.length)} className="px-0 pb-2" aria-hidden data-testid="column-heads">
+              {MAIN.map(({ key: status, label }) => (
                 <div key={status} className="flex items-center gap-2 px-2.5 text-[13px] font-semibold text-slate-700">
-                  <span className={cx('h-2 w-2 rounded-full', STATUS_DOT[status])} />{STATUS_LABEL[status]}
+                  <span className={cx('h-2 w-2 rounded-full', dotOf(cols, status))} />{label}
                   <span className="font-normal tabular-nums text-slate-500">{work.filter(i => i.status === status && inView(i, view)).length}</span>
                 </div>
               ))}
@@ -237,7 +340,7 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
               {shown.map(lane => {
                 const id = lane.epic?.id ?? 'none';
                 const isClosed = closed.has(id) && !filtering;
-                const parked = lane.cards.filter(i => i.status === 'blocked' || i.status === 'on_hold');
+                const parked = lane.cards.filter(held);
                 return (
                   <section key={id} aria-label={lane.epic?.title ?? 'Work without an epic'}>
                     <div className="flex items-center gap-2.5 px-1 pb-1.5" data-testid={lane.epic ? 'epic-lane' : 'loose-lane'}>
@@ -255,16 +358,16 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
                     {!isClosed && parked.length > 0 && (
                       <div className="mb-[3px] flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-900" data-testid="blocked">
                         <span className="font-semibold">Not moving</span>
-                        {parked.map(i => <button key={i.id} type="button" onClick={() => openItem(i.id)} className="rounded-md bg-white px-2 py-1 text-left text-slate-800 ring-1 ring-inset ring-red-200 hover:ring-red-400">{i.title} <span className="text-red-800">({STATUS_LABEL[i.status]})</span></button>)}
+                        {parked.map(i => <button key={i.id} type="button" onClick={() => openItem(i.id)} className="rounded-md bg-white px-2 py-1 text-left text-slate-800 ring-1 ring-inset ring-red-200 hover:ring-red-400">{i.title} <span className="text-red-800">({labelOf(cols, i.status)})</span></button>)}
                       </div>
                     )}
                     {!isClosed && lane.items.length > 0 && (
-                      <div className={cx(TRACK, 'overflow-hidden rounded-xl')} role="list" aria-label="Columns">
-                        {MAIN.map(status => {
+                      <div style={track(MAIN.length)} className="overflow-hidden rounded-xl" role="list" aria-label="Columns">
+                        {MAIN.map(({ key: status, label: statusLabel }) => {
                           const col = lane.cards.filter(i => i.status === status);
                           const key = `${id}:${status}`;
                           return (
-                            <div key={status} role="listitem" aria-label={STATUS_LABEL[status]} data-testid={`column-${status}`}
+                            <div key={status} role="listitem" aria-label={statusLabel} data-testid={`column-${status}`}
                               onDragOver={e => { if (canEdit && dragging) { e.preventDefault(); if (over !== key) setOver(key); } }}
                               onDragLeave={() => setOver(cur => (cur === key ? null : cur))}
                               onDrop={e => { e.preventDefault(); const it = items.find(i => i.id === dragging); if (it && it.status !== status) update(it, { status }); setDragging(null); setOver(null); }}
@@ -315,8 +418,11 @@ export function BoardPage({ store, nav, ws, projectId, itemId }: { store: Journe
       {importing && project && <JiraImportDialog store={store} projectId={project.id} projectName={project.name} members={members} onClose={() => setImporting(false)}
         onDone={async n => { setImporting(false); setView('all'); await reloadItems(); setNotice(`${n} ${n === 1 ? 'item' : 'items'} imported from Jira into ${project.name}.`); }} />}
       {creating && project && items && <NewItemDialog items={items} members={members} onAdd={addItem} onClose={() => setCreating(false)} />}
-      {open && project && items && <React.Fragment key={open.id}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {open && project && items && !whole.has(open.id) && <OpeningItem title={open.title} error={textError} onClose={() => nav.go({ page: 'board', projectId: project.id })} />}
+      {open && project && items && whole.has(open.id) && <React.Fragment key={`${open.id}:${panelGen}`}><ItemPanel sprints={sprints} store={store} me={me} isAdmin={workspace?.role === 'admin'} labels={labels} item={open} items={items} members={members} canEdit={canEdit} onDelete={() => remove(open)} reqs={open.processId ? reqs[open.processId] ?? [] : []} changes={changesOf(open)} onClose={() => nav.go({ page: 'board', projectId: project.id })} onOpen={openItem} onSave={e => update(open, e)} error={error} meanwhile={meanwhile} conflict={conflict?.id === open.id ? conflictBox(conflict) : null} onOpenFrd={() => { if (open.processId) nav.go({ page: 'process', processId: open.processId, stage: 'documents' }); }} /></React.Fragment>}
+      {columnsOpen && project && items && <ColumnsDialog boardName={project.name} columns={cols} items={items} onSave={saveColumns} onClose={() => setColumnsOpen(false)} />}
     </section>
+    </BoardColumnsContext.Provider>
   );
 }
 
@@ -341,9 +447,32 @@ function useAutosize(value: string) {
   return ref;
 }
 
-function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null }: { error?: string | null; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: StoredRequirement[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
+/** Said when an item's own read finds nothing: deleted by someone else since the board was read. */
+const ITEM_GONE = 'This item could not be opened: it may have been deleted since the board was read. Reload the board.';
+
+/** The item's panel while it reads the item whole (block 3 of 12 to 13 December 2026), or why it could not. */
+function OpeningItem({ title, error, onClose }: { title: string; error: string | null; onClose: () => void }) {
+  // Escape closes it, as it closes the item's panel (17 December 2026): pressed while the item was still opening it was
+  // lost, and the item then opened over the board.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/25" onClick={onClose}>
+      <aside role="dialog" aria-modal="true" aria-label={title} aria-busy={!error} className="flex h-full w-full max-w-[44rem] flex-col bg-white p-6" onClick={e => e.stopPropagation()} data-testid="item-opening">
+        <p className="text-sm font-semibold text-slate-900">{title}</p>
+        {error ? <><p className="mt-3 text-sm text-red-700" role="alert">{error}</p><div className="mt-3"><Button variant="secondary" onClick={onClose}>Close</Button></div></> : <Spinner label="Opening the item" />}
+      </aside>
+    </div>
+  );
+}
+
+function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, canEdit, reqs, changes, onClose, onOpen, onSave, onOpenFrd, onDelete, error = null, meanwhile = null, conflict = null }: { error?: string | null; meanwhile?: string | null; conflict?: React.ReactNode; sprints: Sprint[]; store: JourneyStore; me: string; isAdmin: boolean; labels: string[]; item: WorkItem; items: WorkItem[]; members: Member[]; canEdit: boolean; reqs: RequirementCode[]; changes: ReturnType<typeof upstreamChanges>; onClose: () => void; onOpen: (id: string) => void; onSave: (e: WorkItemEdit) => Promise<void>; onOpenFrd: () => void; onDelete: () => Promise<void> }) {
   const modal = React.useRef<HTMLElement>(null);
   useModalFocus(modal);
+  const cols = useBoardColumns();
   const [confirming, setConfirming] = React.useState(false);
   const [writing, setWriting] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
@@ -357,9 +486,23 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
   const [start, setStart] = React.useState(item.startDate ?? '');
   const dirty = title !== item.title || description !== rest || line !== (story ?? '') || estimate !== (item.estimateHours === null ? '' : String(item.estimateHours)) || due !== (item.dueDate ?? '') || start !== (item.startDate ?? '');
   const reset = () => { setTitle(item.title); setDescription(rest); setLine(story ?? ''); setEstimate(item.estimateHours === null ? '' : String(item.estimateHours)); setDue(item.dueDate ?? ''); setStart(item.startDate ?? ''); };
+  // When the item changes under the panel (someone else's save, brought back by this person's own), a field the person
+  // has not touched follows it, so the form never holds an old value that a later Save would write back.
+  const was = React.useRef(item);
+  React.useEffect(() => {
+    const prev = was.current, before = splitStory(prev.description);
+    was.current = item;
+    if (prev === item) return;
+    setTitle(t => (t === prev.title ? item.title : t));
+    setDescription(d => (d === before.rest ? rest : d));
+    setLine(l => (l === (before.story ?? '') ? story ?? '' : l));
+    setEstimate(v => (v === (prev.estimateHours === null ? '' : String(prev.estimateHours)) ? (item.estimateHours === null ? '' : String(item.estimateHours)) : v));
+    setDue(v => (v === (prev.dueDate ?? '') ? item.dueDate ?? '' : v));
+    setStart(v => (v === (prev.startDate ?? '') ? item.startDate ?? '' : v));
+  }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
   const titleRef = useAutosize(title), descRef = useAutosize(description), storyRef = useAutosize(line);
   const parent = item.parentId ? items.find(i => i.id === item.parentId) ?? null : null;
-  const children = item.type === 'epic' ? lanesOf(items).find(l => l.epic?.id === item.id)?.items ?? [] : items.filter(i => i.parentId === item.id);
+  const children = item.type === 'epic' ? lanesOf(items, cols).find(l => l.epic?.id === item.id)?.items ?? [] : items.filter(i => i.parentId === item.id);
   // Escape closes the panel, unless there is typing that would be lost.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !dirty && !writing) onClose(); };
@@ -385,6 +528,8 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
         </header>
         <div className="flex-1 overflow-y-auto px-6 pb-10 pt-5">
           {error && <div className="mb-5" data-testid="item-error"><ErrorNote message={error} /></div>}
+          {meanwhile && <p role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="item-meanwhile">{meanwhile}</p>}
+          {conflict && <div className="mb-5">{conflict}</div>}
           {changes.length > 0 && (
             <div className="mb-5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-950 ring-1 ring-inset ring-amber-200" data-testid="upstream-changed">
               <p className="font-semibold">Upstream changed: a linked requirement changed after this item was confirmed.</p>
@@ -403,8 +548,8 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
 
           <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-slate-200 ring-1 ring-slate-200 sm:grid-cols-3">
             <label className="grid gap-1 bg-white px-3 py-2 text-[11px] text-slate-500">Status
-              <span className="flex items-center gap-1.5"><span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', STATUS_DOT[item.status])} aria-hidden />
-                <select aria-label="Status" value={item.status} disabled={!canEdit} onChange={e => onSave({ status: e.target.value as WorkStatus })} className={prop}>{COLUMNS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+              <span className="flex items-center gap-1.5"><span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', dotOf(cols, item.status))} aria-hidden />
+                <select aria-label="Status" value={item.status} disabled={!canEdit} onChange={e => onSave({ status: e.target.value })} className={prop}>{cols.filter(c => !c.retired || c.key === item.status).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
               </span>
             </label>
             <label className="grid gap-1 bg-white px-3 py-2 text-[11px] text-slate-500">Owner
@@ -458,7 +603,7 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
           </>}
 
           {children.length > 0 && <>
-            <h3 className={cx(heading, 'mt-7 flex items-center justify-between')}>{item.type === 'epic' ? 'Work in this epic' : 'Work under this item'}<Progress done={children.filter(c => c.status === 'done').length} total={children.length} className="font-normal" /></h3>
+            <h3 className={cx(heading, 'mt-7 flex items-center justify-between')}>{item.type === 'epic' ? 'Work in this epic' : 'Work under this item'}<Progress done={children.filter(c => isDone(cols, c.status)).length} total={children.length} className="font-normal" /></h3>
             <ul className="mt-2 divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200" data-testid="item-children">
               {children.map(c => (
                 <li key={c.id}><button type="button" onClick={() => onOpen(c.id)} className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-slate-50">
@@ -502,7 +647,12 @@ function ItemPanel({ sprints, store, me, isAdmin, labels, item, items, members, 
         {canEdit && dirty && (
           <footer className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-3">
             <span className="text-sm text-slate-600">You have changes that are not saved.</span>
-            <span className="flex gap-2"><Button variant="ghost" onClick={reset}>Discard</Button><Button onClick={() => onSave({ title, description: joinStory(story === null ? null : line.trim() || null, description), estimateHours: estimate.trim() ? Number(estimate) : null, startDate: start || null, dueDate: due || null })}>Save</Button></span>
+            <span className="flex gap-2"><Button variant="ghost" onClick={reset}>Discard</Button><Button onClick={() => {
+              // Only what the person changed is saved, so another person's change to the other fields stands.
+              const base = { title: item.title, description: joinStory(story === null ? null : (story ?? '').trim() || null, rest), estimateHours: item.estimateHours, startDate: item.startDate, dueDate: item.dueDate };
+              const edit = onlyChanged(base, { title, description: joinStory(story === null ? null : line.trim() || null, description), estimateHours: estimate.trim() ? Number(estimate) : null, startDate: start || null, dueDate: due || null });
+              if (Object.keys(edit).length) void onSave(edit); else reset();
+            }}>Save</Button></span>
           </footer>
         )}
       </aside>

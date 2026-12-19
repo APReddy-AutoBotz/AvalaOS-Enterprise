@@ -26,11 +26,15 @@ test('the main navigation follows the workspace the person is in', () => {
   assert.deepEqual(navFor(null), { processes: true, board: true });
 });
 
-test('Settings shows People, the parts and Your name always, and the rest with the part they belong to', () => {
+test('Settings shows People, the parts and You always, and the rest with the part they belong to', () => {
   assert.deepEqual(settingsFor(undefined), ['people', 'applications', 'assessment', 'ai', 'documents', 'parts', 'you']);
   assert.deepEqual(settingsFor(['assess']), ['people', 'applications', 'assessment', 'ai', 'parts', 'you']);
   assert.deepEqual(settingsFor(['board']), ['people', 'parts', 'you']);
   assert.deepEqual(settingsFor(['board'], { platformOwner: true }), ['people', 'parts', 'you', 'requests']);
+  // The workspace's content to download: its admins only, in every set-up.
+  assert.deepEqual(settingsFor(undefined, { admin: true }), ['people', 'applications', 'assessment', 'ai', 'documents', 'parts', 'content', 'you']);
+  assert.deepEqual(settingsFor(['board'], { admin: true }), ['people', 'parts', 'content', 'you']);
+  assert.ok(!settingsFor(undefined, { admin: false }).includes('content'));
 });
 
 test('a part that is off says so, and that nothing was deleted', () => {
