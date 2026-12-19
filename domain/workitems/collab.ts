@@ -26,7 +26,11 @@ export type EventField = 'title' | 'type' | 'status' | 'priority' | 'owner' | 'p
 export interface ItemEvent { id: string; workItemId: string; actorId: string | null; kind: 'created' | 'changed'; field: EventField | null; oldValue: string | null; newValue: string | null; createdAt: string }
 
 /** Names to show: people, other items and sprints by id. Anything not found is said plainly, never shown as an id. */
-export interface HistoryNames { person: (id: string) => string | undefined; item: (id: string) => Pick<WorkItem, 'title'> | undefined; sprint: (id: string) => string | undefined }
+export interface HistoryNames {
+  person: (id: string) => string | undefined; item: (id: string) => Pick<WorkItem, 'title'> | undefined; sprint: (id: string) => string | undefined;
+  /** A status's name on this board (`labelOf` with its columns); the eight's names when not given. */
+  status?: (key: string) => string;
+}
 
 const FIELD_WORD: Record<EventField, string> = {
   title: 'the title', type: 'the kind', status: 'the status', priority: 'the priority', owner: 'the owner', parent: 'the parent',
@@ -39,7 +43,7 @@ const PRIORITY_WORD: Record<string, string> = { high: 'High', medium: 'Medium', 
 function valueWord(field: EventField, v: string | null, names: HistoryNames): string | null {
   if (v === null || v === '') return null;
   switch (field) {
-    case 'status': return STATUS_LABEL[v as WorkStatus] ?? v;
+    case 'status': return names.status ? names.status(v) : STATUS_LABEL[v as WorkStatus] ?? v;
     case 'type': return TYPE_WORD[v] ?? v;
     case 'priority': return PRIORITY_WORD[v] ?? v;
     case 'owner': return names.person(v) ?? 'a former member';

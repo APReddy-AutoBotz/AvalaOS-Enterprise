@@ -130,10 +130,13 @@ export function processesFor<P extends ProcessFacts>(me: Person, processes: P[])
 
 const RANK = { high: 0, medium: 1, low: 2 } as const;
 
-/** Board items assigned to this person that are still open: overdue and soonest due first, then by priority. */
-export function itemsFor(userId: string, items: WorkItem[], today: string): { item: WorkItem; overdue: boolean }[] {
+/**
+ * Board items assigned to this person that are still open: overdue and soonest due first, then by priority. `done`
+ * says whether an item's status is finished on its own board (the board's columns, `isDone`); "done" when not given.
+ */
+export function itemsFor(userId: string, items: WorkItem[], today: string, done: (i: WorkItem) => boolean = i => i.status === 'done'): { item: WorkItem; overdue: boolean }[] {
   return items
-    .filter(i => i.ownerId === userId && i.status !== 'done' && i.type !== 'epic')
+    .filter(i => i.ownerId === userId && !done(i) && i.type !== 'epic')
     .map(item => ({ item, overdue: item.dueDate !== null && item.dueDate < today }))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue)
       || (a.item.dueDate ?? '9999').localeCompare(b.item.dueDate ?? '9999')
