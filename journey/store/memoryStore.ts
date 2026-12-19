@@ -44,11 +44,12 @@ import { hashValue } from '../../domain/processModel/hash.ts';
 import { DRAFT_CHANGES_SHOWN, type DraftChangeRow, type ExtractionRow, type VersionRow, type VersionStateRow } from './types.ts';
 import type { ProcessListRead } from './types.ts';
 import { firstEdits, type HistoryEdit } from '../../domain/store/processList.ts';
-import type { StandIn } from './standIns.ts';
+import type { CompanySignInStandIn, StandIn } from './standIns.ts';
 import { TWO_STEP } from '../../domain/site/twoStep.ts';
 import { FULL_LINE, readState, STATE_LIMIT, stateTextLength, type SaveAnswer, type StoredSession } from '../../domain/discovery/session.ts';
 import { checkName, NAME_WORDS } from '../../domain/people/name.ts';
 import { CHANGED_MEANWHILE, movedKeys, movedOn, type ReadAt } from '../../domain/docs/readStamp.ts';
+import { COMPANY_WORDS, NO_COMPANY_ACCOUNT_YET, noCompanySignIn, workDomain, type SignInKind } from '../../domain/site/companySignIn.ts';
 
 interface StoredRevision extends RevisionRow { processId: string; model: ProcessModel }
 /** A kept version (package 14), as the database's approved_versions holds it. */
@@ -101,6 +102,9 @@ interface State {
   walkthroughRequests?: WalkthroughRequest[];
   /** Set by a test that plays the platform owner: Settings then shows the walkthrough requests. */
   platformOwner?: boolean;
+  /** Company sign-in stood in: whether this session came through the company's sign-in, and who was moved to it. */
+  companySession?: boolean;
+  movedToCompany?: string[];
   /** Package 14: kept versions, their looks (stored once per workspace), and the change record. */
   versions?: StoredVersion[];
   keptLooks?: { workspaceId: string; fingerprint: string; look: KeptLook }[];
@@ -146,6 +150,8 @@ export interface MemoryStoreOptions {
   recorded?: RecordedAnswer[];
   /** Browser tests only (journey/store/standIns.ts): replies a test gave, by task name. With it the store reads with AI. */
   standIn?: StandIn;
+  /** Browser tests only (journey/store/standIns.ts): Supabase's company sign-in stood in. Without it there is none. */
+  companySignIn?: CompanySignInStandIn;
 }
 
 /**
@@ -246,8 +252,24 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     const w = state.workspaces.find(x => x.id === workspaceId);
     if (!w) throw new StoreError(404, 'Workspace not found.');
     const all = (state.people ??= {});
-    return (all[workspaceId] ??= { members: [{ userId: me.id, name: nameOf(), email: me.email, role: 'admin', job: null, canApprove: true, since: now() }], invites: [], audit: [] });
+    const p = (all[workspaceId] ??= { members: [{ userId: me.id, name: nameOf(), email: me.email, role: 'admin', job: null, canApprove: true, since: now() }], invites: [], audit: [] });
+    // Company sign-in stood in: the members the test names, once, as the database would hold them.
+    for (const x of options.companySignIn?.people ?? []) {
+      if (!p.members.some(m => m.email === x.email)) p.members.push({ userId: `cs-${x.email}`, name: x.name, email: x.email, role: 'editor', job: null, canApprove: false, since: now() });
+    }
+    return p;
   };
+  // How a member signs in, where company sign-in is stood in: this session's own way for the person signed in; the
+  // test's word for the others, or the company account once an admin moved them.
+  const signInOf = (m: { userId: string; email: string | null }): SignInKind => {
+    if (state.me && m.userId === state.me.id) return state.companySession ? 'company' : 'password';
+    if (m.email && (state.movedToCompany ?? []).includes(m.email)) return 'company';
+    return options.companySignIn?.people.find(x => x.email === m.email)?.signIn ?? 'password';
+  };
+  const hasCompanyAccount = (m: { userId: string; email: string | null }) =>
+    Boolean(m.email && options.companySignIn?.people.find(x => x.email === m.email)?.companyAccount);
+  // Out of reach: company sign-in required, and this session did not come through it (as the database's rule).
+  const outOfReachHere = () => Boolean(options.companySignIn?.required && !state.companySession);
   // A line in the audit trail, as the database's triggers write it (migration audit_complete): the change, who, when.
   const noteAudit = (workspaceId: string, kind: AuditKind, subject = '', detail = '') => {
     peopleOf(workspaceId).audit.unshift({ id: uuid(), at: now(), kind, actor: nameOf(), subject, detail });
@@ -289,6 +311,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async signIn(email, password) {
       if (!email.includes('@') || password.length < 6) throw new StoreError(400, 'Enter an email address and a password of at least 6 characters.');
       state.me = { id: state.me?.email === email ? state.me.id : uuid(), email };
+      state.companySession = false;
       // As Supabase: a person with a confirmed authenticator app is signed in at the first level, and asked for a code.
       if (factorsOf(email).some(f => f.confirmed)) state.me = { ...state.me, codeNeeded: true };
       save();
@@ -354,8 +377,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async signInWithProvider(provider) {
       throw new StoreError(501, `${providerLabel(provider)} sign-in needs the server; this is the in-browser store.`);
     },
+    // Company sign-in stood in (journey/store/standIns.ts): the company's page is not opened; the address's domain decides.
+    async companySignInOffered() { return Boolean(options.companySignIn); },
+    async signInWithCompany(email) {
+      const cs = options.companySignIn;
+      if (!cs) throw new StoreError(501, COMPANY_WORDS.notInBrowser);
+      let domain: string;
+      try { domain = workDomain(email); } catch (e) { throw new StoreError(422, (e as Error).message); }
+      if (!cs.domains.includes(domain)) throw new StoreError(404, noCompanySignIn(domain), 'NO_COMPANY_SIGN_IN');
+      if (cs.refuse) throw new StoreError(403, COMPANY_WORDS.noInvitation, 'NO_INVITATION');
+      const addr = email.trim().toLowerCase();
+      state.me = { id: state.me?.email === addr ? state.me.id : uuid(), email: addr };
+      state.companySession = true;
+      save();
+      listeners.forEach(l => l(state.me));
+    },
+    async companySignInStatus() {
+      const cs = options.companySignIn;
+      if (!cs || !state.me) return null;
+      const orgs = new Map<string, string>();
+      for (const w of state.workspaces) orgs.set(w.organizationId, w.organizationName);
+      return {
+        session: state.companySession ? 'company' : 'other', account: state.companySession ? 'company' : 'other',
+        organizations: [...orgs].map(([id, name]) => ({ id, name, required: cs.required, owner: true, reached: Boolean(state.companySession), secondStep: cs.secondStep, domains: [...cs.domains] })),
+      };
+    },
+    async takeCompanyInvitations() { return 0; },
+    async moveToCompanySignIn(workspaceId, userId) {
+      adminOf(workspaceId);
+      if (outOfReachHere()) throw new StoreError(403, 'Only an admin can do that.');
+      const p = peopleOf(workspaceId);
+      const m = p.members.find(x => x.userId === userId);
+      if (!m) throw new StoreError(404, 'That person is not in this workspace');
+      if (signInOf(m) === 'company' || !hasCompanyAccount(m)) throw new StoreError(404, NO_COMPANY_ACCOUNT_YET, 'NO_COMPANY_ACCOUNT');
+      state.movedToCompany = [...(state.movedToCompany ?? []), m.email!];
+      p.audit.unshift({ id: uuid(), at: now(), kind: 'moved_to_company_sign_in', actor: nameOf(), subject: m.name, detail: '' });
+      save();
+      return { moved: 1, left: 0 };
+    },
 
-    async listWorkspaces() { requireMe(); return state.workspaces.map(w => ({ canAddWorkspace: true, ...w })); },
+    async listWorkspaces() {
+      requireMe();
+      // A password sign-in reaches nothing of an organization that requires company sign-in (as the database's rule).
+      if (outOfReachHere()) return [];
+      return state.workspaces.map(w => ({ canAddWorkspace: true, ...w }));
+    },
     async setProcessPeople(processId, people) {
       requireMe();
       const { p, w } = workspaceOf(processId);
@@ -879,7 +945,15 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     async listPeople(workspaceId) {
       const admin = adminOf(workspaceId, false);
       const { members, invites } = peopleOf(workspaceId);
-      return structuredClone({ members: members.map(m => ({ ...m, email: admin ? m.email : null })), invites: admin ? invites : [] });
+      const cs = options.companySignIn;
+      return structuredClone({
+        members: members.map(m => ({
+          ...m, email: admin ? m.email : null,
+          ...(cs ? { signIn: signInOf(m), movable: admin && signInOf(m) !== 'company' && hasCompanyAccount(m) } : {}),
+        })),
+        invites: admin ? invites : [],
+        companySignIn: cs ? { required: cs.required, domains: [...cs.domains] } : null,
+      });
     },
     async invitePerson(workspaceId, rawEmail, r) {
       adminOf(workspaceId);

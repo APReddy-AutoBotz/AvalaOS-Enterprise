@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AUDIT_KINDS, describeAudit, ROLES, type AuditKind } from './roles.ts';
+import { AUDIT_KINDS, describeAudit, ROLES, TEAM_AUDIT_KINDS, type AuditKind } from './roles.ts';
 import { AI_PROVIDERS } from '../ai/providers.ts';
 import { PLANS } from '../workspace/modules.ts';
 import { DEFAULT_SETTINGS } from '../assess/settings.ts';
@@ -46,7 +46,7 @@ test('every kind has a line a person can read, naming who and what', () => {
     assert.equal(typeof line, 'string', kind);
     assert.notEqual(line, fallback, `${kind} has no line of its own`);
     assert.ok(!/undefined|null|_/.test(line), `${kind}: ${line}`);
-    assert.ok(line.startsWith(kind === 'joined' ? 'Made-up subject' : 'Asha'), `${kind}: ${line}`);
+    assert.ok(line.startsWith(kind === 'joined' ? 'Made-up subject' : TEAM_AUDIT_KINDS.has(kind) ? 'Avala OS' : 'Asha'), `${kind}: ${line}`);
   }
   assert.equal(describeAudit({ kind: 'ai_set', actor: 'Asha', subject: 'OpenAI', detail: 'model gpt-5.5, with a new key' }), 'Asha set the AI provider to OpenAI, model gpt-5.5, with a new key');
   assert.equal(describeAudit({ kind: 'application_changed', actor: 'Asha', subject: 'Made-up ERP Cloud', detail: 'Made-up ERP' }), 'Asha changed the application Made-up ERP, now called Made-up ERP Cloud');
@@ -75,6 +75,7 @@ const READS = /^(get|list|can|is|current|auditLog|history)/;
 /** The changes that write a line, by store call, and the kind each writes. */
 const RECORDED: Record<string, AuditKind[]> = {
   invitePerson: ['invited'], changePerson: ['role_changed'], removePerson: ['removed'], cancelInvite: ['invite_cancelled'],
+  moveToCompanySignIn: ['moved_to_company_sign_in'],
   saveApplication: ['application_added', 'application_changed'], deleteApplication: ['application_removed'],
   saveSettings: ['assessment_changed'], setKeepFromAi: ['keep_from_ai_on', 'keep_from_ai_off'],
   saveWorkspaceAi: ['ai_set'], clearWorkspaceAi: ['ai_cleared'],
@@ -83,6 +84,7 @@ const RECORDED: Record<string, AuditKind[]> = {
 /** The calls that write none, each with why. */
 const NOT_RECORDED: Record<string, string> = {
   sendInviteEmail: 'emails an invitation the trail already holds; it changes nothing in the workspace',
+  companySignInStatus: 'reads how the person signed in and their organizations\' company sign-in; it changes nothing',
   testWorkspaceAi: 'tries the key; it changes no setting, and its result shows under AI provider',
   setMyName: 'a person\'s own name, not a setting of the workspace',
   // Two-step sign-in (#421, Settings → You): the person's own authenticator app on their own account, not a setting of

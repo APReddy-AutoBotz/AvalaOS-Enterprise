@@ -64,6 +64,7 @@ import { keepFrom, keptArgument, withKeptModels, type KeptModel, type KeptModels
 import type { ProcessListRead } from './types.ts';
 import { keepFromStoreRead } from '../../domain/ai/keepFromAi.ts';
 import { SOURCE_KEY_TAKEN, SOURCE_KEY_TAKEN_WORDS } from '../../domain/workspace/keepFile.ts';
+import { companySignInOn, NO_COMPANY_ACCOUNT_YET, noCompanySignIn, readKind, readStatus, workDomain } from '../../domain/site/companySignIn.ts';
 
 /** PostgREST returns custom SQLSTATEs PTxyz as HTTP status xyz; map the rest to sensible statuses. */
 const APP_COLUMNS = 'id, name, aliases, kind, access, ui_allowed, remote, notes, updated_at, updated_by';
@@ -309,6 +310,48 @@ export function createSupabaseStore(url: string, publishableKey: string, options
         provider, options: { redirectTo: `${location.origin}/signin`, scopes: providerScopes(provider), queryParams: CHOOSE_ACCOUNT },
       });
       if (error) fail({ message: error.message, status: error.status ?? 400 });
+    },
+    async companySignInOffered() {
+      try {
+        const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: publishableKey } });
+        return res.ok ? companySignInOn(await res.json()) : false;
+      } catch { return false; }
+    },
+    async signInWithCompany(email) {
+      let domain: string;
+      try { domain = workDomain(email); } catch (e) { throw new StoreError(422, (e as Error).message); }
+      // Back on /signin with company=1, so a refusal there is said in the plan's words (domain/auth/providers.ts).
+      const { data, error } = await db.auth.signInWithSSO({ domain, options: { redirectTo: `${location.origin}/signin?company=1` } });
+      if (error) {
+        // Supabase answers 404 (or says so) when no provider is set up for the domain.
+        if (error.status === 404 || /no sso provider|not found|sso_provider_not_found/i.test(`${error.message} ${(error as { code?: string }).code ?? ''}`)) {
+          throw new StoreError(404, noCompanySignIn(domain), 'NO_COMPANY_SIGN_IN');
+        }
+        fail({ message: error.message, status: error.status ?? 400 });
+      }
+      if (!data?.url) throw new StoreError(502, 'Your company’s sign-in page did not answer. Try again.');
+      location.assign(data.url);
+    },
+    async companySignInStatus() {
+      const { data, error } = await db.rpc('company_sign_in_status');
+      // Until the migration company_sign_in is applied the database has no such function (PGRST202): no company sign-in.
+      if (error) return null;
+      return readStatus(data);
+    },
+    async takeCompanyInvitations() {
+      const { data, error } = await db.rpc('take_company_invitations');
+      if (error?.code === 'PGRST202') return 0;
+      if (error) fail(error);
+      return typeof data === 'number' ? data : 0;
+    },
+    async moveToCompanySignIn(workspaceId, userId) {
+      const { data, error } = await db.rpc('move_to_company_sign_in', { target_workspace: workspaceId, target_user: userId });
+      if (error) {
+        if (/^NO_COMPANY_ACCOUNT:/.test(error.message ?? '')) throw new StoreError(404, NO_COMPANY_ACCOUNT_YET, 'NO_COMPANY_ACCOUNT');
+        fail(error);
+      }
+      const r = data as { moved?: number; left?: number } | null;
+      return { moved: Number(r?.moved ?? 0), left: Number(r?.left ?? 0) };
     },
 
     async listWorkspaces() {
@@ -745,10 +788,18 @@ export function createSupabaseStore(url: string, publishableKey: string, options
     async listPeople(workspaceId) {
       const { data, error } = await db.rpc('list_people', { target_workspace: workspaceId });
       if (error) fail(error);
-      const d = data as { members: any[]; invites: any[] };
+      const d = data as { members: any[]; invites: any[]; companySignIn?: { required?: unknown; domains?: unknown } | null };
+      // Where the organization has company sign-in (migration company_sign_in): how each signs in, who can be moved.
+      const company = d.companySignIn && typeof d.companySignIn === 'object'
+        ? { required: d.companySignIn.required === true, domains: Array.isArray(d.companySignIn.domains) ? d.companySignIn.domains.filter((x): x is string => typeof x === 'string') : [] }
+        : null;
       return {
-        members: d.members.map((m): Person => ({ userId: m.userId, name: m.name, email: m.email ?? null, role: m.role, job: m.job ?? null, canApprove: Boolean(m.canApprove), since: m.since })),
+        members: d.members.map((m): Person => ({
+          userId: m.userId, name: m.name, email: m.email ?? null, role: m.role, job: m.job ?? null, canApprove: Boolean(m.canApprove), since: m.since,
+          ...(company ? { signIn: readKind(m.signIn), movable: m.movable === true } : {}),
+        })),
         invites: d.invites.map((i): Invite => ({ email: i.email, role: i.role, job: i.job ?? null, canApprove: Boolean(i.canApprove), at: i.at })),
+        companySignIn: company,
       };
     },
     async invitePerson(workspaceId, email, r) {
