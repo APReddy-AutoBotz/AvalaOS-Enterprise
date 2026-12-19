@@ -119,3 +119,18 @@ test('questions open Closing the gaps on Documents, else on the Assessment stage
   ]);
   assert.equal(asksQuestions({ duty: 'analyst', stage: 'documents', kind: 'comments' }), false, 'review comments are read on Documents, not answered');
 });
+
+// The release walk of 19 December 2026, finding 6: "Made-up scans try" had sources only and no reading, yet My work
+// told its approver "A revision is waiting for approval". A working draft with no steps has nothing to approve.
+test('a working draft with no steps is a process to start, not a revision waiting for approval', () => {
+  const texts = (p: ProcessFacts) => needsFor(admin, [p]).map(n => n.text);
+  const empty = proc({ status: 'draft', noSteps: true, openQuestions: 0, proposalsWaiting: 0 });
+  assert.deepEqual(texts(empty), ['Add sources and start the process model']);
+  assert.deepEqual(needsFor(approver, [empty]), [], 'nothing for the approver');
+  assert.deepEqual(needsFor(ba, [empty]).map(n => [n.duty, n.stage]), [['analyst', 'sources']]);
+  // With steps, the draft waits for approval as before; and changes since an approved version always do.
+  assert.deepEqual(texts(proc({ status: 'draft', noSteps: false, openQuestions: 0, proposalsWaiting: 0 })), ['A revision is waiting for approval']);
+  assert.deepEqual(texts(proc({ status: 'changed', noSteps: true, openQuestions: 0, proposalsWaiting: 0 })), ['Changes since the approved revision are waiting for approval']);
+  // Where the model was not read (noSteps absent), nothing changes.
+  assert.deepEqual(texts(proc({ status: 'draft', openQuestions: 0, proposalsWaiting: 0 })), ['A revision is waiting for approval']);
+});

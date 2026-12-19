@@ -25,6 +25,11 @@ export interface ProcessFacts {
   comments?: OpenComment[];
   /** What a person wants from the process (domain/plan/purpose.ts), when it is not the default. */
   purpose?: PurposeValue;
+  /**
+   * The working draft has no steps yet (started by a choice of what is wanted, or opened before any reading): there
+   * is nothing to approve, and the process is still to be started. Absent where the model was not read.
+   */
+  noSteps?: boolean;
 }
 
 /** An open review comment on a document section: who wrote it by id and name, never an email address. */
@@ -55,7 +60,10 @@ export function needsFor(me: Person, processes: ProcessFacts[]): Need[] {
       const d = dutyOf(me, p, duty);
       if (d) out.push({ processId: p.id, processName: p.name, duty, text, stage, unassigned: d === 'unassigned' });
     };
-    if (p.status === 'none') add('analyst', 'Add sources and start the process model', 'sources');
+    // A draft with no steps is a process still to be started, not a revision waiting for approval (the release walk
+    // of 19 December 2026, finding 6: "Made-up scans try", sources only and no reading, showed it to the approver).
+    const unstarted = p.status === 'none' || (p.status === 'draft' && p.noSteps === true);
+    if (unstarted) add('analyst', 'Add sources and start the process model', 'sources');
     // What can wait until sign-off is not a need: only the first list and answers to confirm are.
     if (p.questions) {
       if (p.questions.now > 0) add('analyst', `${plural(p.questions.now, 'question', 'questions')} only your people can answer`, 'documents');
@@ -63,7 +71,7 @@ export function needsFor(me: Person, processes: ProcessFacts[]): Need[] {
     } else if (p.openQuestions > 0) add('analyst', `${plural(p.openQuestions, 'open question', 'open questions')} to answer`, 'documents');
     // A process documented as it is plans no work: proposals kept from before are not a need (domain/plan/purpose.ts).
     if (p.proposalsWaiting > 0 && followsFrom(p.purpose).plansWork) add('architect', `${plural(p.proposalsWaiting, 'work item', 'work items')} waiting to be confirmed to the board`, 'work-items');
-    if (p.status === 'draft' || p.status === 'changed') add('approver', p.status === 'changed' ? 'Changes since the approved revision are waiting for approval' : 'A revision is waiting for approval', 'process');
+    if ((p.status === 'draft' && !unstarted) || p.status === 'changed') add('approver', p.status === 'changed' ? 'Changes since the approved revision are waiting for approval' : 'A revision is waiting for approval', 'process');
   }
   return out;
 }
