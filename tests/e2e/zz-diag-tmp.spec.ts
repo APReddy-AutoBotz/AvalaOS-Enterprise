@@ -107,6 +107,12 @@ for (const how of ['mouse'] as ('mouse' | 'enter' | 'space' | 'event')[]) test(`
         const why = [...document.querySelectorAll('[data-testid="discovery-card"] p')].find(x => x.textContent?.startsWith('Why it matters')) as HTMLElement | undefined;
         const card = document.querySelector('[data-testid="discovery-card"]') as HTMLElement | null;
         const loaded = [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family}/${f.weight}`).join(';');
+        const chain: string[] = [];
+        for (let el = card as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
+          const kids = [...el.parentElement!.children].map(k => Math.round(k.getBoundingClientRect().width)).join('/');
+          chain.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)}=${el.getBoundingClientRect().width.toFixed(1)} sibs ${kids}`);
+        }
+        w.__ev.push(`CHAIN ${when}: ` + chain.join(' < '));
         w.__ev.push(`STATE ${when}: why ${why?.getBoundingClientRect().width.toFixed(1)}x${why?.getBoundingClientRect().height} font ${why ? getComputedStyle(why).fontFamily.slice(0, 40) : ''} card ${card?.getBoundingClientRect().width.toFixed(1)} bar ${innerWidth - document.documentElement.clientWidth} doc ${document.documentElement.scrollHeight} fonts ${document.fonts.status} [${loaded}]`);
       };
       document.addEventListener('pointerdown', () => state('down'), true);
