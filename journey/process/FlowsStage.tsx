@@ -5,15 +5,19 @@ import { whatFollows } from '../../domain/plan/purpose.ts';
 import React from 'react';
 import { processWords } from '../../domain/plan/intended.ts';
 import type { JourneyStore } from '../store/types.ts';
+import { DecisionsConflictNote, useDecisionsStamp, type DecisionsRefusal, type WriteDecisions } from './DecisionsConflict.tsx';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { flowPicture, modeFromScore } from '../../domain/flowchart/svg.ts';
 import { modelToBpmn, parseBpmn } from '../../domain/flowchart/bpmn.ts';
+import { modelToDrawio } from '../../domain/flowchart/drawioOut.ts';
+import { pictureFileName } from '../../domain/flowchart/picture.ts';
+import { mapPngBlob, mapSvgBlob } from './mapPicture.ts';
 import { modelToBpmnVertical } from '../../domain/flowchart/svg.ts';
 import { applyFlowPlan, lintFlow, planFlowEdits, type FlowPlan } from '../../domain/flowchart/edit.ts';
 import { useModelEditor } from './useModelEditor.ts';
 import type { CanvasApi } from './BpmnCanvas.tsx';
-import { Button, cx, ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf as messageOf, troubleOf, Spinner } from '../ui.tsx';
 import { impactSummary } from '../../domain/docs/impact.ts';
 import { ImpactDetails, previewImpact, useImpactContext } from './ImpactNote.tsx';
 import { shapeInEffect, type MapShape } from '../../domain/flowchart/shape.ts';
@@ -25,6 +29,7 @@ import { readAcross, setVisitShape, visitShape, writeAcross } from './mapShape.t
 import { ChooserContext, chosenBy } from './widgets.tsx';
 import { withTeardownComment } from '../../domain/site/teardowns.ts';
 import { useTeardown } from '../teardown.tsx';
+import { FindStep, FoundOutline } from './FindStep.tsx';
 
 const BpmnCanvas = React.lazy(() => import('./BpmnCanvas.tsx'));
 type View = 'asis' | 'tobe' | 'edit';
@@ -73,24 +78,36 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
 
   // The decisions as stored (a person's choices of approach, and of the maps' shape), updated here when the shape is switched.
   const [decisions, setDecisions] = React.useState<Decisions | null>(null);
-  React.useEffect(() => { if (impactCtx) setDecisions(impactCtx.decisions); }, [impactCtx]);
+  // The decisions read with the stamp below come first, so the shape is never saved on decisions older than its stamp.
+  React.useEffect(() => { if (impactCtx) setDecisions(d => d ?? impactCtx.decisions); }, [impactCtx]);
+  // Two people at once (block 1 of 10 December; one way for every screen since round 2, block 1): the decisions are
+  // read with the stamp of their row, the shape's save names it, and a refusal shows what each person changed.
+  const stamped = useDecisionsStamp(store, processId, setDecisions);
   // The maps' shape: an editor's choice is kept for everyone; a viewer's lasts for the visit.
   const [visit, setVisit] = React.useState<MapShape | null>(() => (canEdit ? null : visitShape(processId)));
   const [across, setAcross] = React.useState(readAcross);
   const [shapeBusy, setShapeBusy] = React.useState(false);
+  // The step found on the map (FindStep), outlined on whichever map is shown.
+  const [found, setFound] = React.useState<string | null>(null);
+  const [pick, setPick] = React.useState(0);
+  const onFound = (id: string | null) => { setFound(id); if (id) setPick(n => n + 1); };
   const shape = React.useMemo(() => shapeInEffect(model, visit ? { map: { shape: visit, by: '', at: '' } } : decisions), [model, decisions, visit]);
   const runsAcross = shape.shape === 'simple' && across;
-  const chooseShape = async (next: MapShape) => {
+  const chooseShape = async (next: MapShape, over?: DecisionsRefusal) => {
     setError(null);
     if (!canEdit) { const v = next === shape.suggested && !decisions?.map ? null : next; setVisit(v); setVisitShape(processId, v); return; }
     if (!decisions) return;
     const prev = decisions;
     const nextDecisions = withMapShape(decisions, { shape: next, suggested: shape.suggested, ...chosenBy(chooser) });
-    setDecisions(nextDecisions);
+    if (!over) setDecisions(nextDecisions);
     setShapeBusy(true);
+    const write: WriteDecisions = (d, read) => {
+      const result = assessProcess(model, { rate: d.rate, ...(impactCtx?.settings ? { settings: impactCtx.settings } : {}) });
+      return store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: d, result: assessmentResult(result, d), ...read });
+    };
     try {
-      const result = assessProcess(model, { rate: nextDecisions.rate, ...(impactCtx?.settings ? { settings: impactCtx.settings } : {}) });
-      await store.saveAssessment(processId, { revisionId: working?.id ?? revisionId, modelHash: hashModel(model), rulesVersion: MODEL_VERSION, decisions: nextDecisions, result: assessmentResult(result, nextDecisions) });
+      const done = await stamped.save(prev, nextDecisions, write, over);
+      if (done) setDecisions(done.saved);
     } catch (e) { setDecisions(prev); setError(messageOf(e)); } finally { setShapeBusy(false); }
   };
   // The To-Be map follows the approach in effect for each step: a person's choice where one was made.
@@ -111,6 +128,18 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
   // On a teardown the file carries the source and licence lines as a comment (marketing package, change b).
   const teardown = useTeardown();
   const downloadXml = React.useMemo(() => (teardown ? withTeardownComment(modelToBpmn(model), teardown.words) : modelToBpmn(model)), [model, teardown]);
+  // The maps as a draw.io file (block 3 of 10 December 2026): the As-Is and the To-Be map as two pages, or the one
+  // intended map, laid out as the BPMN download is; each step of a To-Be page coloured by how it will be done.
+  const drawioFile = React.useMemo(() => {
+    const a = assessProcess(model, { decisions });
+    const modes = new Map(a.steps.map(s => [s.stepId, modeFromScore(s.winner, s.alreadyAutomated, s.human)]));
+    // As the tabs: documented as it is, the one map and never a To-Be map; work not done today, the intended map.
+    const intended = processWords(model).intended;
+    const pages = !future ? [{ name: intended ? 'Intended process map' : 'As-Is map' }]
+      : intended ? [{ name: 'Intended process map', modes }] : [{ name: 'As-Is map' }, { name: 'To-Be map', modes }];
+    const file = modelToDrawio(model, pages);
+    return teardown ? withTeardownComment(file, teardown.words) : file;
+  }, [model, decisions, teardown, future]);
 
   const review = async () => {
     if (!api.current) return;
@@ -136,6 +165,14 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
     <button key={id} role="tab" aria-selected={view === id} onClick={() => { setView(id); setNote(null); }} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', view === id ? 'bg-white text-[#002C4B] shadow-sm' : 'text-slate-600 hover:text-slate-900')}>{label}</button>
   );
   const pic = view === 'tobe' ? pictures.tobe : pictures.asis;
+  // The map in view as a picture (block 3 of the overnight plan of 13 December 2026, kept open for the owner): as drawn
+  // here, whole, under its own title, the title the picture already carries for screen readers.
+  const mapName = processWords(model).intended ? 'Intended process map' : view === 'tobe' ? 'To-Be map' : 'As-Is map';
+  const savePicture = async (ext: 'png' | 'svg') => {
+    setError(null);
+    const title = `${mapName} of ${model.meta.name}`;
+    try { save(ext === 'svg' ? mapSvgBlob(pic, title) : await mapPngBlob(pic, title), pictureFileName(model.meta.name, mapName, ext)); } catch (e) { setError(messageOf(e)); }
+  };
 
   return (
     <div className="space-y-4" data-testid="flows-stage">
@@ -150,9 +187,18 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {view !== 'edit' && !runsAcross && <button type="button" className="font-semibold text-[#002C4B] hover:underline" onClick={() => setFull(!full)} aria-pressed={full}>{full ? 'Fit to width' : 'Full size'}</button>}
           <Button variant="secondary" onClick={() => save(new Blob([downloadXml], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : 'As-Is'}.bpmn`)}>Download BPMN</Button>
+          <Button variant="secondary" onClick={() => save(new Blob([drawioFile], { type: 'application/xml' }), `${model.meta.name} - ${words.intended ? 'Intended process' : future ? 'As-Is and To-Be' : 'As-Is'}.drawio`)}>Download draw.io</Button>
+          {view !== 'edit' && <>
+            <Button variant="secondary" onClick={() => void savePicture('png')} title="A picture of this map as shown, for slides and documents">Download PNG</Button>
+            <Button variant="secondary" onClick={() => void savePicture('svg')} title="A picture of this map as shown, that stays sharp at any size">Download SVG</Button>
+          </>}
         </div>
       </div>
-      <ErrorNote message={error ?? editor.error} />
+      <ErrorNote message={error ?? (editor.error ? troubleOf(new Error(editor.error)) : null)} />
+      {stamped.refusal && (
+        <DecisionsConflictNote refusal={stamped.refusal} model={model} busy={shapeBusy || stamped.busy}
+          onSaveMine={() => void chooseShape(stamped.refusal!.mine.map?.shape ?? shape.shape, stamped.refusal!)} onTakeTheirs={stamped.dismiss} />
+      )}
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">{note}</p>}
 
       {view !== 'edit' ? (
@@ -170,7 +216,14 @@ export function FlowsStage({ store, processId, workspaceId, model: loaded, worki
         </div>
         <figure className="rounded-xl border border-slate-200 bg-white p-4" data-testid="flow-map" data-shape={shape.shape}>
           <figcaption className="mb-2 text-sm text-slate-600">{!future ? `How the work ${words.intended ? 'is meant to go' : 'flows today'}, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.` : words.intended ? 'The intended process: nothing of it is done today. Each step is coloured by how it would be done, from the assessment; change the flow itself under Edit the intended flow.' : view === 'tobe' ? 'Each step coloured by how it will be done, from the assessment. Change the flow itself on the As-Is map.' : `How the work flows today, ${shape.shape === 'simple' ? 'each step with its role' : 'one column per role'}. Drawn from the process model.`}</figcaption>
-          <div className={cx(runsAcross ? 'overflow-x-auto' : full ? 'max-h-[75vh] overflow-auto' : '[&_svg]:h-auto [&_svg]:max-w-full')} dangerouslySetInnerHTML={{ __html: pic.svg }} />
+          <FindStep model={model} picture={pic} found={found} onFound={onFound} />
+          <div className={cx('mt-2', runsAcross ? 'overflow-x-auto' : full ? 'max-h-[75vh] overflow-auto' : '[&_svg]:h-auto [&_svg]:max-w-full')}>
+            {/* The picture in a box of its own size, so the outline of a step found is placed in its proportions. */}
+            <div className="relative inline-block max-w-full align-top [&_svg]:block" style={runsAcross || full ? { maxWidth: 'none' } : undefined}>
+              <div dangerouslySetInnerHTML={{ __html: pic.svg }} />
+              <FoundOutline picture={pic} found={found} pick={pick} />
+            </div>
+          </div>
         </figure>
         </>
       ) : (

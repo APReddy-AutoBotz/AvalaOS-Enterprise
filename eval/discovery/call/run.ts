@@ -7,7 +7,7 @@
 //   node eval/discovery/call/run.ts --live --set b     the two transcripts of the process "Project time writing", read at run time
 //   node eval/discovery/call/run.ts --live --set all   every set: the counting run
 //   node eval/discovery/call/run.ts --live --set held  the hold-back rule's replay: M1 and H1 (M1 with five planted numbers), held.ts
-//   node eval/discovery/call/run.ts --live --set owner the process owner cases O1 to O3 on the HR onboarding draft, read as compare does (owner.ts)
+//   node eval/discovery/call/run.ts --live --set owner the process owner cases O1 to O4 on the HR onboarding draft, read as compare does (owner.ts)
 //
 // A live run calls journey-ai as a trusted server, as the discovery replay does (REPLAY_URL, REPLAY_KEY from the
 // environment only, never printed, and REPLAY_WORKSPACE_NAME, the workspace the AI use is counted against). It prints
@@ -28,9 +28,10 @@ import { emptyModel } from '../../../domain/processModel/empty.ts';
 import { parseFile } from '../../../domain/ingest/parsers/index.ts';
 import type { Attendee } from '../../../domain/meeting/kept.ts';
 import { fromSegments, readTranscript, ReplayStop, SET_B_NOT_ON_PLATFORM, setBAllowed, setBCases, windows, type Ask } from '../replay.ts';
-import { DRAFTS, SET_A_TRANSCRIPTS } from './drafts.ts';
+import { DRAFTS, SET_A_DRAFTS, SET_A_TRANSCRIPTS } from './drafts.ts';
 import { HELD_SET, heldReadout, renderHeld, sentCounts, type HeldCall } from './held.ts';
 import { OWNER_SET, ownerReadout, renderOwner } from './owner.ts';
+import { refundsAnswers, refundsCases } from './refunds.ts';
 import { matchedKeys, renderCallScorecard, replayCall, scoreCalls, type CallAnswers, type CallCase, type CallCaseResult } from './replay.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -43,7 +44,7 @@ const gold = (): ProcessModel => JSON.parse(fs.readFileSync(path.join(root, 'eva
 
 /**
  * Set M: the made-up notes, each with its made-up draft. H1 (M1 with planted numbers) is the hold-back replay's alone;
- * O1 to O3 are the process owner cases (set "owner"), which set "all" replays too.
+ * O1 to O4 are the process owner cases (set "owner"), which set "all" replays too.
  */
 const caseOf = (a: (typeof answers)[number]): CallCase => ({ id: a.id, process: a.process, model: DRAFTS[a.draft]!(), attendees: a.attendees, passages: readTranscript(fs.readFileSync(path.join(here, a.file), 'utf8')) });
 const isOwnerCase = (id: string) => (OWNER_SET.cases as readonly string[]).includes(id);
@@ -51,12 +52,12 @@ const setM = (): CallCase[] => answers.filter(a => a.id !== HELD_SET.planted && 
 const ownerCases = (): CallCase[] => answers.filter(a => isOwnerCase(a.id)).map(caseOf);
 
 /**
- * Set A: the discovery replay's made-up transcripts named in `SET_A_TRANSCRIPTS` (D1, D2) as if every word were noted,
- * each with the draft written for the same call; any other transcript is the discovery replay's alone. And the
+ * Set A: the discovery replay's made-up transcripts named in `SET_A_TRANSCRIPTS` (D1, D2, D3) as if every word were noted,
+ * each with the draft written for the same made-up company (`SET_A_DRAFTS`); any other transcript is the discovery replay's alone. And the
  * sample's three calls with its hand-checked model.
  */
 async function setA(): Promise<CallCase[]> {
-  const out: CallCase[] = transcripts.filter(t => SET_A_TRANSCRIPTS.includes(t.id)).map(t => ({ id: `A-${t.id}`, process: t.process, model: DRAFTS[t.id]!(), attendees: [{ kind: 'business' }], passages: readTranscript(fs.readFileSync(path.join(here, '..', t.file), 'utf8')) }));
+  const out: CallCase[] = transcripts.filter(t => SET_A_TRANSCRIPTS.includes(t.id)).map(t => ({ id: `A-${t.id}`, process: t.process, model: SET_A_DRAFTS[t.id]!(), attendees: [{ kind: 'business' }], passages: readTranscript(fs.readFileSync(path.join(here, '..', t.file), 'utf8')) }));
   for (const [i, name] of SAMPLE.entries()) {
     const bytes = new Uint8Array(fs.readFileSync(path.join(root, 'eval/corpus/ap-invoice/sources', name)));
     const r = await parseFile({ name, bytes, sourceId: `call-${i + 1}` });
@@ -119,7 +120,7 @@ async function main() {
     console.log('Set B (the two transcripts of "Project time writing") is read only in a live run, in the workflow.');
     return;
   }
-  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long', 'held', 'owner'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare, long, held or owner.');
+  if (args.includes('--live') && !['dry', 'a', 'b', 'b1', 'all', 'compare', 'long', 'held', 'owner', 'refunds'].includes(set)) throw new ReplayStop('--set is dry, a, b, b1, all, compare, long, held, owner or refunds.');
   if (judging !== 'all' && judging !== 'said') throw new ReplayStop('--judge is all or said.');
   const withB = set === 'b' || set === 'b1' || set === 'all';
   const server = await connect();
@@ -160,6 +161,21 @@ async function main() {
     console.log('');
     console.log(renderOwner(readout));
     if (!readout.passed) process.exitCode = 1;
+    return;
+  }
+  // refunds: the refunds company's call (R1), a set of its own; the other sets never read it.
+  if (set === 'refunds') {
+    const theirs = refundsAnswers();
+    const results: CallCaseResult[] = [];
+    for (const c of refundsCases()) {
+      const r = await replayCall(c, ask, { judge: judging === 'said' ? 'said' : true });
+      results.push(r);
+      console.log(`${c.id}: ${r.passages} passages in ${r.windows} windows; ${r.suggested.length} suggested; ${r.raised.length} raised; ${r.found.length} answers found; ${r.tokens} tokens in ${r.calls} calls, ${r.judgingTokens} judging; ${r.failures} calls failed.`);
+      const k = matchedKeys(r, theirs.find(x => x.id === c.id)!);
+      console.log(`  ${c.id} hand-written answers, by key: right ${k.right.join(', ') || 'none'}; rejected ${k.rejected.join(', ') || 'none'}; missed ${k.missed.join(', ') || 'none'}.`);
+    }
+    console.log('');
+    console.log(renderCallScorecard(scoreCalls(results, theirs), 'set refunds'));
     return;
   }
   // compare: the independent check on set M alone, each question read alone and together, against the hand-written answers.

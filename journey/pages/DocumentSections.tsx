@@ -11,7 +11,7 @@ import { buildBrd } from '../../domain/docs/brd.ts';
 import { emptyModel } from '../../domain/processModel/empty.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { emptyDecisions } from '../../domain/assess/decisions.ts';
-import { Button, cx, ErrorNote, messageOf } from '../ui.tsx';
+import { Button, cx, ErrorNote, troubleOf } from '../ui.tsx';
 
 const TYPES: { type: DocType; label: string }[] = [{ type: 'pdd', label: 'PDD' }, { type: 'brd', label: 'BRD' }];
 const input = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20 disabled:bg-slate-50 disabled:text-slate-600';
@@ -64,7 +64,7 @@ export function DocumentSections({ store, workspace, settings, onSaved }: { stor
       const next = { ...settings, layouts: { ...settings.layouts, [type]: layout } };
       await store.saveDocumentSettings(workspace.id, next);
       onSaved(next); setNote('Saved. Documents in this workspace use this structure now.');
-    } catch (e) { setError(e instanceof LayoutError ? e.message : messageOf(e)); } finally { setBusy(false); }
+    } catch (e) { setError(e instanceof LayoutError ? e.message : troubleOf(e)); } finally { setBusy(false); }
   };
 
   const children = (top: string) => outline.filter(o => o.level === 2 && o.number.split('.')[0] === top);

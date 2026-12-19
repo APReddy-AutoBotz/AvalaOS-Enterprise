@@ -3,7 +3,10 @@
 // the item was confirmed, the item shows "Upstream changed" with the before and after, and a person
 // decides what to do.
 import type { ProposalType } from './derive.ts';
+// Types only: columns.ts reads COLUMNS from this file, so this file takes no value from it.
+import type { BoardColumn } from './columns.ts';
 
+/** The eight statuses every board has until its team sets its own columns (domain/workitems/columns.ts). */
 export type WorkStatus = 'todo' | 'in_progress' | 'in_review' | 'testing' | 'ready_for_release' | 'done' | 'blocked' | 'on_hold';
 export const COLUMNS: { id: WorkStatus; label: string }[] = [
   { id: 'todo', label: 'To do' }, { id: 'in_progress', label: 'In progress' }, { id: 'in_review', label: 'In review' },
@@ -20,7 +23,8 @@ export interface WorkItem {
   title: string;
   description: string;
   acceptance: string[];
-  status: WorkStatus;
+  /** A column's key on its board: one of the eight (`WorkStatus`), or one of the team's own columns. */
+  status: string;
   priority: 'high' | 'medium' | 'low' | null;
   ownerId: string | null;
   estimateHours: number | null;
@@ -39,13 +43,20 @@ export interface WorkItem {
   /** The sprint it is planned in (domain/workitems/sprints.ts); none is the backlog. */
   sprintId?: string | null;
 }
-export interface Project { id: string; name: string; description: string }
+export interface Project {
+  id: string; name: string; description: string;
+  /** The team's own columns; null or missing for the eight (`columnsOf` in columns.ts reads either). */
+  boardColumns?: BoardColumn[] | null;
+}
+
+/** Whether a status counts as finished: by the board's columns when given, else as the eight count it. */
+const doneIn = (cols: readonly BoardColumn[] | undefined, status: string) => (cols ? cols.find(c => c.key === status)?.kind === 'done' : status === 'done');
 
 export class BoardError extends Error {}
 export const BOARD_LIMITS = { title: 300, description: 8000, project: 200 } as const;
 
 /** What a person may change on a board item. Owner, estimate and dates may stay empty. */
-export interface WorkItemEdit { title?: string; description?: string; status?: WorkStatus; priority?: WorkItem['priority']; ownerId?: string | null; estimateHours?: number | null; startDate?: string | null; dueDate?: string | null; parentId?: string | null; labels?: string[]; sprintId?: string | null }
+export interface WorkItemEdit { title?: string; description?: string; status?: string; priority?: WorkItem['priority']; ownerId?: string | null; estimateHours?: number | null; startDate?: string | null; dueDate?: string | null; parentId?: string | null; labels?: string[]; sprintId?: string | null }
 
 // ---- Items a person adds by hand (the board on its own, without a process) ------------------------
 
@@ -105,8 +116,8 @@ export interface NewWorkItem {
   labels?: string[];
 }
 
-/** Checks an item a person adds and gives it its place: the end of To do. */
-export function validateNewItem(n: NewWorkItem, items: WorkItem[]): Required<NewWorkItem> & { status: WorkStatus; sortOrder: number } {
+/** Checks an item a person adds and gives it its place: the end of the board's first column (To do on the eight). */
+export function validateNewItem(n: NewWorkItem, items: WorkItem[], cols?: readonly BoardColumn[]): Required<NewWorkItem> & { status: string; sortOrder: number } {
   if (!MANUAL_TYPES.includes(n.type)) throw new BoardError('Choose what kind of item this is.');
   const title = (n.title ?? '').trim();
   if (!title) throw new BoardError('Give the item a title.');
@@ -123,7 +134,7 @@ export function validateNewItem(n: NewWorkItem, items: WorkItem[]): Required<New
   const last = Math.max(0, ...items.map(i => i.sortOrder ?? 0));
   return {
     type: n.type, title, description, parentId: n.parentId || null, ownerId: n.ownerId || null, priority: n.priority ?? null,
-    estimateHours: estimate, startDate: start, dueDate: due, labels: parseLabels(n.labels ?? []), status: 'todo', sortOrder: last + 1,
+    estimateHours: estimate, startDate: start, dueDate: due, labels: parseLabels(n.labels ?? []), status: cols?.find(c => !c.retired)?.key ?? 'todo', sortOrder: last + 1,
   };
 }
 
@@ -135,7 +146,8 @@ export function deleteEffect(item: WorkItem, items: WorkItem[]): string {
   return `${what} The ${under.length === 1 ? 'item' : `${under.length} items`} directly under it ${under.length === 1 ? 'stays' : 'stay'} on the board without a parent.`;
 }
 
-export function validateEdit(item: WorkItem, e: WorkItemEdit, items: WorkItem[] = []): WorkItemEdit {
+/** `cols`: the board's columns; an item may move only to one it shows (on the eight when not given). */
+export function validateEdit(item: WorkItem, e: WorkItemEdit, items: WorkItem[] = [], cols?: readonly BoardColumn[]): WorkItemEdit {
   const out: WorkItemEdit = { ...e };
   if (e.parentId !== undefined) {
     out.parentId = e.parentId || null;
@@ -153,7 +165,7 @@ export function validateEdit(item: WorkItem, e: WorkItemEdit, items: WorkItem[] 
     if (out.sprintId && item.type === 'epic') throw new BoardError('An epic is not put in a sprint; its work is.');
   }
   if (e.description !== undefined && e.description.length > BOARD_LIMITS.description) throw new BoardError('The description is too long.');
-  if (e.status !== undefined && !COLUMNS.some(c => c.id === e.status)) throw new BoardError('Unknown status.');
+  if (e.status !== undefined && !(cols ? cols.some(c => c.key === e.status && !c.retired) : COLUMNS.some(c => c.id === e.status))) throw new BoardError('Unknown status.');
   if (e.estimateHours !== undefined && e.estimateHours !== null && !(e.estimateHours >= 0 && e.estimateHours < 100000)) throw new BoardError('The estimate must be a number of hours.');
   const start = e.startDate !== undefined ? e.startDate : item.startDate, due = e.dueDate !== undefined ? e.dueDate : item.dueDate;
   if (start && due && due < start) throw new BoardError('The due date is before the start date.');
@@ -174,7 +186,8 @@ export function upstreamChanges(item: WorkItem, current: { code: string; stateme
   for (const code of item.requirements) {
     const before = item.snapshot[code] ?? null;
     const now = current.find(r => r.code === code);
-    const after = now && now.state !== 'retired' ? now.statement : null;
+    // A requirement retired, or whose source left the process (a step taken out: 'source_removed'), is gone.
+    const after = now && now.state === 'active' ? now.statement : null;
     if (before === null) continue; // no wording was recorded at confirm time: nothing to compare
     if (after !== before) out.push({ code, before, after });
   }
@@ -192,8 +205,8 @@ export function planningLine(i: Pick<WorkItem, 'ownerId' | 'estimateHours' | 'st
 
 /** A board lane: an epic and the work under it. Epics head lanes, as in Jira and Azure DevOps; they are not cards. */
 export interface Lane { epic: WorkItem | null; items: WorkItem[]; done: number }
-/** One lane per epic, in the order the epics come, then one lane for work that has no epic. */
-export function lanesOf(items: WorkItem[]): Lane[] {
+/** One lane per epic, in the order the epics come, then one lane for work that has no epic. `done` counts by the board's columns. */
+export function lanesOf(items: WorkItem[], cols?: readonly BoardColumn[]): Lane[] {
   const byId = new Map(items.map(i => [i.id, i]));
   const epicOf = (i: WorkItem): WorkItem | null => {
     let cur: WorkItem | undefined = i.parentId ? byId.get(i.parentId) : undefined;
@@ -206,7 +219,7 @@ export function lanesOf(items: WorkItem[]): Lane[] {
     if (i.type === 'epic') continue;
     const lane = lanes.get(epicOf(i)?.id ?? '') ?? loose;
     lane.items.push(i);
-    if (i.status === 'done') lane.done++;
+    if (doneIn(cols, i.status)) lane.done++;
   }
   return [...lanes.values(), ...(loose.items.length ? [loose] : [])];
 }

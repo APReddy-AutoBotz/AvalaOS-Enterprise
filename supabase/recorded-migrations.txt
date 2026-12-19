@@ -1,0 +1,76 @@
+# The migrations the live database has recorded, one per line: <version> <name>, in version order.
+#
+# Kept by hand, never read from the live database by any workflow. Whoever applies a migration on the live
+# database adds its line here, in the next pull request into next, with the version the database recorded (the
+# file carries the same version: "name a migration's file after its recorded version once it is applied").
+# A record with no file of its own says which file holds its change: "# folded into <file>".
+#
+# Read by the check "Release ready" (.github/workflows/release-ready.yml, domain/site/releaseReady.ts), which
+# names every migration file that is not here: a file not yet applied.
+#
+# Written on 12 December 2026 from the project's records (claude/migrations-waiting-12-dec.md: 50 records, the
+# newest 20261211120000 keep_from_ai_who; claude/overnight-first-chat-11-dec.md for the three folded records).
+# Not applied then: 20261212010000 save_work_item_proposals and 20261212040000 digest_by_workspace.
+20261111085400 baseline
+20261111085535 fk_covering_indexes
+20261111095601 ai_usage
+20261111114424 model_persistence
+20261111123416 extraction_runs
+20261111130529 extraction_review_stage
+20261111152932 process_sources
+20261111153112 process_sources_segment_count # folded into 20261111152932_process_sources.sql
+20261112095946 workspace_settings
+20261112153121 document_settings
+20261113023742 document_edits
+20261113045633 proposal_fields
+20261113045829 confirm_proposals
+20261113050001 confirm_proposals_snapshot # folded into 20261113045829_confirm_proposals.sql
+20261113051249 proposal_base_hash
+20261113093622 people_and_roles
+20261113093707 workspace_audit_clock # folded into 20261113093622_people_and_roles.sql
+20261113095652 process_people
+20261113114923 invite_only_signup
+20261113161821 invite_claim_on_confirmed_email
+20261113170007 owner_creates_organizations
+20261113183806 workspace_ai_settings
+20261113185336 workspace_ai_anthropic
+20261113190432 workspace_ai_openai_compatible
+20261113191136 workspace_ai_bedrock
+20261114012732 workspace_ai_mistral
+20261114013948 needs_email
+20261114020915 board_collaboration
+20261114023200 assigned_email
+20261114024701 organization_modules
+20261114045040 workspace_applications
+20261115125141 review_comments_and_test_edits
+20261116095354 process_source_looks
+20261116095413 digest_counts_and_comments
+20261117114228 walkthrough_requests
+20261118162613 workspace_walls
+20261120154544 extraction_facts_parts
+20261121044916 ai_call_admit
+20261121150000 approved_versions
+20261124100000 discovery_sessions
+20261126130411 model_approve_refusal
+20261126130434 revoke_truncate
+20261128025256 extraction_start_limit
+20261128083421 own_display_name
+20261210020152 invite_send_limit
+20261210060000 keep_from_ai
+20261211010000 app_private_execute
+20261211020000 workspace_key_leaves_vault
+20261211030000 process_sources_vsdx
+20261211120000 keep_from_ai_who
+20261212010000 save_work_item_proposals
+20261212040000 digest_by_workspace
+20261212120000 process_list_facts
+20261212130000 digest_resume
+20261212160000 delete_person_last_admin
+20261213010000 delete_workspace
+20261213012000 process_sources_pptx
+20261213020000 audit_complete
+20261213022000 process_sources_eml
+20261213030000 ai_use_report
+20261216004000 digest_status_as_lists
+20261217100000 invite_waits_for_confirmation
+20261217101000 invite_ends

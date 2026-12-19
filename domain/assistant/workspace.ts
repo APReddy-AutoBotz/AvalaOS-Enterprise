@@ -13,6 +13,7 @@ import { APPROACH_LABEL } from '../assess/scoring.ts';
 import type { Application } from '../workspace/applications.ts';
 import { applicationSummary, matchApplication } from '../workspace/applications.ts';
 import type { WorkItem } from '../workitems/board.ts';
+import type { BoardColumn } from '../workitems/columns.ts';
 import { askProcess, type Fact } from './ask.ts';
 import { boardFacts } from './board.ts';
 import { PLATFORM_FACTS, PLATFORM_LABEL } from './platform.ts';
@@ -42,7 +43,7 @@ export interface WorkspaceContext {
   portfolio: Portfolio | null;
   applications: Application[];
   people: { name: string; role: 'admin' | 'editor' | 'viewer' }[];
-  boards: { id: string; name: string; items: WorkItem[] }[];
+  boards: { id: string; name: string; items: WorkItem[]; columns?: BoardColumn[] | null }[];
   /** Today, as YYYY-MM-DD, for what is overdue. */
   today: string;
 }
@@ -153,7 +154,7 @@ export function workspaceFacts(question: string, ctx: WorkspaceContext, named?: 
 
   // ---- each board in short, with the board's own counts
   for (const b of ctx.boards) {
-    const f = boardFacts('', { project: { id: b.id, name: b.name }, items: b.items, sprints: [], members: [], processes: [], today: ctx.today });
+    const f = boardFacts('', { project: { id: b.id, name: b.name }, columns: b.columns, items: b.items, sprints: [], members: [], processes: [], today: ctx.today });
     for (const key of ['summary', 'blocked', 'on-hold', 'overdue', 'no-owner']) {
       const x = f.find(y => y.id === `b:${key}`)!;
       add(`b:${b.id}:${key}`, key === 'summary' ? x.text : `On the board "${b.name}": ${x.text.charAt(0).toLowerCase()}${x.text.slice(1)}`, { kind: 'board', projectId: b.id }, `Board: ${b.name}`);

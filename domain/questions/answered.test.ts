@@ -35,11 +35,12 @@ test('through buildAnswer, a gap with no stored question gets the record on the 
   assert.deepEqual(answeredRecord(added), { by: ME, at: AT, how: 'typed' });
 });
 
-test('left with someone: who and when, never how; reopened: the record goes', () => {
+test('left with someone: who, when and how it was left are kept (how since block 2 of 10 December 2026), shown as who and when; reopened: the record goes', () => {
   const id = openId(gold);
-  const left = stampAnswered(answeredHow(m => deferQuestion(m, { questionIds: [id], owner: 'Priya' }), 'typed'), { by: ME, at: AT })(gold).model;
-  assert.deepEqual(answeredRecord(q(left, id)), { by: ME, at: AT, how: null });
-  assert.equal(q(left, id).answeredHow, undefined);
+  const left = stampAnswered(answeredHow(m => deferQuestion(m, { questionIds: [id], owner: 'Priya' }), 'call'), { by: ME, at: AT })(gold).model;
+  assert.deepEqual(answeredRecord(q(left, id)), { by: ME, at: AT, how: null }, 'the pack\'s "Questions answered" still shows who and when only');
+  assert.equal(q(left, id).answeredHow, 'call', 'kept, so "Calls" can tie it to its call');
+  assert.ok(validateModel(left).valid);
   const back = stampAnswered(m => reopenQuestions(m, { questionIds: [id] }), { by: ME, at: AT })(left);
   assert.equal(q(back.model, id).status, 'open');
   assert.deepEqual([q(back.model, id).answeredBy, q(back.model, id).answeredAt], [undefined, undefined]);

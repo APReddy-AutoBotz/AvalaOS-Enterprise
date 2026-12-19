@@ -9,8 +9,8 @@ export interface SourceInfo {
   inferred?: boolean;
 }
 
-export type CandidateKind = 'role' | 'system' | 'interface' | 'rule' | 'exception' | 'metric' | 'unknown' | 'step' | 'decision';
-const PREFIX: Record<CandidateKind, string> = { role: 'R', system: 'Y', interface: 'I', rule: 'B', exception: 'X', metric: 'M', unknown: 'U', step: 'S', decision: 'D' };
+export type CandidateKind = 'role' | 'system' | 'interface' | 'rule' | 'exception' | 'metric' | 'unknown' | 'step' | 'decision' | 'owner' | 'objective';
+const PREFIX: Record<CandidateKind, string> = { role: 'R', system: 'Y', interface: 'I', rule: 'B', exception: 'X', metric: 'M', unknown: 'U', step: 'S', decision: 'D', owner: 'O', objective: 'G' };
 
 export interface Candidate<T = Record<string, any>> {
   id: string;
@@ -30,7 +30,8 @@ export interface CandidateSet {
 /** Pass-1 output for one source, after unverifiable quotes were dropped. */
 export interface SourcePassOutput {
   sourceId: string;
-  facts: { roles: any[]; systems: any[]; interfaces: any[]; rules: any[]; exceptions: any[]; metrics: any[]; unknowns: any[] };
+  /** `owners` and `objectives` are absent from a source read before 18 and 19 December 2026: such a source names none. */
+  facts: { roles: any[]; systems: any[]; interfaces: any[]; rules: any[]; exceptions: any[]; metrics: any[]; unknowns: any[]; owners?: any[]; objectives?: any[] };
   steps: { steps: any[]; decisions: any[] };
 }
 
@@ -55,6 +56,8 @@ export function buildCandidates(sources: SourceInfo[], outputs: SourcePassOutput
     out.facts.exceptions.forEach((x, i) => add('exception', src.sourceId, i, x));
     out.facts.metrics.forEach((x, i) => add('metric', src.sourceId, i, x));
     out.facts.unknowns.forEach((x, i) => add('unknown', src.sourceId, i, x));
+    (out.facts.owners ?? []).forEach((x, i) => add('owner', src.sourceId, i, x));
+    (out.facts.objectives ?? []).forEach((x, i) => add('objective', src.sourceId, i, x));
     out.steps.steps.forEach((x, i) => add('step', src.sourceId, i, x));
     out.steps.decisions.forEach((x, i) => add('decision', src.sourceId, i, x));
   }
@@ -113,6 +116,8 @@ export function factsListing(set: CandidateSet, kinds?: readonly CandidateKind[]
     shown('interface') && section(set, 'interface', 'INTERFACES', c => `${clip(c.data.system, 60)} · ${c.data.method}${c.data.name ? ` ${clip(c.data.name, 60)}` : ''} · ${list(c.data.operations)} · ${c.data.access}`),
     shown('metric') && section(set, 'metric', 'METRICS', c => `${c.data.kind}: ${clip(c.data.label, 100)} = ${formatMetric(c.data)}${c.data.period ? ` (${clip(c.data.period, 40)})` : ''}${c.data.appliesTo ? ` [applies to ${clip(c.data.appliesTo, 60)}]` : ''}`),
     shown('unknown') && section(set, 'unknown', 'UNKNOWNS', c => clip(c.data.question)),
+    // Only the objective's own answer sees these: the other answers are asked as before (19 December 2026).
+    kinds?.includes('objective') && section(set, 'objective', 'OBJECTIVES', c => clip(c.data.text, 300)),
     ['STEP NAMES (context only)', stepNames.map(n => `- ${clip(n, 80)}`).join('\n')].join('\n'),
   ].filter(Boolean).join('\n\n');
 }

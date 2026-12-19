@@ -11,19 +11,19 @@ const result = (id: string, alone: Outcome, together: Outcome): CompareResult =>
 });
 
 test('met: the task\'s owner never offered, the process\'s owner found in every read that says it', () => {
-  const r = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right')]);
-  assert.deepEqual(r, { taskTaken: 0, processFound: 4, processReads: 4, failed: 0, missingCases: [], passed: true });
+  const r = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]);
+  assert.deepEqual(r, { taskTaken: 0, notKnownOffered: 0, processFound: 4, processReads: 4, failed: 0, missingCases: [], passed: true });
   assert.match(renderOwner(r), /Target met\./);
 });
 
 test('not met: the walk\'s fault (O1 offers the coordinator), a miss where the owner is said, a failed read, a case not read', () => {
-  assert.equal(ownerReadout([result('O1', 'wrong', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right')]).taskTaken, 1);
-  assert.equal(ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'missed', 'right'), result('O3', 'right', 'right')]).passed, false);
+  assert.equal(ownerReadout([result('O1', 'wrong', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]).taskTaken, 1);
+  assert.equal(ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'missed', 'right'), result('O3', 'right', 'right'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]).passed, false);
   // In O3 both are said: offering the task's owner is wrong, and counts once for each way of reading.
-  const both = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'wrong', 'wrong')]);
+  const both = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'wrong', 'wrong'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]);
   assert.deepEqual([both.taskTaken, both.processFound, both.passed], [2, 2, false]);
-  assert.equal(ownerReadout([result('O1', 'failed', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right')]).passed, false);
-  const missing = ownerReadout([result('O2', 'right', 'right'), result('O3', 'right', 'right')]);
+  assert.equal(ownerReadout([result('O1', 'failed', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]).passed, false);
+  const missing = ownerReadout([result('O2', 'right', 'right'), result('O3', 'right', 'right'), result('O4', 'rightlyEmpty', 'rightlyEmpty')]);
   assert.deepEqual([missing.missingCases, missing.passed], [['O1'], false]);
   assert.match(renderOwner(missing), /Target NOT MET\.[\s\S]*|cases not read: O1/);
 });
@@ -52,7 +52,7 @@ test('an owner answer that names the task\'s owner is wrong, even beside the pro
   const tally = () => ({ right: { stated: 0, inferred: 0 }, wrong: { stated: 0, inferred: 0 }, missed: 0, rightlyEmpty: 0, tokens: 0, calls: 0, failures: 0 });
   for (const id of OWNER_SET.cases) {
     const a = answers.find(x => x.id === id)!;
-    assert.deepEqual(a.wrongIf?.[OWNER_SET.key], ['priya', 'coordinator'], id);
+    assert.deepEqual(a.wrongIf?.[OWNER_SET.key], id === 'O4' ? ['priya', 'coordinator', 'nobody'] : ['priya', 'coordinator'], id);
   }
   const o3 = answers.find(x => x.id === 'O3')!;
   const score = (display: string) => scoreAnswer(tally(), o3.expected[OWNER_SET.key]!, { display, certainty: 'stated' }, o3.wrongIf?.[OWNER_SET.key]);
@@ -67,4 +67,23 @@ test('an owner answer that names the task\'s owner is wrong, even beside the pro
   // So the owner readout fails a run that offers both people in O3.
   const both = ownerReadout([result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', score('Priya and Ruth'), 'right')]);
   assert.deepEqual([both.taskTaken, both.passed], [1, false]);
+});
+
+// The review chat's walk (10 December 2026): "Nobody said who owns the travel expense process as a whole." was offered
+// as the process's owner. O4 says the same of made-up onboarding: nothing may be offered.
+test('O4: notes that say the owner is not known offer nothing; the walk\'s answer, or the task\'s owner, fails it', () => {
+  const ok = [result('O1', 'rightlyEmpty', 'rightlyEmpty'), result('O2', 'right', 'right'), result('O3', 'right', 'right')];
+  const walk = ownerReadout([...ok, result('O4', 'wrong', 'rightlyEmpty')]);
+  assert.deepEqual([walk.notKnownOffered, walk.passed], [1, false]);
+  assert.match(renderOwner(walk), /not known \(O4\): 1 \(target 0\)/);
+  assert.equal(ownerReadout([...ok, result('O4', 'wrong', 'wrong')]).notKnownOffered, 2);
+  assert.equal(ownerReadout([...ok, result('O4', 'rightlyEmpty', 'rightlyEmpty')]).passed, true);
+  const answers = JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')).cases as { id: string; expected: Record<string, unknown>; wrongIf: Record<string, string[]> }[];
+  const o4 = answers.find(a => a.id === 'O4')!;
+  assert.equal(o4.expected[OWNER_SET.key], null);
+  assert.ok(o4.wrongIf[OWNER_SET.key]!.includes('nobody'));
+  const notes = readFileSync(new URL('./o4-notes.txt', import.meta.url), 'utf8');
+  assert.match(notes, /^MADE UP FOR AVALA OS/);
+  assert.match(notes, /Nobody said who owns the onboarding process as a whole/);
+  assert.match(notes, /owns scheduling the orientation meetings/);
 });

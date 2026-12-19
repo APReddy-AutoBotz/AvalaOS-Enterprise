@@ -23,11 +23,11 @@ test('the made-up onboarding process is a valid model with owner and objective u
   assert.deepEqual(hrModel(), m, 'built the same way every time');
 });
 
-test('12 sets of notes, 4 on the invoice sample and 8 on onboarding; every key, pick and interface is one the process has', async () => {
+test('13 sets of notes, 4 on the invoice sample and 9 on onboarding; every key, pick and interface is one the process has', async () => {
   const ms = await models();
-  assert.equal(cases.length, 12);
-  assert.deepEqual([cases.filter(c => c.domain === 'ap').length, cases.filter(c => c.domain === 'hr').length], [4, 8]);
-  assert.equal(new Set(cases.map(c => c.id)).size, 12);
+  assert.equal(cases.length, 13);
+  assert.deepEqual([cases.filter(c => c.domain === 'ap').length, cases.filter(c => c.domain === 'hr').length], [4, 9]);
+  assert.equal(new Set(cases.map(c => c.id)).size, 13);
   for (const c of cases) {
     const m = ms[c.domain], items = severalItems(m);
     for (const k of [...c.expect.map(e => e.key), ...(c.maybe ?? []), ...(c.never ?? [])]) assert.ok(items.some(i => i.key === k), `${c.id}: ${k} is an open question`);
@@ -79,6 +79,23 @@ test('the judge: every expected answer and nothing else passes; a task\'s owner 
   assert.equal(owner.pass, false);
   assert.equal(owner.wholeProcess.length, 1);
   assert.equal(owner.notStated.length, 0);
+});
+
+test('the owner not known (HV09): the three answers pass; the sentence that nobody said, offered as the owner, fails', async () => {
+  // The twentieth release's walk, 10 December 2026. Fails if HV09 loses its "never" or the judge counts the offer right.
+  const c = cases.find(x => x.id === 'HV09')!;
+  assert.match(c.notes, /Nobody said who owns the onboarding process as a whole/);
+  const right = await read(c, [
+    { key: 'gap:step_without_role:step:s-6:roleIds', value: 'HR coordinator', excerpt: 'The HR coordinator owns the orientation schedule and books the meetings.' },
+    { key: 'gap:step_without_role:step:s-3:roleIds', value: 'Hiring manager', excerpt: 'The hiring manager raises the laptop request.' },
+    { key: 'q-1', value: 'About 25 people start each month.', excerpt: 'About 25 people start each month.' },
+  ]);
+  assert.equal(judgeSeveral(c, right).pass, true);
+  for (const value of ['Nobody said who owns the onboarding process as a whole.', 'The HR coordinator']) {
+    const o = judgeSeveral(c, [...right, ...(await read(c, [{ key: 'gap:unknown_value:meta::owner', value, excerpt: 'Nobody said who owns the onboarding process as a whole.' }]))]);
+    assert.equal(o.pass, false, value);
+    assert.equal(o.wholeProcess.length, 1, value);
+  }
 });
 
 test('the judge: a value not stated, a wrong pick, a wrong status, a miss', async () => {

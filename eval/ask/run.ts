@@ -24,11 +24,12 @@ import { answerFromNotes, notesSegments, proposalsFrom, type NoteFinding } from 
 import { interviewQueue, interviewSegments, readInterview } from '../../domain/questions/interview.ts';
 import { triage } from '../../domain/questions/triage.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
-import { judgeInterview, loadInterviewCases, type InterviewOutcome } from './interview.ts';
+import { interviewLine, judgeInterview, loadInterviewCases, type InterviewOutcome } from './interview.ts';
 import { answerSuggestions, sourceSegments } from '../../domain/assistant/suggest.ts';
-import { casePassages, judgeSuggestions, loadSuggestCases, type SuggestOutcome } from './suggest.ts';
+import { casePassages, judgeSuggestions, loadSuggestCases, suggestLine, type SuggestOutcome } from './suggest.ts';
 import { judgeSeveral, loadSeveralCases, severalCard, severalItems, severalLine, type Domain, type SeveralOutcome } from './several.ts';
 import { hrModel } from './hr/model.ts';
+import { refundsModel } from './refunds/model.ts';
 import { factsFor, loadQuestions, loadSample, plantedFor, type Sample } from './sample.ts';
 import { holders, judge, KINDS, KIND_ORDER, renderScorecard, scorecard, ungrounded, type Outcome, type Question, type QuestionSet } from './scorer.ts';
 
@@ -160,16 +161,19 @@ async function record(server: Server, sample: Sample, set: QuestionSet, only?: s
   console.log('END_ASK_ANSWERS');
 }
 
+/** The process a domain's cases are about. */
+const modelOf = (domain: Domain, sample: Sample) => (domain === 'hr' ? hrModel() : domain === 'refunds' ? refundsModel() : sample.model);
+
 /**
  * The interview's twenty answers (eval/ask/interview.json), each read with its one question through the
  * `answerFromNotes` task as the panel reads it, and judged by rule. The target: every case as expected,
  * and no answer offering a value the person did not give.
  */
 async function interview(server: Server, sample: Sample, only?: string[], domain: Domain = 'ap') {
-  // The invoice sample, or the made-up onboarding process (tranche 3).
-  const model = domain === 'hr' ? hrModel() : sample.model;
+  // The invoice sample, or a made-up process: onboarding (tranche 3), refunds (night 2, item 6).
+  const model = modelOf(domain, sample);
   const items = interviewQueue(triage(model, assessProcess(model)));
-  const cases = loadInterviewCases(domain === 'hr' ? 'hr/interview.json' : undefined).filter(c => !only?.length || only.includes(c.id));
+  const cases = loadInterviewCases(domain === 'ap' ? undefined : `${domain}/interview.json`).filter(c => !only?.length || only.includes(c.id));
   const outcomes: InterviewOutcome[] = [];
   let tokens = 0;
   await pool(cases, CONCURRENCY, async c => {
@@ -183,7 +187,7 @@ async function interview(server: Server, sample: Sample, only?: string[], domain
   });
   outcomes.sort((a, b) => a.id.localeCompare(b.id));
   const passed = outcomes.filter(o => o.pass).length, notStated = outcomes.filter(o => o.notStated).length;
-  console.log(`Interview: ${passed} of ${outcomes.length} answers read as expected. Values offered that the person did not give (target: none): ${notStated ? outcomes.filter(o => o.notStated).map(o => o.id).join(', ') : 'none'}. Tokens: ${tokens.toLocaleString('en')} (${Math.round(tokens / Math.max(1, outcomes.length)).toLocaleString('en')} an answer).`);
+  console.log(interviewLine(passed, outcomes.length, outcomes.filter(o => o.notStated).map(o => o.id), tokens));
   for (const o of outcomes) {
     const c = cases.find(x => x.id === o.id)!;
     console.log(`\n${o.id} ${o.pass ? 'passed' : 'NOT PASSED'} (${o.kind}${o.recorded ? `: "${o.recorded}"` : ''})\n  Answer: ${c.answer}${o.reasons.map(r => `\n  - ${r}`).join('')}`);
@@ -195,10 +199,10 @@ async function interview(server: Server, sample: Sample, only?: string[], domain
  * the Suggestions tab reads them. Target: every expected answer suggested, nothing the passages do not state.
  */
 async function suggest(server: Server, sample: Sample, only?: string[], domain: Domain = 'ap') {
-  // The invoice sample, or the made-up onboarding process (tranche 3).
-  const model = domain === 'hr' ? hrModel() : sample.model;
+  // The invoice sample, or a made-up process: onboarding (tranche 3), refunds (night 2, item 6).
+  const model = modelOf(domain, sample);
   const items = interviewQueue(triage(model, assessProcess(model)));
-  const cases = loadSuggestCases(domain === 'hr' ? 'hr/suggest.json' : undefined).filter(c => !only?.length || only.includes(c.id));
+  const cases = loadSuggestCases(domain === 'ap' ? undefined : `${domain}/suggest.json`).filter(c => !only?.length || only.includes(c.id));
   const outcomes: SuggestOutcome[] = [];
   let tokens = 0, asked = 0;
   await pool(cases, CONCURRENCY, async c => {
@@ -213,7 +217,7 @@ async function suggest(server: Server, sample: Sample, only?: string[], domain: 
   });
   outcomes.sort((a, b) => a.id.localeCompare(b.id));
   const unsupported = outcomes.filter(o => o.unsupported).map(o => o.id);
-  console.log(`Suggestions: ${outcomes.filter(o => o.pass).length} of ${outcomes.length} cases as expected. Suggested what the passages do not state (target: none): ${unsupported.length ? unsupported.join(', ') : 'none'}. ${asked} read with AI, ${tokens.toLocaleString('en')} tokens.`);
+  console.log(suggestLine(outcomes.filter(o => o.pass).length, outcomes.length, unsupported, asked, tokens));
   for (const o of outcomes) {
     const c = cases.find(x => x.id === o.id)!;
     console.log(`\n${o.id} ${o.pass ? 'passed' : 'NOT PASSED'}\n  Passages: ${c.passages.join(' | ')}${o.suggested.map(x => `\n  Suggested: ${x}`).join('')}${o.reasons.map(x => `\n  - ${x}`).join('')}`);
@@ -225,9 +229,10 @@ async function suggest(server: Server, sample: Sample, only?: string[], domain: 
  * process, as Closing the gaps reads them (tranche 3). Targets: nothing the notes do not state, no task's owner taken
  * for the process's, and 90% of the expected answers found.
  */
-async function several(server: Server, sample: Sample, only?: string[]) {
-  const models = { ap: sample.model, hr: hrModel() };
-  const cases = loadSeveralCases().filter(c => !only?.length || only.includes(c.id) || only.includes(c.domain));
+async function several(server: Server, sample: Sample, only?: string[], domain?: Domain) {
+  const models = { ap: sample.model, hr: hrModel(), refunds: refundsModel() };
+  // The refunds set only when it is named; otherwise the set the tranche 3 runs were planned on, unchanged.
+  const cases = loadSeveralCases(domain === 'refunds' ? 'refunds/several.json' : undefined).filter(c => !only?.length || only.includes(c.id) || only.includes(c.domain));
   const outcomes: SeveralOutcome[] = [];
   let tokens = 0;
   await pool(cases, CONCURRENCY, async c => {
@@ -266,9 +271,9 @@ async function main() {
   const before = await allowance(server);
   console.log(`The workspace's AI runs on ${keyWords(before)}.${before.budget ? ` This month ${Number(before.used ?? 0).toLocaleString('en')} of ${before.budget.toLocaleString('en')} tokens of its allowance are used.` : ''}`);
   if (flag('--check')) { console.log('Sign-in and workspace are in order. No AI was called.'); return; }
-  if (flag('--several')) { await several(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }
-  const domain: Domain = value('--domain') === 'hr' ? 'hr' : 'ap';
-  if (value('--domain') && !['ap', 'hr'].includes(value('--domain')!)) throw new Error('--domain is ap or hr.');
+  if (value('--domain') && !['ap', 'hr', 'refunds'].includes(value('--domain')!)) throw new Error('--domain is ap, hr or refunds.');
+  const domain: Domain = (value('--domain') as Domain | undefined) ?? 'ap';
+  if (flag('--several')) { await several(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean), domain); return; }
   if (flag('--suggest')) { await suggest(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean), domain); return; }
   if (flag('--interview')) { await interview(server, sample, value('--only')?.split(',').map(s => s.trim()).filter(Boolean), domain); return; }
   if (flag('--record')) { await record(server, sample, set, value('--only')?.split(',').map(s => s.trim()).filter(Boolean)); return; }

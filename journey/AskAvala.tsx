@@ -11,19 +11,25 @@ import { askable, askScope, pickOf } from '../domain/assistant/scope.ts';
 import { navFor, stagesFor } from '../domain/workspace/modules.ts';
 import { stagesForProcess } from '../domain/plan/purpose.ts';
 import type { Nav } from './JourneyApp.tsx';
-import { AskPanel } from './process/AskPanel.tsx';
 import { boardSubject, processSubject, workspaceSubject } from './process/askSubjects.ts';
-import { InterviewPanel } from './process/InterviewPanel.tsx';
-import { SuggestionsPanel } from './process/SuggestionsPanel.tsx';
 import type { Suggestion } from '../domain/assistant/suggest.ts';
 import { useProcessChanged } from './processChanged.ts';
 import { openGaps } from './process/openGaps.ts';
 import { questionPlan, useSharedLook, useSourceLook } from './process/sourceLook.ts';
 import { SidePanel } from './process/widgets.tsx';
-import { DiscoveryDemo, DiscoveryPanel } from './process/DiscoveryPanel.tsx';
 import { useDiscoveryAsked, useOpenDiscovery } from './process/openDiscovery.ts';
 import { discoveryTab, WORDS as DISCOVERY_WORDS } from '../domain/discovery/flow.ts';
 import { AskAvalaButton, AskMark, ErrorNote, messageOf, Spinner } from './ui.tsx';
+import { lazyPart } from './lazyPart.ts';
+
+// The panel's four tabs are files of their own, fetched when the panel first shows one or once the first page has
+// drawn (`warmAsk`, called by warmPages in JourneyApp.tsx; domain/site/pageWeight.ts).
+const AskPanel = lazyPart(() => import('./process/AskPanel.tsx'), 'AskPanel');
+const InterviewPanel = lazyPart(() => import('./process/InterviewPanel.tsx'), 'InterviewPanel');
+const SuggestionsPanel = lazyPart(() => import('./process/SuggestionsPanel.tsx'), 'SuggestionsPanel');
+const DiscoveryPanel = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryPanel');
+const DiscoveryDemo = lazyPart(() => import('./process/DiscoveryPanel.tsx'), 'DiscoveryDemo');
+export const warmAsk = () => { for (const p of [AskPanel, InterviewPanel, SuggestionsPanel, DiscoveryPanel, DiscoveryDemo]) void p.preload(); };
 
 interface LoadedProcess { process: ProcessRow; model: ProcessModel | null; sources: SourceRow[]; working: { id: string; seq: number } | null }
 
@@ -94,7 +100,7 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
   const whole = scope.kind === 'workspace';
   const subject = React.useMemo(() => {
     if (whole) return { workspaceId: workspace.id, subject: workspaceSubject(store, { workspace: { id: workspace.id, name: workspace.name }, processesInUse: stages.length > 0, boardsInUse: boards }) };
-    if (project) return { workspaceId: workspace.id, subject: boardSubject(store, { workspaceId: workspace.id, project: { id: project.id, name: project.name } }) };
+    if (project) return { workspaceId: workspace.id, subject: boardSubject(store, { workspaceId: workspace.id, project: { id: project.id, name: project.name, boardColumns: project.boardColumns ?? null } }) };
     if (processId && loaded && loaded !== 'missing' && askable(loaded.model)) {
       const workspaceId = loaded.process.workspaceId;
       return { workspaceId, subject: processSubject(store, { processId, workspaceId, model: loaded.model!, sources: loaded.sources }) };
@@ -146,9 +152,9 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     nav.go({ page: 'process', processId: id, stage: stage === 'gaps' ? 'process' : stage });
   };
   const discoveryBody = here && (
-    disc === 'demo' ? <DiscoveryDemo />
+    disc === 'demo' ? <React.Suspense fallback={<Spinner />}><DiscoveryDemo /></React.Suspense>
     : disc === 'viewer' ? <p className="text-sm leading-6 text-slate-600" data-testid="discovery-viewer">{DISCOVERY_WORDS.viewer}</p>
-    : <React.Fragment key={here.process.id}><DiscoveryPanel store={store} workspace={workspace} process={here.process} model={here.model} sources={here.sources} onOpenStage={openStage} /></React.Fragment>
+    : <React.Suspense fallback={<Spinner />}><React.Fragment key={here.process.id}><DiscoveryPanel store={store} workspace={workspace} process={here.process} model={here.model} sources={here.sources} onOpenStage={openStage} /></React.Fragment></React.Suspense>
   );
 
   // The interview's tab, with how many questions need people now (the first list, and answers found to confirm), on a process that has steps.
@@ -161,10 +167,35 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
     const { plan } = questionPlan(proc.process.id, proc.model!, undefined, look, dismissed);
     return plan.now.length + plan.found.length;
   }, [proc, look, dismissed]);
+  // The tab an arrow key reached takes the focus once the panel is drawn with that tab open: each view draws a panel of
+  // its own, so the tabs are drawn anew. Only the drawing of that view takes it: an effect still waiting from the drawing
+  // before the key (React runs it just before the next drawing) would take it on the old tabs, which the next drawing
+  // removes, and the focus was lost (CI, 13 December 2026: "Questions" open but not focused).
+  const tabFocus = React.useRef<{ at: number; view: string } | null>(null);
+  React.useEffect(() => {
+    const want = tabFocus.current;
+    if (!want || want.view !== view) return;
+    tabFocus.current = null;
+    document.querySelector('[data-testid="ask-panel"] [role="tablist"][aria-label="Ask Avala"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[want.at]?.focus();
+  });
+  const views: readonly ('ask' | 'interview' | 'suggestions' | 'discovery')[] = disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] : ['ask', 'interview', 'suggestions'];
+  // The arrow keys, Home and End move along the tabs and open the one reached, as a screen reader says tabs work; Tab
+  // still reaches each of them (second pass of 12 December 2026, the second chat's screens by keyboard).
+  const onTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = views.indexOf(view);
+    const to = e.key === 'ArrowRight' ? (at + 1) % views.length : e.key === 'ArrowLeft' ? (at - 1 + views.length) % views.length : e.key === 'Home' ? 0 : e.key === 'End' ? views.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setStart(null);
+    setView(views[to]!);
+    // The same view again draws nothing anew: its tab is focused here, and nothing waits for a drawing.
+    tabFocus.current = views[to] === view ? null : { at: to, view: views[to]! };
+    (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to])?.focus();
+  };
   const tabs = proc && (
-    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200">
+    <div role="tablist" aria-label="Ask Avala" className="mb-4 flex gap-1 border-b border-slate-200" onKeyDown={onTabKey}>
       {/* A viewer gets no Discovery tab (plan, decision 3); on a process with no steps the panel says who can start it. */}
-      {(disc === 'tab' || disc === 'demo' ? ['ask', 'interview', 'suggestions', 'discovery'] as const : ['ask', 'interview', 'suggestions'] as const).map(v => (
+      {views.map(v => (
         <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => { setStart(null); setView(v); }}
           className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === v ? 'border-[#E69F00] text-[#002C4B]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
           {v === 'ask' ? 'Ask' : v === 'interview' ? `Questions${openCount ? ` (${openCount})` : ''}` : v === 'suggestions' ? 'Suggestions' : 'Discovery'}
@@ -188,14 +219,14 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
       <SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>
         <div data-testid="ask-panel">
           {about}{tabs}
-          <React.Fragment key={`${proc.process.id}:${start?.itemKey ?? ''}`}>
+          <React.Suspense fallback={<Spinner />}><React.Fragment key={`${proc.process.id}:${start?.itemKey ?? ''}`}>
             <InterviewPanel store={store} process={proc.process} workspace={workspace} model={proc.model!} working={proc.working} start={start} onAnswerSeveral={gapsStage ? () => {
               // Closing the gaps on "Several at once": on the Assessment stage, or on Documents for a process without one (package 16).
               onClose();
               nav.go({ page: 'process', processId: proc.process.id, stage: gapsStage });
               openGaps(proc.process.id, gapsStage, 'several');
             } : undefined} />
-          </React.Fragment>
+          </React.Fragment></React.Suspense>
         </div>
       </SidePanel>
     );
@@ -211,18 +242,18 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
       <SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>
         <div data-testid="ask-panel">
           {about}{tabs}
-          <React.Fragment key={proc.process.id}>
+          <React.Suspense fallback={<Spinner />}><React.Fragment key={proc.process.id}>
             <SuggestionsPanel store={store} process={proc.process} workspace={workspace} model={proc.model!} onReview={review} />
-          </React.Fragment>
+          </React.Fragment></React.Suspense>
         </div>
       </SidePanel>
     );
   }
   if (subject) {
     return (
-      <React.Fragment key={pickOf(scope)}>
+      <React.Suspense fallback={<SidePanel title="Ask Avala" onClose={onClose} wide brand={<AskMark />}>{about}{tabs}<Spinner /></SidePanel>}><React.Fragment key={pickOf(scope)}>
         <AskPanel store={store} workspaceId={subject.workspaceId} subject={subject.subject} about={<>{about}{tabs}</>} stages={scope.kind === 'process' ? procStages : stages} onOpen={onOpen} onClose={onClose} />
-      </React.Fragment>
+      </React.Fragment></React.Suspense>
     );
   }
   const lists = Boolean(processes && projects);

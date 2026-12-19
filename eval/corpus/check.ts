@@ -74,10 +74,29 @@ function printCorrected(list: { system: string; interface: string; before: strin
   for (const c of rows) console.log(`  ${c.system}: ${c.interface}, ${c.before} -> ${c.after} (${c.sourceId}: "${c.passage}")`);
 }
 
+/** Questions assembly stored once because an earlier one is the same question (domain/extract/assemble.ts, repeatOf). */
+function printRepeated(list: { question: string; keptAs: string }[] | null | undefined, stored: unknown[] | null | undefined) {
+  const rows = Array.isArray(list) ? list : [];
+  console.log(`Questions stored: ${Array.isArray(stored) ? stored.length : '—'}; left out as the same question: ${rows.length}`);
+  for (const q of rows) console.log(`  "${q.question}" (the same as "${q.keptAs}")`);
+}
+
+/** Conflicts assembly joined into an earlier one as the same disagreement (domain/extract/assemble.ts, joinSameDisagreements). */
+function printJoined(list: { summary: string; keptAs: string }[] | null | undefined, stored: unknown[] | null | undefined) {
+  const rows = Array.isArray(list) ? list : [];
+  console.log(`Conflicts stored: ${Array.isArray(stored) ? stored.length : '—'}; joined as the same disagreement: ${Array.isArray(list) ? rows.length : '—'}`);
+}
+
+/** Conflicts left out as different ways in of one application, and questions left out as a listed conflict (conflictWords.ts). */
+function printConflictWords(waysIn: string[] | null | undefined, asked: { question: string; conflict: string }[] | null | undefined) {
+  console.log(`Conflicts left out as different ways in: ${Array.isArray(waysIn) ? waysIn.length : '—'}; questions left out as a listed conflict: ${Array.isArray(asked) ? asked.length : '—'}`);
+  for (const q of Array.isArray(asked) ? asked : []) console.log(`  - ${q.question} (conflict: ${q.conflict})`);
+}
+
 const until = Date.now() + 12 * 60_000;
 for (;;) {
   await new Promise(r => setTimeout(r, 15_000));
-  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,input_tokens,output_tokens,updated_at`, { headers });
+  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,repeated:result->report->repeated,stored:result->model->openQuestions,joined:result->report->joined,waysIn:result->report->waysIn,askedAsConflict:result->report->askedAsConflict,storedConflicts:result->model->conflicts,input_tokens,output_tokens,updated_at`, { headers });
   const [row] = r.ok ? await r.json() : [{}];
   if (row?.status === 'done' && flags.has('--record-cutoff')) {
     console.log(`Recorded. Tokens: ${row.input_tokens} in, ${row.output_tokens} out. Read as: ${row.recorded?.read}.`);
@@ -91,6 +110,9 @@ for (;;) {
     await printFactsParts();
     await printTracked();
     printCorrected(row.corrected);
+    printRepeated(row.repeated, row.stored);
+    printJoined(row.joined, row.storedConflicts);
+    printConflictWords(row.waysIn, row.askedAsConflict);
     console.log(JSON.stringify(row.score, null, 2));
     break;
   }

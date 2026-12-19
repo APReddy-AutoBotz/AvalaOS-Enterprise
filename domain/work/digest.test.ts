@@ -225,3 +225,14 @@ test('the links for questions carry the marker that opens Closing the gaps; the 
   assert.ok(!/(work-items|\/process)\?gaps/.test(d.email!.html));
   assert.deepEqual(d.keys, ['p1:analyst:documents', 'p1:architect:work-items', 'p2:analyst:documents', 'p4:approver:process'], 'the keys are as before');
 });
+
+test('the weekday email, like My work, gives a draft with no steps to its analyst to start, not to its approver', async () => {
+  const { emptyModel } = await import('../processModel/empty.ts');
+  const app: Person = { userId: ME, access: 'viewer', canApprove: true, job: 'approver' };
+  const row = { ...proc('p5', { status: 'draft', approverId: ME, analystId: ME, openQuestions: 0 }), model: emptyModel('Made-up scans try'), look: null, dismissed: [] };
+  const facts = digestFacts(row);
+  assert.equal(facts.noSteps, true);
+  assert.deepEqual(namedNeeds(app, [facts]).map(n => n.text), ['Add sources and start the process model']);
+  // A model that cannot be read leaves the email as it was.
+  assert.equal(digestFacts({ ...row, model: null }).noSteps, undefined);
+});

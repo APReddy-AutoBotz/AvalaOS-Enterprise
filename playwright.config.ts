@@ -13,12 +13,26 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // In CI the tests run in parts (.github/workflows/ci.yml, domain/site/e2eParts.ts): each part keeps a blob, merged
+  // into one HTML report afterwards, and a JSON report of its own, from which the last job proves each test ran once.
+  reporter: process.env.CI
+    ? process.env.PLAYWRIGHT_PART
+      ? [['list'], ['blob'], ['json', { outputFile: `test-results/parts/part-${process.env.PLAYWRIGHT_PART}.json` }]]
+      : [['list'], ['html', { open: 'never' }]]
+    : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Chromium is the browser CI runs on every change (.github/workflows/ci.yml names it). Firefox and WebKit (Safari's
+  // engine) run in their own workflow (.github/workflows/other-browsers.yml), not required, so what fails in them is
+  // known before it is fixed (the 50-item check's item 48, 19 December 2026). Locally, name the browser:
+  // `npx playwright test --project=chromium`.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     command: 'npm run build:e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port 4173 --strictPort',
     env: { VITE_JOURNEY_STORE: 'memory', CSP_REPORTS_FILE },

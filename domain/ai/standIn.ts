@@ -9,6 +9,8 @@ export type StandInReplies = Record<string, unknown[]>;
 
 /** Segments from this source are what a person said or wrote; any other source is a source's passages. */
 export const PERSON_SOURCE = 'answers';
+/** Ask Avala's tasks (domain/assistant): they send the record's facts and the sources' passages. */
+const ASK_TASKS = new Set(['askProcess', 'askWorkspace', 'askBoard']);
 /** The source id a call's notes carry while the call runs (domain/meeting/panel.ts, CALL_SOURCE). */
 const CALL_NOTES = 'call-notes';
 
@@ -19,6 +21,9 @@ const CALL_NOTES = 'call-notes';
  */
 export function standInRefusal(replies: StandInReplies, task: string, segments: Segment[]): string | null {
   if (!Object.hasOwn(replies, task) || !replies[task]!.length) return `The stand-in has no reply for ${task}.`;
+  // Ask Avala answers from the record and its passages by design, and its passages carry their source since #383
+  // (askSegments): a test's reply for an Ask task is meant for exactly that.
+  if (ASK_TASKS.has(task)) return null;
   // Discovery's noticing (package B, 5b) reads a person's own words kept as sources (`own-N`, `ans-N`), and the
   // automatic look never asks that task; for it alone those keys count as what a person said.
   // A call's notes (package C) are what the analyst typed during the call: what a person said, for both tasks.
@@ -35,10 +40,19 @@ export const TRANSCRIBE = 'transcribe';
  * The words a recording is heard as, or why the stand-in does not answer (a string starting "The stand-in").
  * Only when the test gave words under `transcribe`; the recording itself is never read.
  */
-export function standInTranscript(replies: StandInReplies, used: Record<string, number>): { text: string } | { refused: string } {
+export function standInTranscript(replies: StandInReplies, used: Record<string, number>): { text: string } | { refused: string } | { error: StandInFailure } {
   if (!Object.hasOwn(replies, TRANSCRIBE) || !replies[TRANSCRIBE]!.length) return { refused: 'The stand-in has no words for a recording.' };
   const reply = standInReply(replies, used, TRANSCRIBE);
+  const error = standInFailure(reply);
+  if (error) return { error };
   return typeof reply === 'string' ? { text: reply } : { refused: 'The stand-in has no words for a recording.' };
+}
+
+/** The server refusing with its own code, as a test gives it: `{ standInError: { status, code, message } }`. */
+export interface StandInFailure { status: number; code: string; message: string }
+export function standInFailure(reply: unknown): StandInFailure | null {
+  const f = (reply as { standInError?: StandInFailure } | null)?.standInError;
+  return f && typeof f.status === 'number' && typeof f.code === 'string' && typeof f.message === 'string' ? f : null;
 }
 
 /** The reply list that stands in for a reading of the sources (journey-extract): the model it gives, in order. */

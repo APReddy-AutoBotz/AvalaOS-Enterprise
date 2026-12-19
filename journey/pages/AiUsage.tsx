@@ -4,11 +4,15 @@ import React from 'react';
 import type { AiUsage, JourneyStore, Member, Workspace } from '../store/types.ts';
 import { summarizeUsage, tokenWords, VOICE_COUNT_NOTE, type UsageSummary } from '../../domain/ai/usage.ts';
 import { platformTroubleLine } from '../../domain/ai/refused.ts';
-import { ErrorNote, messageOf, Spinner } from '../ui.tsx';
+import { platformRecoveredLine } from '../../domain/ai/watch.ts';
+import { ErrorNote, troubleOf, Spinner } from '../ui.tsx';
+import { whenWithZone } from '../../domain/site/when.ts';
 
+// The product's own form ("1 January", "11 December 2026 at 13:54 (UTC+5:30)"), never the browser's (review chat, 11 December 2026).
 const dateWords = (iso: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) =>
-  new Date(iso).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
+  new Date(iso).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 const requests = (n: number) => `${n} ${n === 1 ? 'request' : 'requests'}`;
+const whenWords = (iso: string) => whenWithZone(iso);
 
 export function AiUsagePanel({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const [data, setData] = React.useState<{ usage: AiUsage; members: Member[] } | null>(null);
@@ -18,7 +22,7 @@ export function AiUsagePanel({ store, workspace }: { store: JourneyStore; worksp
     let live = true;
     Promise.all([store.getAiUsage(workspace.id), store.listMembers(workspace.id).catch(() => [] as Member[])])
       .then(([usage, members]) => { if (live) setData({ usage, members }); })
-      .catch(e => { if (live) setError(messageOf(e)); });
+      .catch(e => { if (live) setError(troubleOf(e)); });
     return () => { live = false; };
   }, [store, workspace.id]);
 
@@ -38,11 +42,15 @@ function UsageBody({ summary: s, usage, members, workspace }: { summary: UsageSu
 
   return (
     <div className="mt-2 space-y-5 text-sm leading-6 text-slate-700">
-      {usage.keyTrouble ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900" data-testid="ai-usage-key-trouble">
-          {platformTroubleLine(usage.keyTrouble.kind, new Date(usage.keyTrouble.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}
+      {usage.keyTrouble ? (usage.keyTrouble.workedAgainAt ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700" data-testid="ai-usage-key-trouble-mended">
+          {platformRecoveredLine(usage.keyTrouble.kind, whenWords(usage.keyTrouble.at), whenWords(usage.keyTrouble.workedAgainAt))}
         </p>
-      ) : null}
+      ) : (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900" data-testid="ai-usage-key-trouble">
+          {platformTroubleLine(usage.keyTrouble.kind, whenWords(usage.keyTrouble.at))}
+        </p>
+      )) : null}
       {s.allowance ? <AllowanceMeter a={s.allowance} resets={resets} isAdmin={workspace.role === 'admin'} /> : (
         <p data-testid="ai-usage-allowance">
           {onOwnKey ? `${workspace.name} runs on its own AI key, so Avala OS's monthly allowance does not apply.`

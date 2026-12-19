@@ -1,6 +1,7 @@
 import { createMemoryStore } from './memoryStore.ts';
 import { standInFromPage } from './standIns.ts';
 import { createSupabaseStore } from './supabaseStore.ts';
+import { withTroubleForTests } from './troubleForTests.ts';
 import type { JourneyStore } from './types.ts';
 
 /**
@@ -12,7 +13,7 @@ export function createJourneyStore(): JourneyStore | null {
   const env = import.meta.env;
   // The browser tests' stand-in for AI tasks, only in a test build (journey/store/standIns.ts): the
   // released build replaces __AVALA_STAND_INS__ with false, so the stand-in is left out of it.
-  if (__AVALA_STAND_INS__ && env.VITE_JOURNEY_STORE === 'memory') return createMemoryStore({ standIn: standInFromPage() });
+  if (__AVALA_STAND_INS__ && env.VITE_JOURNEY_STORE === 'memory') return withTroubleForTests(createMemoryStore({ standIn: standInFromPage() }));
   if (env.VITE_JOURNEY_STORE === 'memory') return createMemoryStore();
   const url = env.VITE_SUPABASE_URL;
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY;

@@ -14,7 +14,7 @@ export type LookPart = 'organisation' | 'font' | 'accent' | 'logo' | 'template';
 export interface VersionChanges { sections: SectionVersionChange[]; documents: DocumentVersionChange[]; look: LookPart[] }
 
 const LOOK_PARTS: LookPart[] = ['organisation', 'font', 'accent', 'logo', 'template'];
-export const LOOK_WORDS: Record<LookPart, string> = { organisation: 'the organisation name', font: 'the font', accent: 'the accent colour', logo: 'the logo', template: 'the Word template' };
+export const LOOK_WORDS: Record<LookPart, string> = { organisation: 'the organization name', font: 'the font', accent: 'the accent colour', logo: 'the logo', template: 'the Word template' };
 
 /** The parts of the look that differ. */
 export function lookChanges(before: KeptLook | null, after: KeptLook): LookPart[] {
@@ -157,7 +157,7 @@ export const keepFirstQuestion = (revision: number, date: string, approver: stri
 /** Proposed to the owner (pull request 4): the window's title when a version exists before it, and its opening line. */
 export const keepTitle = (number: number) => `Keep version ${number} as it reads now`;
 export const keepIntro = (number: number, revision: number, date: string, approver: string) =>
-  `Approved revision ${revision} becomes approved version ${number} as its documents read now, recorded as approved on ${date} by ${approver} and kept today by you, after approval. Approved version ${number - 1} stays as it was.`;
+  `Approved revision ${revision} becomes approved version ${number} as its documents read now, recorded as approved on ${date} by ${approver} and kept today by you, after approval.${number > 1 ? ` Approved version ${number - 1} stays as it was.` : ''}`;
 /**
  * The day evidence packs are first kept with a version (package 14, pull request 5): set by the release's own
  * commit, checked by "Release dates set" (domain/site/releaseDates.ts). Until then the line shows "[release date]".

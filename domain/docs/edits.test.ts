@@ -8,7 +8,7 @@ import { updateFact } from '../processModel/patch.ts';
 import { buildPdd } from './pdd.ts';
 import { toMarkdown } from './markdown.ts';
 import { applyLayout } from './layout.ts';
-import { applyEdits, EditError, newEdit, richMarkdown, richParas, sanitizeHtml, savesNothing } from './edits.ts';
+import { applyEdits, EditError, htmlToShow, newEdit, richMarkdown, richParas, sanitizeHtml, savesNothing, TOO_LONG_TO_SHOW } from './edits.ts';
 
 const gold: ProcessModel = JSON.parse(readFileSync(new URL('../../eval/corpus/ap-invoice/expected.model.json', import.meta.url), 'utf8'));
 const pdd = (m: ProcessModel) => buildPdd({ model: m, assessment: assessProcess(m), decisions: emptyDecisions(), sources: [], revision: { label: 'r', state: 'working', date: 'd' } });
@@ -18,6 +18,30 @@ test('sanitising keeps only the editor\'s tags and drops attributes, scripts and
   assert.equal(sanitizeHtml('<p onclick="x()">Hi <strong class="a">there</strong><script>alert(1)</script><!-- c --><img src=x onerror=y></p>'), '<p>Hi <strong>there</strong></p>');
   assert.equal(sanitizeHtml('<a href="javascript:x">link</a>'), 'link');
   assert.throws(() => sanitizeHtml('x'.repeat(100_001)), EditError);
+});
+
+test('text read back from the database is cleaned again before it is shown', () => {
+  // What someone could save by writing to the database directly, not through the editor.
+  const planted = [
+    '<p>Hi<img src=x onerror=alert(1)></p>',
+    '<p onmouseover="alert(1)">Hi</p>',
+    '<svg/onload=alert(1)>',
+    '<scr<script>x</script>ipt>alert(1)</script>',
+    '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+    '<p>Hi</p><img src=x onerror=alert(1)',
+    '<details open ontoggle=alert(1)>',
+    '<a href="javascript:alert(1)">x</a>',
+  ];
+  for (const html of planted) {
+    const shown = htmlToShow(html);
+    assert.doesNotMatch(shown, /<(?!\/?(?:p|ul|ol|li|strong|em|b|i|br|h3|h4)>)/, `${html} → ${shown}`);
+    assert.doesNotMatch(shown, /<[a-z0-9]+\s[^>]*>/i, `no tag keeps an attribute: ${html} → ${shown}`);
+  }
+  assert.equal(htmlToShow('<p>Hi</p><img src=x onerror=alert(1)'), '<p>Hi</p>&lt;img src=x onerror=alert(1)');
+  // What the editor itself saves shows exactly as before.
+  const edited = '<p>We <strong>always</strong> post <em>same day</em> &amp; 2 &lt; 3.</p><ul><li><p>First</p></li></ul><h3>Next</h3><p>a<br>b</p>';
+  assert.equal(htmlToShow(edited), edited);
+  assert.equal(htmlToShow('x'.repeat(100_001)), TOO_LONG_TO_SHOW);
 });
 
 test('edited HTML reads back as paragraphs, list items and runs for Word and Markdown', () => {

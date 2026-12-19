@@ -1,6 +1,6 @@
 // journey-ai: the only route from the app to an AI provider.
 //
-// POST { action: 'health', workspaceId }                    -> checks sign-in, membership, key and model
+// POST { action: 'health', workspaceId }                    -> checks sign-in, that the caller is an admin, key and model
 // POST { action: 'run', workspaceId, task, segments[] }     -> runs a registered task with strict output
 // POST { action: 'run', workspaceId, task, image }          -> the same, for tasks that read an image (a data URL)
 // POST { action: 'transcribe', workspaceId, audio }         -> the text of a recorded answer (a data URL)
@@ -18,6 +18,7 @@
 // Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import {
   validateRequest, buildOpenAIRequest, buildImageRequest, verifyExcerpts, missingListsMessage,
   isRetryableStatus, monthlyBudgetExceeded, type ParsedResponse,
@@ -26,11 +27,14 @@ import { holdBackSegments, restoreHeld } from '../../../domain/ai/holdBack.ts';
 import {
   KEY_TEST_LIMITED, keyTestLimited, RATE_LIMIT_UNAVAILABLE, admitArgs, rateLimitApplies, rateLimitedMessage, readAdmit, refusalOf, type AdmitAnswer,
 } from '../../../domain/ai/usage.ts';
+import { KEY_TEST_ADMINS_ONLY, KEY_TEST_REFUSED, mayTestKey } from '../../../domain/ai/keyTest.ts';
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
 import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
+import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
+import { recoveredStillShown, watchPlatformKey } from '../../../domain/ai/watch.ts';
 import { transcriptionLogLine, transcriptionUsage } from '../../../domain/ai/usage.ts';
 import {
   decideConnection, isConnection, hostToCheck, parseProviderReply, providerRequest, takesReasoningEffort, taskNeed, testRequestBody, transcriptionTarget,
@@ -97,6 +101,16 @@ async function isMember(authHeader: string, workspaceId: string): Promise<boolea
   return Array.isArray(rows) && rows.length === 1;
 }
 
+/** The caller's role in the workspace, as the row rules let the caller read it; null when it cannot be read. */
+async function memberRole(authHeader: string, workspaceId: string, userId: string): Promise<string | null> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/workspace_members?workspace_id=eq.${workspaceId}&user_id=eq.${userId}&select=role`, {
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: authHeader },
+  });
+  if (!res.ok) return null;
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length === 1 && typeof rows[0]?.role === 'string' ? rows[0].role : null;
+}
+
 async function tokensUsedThisMonth(workspaceId: string): Promise<number> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/ai_tokens_used_this_month`, {
     method: 'POST', headers: serviceHeaders(), body: JSON.stringify({ target_workspace: workspaceId }),
@@ -120,7 +134,7 @@ async function logUsage(row: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage`, {
     method: 'POST', headers: { ...serviceHeaders(), Prefer: 'return=minimal' }, body: JSON.stringify(row),
   });
-  if (!res.ok) console.error('ai_usage insert failed', res.status, await res.text());
+  if (!res.ok) { console.error('ai_usage insert failed', res.status); await res.body?.cancel(); }
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -201,20 +215,27 @@ async function alertOwner(trouble: KeyTrouble, status: number, provider: string)
     });
     if (!sent.ok) console.error('the owner\'s email failed', sent.status);
   } catch (e) {
-    console.error('the owner could not be emailed', (e as Error).message);
+    console.error('the owner could not be emailed', logReason(e));
   }
 }
 
-/** The platform owner's line in Settings → AI: the last refusal of the platform key, while no call has worked since. */
-async function platformKeyTrouble(): Promise<{ at: string; kind: KeyTrouble } | null> {
+/**
+ * The platform owner's line in Settings → AI: the last refusal of the platform key while no call has worked since,
+ * and, for seven days after a call on it worked again, when it last failed and since when it works (domain/ai/watch.ts).
+ */
+async function platformKeyTrouble(): Promise<{ at: string; kind: KeyTrouble; workedAgainAt?: string } | null> {
   const [bad, good] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=${TROUBLE_CODES}&order=created_at.desc&limit=1&select=created_at,error_code`, { headers: serviceHeaders() }),
     fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&status=eq.ok&order=created_at.desc&limit=1&select=created_at`, { headers: serviceHeaders() }),
   ]);
   if (!bad.ok || !good.ok) return null;
   const b = (await bad.json())?.[0], g = (await good.json())?.[0];
-  if (!b || !troubleStillOpen(b.created_at, g?.created_at ?? null)) return null;
-  return { at: b.created_at, kind: b.error_code === KEY_CODE.no_credit ? 'no_credit' : 'refused' };
+  if (!b) return null;
+  const kind: KeyTrouble = b.error_code === KEY_CODE.no_credit ? 'no_credit' : 'refused';
+  if (troubleStillOpen(b.created_at, g?.created_at ?? null)) return { at: b.created_at, kind };
+  const first = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&status=eq.ok&created_at=gt.${encodeURIComponent(b.created_at)}&order=created_at.asc&limit=1&select=created_at`, { headers: serviceHeaders() });
+  const w = first.ok ? (await first.json())?.[0] : null;
+  return w && recoveredStillShown(w.created_at, new Date()) ? { at: b.created_at, kind, workedAgainAt: w.created_at } : null;
 }
 
 async function post(url: string, headers: Record<string, string>, body: BodyInit): Promise<Response> {
@@ -265,7 +286,8 @@ function withError(json: any, status: number, ok = false) {
 const STATUS_FOR: Record<string, string> = { PROVIDER_ERROR: 'provider_error', INVALID_OUTPUT: 'invalid_output', TRUNCATED: 'truncated', REFUSED: 'refused' };
 
 // Cross-site headers on every answer, for the allowed websites only (domain/site/origins.ts).
-Deno.serve(withCors(async (req: Request) => {
+// An unexpected error reaches the error monitor: its kind and place only (domain/site/serverErrors.ts).
+Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), send: monitorSend(fetch), log: l => console.error(l) })(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok');
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
@@ -286,6 +308,10 @@ Deno.serve(withCors(async (req: Request) => {
     const user = await currentUser(authHeader);
     if (!user) return fail(401, 'UNAUTHENTICATED', 'Sign in again.');
     if (!(await isMember(authHeader, request.workspaceId))) return fail(403, 'FORBIDDEN', 'You are not a member of this workspace.');
+    // "Test this key" is for admins only (S5): refused before the key is read or any provider is called.
+    if (request.action === 'health' && !mayTestKey(await memberRole(authHeader, request.workspaceId, user.id))) {
+      return fail(403, 'ADMIN_ONLY', KEY_TEST_ADMINS_ONLY);
+    }
     userId = user.id;
   }
 
@@ -299,7 +325,7 @@ Deno.serve(withCors(async (req: Request) => {
     conn = decided;
   } catch (e) {
     // The detail goes to the log only; the caller gets a plain message (item 7).
-    console.error('AI settings lookup failed', (e as Error).message);
+    console.error('AI settings lookup failed', logReason(e));
     return fail(500, 'AI_SETTINGS_UNAVAILABLE', 'The workspace\'s AI settings could not be read just now. Try again in a minute.');
   }
   const model = conn.model;
@@ -340,7 +366,7 @@ Deno.serve(withCors(async (req: Request) => {
       if (monthlyBudgetExceeded(await tokensUsedThisMonth(request.workspaceId), budget)) return fail(429, 'BUDGET_EXCEEDED', 'This workspace has used its AI allowance for the month.');
     } catch (e) {
       // The detail goes to the log only; the caller gets a plain message (item 7).
-      console.error('allowance lookup failed', (e as Error).message);
+      console.error('allowance lookup failed', logReason(e));
       return fail(500, 'BUDGET_UNAVAILABLE', 'The AI allowance could not be checked just now. Try again in a minute.');
     }
     return null;
@@ -358,7 +384,7 @@ Deno.serve(withCors(async (req: Request) => {
       return res;
     } catch (e) {
       // The detail goes to the log only; the caller gets a plain message (item 7).
-      console.error('AI limit check failed', (e as Error).message);
+      console.error('AI limit check failed', logReason(e));
       return fail(500, 'RATE_LIMIT_UNAVAILABLE', RATE_LIMIT_UNAVAILABLE);
     }
   };
@@ -371,7 +397,7 @@ Deno.serve(withCors(async (req: Request) => {
     if (conn.source === 'workspace') {
       let tests: number;
       try { tests = await keyTestsInLastHour(request.workspaceId); } catch (e) {
-        console.error('key test count failed', (e as Error).message);
+        console.error('key test count failed', logReason(e));
         return fail(500, 'BUDGET_UNAVAILABLE', 'The key could not be tested just now. Try again in a minute.');
       }
       if (keyTestLimited(tests)) return fail(429, 'TEST_LIMIT', KEY_TEST_LIMITED);
@@ -394,7 +420,7 @@ Deno.serve(withCors(async (req: Request) => {
     const ok = status >= 200 && status < 300;
     await usage({ workspace_id: request.workspaceId, user_id: userId, task: 'health', model, status: ok ? 'ok' : 'provider_error', input_tokens: tokens.input, output_tokens: tokens.output, attempts: 1, error_code: ok ? null : `HTTP_${status}`, duration_ms: Date.now() - started });
     if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_tested_at: new Date().toISOString(), last_test_ok: ok });
-    if (status === 401 || status === 403) return fail(502, 'PROVIDER_AUTH', 'The AI provider rejected the key.');
+    if (status === 401 || status === 403) return fail(502, 'PROVIDER_AUTH', KEY_TEST_REFUSED);
     if (status === 404) return fail(502, 'MODEL_UNAVAILABLE', `The provider has no model or deployment named ${model} for this key.`);
     if (status === 429) return fail(502, 'PROVIDER_LIMIT', 'The key works, but the provider says its rate limit or quota is used up.');
     if (!ok) return fail(502, 'PROVIDER_ERROR', status ? `The provider returned ${status}.` : 'The provider could not be reached.');
@@ -406,13 +432,29 @@ Deno.serve(withCors(async (req: Request) => {
   // A refused key or an account out of credit: the owner is emailed (platform key, before this call's row is
   // logged), the workspace's key is marked as needing a look, and the person gets plain words (owner, 6 December 2026).
   const beforeKeyTroubleLogged = async (trouble: KeyTrouble | null, status: number) => {
-    if (trouble && conn.source === 'platform') await alertOwner(trouble, status, conn.provider);
+    if (!trouble || conn.source !== 'platform') return;
+    await alertOwner(trouble, status, conn.provider);
+    // The error monitor hears it too, at most once per kind per clock hour (domain/ai/watch.ts); nothing until SENTRY_DSN is set.
+    await watchPlatformKey({ kind: trouble, fn: 'journey-ai', provider: conn.provider, status }, {
+      dsn: env('SENTRY_DSN'), environment: env('SENTRY_ENVIRONMENT'), log: l => console.error(l),
+      earlier: async (kind, since) => {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_usage?key_source=eq.platform&error_code=eq.${KEY_CODE[kind]}&created_at=gte.${since.toISOString()}&select=created_at&limit=1`, { headers: serviceHeaders() });
+        if (!res.ok) throw new Error(`ai_usage ${res.status}`);
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows.map((r: { created_at: string }) => r.created_at) : [];
+      },
+      send: async req => { const r = await fetch(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'error' }); await r.body?.cancel(); return r.status; },
+    });
   };
   const keyTroubleReply = async (trouble: KeyTrouble) => {
     if (conn.source === 'workspace') await noteWorkspaceAi(request.workspaceId, { last_test_ok: false });
     const admin = conn.source === 'workspace' ? await isWorkspaceAdmin(request.workspaceId, userId) : false;
     return fail(502, KEY_CODE[trouble], keyTroubleWords(trouble, conn.source === 'workspace' ? 'workspace' : 'platform', admin));
   };
+
+  // Readiness 2.3 (night 2, item 9; awaits the owner's decision; domain/ai/keepFromAi.ts): never for the trusted server.
+  const kept = serverCaller ? null : await keptRefusal(() => fetch(`${SUPABASE_URL}/rest/v1/${keepSettingPath(request.workspaceId)}`, { headers: serviceHeaders() }), { action: request.action, segments: request.segments ?? [] } as never);
+  if (kept) return fail(kept.status, kept.code, kept.message);
 
   if (request.action === 'transcribe') {
     const off = unsupported(conn, 'transcription');
@@ -519,7 +561,7 @@ Deno.serve(withCors(async (req: Request) => {
 
   if (!parsed.ok) {
     // The provider's own text goes to the log only, never to a screen (owner, 6 December 2026).
-    if (trouble || parsed.code === 'PROVIDER_ERROR') console.error('provider answer', task.id, status, trouble ? KEY_CODE[trouble] : parsed.code, String(parsed.message).slice(0, 300));
+    if (trouble || parsed.code === 'PROVIDER_ERROR') console.error('provider answer', task.id, status, trouble ? KEY_CODE[trouble] : parsed.code);
     if (trouble) return keyTroubleReply(trouble);
     if (parsed.code === 'PROVIDER_ERROR') return fail(502, 'PROVIDER_ERROR', PROVIDER_ERROR_PLAIN);
     return fail(502, parsed.code, parsed.message);
@@ -527,4 +569,4 @@ Deno.serve(withCors(async (req: Request) => {
   await used();
   if (task.input === 'image' || !verified) return reply(200, { ok: true, data: parsed.data, dropped: [], usage: parsed.usage, model, held: held.held.counts });
   return reply(200, { ok: true, data: verified.data, dropped: verified.dropped, usage: parsed.usage, model, held: held.held.counts });
-}, env('ALLOWED_ORIGIN')));
+}), env('ALLOWED_ORIGIN')));
