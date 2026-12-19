@@ -6,11 +6,13 @@ import { summarizeUsage, tokenWords, VOICE_COUNT_NOTE, type UsageSummary } from 
 import { platformTroubleLine } from '../../domain/ai/refused.ts';
 import { platformRecoveredLine } from '../../domain/ai/watch.ts';
 import { ErrorNote, troubleOf, Spinner } from '../ui.tsx';
+import { whenWithZone } from '../../domain/site/when.ts';
 
+// The product's own form ("1 January", "11 December 2026 at 13:54 (UTC+5:30)"), never the browser's (review chat, 11 December 2026).
 const dateWords = (iso: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) =>
-  new Date(iso).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
+  new Date(iso).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 const requests = (n: number) => `${n} ${n === 1 ? 'request' : 'requests'}`;
-const whenWords = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const whenWords = (iso: string) => whenWithZone(iso);
 
 export function AiUsagePanel({ store, workspace }: { store: JourneyStore; workspace: Workspace }) {
   const [data, setData] = React.useState<{ usage: AiUsage; members: Member[] } | null>(null);

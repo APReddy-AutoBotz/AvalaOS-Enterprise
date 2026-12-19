@@ -19,7 +19,17 @@ export interface StandIn {
   keyTrouble(): { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string | null } | null;
   /** This month's allowance as the server would give it, when a test set window.__avalaAllowance (round 2, 11 December 2026). */
   allowance?(): { source: 'workspace' | 'platform'; budget: number | null; used: number | null } | null;
+  /** "Test this key" as the server would answer it, when a test set window.__avalaKeyTest: whether the key works. */
+  keyTest?(): { ok: boolean } | null;
+  /**
+   * Supabase's authenticator-app factors, when a test set window.__avalaTwoStep (overnight plan of 11 December 2026,
+   * block 1): the one code the made-up app shows now, and a code that has run out. The in-browser store keeps the
+   * factors; nothing here is a real key.
+   */
+  twoStep?(): { code: string; expiredCode: string | null; qrCode: string; secret: string } | null;
 }
+/** The page's global for the two-step stand-in, apart from the others' line so pull requests that change it merge. */
+interface PageGlobals { __avalaTwoStep?: { code?: string; expiredCode?: string } }
 
 
 /**
@@ -43,7 +53,7 @@ function byWords(data: unknown, segments: Segment[]): unknown {
   return out;
 }
 
-interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null } }
+interface PageGlobals { __avalaStandIns?: StandInReplies; __avalaStandInLog?: StandInCall[]; /** Each call's task and the sources its segments are labelled with (#383). */ __avalaStandInSent?: { task: string; sentFrom: string[]; text?: string }[]; __avalaKeyTrouble?: { at: string; kind: 'refused' | 'no_credit'; workedAgainAt?: string }; __avalaAllowance?: { source?: string; budget?: number | null; used?: number | null }; __avalaKeyTest?: { ok?: boolean } }
 
 /** The stand-in when the test gave replies before the page loaded; otherwise undefined, and the store has no AI as before. */
 export function standInFromPage(): StandIn | undefined {
@@ -51,6 +61,7 @@ export function standInFromPage(): StandIn | undefined {
   const replies = page.__avalaStandIns;
   if (!replies || typeof replies !== 'object') return undefined;
   const log: StandInCall[] = (page.__avalaStandInLog = []);
+  const sent: { task: string; sentFrom: string[]; text?: string }[] = (page.__avalaStandInSent = []);
   const used: Record<string, number> = {};
   return {
     allowance() {
@@ -58,6 +69,17 @@ export function standInFromPage(): StandIn | undefined {
       if (!a || typeof a !== 'object') return null;
       const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
       return { source: a.source === 'workspace' ? 'workspace' : 'platform', budget: n(a.budget), used: n(a.used) };
+    },
+    twoStep() {
+      const t = page.__avalaTwoStep;
+      // A made-up picture and key: there is no real app to scan with here.
+      return t && typeof t.code === 'string'
+        ? { code: t.code, expiredCode: typeof t.expiredCode === 'string' ? t.expiredCode : null, qrCode: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'MADE-UP KEY FOR BROWSER TESTS' }
+        : null;
+    },
+    keyTest() {
+      const t = page.__avalaKeyTest;
+      return t && typeof t === 'object' ? { ok: t.ok === true } : null;
     },
     keyTrouble() {
       const t = page.__avalaKeyTrouble;
@@ -68,6 +90,11 @@ export function standInFromPage(): StandIn | undefined {
     run(task, segments) {
       const why = standInRefusal(replies, task, segments);
       const said = task === 'discoveryQuestions' ? { said: segments.filter(x => x.id.startsWith('n:')).map(x => x.text) } : {};
+      // What the server's rule on a person's own words reads of this call (#383): the sources its segments are labelled with.
+      // For Ask Avala's tasks, also every word the call carried, so a test can read that nothing of another workspace
+      // went with it (the organization's journey, 12 December 2026).
+      const text = /^ask(Process|Workspace|Board)$/.test(task) ? { text: segments.map(x => x.text).join('\n') } : {};
+      sent.push({ task, sentFrom: [...new Set(segments.map(x => x.sourceId).filter((x): x is string => typeof x === 'string' && x.length > 0))], ...text });
       log.push(why ? { task, answered: false, why, ...said } : { task, answered: true, ...said });
       if (why) throw new StoreError(501, why);
       const data = byWords(standInReply(replies, used, task), segments);

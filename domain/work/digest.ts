@@ -50,7 +50,10 @@ export function digestFacts(row: DigestProcessRow): ProcessFacts {
   try { questions = firstListCounts(model, look && typeof look.sources === 'string' ? look : null, Array.isArray(dismissed) ? dismissed : []); } catch { questions = undefined; }
   let purpose: ProcessFacts['purpose'];
   try { purpose = model && typeof model === 'object' ? purposeOf(model) : undefined; } catch { purpose = undefined; }
-  const out = questions ? { ...facts, questions } : facts;
+  // A working draft with no steps yet is a process still to be started, as on My work (domain/work/home.ts).
+  const steps = model && typeof model === 'object' ? (model as { steps?: unknown }).steps : undefined;
+  const base = questions ? { ...facts, questions } : facts;
+  const out = Array.isArray(steps) ? { ...base, noSteps: steps.length === 0 } : base;
   return purpose && purpose !== 'assess' ? { ...out, purpose } : out;
 }
 

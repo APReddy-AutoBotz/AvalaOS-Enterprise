@@ -9,6 +9,7 @@ import type { ProcessAssessment } from '../../domain/assess/process.ts';
 import type { TaskDefinition } from '../../domain/ai/gateway.ts';
 import { askFacts, askProcess, type AskContext, type Fact } from '../../domain/assistant/ask.ts';
 import { askBoard, boardFacts, type BoardContext } from '../../domain/assistant/board.ts';
+import type { BoardColumn } from '../../domain/workitems/columns.ts';
 import { askWorkspace, namedProcess, workspaceFacts, type WorkspaceContext, type WorkspaceProcess } from '../../domain/assistant/workspace.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { buildPortfolio, processCard } from '../../domain/assess/portfolio.ts';
@@ -44,12 +45,15 @@ export const STARTERS = {
 export const STARTERS_AS_IS = ['Who does each step, and with which application?', 'Which exceptions are there, and who handles them?', 'What is still unknown about this process?'] as const;
 
 export function processSubject(store: JourneyStore, p: { processId: string; workspaceId: string; model: ProcessModel; sources: SourceRow[] }): AskSubject {
-  const assessed = whatFollows(p.model).assessed;
+  const follows = whatFollows(p.model);
+  const assessed = follows.assessed;
+  // How it will be built is already decided: not "documented as it is" (walk of the twenty-third release, 18 December 2026).
+  const notAssessed = follows.purpose === 'decided' ? 'How it will be built is already decided, so it is not assessed' : 'It is documented as it is, not assessed';
   return {
     kind: 'process', noun: 'this process', task: askProcess,
     intro: assessed
       ? 'Ask about this process. Answers come only from its record (its steps, assessment, requirements, board items and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask explains: it changes nothing, and nothing asked on this tab is saved.'
-      : 'Ask about this process. It is documented as it is, not assessed: answers come only from its record (its steps, roles, applications, rules, exceptions and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask explains: it changes nothing, and nothing asked on this tab is saved.',
+      : `Ask about this process. ${notAssessed}: answers come only from its record (its steps, roles, applications, rules, exceptions and sources) and from how Avala OS itself works. Each sentence links to where it came from. Ask explains: it changes nothing, and nothing asked on this tab is saved.`,
     placeholder: assessed ? 'Ask about the steps, the assessment, requirements or sources…' : 'Ask about the steps, roles, applications, exceptions or sources…',
     suggested: assessed ? [...STARTERS.process] : [...STARTERS_AS_IS],
     load: () => loadAskRecord(store, p),
@@ -59,7 +63,7 @@ export function processSubject(store: JourneyStore, p: { processId: string; work
 }
 
 /** The board as its page reads it: items, sprints, the people by name, and the processes by name. */
-export function boardSubject(store: JourneyStore, b: { workspaceId: string; project: { id: string; name: string } }): AskSubject {
+export function boardSubject(store: JourneyStore, b: { workspaceId: string; project: { id: string; name: string; boardColumns?: BoardColumn[] | null } }): AskSubject {
   return {
     kind: 'board', noun: 'this board', task: askBoard,
     intro: 'Ask about this Delivery board. Answers come only from its items, owners, statuses, dates and sprints, with the counts worked out exactly, from what the process behind its work is for (its brief, objective and owner), and from how Avala OS itself works. For the process\'s steps, assessment or documents, choose the process under Asking about. Each sentence links to where it came from. Ask Avala explains; it changes nothing, and nothing here is saved.',
@@ -81,7 +85,7 @@ export function boardSubject(store: JourneyStore, b: { workspaceId: string; proj
         const brief = model.meta.brief ?? {};
         return { id, name: String(name), summary: known(brief.summary), objective: known(model.meta.objective), owner: known(model.meta.owner), doneToday: known(brief.doneToday), kind: known(brief.kind) };
       }))).filter((x): x is NonNullable<typeof x> => x !== null);
-      return { project: b.project, items, sprints, members: members.map(m => ({ userId: m.userId, name: m.name })), processes: processes.map(p => ({ id: p.id, name: p.name })), today: new Date().toISOString().slice(0, 10), about };
+      return { project: { id: b.project.id, name: b.project.name }, columns: b.project.boardColumns ?? null, items, sprints, members: members.map(m => ({ userId: m.userId, name: m.name })), processes: processes.map(p => ({ id: p.id, name: p.name })), today: new Date().toISOString().slice(0, 10), about };
     },
     facts: (q, r) => boardFacts(q, r as BoardContext),
     assessment: () => null,
@@ -132,7 +136,7 @@ export function workspaceSubject(store: JourneyStore, w: { workspace: { id: stri
         return { proc, item: assessment ? { id: p.id, name: p.name, assessment, rate: decisions?.rate ?? null, costs: decisions?.costs ?? null } : null };
       }));
       const items = loaded.map(l => l.item).filter((i): i is NonNullable<typeof i> => i !== null);
-      const boards = await Promise.all(projects.map(async b => ({ id: b.id, name: b.name, items: await store.listWorkItems(b.id).catch(() => []) })));
+      const boards = await Promise.all(projects.map(async b => ({ id: b.id, name: b.name, columns: b.boardColumns ?? null, items: await store.listWorkItems(b.id).catch(() => []) })));
       const ctx: WorkspaceContext = {
         workspace: { name: w.workspace.name }, processesInUse: w.processesInUse, processes: loaded.map(l => l.proc),
         portfolio: items.length ? buildPortfolio(items) : null, applications,

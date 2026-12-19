@@ -8,6 +8,12 @@
 #   supabase/scratch/run.sh            build, then run every test
 #   supabase/scratch/run.sh name ...   build, then run only these tests (file names without .sql)
 #   SHAPE_OUT=shape.txt supabase/scratch/run.sh   also write the built database's shape (shape.sql) there
+#   BUILD_ONLY=1 supabase/scratch/run.sh           build only: the database avala_scratch is left in place, with
+#                                                  its shape written to SHAPE_OUT if given (the restore rehearsal)
+#   MIGRATIONS_DIR=dir ONLY_VERSIONS=list.txt …    build from that folder's migrations, only the versions the list
+#                                                  names (one per line, first word), each of which must have a file
+#                                                  (supabase/scratch/live-reference.sh: the migrations a backup's
+#                                                  database had recorded)
 #
 # Exit 0 when the build passes and every test that can run passes; 1 when a test fails; 2 when the build fails.
 set -uo pipefail
@@ -56,9 +62,25 @@ fi
 # As on Supabase: postgres may create schemas and extensions in the database, but does not own it.
 psql_q -d "$base" -c "grant create on database $base to postgres" >/dev/null || exit 2
 
+migrations_dir="${MIGRATIONS_DIR:-$root/supabase/migrations}"
+only=""
+if [ -n "${ONLY_VERSIONS:-}" ]; then
+  only="$(awk 'NF {print $1}' "$ONLY_VERSIONS" | sort -u)"
+  missing=""
+  for v in $only; do
+    ls "$migrations_dir"/"${v}"_*.sql >/dev/null 2>&1 || missing="$missing $v"
+  done
+  if [ -n "$missing" ]; then
+    echo "::error::No migration file for the recorded version(s):$missing" >&2
+    echo "The list names migrations this repository does not hold:$missing" >> "$summary"
+    exit 2
+  fi
+fi
+
 applied=0
-for file in "$root"/supabase/migrations/*.sql; do
+for file in "$migrations_dir"/*.sql; do
   name="$(basename "$file")"
+  if [ -n "$only" ] && ! grep -qx "${name%%_*}" <<< "$only"; then continue; fi
   if ! out=$(psql_q -U postgres -d "$base" --single-transaction -f "$file" 2>&1); then
     echo "FAILED to apply $name:" >&2
     echo "$out" | grep -E 'ERROR|LINE|DETAIL|HINT' | head -8 >&2
@@ -76,6 +98,15 @@ for file in "$root"/supabase/migrations/*.sql; do
   applied=$((applied + 1))
 done
 echo "   $applied migrations applied"
+
+if [ "${BUILD_ONLY:-}" = "1" ]; then
+  if [ -n "${SHAPE_OUT:-}" ]; then
+    psql -X -At -v ON_ERROR_STOP=1 -d "$base" -f "$here/shape.sql" > "$SHAPE_OUT" || { echo "Could not read the shape." >&2; exit 2; }
+    echo "== The shape: $(wc -l < "$SHAPE_OUT") lines in $SHAPE_OUT"
+  fi
+  echo "== Built only: $base is left in place"
+  exit 0
+fi
 
 # The built database becomes a template, so each test starts from the same state and nothing one test leaves
 # behind can reach another.

@@ -152,12 +152,12 @@ test('what is sent names neither the DSN\'s key in the body nor anything of a pe
 
 test('Settings → AI, once the key works again: when it last failed, why, and since when it works', () => {
   assert.equal(
-    platformRecoveredLine('no_credit', '9 Dec 2026, 15:42', '10 Dec 2026, 04:05'),
-    'The platform AI key last failed at 9 Dec 2026, 15:42: refused for credit or quota. Calls on it have worked again since 10 Dec 2026, 04:05.',
+    platformRecoveredLine('no_credit', '9 December 2026 at 15:42 (UTC)', '10 December 2026 at 04:05 (UTC)'),
+    'The platform AI key last failed on 9 December 2026 at 15:42 (UTC): refused for credit or quota. Calls on it have worked again since 10 December 2026 at 04:05 (UTC).',
   );
   assert.equal(
     platformRecoveredLine('refused', 'a', 'b'),
-    'The platform AI key last failed at a: refused. Calls on it have worked again since b.',
+    'The platform AI key last failed on a: refused. Calls on it have worked again since b.',
   );
 });
 

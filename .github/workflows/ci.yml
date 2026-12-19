@@ -57,13 +57,24 @@ jobs:
       - name: The test stand-in is not in the released build
         run: node scripts/check-no-stand-ins.mjs dist
 
-  e2e:
-    name: Browser tests (process journey)
+      # The fingerprinted files under assets/ are cached for a year; the page is not (domain/site/caching.ts).
+      - name: The built site's caching
+        run: node scripts/check-built-headers.ts dist
+
+  # The browser tests run in four parts at once (16 December 2026): everything together took 27.6 minutes in one
+  # job, past its limit of 20; in parts the whole of it ends in about 12. The last job, under the check's old name,
+  # proves the parts ran the same tests as one run, each once, and writes one result to read (domain/site/e2eParts.ts).
+  e2e-part:
+    name: Browser tests, part ${{ matrix.part }} of 4
     # A draft pull request runs nothing until it is marked ready for review, which runs everything once
     # (claude/github-actions-rules-10-dec.md, 10 December 2026: push a block when it is finished, not as you go).
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -76,16 +87,7 @@ jobs:
       # 2026, to save Actions minutes). Pushes to main always run everything.
       - name: Decide whether the browser tests are needed
         id: scope
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-            if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^docs/|\.md$'; then
-              echo "Only notes and plans changed; the browser tests are not needed."
-              echo "needed=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          echo "needed=true" >> "$GITHUB_OUTPUT"
+        run: bash scripts/e2e-needed.sh "${{ github.event_name }}" "${{ github.base_ref }}"
 
       - name: Setup Node
         if: steps.scope.outputs.needed == 'true'
@@ -102,9 +104,11 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         run: npx playwright install chromium
 
-      - name: Browser tests
+      - name: Browser tests, this part
         if: steps.scope.outputs.needed == 'true'
-        run: npm run test:e2e
+        env:
+          PLAYWRIGHT_PART: ${{ matrix.part }}
+        run: npx playwright test --project=chromium --shard=${{ matrix.part }}/4
 
       # The agent's workspace cannot download artifacts, so on its branches the screenshots are
       # also printed to the log (base64 JPEG) for visual review.
@@ -130,12 +134,78 @@ jobs:
             echo "END_EDITOR_ROUNDTRIP"
           fi
 
-      - name: Keep screenshots and the report
+      - name: Keep this part's screenshots and reports
         if: always() && steps.scope.outputs.needed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-part-${{ matrix.part }}
           path: |
             test-results/
-            playwright-report/
+            blob-report/
           retention-days: 14
+          # A part run again replaces its first file. Kept side by side, the last job may read the old one and stay red.
+          overwrite: true
+
+  e2e:
+    name: Browser tests (process journey)
+    needs: e2e-part
+    if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether the browser tests were needed
+        id: scope
+        run: bash scripts/e2e-needed.sh "${{ github.event_name }}" "${{ github.base_ref }}"
+
+      - name: Setup Node
+        if: steps.scope.outputs.needed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.scope.outputs.needed == 'true'
+        run: npm ci
+
+      - name: List every test, as one run would run them
+        if: steps.scope.outputs.needed == 'true'
+        run: npx playwright test --project=chromium --list --reporter=json > "$RUNNER_TEMP/list.json"
+
+      - name: Fetch the parts' results
+        if: steps.scope.outputs.needed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-results-part-*
+          path: parts
+
+      - name: Each test once, and one result to read
+        if: steps.scope.outputs.needed == 'true'
+        run: node scripts/e2e-parts.ts "$RUNNER_TEMP/list.json" $(ls parts/*/test-results/parts/part-*.json 2>/dev/null)
+
+      - name: One report from the parts
+        if: always() && steps.scope.outputs.needed == 'true'
+        run: |
+          mkdir -p all-blobs
+          cp parts/*/blob-report/*.zip all-blobs/ 2>/dev/null || true
+          if ls all-blobs/*.zip >/dev/null 2>&1; then npx playwright merge-reports --reporter html all-blobs; fi
+
+      - name: Keep the report
+        if: always() && steps.scope.outputs.needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Every part finished
+        if: steps.scope.outputs.needed == 'true' && needs.e2e-part.result != 'success'
+        run: |
+          echo "::error::A part of the browser tests did not finish well (${{ needs.e2e-part.result }}). See its own job."
+          exit 1

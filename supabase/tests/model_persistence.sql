@@ -20,6 +20,10 @@ begin
   return r;
 end $$;
 
+-- The helpers a signed-in person's role calls. Functions start closed since migration app_private_execute
+-- (alter default privileges … revoke execute on functions from public), so they are granted here.
+grant execute on function pg_temp.approve_revision(uuid, bigint) to authenticated;
+
 do $test$
 declare
   admin_u uuid := gen_random_uuid();

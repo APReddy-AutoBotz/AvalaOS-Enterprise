@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { signInAndCreateProcess } from './helpers.ts';
-import { TROUBLE_WORDS } from '../../domain/site/trouble.ts';
+import { THEIRS_WORDS } from '../../domain/docs/readStamp.ts';
 
 const KEY = 'avala.journey.memory.v1';
 const gold = JSON.parse(fs.readFileSync('eval/corpus/ap-invoice/expected.model.json', 'utf8'));
@@ -53,7 +53,8 @@ test('Documents: a section saved by someone else first is not written over; mine
 
   await mine.getByRole('button', { name: 'Save section' }).click();
   const conflict = page.getByTestId('save-conflict');
-  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  await expect(conflict).toContainText('Someone else changed this first');
+  await expect(conflict).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(conflict.getByTestId('theirs')).toContainText('Their made-up words for this section.');
   await expect(mine.getByRole('textbox').first()).toContainText('My made-up words for this section.');
   await conflict.getByRole('button', { name: 'Save mine over it' }).click();
@@ -65,7 +66,8 @@ test('Documents: a section saved by someone else first is not written over; mine
   await back.getByRole('button', { name: /^Edit section/ }).click();
   await other.getByRole('button', { name: 'Use the generated text instead' }).click();
   const second = other.getByTestId('save-conflict');
-  await expect(second).toContainText(TROUBLE_WORDS.changed);
+  await expect(second).toContainText('Someone else changed this first');
+  await expect(second).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(second.getByTestId('theirs')).toContainText('My made-up words for this section.');
   await second.getByRole('button', { name: 'Take theirs' }).click();
   await expect(second).toHaveCount(0);
@@ -85,7 +87,8 @@ test('Flows: the map\'s shape chosen by someone else first is shown; mine can be
 
   await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
   const conflict = page.getByTestId('save-conflict');
-  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  await expect(conflict).toContainText('Someone else changed this first');
+  await expect(conflict).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(conflict).toContainText('What they changed:');
   await expect(conflict.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
   await expect(conflict.getByTestId('mine')).toContainText('Maps drawn as: Simple flow.');
@@ -120,7 +123,8 @@ test('Work items: an item changed by someone else first is not written over; min
 
   await page.getByRole('button', { name: 'Save item' }).click();
   const conflict = page.getByTestId('save-conflict');
-  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  await expect(conflict).toContainText('Someone else changed this first');
+  await expect(conflict).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(conflict.getByTestId('theirs')).toContainText(title);
   await expect(conflict.getByTestId('theirs')).toContainText('Selected');
   await expect(conflict.getByTestId('mine')).toContainText('My made-up title');
@@ -128,11 +132,13 @@ test('Work items: an item changed by someone else first is not written over; min
   await expect(conflict).toHaveCount(0);
   await expect(items.getByTestId('proposal').filter({ hasText: 'My made-up title' })).toHaveCount(1);
 
-  // The other window's "Select all" names stamps that have moved on: nothing of it is saved.
+  // The other window's "Select all" names stamps that have moved on: refused before anything is written (the stamps
+  // are checked first), and the line claims no more than "not saved in full", which holds on the live database too.
   await other.getByTestId('work-items').getByRole('button', { name: 'Select all' }).click();
   const second = other.getByTestId('save-conflict');
-  await expect(second).toContainText(TROUBLE_WORDS.changed);
-  await expect(second).toContainText('Nothing of this change was saved.');
+  await expect(second).toContainText('Someone else changed this first');
+  await expect(second).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
+  await expect(second).toContainText('This change was not saved in full');
   await second.getByRole('button', { name: 'Take theirs' }).click();
   await expect(other.getByTestId('work-items').getByTestId('proposal').filter({ hasText: 'My made-up title' })).toHaveCount(1);
   const stored = await page.evaluate(KEY => Object.values(JSON.parse(localStorage.getItem(KEY)!).proposals as Record<string, { state: string }[]>)[0]!.filter(p => p.state === 'selected').length, KEY);
@@ -161,7 +167,8 @@ test('Flows and the Assessment stage: neither writes over the other; each sees w
   // Flows read the row before that: its shape is refused, and it says what the other person changed.
   await page.getByTestId('map-shape').getByRole('button', { name: 'Simple flow' }).click();
   const conflict = page.getByTestId('save-conflict');
-  await expect(conflict).toContainText(TROUBLE_WORDS.changed);
+  await expect(conflict).toContainText('Someone else changed this first');
+  await expect(conflict).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(conflict.getByTestId('theirs')).toContainText('Cost of an hour: EUR 40.');
   await expect(conflict.getByTestId('mine')).toContainText('Maps drawn as: Simple flow.');
   await conflict.getByRole('button', { name: 'Save mine over it' }).click();
@@ -175,7 +182,8 @@ test('Flows and the Assessment stage: neither writes over the other; each sees w
   await other.getByLabel('Running cost a year').fill('12000');
   await other.getByRole('button', { name: 'Save figures' }).click();
   const second = other.getByTestId('save-conflict');
-  await expect(second).toContainText(TROUBLE_WORDS.changed);
+  await expect(second).toContainText('Someone else changed this first');
+  await expect(second).not.toContainText('Reload the page'); // the page already shows theirs (walk of 18 December 2026)
   await expect(second.getByTestId('theirs')).toContainText('Maps drawn as: Simple flow.');
   await expect(second.getByTestId('mine')).toContainText('running cost a year: 12,000.');
   await second.getByRole('button', { name: 'Save mine over it' }).click();

@@ -29,7 +29,13 @@ export const THEIRS_WORDS = {
   section: 'Their version of this section:',
   removedSection: 'They took the generated text back.',
   item: 'Their version of this work item:',
+  /** Above the choice: the page already shows theirs, so there is nothing to reload (walk of the twenty-third release). */
+  choose: 'Someone else changed this first, so yours is not saved yet. Choose which to keep.',
+  /** Above a refusal with no choice (several work items at once): the line below says what to do. */
+  refused: 'Someone else changed this first.',
   saveMine: 'Save mine over it',
   takeTheirs: 'Take theirs',
-  several: 'Nothing of this change was saved. The list now shows their changes; make yours again if it still applies.',
+  // Not "nothing was saved": on the live database a save of several work items that meets a change halfway keeps the
+  // rows written before it (supabase/tests/two_saves_stamps.sql, group 8), so the line says only what is true either way.
+  several: 'This change was not saved in full: someone else changed some of these work items first. The list now shows what is saved; make your change again where it still applies.',
 } as const;

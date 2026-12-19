@@ -6,6 +6,8 @@ import type { JourneyStore, Member } from '../store/types.ts';
 import { BoardError, type WorkItem } from '../../domain/workitems/board.ts';
 import { commentRights, COMMENT_LIMIT, describeEvent, historyOrder, validateComment, type HistoryNames, type ItemComment, type ItemEvent } from '../../domain/workitems/collab.ts';
 import { ago, Button, cx, ErrorNote, troubleOf, Spinner, when } from '../ui.tsx';
+import { labelOf } from '../../domain/workitems/columns.ts';
+import { useBoardColumns } from './BoardColumns.tsx';
 
 const box = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-6 text-slate-900 focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
 
@@ -30,7 +32,9 @@ export function ItemActivity({ store, item, items, members, me, isAdmin, sprintN
   React.useEffect(() => { onDirty(Boolean(draft.trim() || editing)); }, [draft, editing, onDirty]);
 
   const name = (id: string | null) => (id ? members.find(m => m.userId === id)?.name ?? 'A former member' : 'A former member');
+  const cols = useBoardColumns();
   const names: HistoryNames = {
+    status: k => labelOf(cols, k),
     person: id => members.find(m => m.userId === id)?.name,
     item: id => items.find(i => i.id === id),
     sprint: id => sprintName?.(id),

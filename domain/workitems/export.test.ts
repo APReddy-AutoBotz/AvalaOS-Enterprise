@@ -45,3 +45,18 @@ test('Azure DevOps: Feature, User Story, Task by title column; no state or ID; w
   assert.equal(rows[6], 'User Story,T d,,,,,Decision');
   assert.ok(!toAzureCsv(items, owner).includes('State'));
 });
+
+test('the board\'s own labels and the sprint, which the other tool cannot take as a field, are carried (the Board\'s journey test)', () => {
+  const sprintName = (id: string) => (id === 'sp-1' ? 'Sprint 1' : null);
+  const work = [mk('e1', 'epic', null), mk('s1', 'story', 'e1', { labels: ['payments', 'q4'], requirements: ['FR-001'], sprintId: 'sp-1', status: 'done' }), mk('s2', 'story', 'e1', { sprintId: null })];
+  const jira = toJiraCsv(work, owner, sprintName);
+  assert.match(jira, /\r\n2,1,Story,T s1,"Requirements: FR-001\nSprint: Sprint 1",Done,,,,,,payments,q4,FR-001,,,\r\n/);
+  assert.match(jira, /\r\n3,1,Story,T s2,,To do,/, 'an item in no sprint says nothing of one');
+  // The six label columns are kept: kind, then the board's labels, then the codes, each once.
+  const many = toJiraCsv([mk('x', 'spike', null, { labels: ['a', 'b', 'c', 'd', 'e', 'spike'], requirements: ['FR-001'] })], owner);
+  assert.match(many, /,spike,a,b,c,d,e\r\n$/);
+  const azure = toAzureCsv(work, owner, sprintName);
+  assert.match(azure, /\r\nUser Story,,T s1,,Requirements: FR-001<br>Sprint: Sprint 1,,Done; payments; q4; FR-001\r\n/);
+  // Without the sprints, the files are as before.
+  assert.ok(!toJiraCsv(work, owner).includes('Sprint:'));
+});

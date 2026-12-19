@@ -11,6 +11,7 @@ import type { QOwner } from '../questions/triage.ts';
 import type { CallState } from './kept.ts';
 import type { Suggestion } from './panel.ts';
 import type { Review } from './review.ts';
+import { transcriptLines } from './transcript.ts';
 
 /** One suggestion as the panel showed it: the card's key stays on the device; the file names it by kind and number. */
 export interface Shown {
@@ -75,7 +76,11 @@ const kindOf = (key: string) => KIND[key.split(':')[0]!] ?? 'other';
 export interface CallMeasure {
   about: string;
   version: 1;
-  call: { plannedMinutes: number; minutes: number; people: Record<QOwner, number>; provider: string };
+  call: {
+    plannedMinutes: number; minutes: number; people: Record<QOwner, number>; provider: string;
+    /** Run "Ask only" (12 to 13 December 2026, block 1): no notes and no reading during the call, so it is counted apart. */
+    askOnly: boolean;
+  };
   notes: { count: number; spoken: number; characters: number };
   readings: { count: number; tokens: number; calls: number; perThirtyMinutes: { tokens: number; calls: number } | null };
   suggestions: {
@@ -98,6 +103,26 @@ export interface CallMeasure {
     checkThisOne: number; heldBack: number; choicesToPick: number; keptOpen: number; leftWithSomeone: number; wantedFound: number;
     saved: boolean;
   };
+  /**
+   * "The meeting is over: I am finishing my notes" (round 2 of 11 to 12 December 2026): when it was pressed, and the
+   * notes and the questions marked Asked before it and after it. Null when it was not pressed. It answers the owner's
+   * question of whether an analyst keeps up: what was typed while people talked, and what was finished after.
+   */
+  meetingOver: {
+    atSeconds: number;
+    /** Minutes from the press to the end of the call (or to now, when it has not ended). */
+    minutesAfter: number;
+    notesBefore: number; notesAfter: number;
+    charactersBefore: number; charactersAfter: number;
+    /** Notes typed before the press and changed after it. */
+    notesChangedAfter: number;
+    askedBefore: number; askedAfter: number;
+  } | null;
+  /**
+   * The meeting's transcript, added after the call: its size, how many questions were read against it, in how many
+   * presses and requests, what that cost, and how many answers it gave. Null when none was added. Numbers only.
+   */
+  transcript: { passages: number; characters: number; questionsRead: number; readings: number; tokens: number; calls: number; answersFound: number } | null;
   notInThisFile: string;
 }
 
@@ -142,7 +167,7 @@ export function callMeasure(s: CallState, a: { review: Review; ticked: ReadonlyS
   return {
     about: MEASURE_WORDS.about,
     version: 1,
-    call: { plannedMinutes: s.minutes, minutes, people, provider: a.provider === undefined ? 'not known' : a.provider ?? 'platform' },
+    call: { plannedMinutes: s.minutes, minutes, people, provider: a.provider === undefined ? 'not known' : a.provider ?? 'platform', askOnly: Boolean(s.askOnly) },
     notes: { count: s.notes.length, spoken: s.notes.filter(n => n.spoken).length, characters: s.notes.reduce((t, n) => t + n.text.length, 0) },
     readings: {
       count: s.readings, tokens: s.use.tokens, calls: s.use.calls,
@@ -161,7 +186,37 @@ export function callMeasure(s: CallState, a: { review: Review; ticked: ReadonlyS
       choicesToPick: a.review.choose.length, keptOpen: a.review.keepOpen.length, leftWithSomeone: a.review.leftWith.length, wantedFound: a.review.wanted.length,
       saved: a.saved,
     },
+    meetingOver: overOf(s, end),
+    transcript: transcriptOf(s),
     notInThisFile: MEASURE_WORDS.notInThisFile,
+  };
+}
+
+/** The transcript's numbers: never a word of it, nor its title or file name. */
+function transcriptOf(s: CallState): CallMeasure['transcript'] {
+  const t = s.transcript;
+  if (!t) return null;
+  const lines = transcriptLines(t);
+  const ids = new Set(lines.map(l => l.id));
+  return {
+    passages: lines.length, characters: lines.reduce((n, l) => n + l.text.length, 0), questionsRead: t.readKeys.length,
+    readings: t.readings, tokens: t.use.tokens, calls: t.use.calls, answersFound: s.found.filter(f => ids.has(f.noteId)).length,
+  };
+}
+
+/** The notes and Asked marks either side of "The meeting is over", by their own times. */
+function overOf(s: CallState, end: string): CallMeasure['meetingOver'] {
+  const o = s.meetingOver;
+  if (!o) return null;
+  const at = Date.parse(o.at);
+  const before = s.notes.filter(n => Date.parse(n.at) <= at), after = s.notes.filter(n => Date.parse(n.at) > at);
+  const chars = (ns: typeof s.notes) => ns.reduce((t, n) => t + n.text.length, 0);
+  const askedThen = new Set(o.asked);
+  return {
+    atSeconds: secondsBetween(s.startedAt, o.at), minutesAfter: Math.round(secondsBetween(o.at, end) / 60),
+    notesBefore: before.length, notesAfter: after.length, charactersBefore: chars(before), charactersAfter: chars(after),
+    notesChangedAfter: before.filter(n => n.editedAt && Date.parse(n.editedAt) > at).length,
+    askedBefore: s.asked.filter(k => askedThen.has(k)).length, askedAfter: s.asked.filter(k => !askedThen.has(k)).length,
   };
 }
 

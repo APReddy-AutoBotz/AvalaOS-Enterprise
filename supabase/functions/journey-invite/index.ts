@@ -9,7 +9,7 @@
 // ALLOWED_ORIGIN. Deployed with verify_jwt = false because the function authenticates the caller itself.
 
 import { withCors } from '../../../domain/site/origins.ts';
-import { monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
+import { logReason, monitorSend, watchServer } from '../../../domain/site/serverErrors.ts';
 import { inviteEmail } from '../../../domain/people/inviteEmail.ts';
 import { INVITE_SEND_LIMIT, inviteLimitWords, readAdmit } from '../../../domain/people/inviteLimit.ts';
 import { validateEmail, type AccessLevel, type Job } from '../../../domain/people/roles.ts';
@@ -82,7 +82,7 @@ Deno.serve(withCors(watchServer('journey-invite', { dsn: env('SENTRY_DSN'), envi
     });
   } catch (e) {
     // The detail goes to the log only; the admin gets plain words (security read S2).
-    console.error('invitation email could not be built', (e as Error).message);
+    console.error('invitation email could not be built', logReason(e));
     return fail(500, 'NOT_CONFIGURED', 'Invitation emails are not set up correctly yet. Tell the person to sign in at avalaos.com with this address.');
   }
 

@@ -11,6 +11,7 @@ import { hashModel } from '../../domain/processModel/hash.ts';
 import { orderedSteps } from '../../domain/processModel/selectors.ts';
 import { APPROACH_LABEL, COMPLEXITY_PENALTY, MODEL_VERSION, type Approach, type ApproachScore, type FactorScore, type StepScore } from '../../domain/assess/scoring.ts';
 import { apiHeldText, assessProcess, type ProcessAssessment } from '../../domain/assess/process.ts';
+import { stagePart, stageViews } from '../../domain/assess/stageViews.ts';
 import type { AssessmentSettings } from '../../domain/assess/settings.ts';
 import { DeliveryPlanPanel } from './DeliveryPlanPanel.tsx';
 import { EffortCard } from './EffortCard.tsx';
@@ -21,6 +22,7 @@ import { useQuestionPlan } from './sourceLook.ts';
 import { assessmentResult } from '../../domain/assess/record.ts';
 import { followChoices } from './requirementsFollow.ts';
 import { DecisionError, whoChose, effectiveApproach, emptyDecisions, withCosts, withOverride, withoutOverride, withRate, type Decisions } from '../../domain/assess/decisions.ts';
+import { enteredByName, enteredByShown } from '../../domain/assess/enteredBy.ts';
 import { PAYBACK_YEARS, paybackOf } from '../../domain/assess/payback.ts';
 import { applyTraitFindings, batches, stepTraits, traitSegments, type TraitFinding } from '../../domain/assess/traits.ts';
 import { applyProfileFindings, profileFacts, profileSegments, type ProfileFinding } from '../../domain/assess/profileFacts.ts';
@@ -42,6 +44,7 @@ import { useOpenGaps, type GapsMode } from './openGaps.ts';
 import { assessmentLine } from '../../domain/questions/result.ts';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '../../domain/docs/branding.ts';
 import { APPROACH_TONE, CONFIDENCE_LABEL, HUMAN_LABEL, RANK_LABEL, ScoreBar, pct, range, stepLabel } from './assessmentShared.tsx';
+import { sourcesToRead } from './keptSources.ts';
 
 const APPROACHES = Object.keys(APPROACH_LABEL) as Approach[];
 
@@ -76,8 +79,14 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const stamped = useDecisionsStamp(store, processId, setDecisions, e => setError(troubleWords(e)));
   React.useEffect(() => { store.getSettings(workspaceId).then(r => setSettings(r.settings)).catch(e => setError(troubleWords(e))); }, [store, workspaceId]);
 
-  const result = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, scoringAlone: true }), [editor.model, decisions?.rate, settings]);
   const d = decisions ?? emptyDecisions();
+  // Two assessments of the same process, and which part of the stage shows which (domain/assess/stageViews.ts):
+  // `result` is the scoring alone (the step rows, the ranking, why each step got its recommendation), `chosen`
+  // follows people's choices (the headline, readiness, ease, hours, priority, payback and the inputs), as the
+  // Portfolio, the cards and the documents do.
+  const views = React.useMemo(() => stageViews(editor.model, { settings, decisions: d }), [editor.model, settings, d]);
+  const result = stagePart(views, 'steps');
+  const chosen = stagePart(views, 'headline');
   const chooser = React.useContext(ChooserContext);
   const questionPlanNow = useQuestionPlan(processId, editor.model).plan;
   const firstQuestions = questionPlanNow.now.length;
@@ -88,9 +97,6 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
   const questionsLine = React.useMemo(() => assessmentLine(editor.model, assessProcess(editor.model)), [editor.model]);
   const [docSettings, setDocSettings] = React.useState<DocumentSettings>(DEFAULT_DOCUMENT_SETTINGS);
   React.useEffect(() => { if (gaps) store.getDocumentSettings(workspaceId).then(setDocSettings).catch(() => { /* the question files keep the plain look */ }); }, [store, workspaceId, gaps]);
-  // The same assessment with people's choices of approach: what the documents, flows and work items follow.
-  // `result` stays the scoring alone, for the step rows and the ranking, so its own answer stays visible.
-  const chosen = React.useMemo(() => assessProcess(editor.model, { rate: decisions?.rate ?? null, settings, decisions: d }), [editor.model, decisions, settings, d]);
   // The preview reads the decisions as they are on screen, overrides made here included.
   const loadedImpact = useImpactContext(store, processId, workspaceId);
   const impact = React.useMemo(() => (loadedImpact && decisions ? { ...loadedImpact, decisions, ...(settings ? { settings } : {}) } : null), [loadedImpact, decisions, settings]);
@@ -117,7 +123,8 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
     try {
       const steps = orderedSteps(editor.model);
       setReading(`Reading the sources for ${steps.length} steps…`);
-      const loaded = await Promise.all(sources.filter(s => !s.archived).map(async s => ({ key: s.key, segments: await store.getSourceSegments(s.id) })));
+      // A person's own words are left out when the workspace keeps them from the AI; the documents are read (#383).
+      const loaded = await Promise.all((await sourcesToRead(store, workspaceId, sources.filter(s => !s.archived))).map(async s => ({ key: s.key, segments: await store.getSourceSegments(s.id) })));
       const groups = batches(steps, 5);
       // The process-level facts (change expected, remote desktop) are read in parallel, from the passages that mention them.
       const profile = profileSegments(editor.model, loaded);
@@ -180,11 +187,11 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
         notes={{ store, workspaceId, processId, me, sourceKeys: sources.map(s => s.key), onSourcesChanged: onSourcesChanged ?? (() => {}), aiAvailable: store.aiAvailable }} branding={docSettings.branding} /></React.Fragment>
     </>
   );
-  if (view === 'report') return <AssessmentReport model={editor.model} result={chosen} scoring={result} decisions={d} onBack={() => setView('assessment')} />;
+  if (view === 'report') return <AssessmentReport model={editor.model} result={stagePart(views, 'report')} scoring={result} decisions={d} onBack={() => setView('assessment')} />;
 
   // How many of the Inputs view's lines have a value. Not the same figure as "N% of the facts are known"
   // under the confidence (the facts behind the recommendations), so the tab does not say "known".
-  const known = Math.round(result.priority.inputs.share * 100);
+  const known = Math.round(stagePart(views, 'inputs').priority.inputs.share * 100);
   const tabs = (
     <div role="tablist" aria-label="Assessment views" className="inline-flex rounded-lg bg-slate-200/70 p-0.5">
       {([['assessment', 'Result'], ['inputs', `Inputs · ${known}% complete`]] as const).map(([id, label]) => (
@@ -199,7 +206,7 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       {tabs}
       <ErrorNote message={error ?? editor.error} />
       <LastChangeImpact editor={editor} context={impact} />
-      <AssessmentInputs model={editor.model} result={result} editor={editor} canEdit={canEdit} aiAvailable={store.aiAvailable} reading={reading} onRead={readTraits} />
+      <AssessmentInputs model={editor.model} result={stagePart(views, 'inputs')} editor={editor} canEdit={canEdit} aiAvailable={store.aiAvailable} reading={reading} onRead={readTraits} />
     </div>
   );
 
@@ -226,14 +233,14 @@ export function AssessmentStage({ store, processId, workspaceId, model, working,
       <DeliveryPlanPanel model={editor.model} result={chosen} firstQuestions={firstQuestions} />
       {/* What it took to get here, counted from what is recorded (part H). */}
       <EffortCard store={store} processId={processId} model={editor.model} sources={sources} plan={{ now: questionPlanNow.now.length, found: questionPlanNow.found.length, wait: questionPlanNow.wait.length, deferred: questionPlanNow.deferred.length }} documents={readyDocuments(deliveryPlan(editor.model, chosen).docs)} />
-      {result.assessed > 0 && <Ranking result={result} />}
-      {result.assessed > 0 && <AssessmentPriority model={editor.model} result={result} onInputs={() => setView('inputs')} onOpenStep={setOpen}
+      {result.assessed > 0 && <Ranking result={stagePart(views, 'ranking')} />}
+      {result.assessed > 0 && <AssessmentPriority model={editor.model} result={stagePart(views, 'priority')} onInputs={() => setView('inputs')} onOpenStep={setOpen}
         questions={questionsLine && { text: questionsLine.text, onAnswer: canEdit ? () => setGaps('focused') : undefined }} />}
       {result.assessed > 0 && (
-        <AssessmentWhy model={editor.model} result={result} onOpenStep={setOpen} canEdit={canEdit} aiAvailable={store.aiAvailable} reading={reading} onRead={readTraits}
+        <AssessmentWhy model={editor.model} result={stagePart(views, 'why')} onOpenStep={setOpen} canEdit={canEdit} aiAvailable={store.aiAvailable} reading={reading} onRead={readTraits}
           newApiQuestions={newApiQuestions.length} onAddQuestions={addApiQuestions} onAnswerApi={answerApi} />
       )}
-      <Benefit result={result} decisions={d} canEdit={canEdit && decisions !== null} me={me} onSave={save} />
+      <Benefit result={stagePart(views, 'benefit')} decisions={d} canEdit={canEdit && decisions !== null} onSave={save} />
 
       <section aria-label="Steps">
         <div className="mb-3 flex items-end justify-between gap-3">
@@ -370,7 +377,9 @@ function Ranking({ result }: { result: ProcessAssessment }) {
   );
 }
 
-function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAssessment; decisions: Decisions; canEdit: boolean; me: string; onSave: (d: Decisions) => void }) {
+function Benefit({ result, decisions, canEdit, onSave }: { result: ProcessAssessment; decisions: Decisions; canEdit: boolean; onSave: (d: Decisions) => void }) {
+  // Who enters the figures is recorded by name, never by address (`enteredByName`, domain/assess/enteredBy.ts).
+  const chooser = React.useContext(ChooserContext);
   const text = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
   const [currency, setCurrency] = React.useState(decisions.rate?.currency ?? '');
   const [rate, setRate] = React.useState(text(decisions.rate?.amount));
@@ -398,8 +407,8 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
     e.preventDefault(); setProblem(null);
     try {
       const amount = num(rate);
-      let next = withRate(decisions, amount === null ? null : { amount, currency: currency.trim().toUpperCase(), enteredBy: me || 'you' });
-      next = withCosts(next, { build: num(build), running: num(running), enteredBy: me || 'you' });
+      let next = withRate(decisions, amount === null ? null : { amount, currency: currency.trim().toUpperCase(), enteredBy: enteredByName(chooser.name) });
+      next = withCosts(next, { build: num(build), running: num(running), enteredBy: enteredByName(chooser.name) });
       onSave(next);
     } catch (err) { setProblem((err as Error).message); }
   };
@@ -411,7 +420,7 @@ function Benefit({ result, decisions, canEdit, me, onSave }: { result: ProcessAs
       <p className="mt-1 text-sm text-slate-500">From the hours above and the figures you enter here. Nothing is assumed; where the hours are an upper bound, so is everything that follows.</p>
       <dl className="mt-4 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 md:grid-cols-2 xl:grid-cols-4">
         {tile('Hours a year', v.computable ? big(v.value!.exact ? range(v.value!.hours) : `Up to ${Math.round(v.value!.hours[1]).toLocaleString('en')}`) : missing(v.reason ?? ''), v.computable && !v.value!.exact ? 'An upper bound. Step times and shares would make it a calculated range.' : undefined)}
-        {tile('Value a year', p ? big(span(p.value, p.exact)) : missing(pb.reason ?? ''), p ? `At ${cur} ${decisions.rate!.amount.toLocaleString('en')} an hour, entered by ${decisions.rate!.enteredBy}.` : undefined, 'benefit-value')}
+        {tile('Value a year', p ? big(span(p.value, p.exact)) : missing(pb.reason ?? ''), p ? `At ${cur} ${decisions.rate!.amount.toLocaleString('en')} an hour${enteredByShown(decisions.rate!.enteredBy) ? `, entered by ${enteredByShown(decisions.rate!.enteredBy)}` : ''}.` : undefined, 'benefit-value')}
         {tile('Payback', p ? (p.months.best === null ? missing(p.missing.includes('the build cost') ? 'Enter the build cost.' : 'The savings do not cover the running cost.') : big(p.months.worst === null ? `From ${months(p.months.best)}` : p.months.worst === 'never' ? `${months(p.months.best)} at best` : p.months.best === p.months.worst ? months(p.months.best) : `${months(p.months.best)} – ${months(p.months.worst)}`)) : missing('Needs the value a year and the build cost.'),
           p && p.months.worst === 'never' ? 'At the low end of the hours the savings do not cover the running cost.' : p && p.months.best !== null && p.months.worst === null ? 'The soonest it could be. The latest needs a calculated range of hours.' : undefined, 'benefit-payback')}
         {tile(`Net over ${PAYBACK_YEARS} years`, p ? big(p.exact ? span(p.net3y, true) : `Up to ${money(p.net3y[1])}`) : missing('Needs the value a year.'), p && p.missing.length ? `Without ${p.missing.join(' and ')}.` : undefined)}

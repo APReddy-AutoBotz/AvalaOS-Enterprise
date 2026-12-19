@@ -16,9 +16,9 @@ import type { MergeFactsOutput } from './assemble.ts';
 import type { CandidateKind } from './candidates.ts';
 import type { FailureCode, Usage } from './failure.ts';
 
-export type FactsKind = 'rules' | 'exceptions' | 'interfaces' | 'metrics' | 'conflicts' | 'questions';
+export type FactsKind = 'rules' | 'exceptions' | 'interfaces' | 'metrics' | 'conflicts' | 'questions' | 'objective';
 /** The order of the joined answer: the order assembly gives out ids. */
-export const FACTS_ORDER: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'metrics', 'conflicts', 'questions'];
+export const FACTS_ORDER: readonly FactsKind[] = ['rules', 'exceptions', 'interfaces', 'metrics', 'conflicts', 'questions', 'objective'];
 
 export interface FactsPart {
   /** The kinds this answer returns. */
@@ -37,12 +37,22 @@ export const FACTS_PARTS: Readonly<Record<string, FactsPart>> = {
   metrics: { kinds: ['metrics'], children: [] },
   conflicts: { kinds: ['conflicts'], children: [] },
   questions: { kinds: ['questions'], children: [] },
+  // What the process is for (19 December 2026): a short answer of its own, seeing only the sources' objectives. A
+  // reading whose sources state none asks nothing (`asksNothing`).
+  objective: { kinds: ['objective'], children: [] },
 };
 
 /** Where the facts merge starts: three answers, or (the extraction check only) one answer per kind. */
 export type FactsStart = 'pairs' | 'kinds';
 export const startParts = (start: FactsStart = 'pairs'): string[] =>
-  (start === 'kinds' ? [...FACTS_ORDER] : ['rules-exceptions', 'interfaces-metrics', 'conflicts-questions']);
+  (start === 'kinds' ? [...FACTS_ORDER] : ['rules-exceptions', 'interfaces-metrics', 'conflicts-questions', 'objective']);
+
+/**
+ * A part that needs no AI call: the objective when no source states one. Its answer is stored as empty, with no
+ * tokens, so the merge goes on as if it had been asked.
+ */
+export const asksNothing = (part: string, kindsPresent: ReadonlySet<string>): boolean => part === 'objective' && !kindsPresent.has('objective');
+export const EMPTY_OBJECTIVE = { objective: [] } as const;
 
 export const isFactsPart = (name: unknown): name is string => typeof name === 'string' && Object.hasOwn(FACTS_PARTS, name);
 
@@ -55,7 +65,7 @@ export function factsStartFor(runKind: 'process' | 'eval', requested: unknown): 
 }
 
 const KIND_OF: Record<FactsKind, CandidateKind | null> = {
-  rules: 'rule', exceptions: 'exception', interfaces: 'interface', metrics: 'metric', conflicts: null, questions: null,
+  rules: 'rule', exceptions: 'exception', interfaces: 'interface', metrics: 'metric', conflicts: null, questions: null, objective: 'objective',
 };
 
 /** The candidate sections an answer sees: its own kinds, or every kind when it finds conflicts or questions. */

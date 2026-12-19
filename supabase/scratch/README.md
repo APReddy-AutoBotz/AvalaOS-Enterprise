@@ -69,3 +69,48 @@ into the file before it, and the comparison confirms the result is the same.
 
 Not compared: the schemas Supabase owns (`auth`, `storage`, `vault`, `extensions`), extension versions, and
 column-level rights. We have no types, domains or publications of our own.
+
+## The restore rehearsal
+
+The workflow "Restore rehearsal" (`.github/workflows/restore-rehearsal.yml`, run by hand only) opens a backup as the
+nightly backup writes it (`.github/workflows/backup.yml`), restores it into a database of its own here, and checks
+it against a database built from the migrations. It never reaches the live project.
+
+- `run.sh` with `BUILD_ONLY=1 SHAPE_OUT=ref.txt` builds the reference and leaves `avala_scratch` in place.
+- `restore.sh <backup.tar.gpg>` (with `PASSPHRASE` and `REF_SHAPE`) opens the backup and restores it as `postgres`,
+  in the order that lets everything land:
+  1. the accounts, whole but for their triggers;
+  2. the app's schemas, whole;
+  3. the accounts' triggers, which call the app's functions.
+
+  Within each dump the rows come before the triggers, so no trigger fires on a restored row. A Supabase project
+  has the scheduler and `pg_net` already, so their stand-ins are added first. Then it checks four things:
+  1. no error;
+  2. every table's rows against the counts the backup recorded;
+  3. the shape against the reference (`compare-shape.mjs --restore`);
+  4. the triggers on the accounts.
+
+  The log shows names and counts only.
+- `made-up-backup.sh <folder>` writes three made-up backups with the nightly job's own steps, from `avala_scratch`
+  filled by `made-up-rows.sql`:
+  - a good one, which must pass;
+  - one missing a table, which must fail;
+  - one missing a trigger, which must fail.
+
+**What a restore does not bring back,** named by the comparison and not compared:
+- **Rights:** rights on tables and the right to run functions. The nightly dump is taken with `--no-privileges`.
+- **The scheduler's jobs:** they live outside the dumped schemas. Run the schedule part of the migrations
+  `needs_email` and `walkthrough_requests` again.
+
+**Read differently, and compared that way:** when Postgres reads a restored rule, it writes a chain of ANDs (or ORs)
+without its inner brackets. `flatBool` drops those brackets on both sides alike, and nothing else.
+
+**What it does not prove:** a restore into Supabase itself. That means Supabase's real accounts service, the Vault,
+and the rights put back. `claude/runbook-restore-from-backup-10-dec.md` in the owner's project says how.
+
+```
+BUILD_ONLY=1 SHAPE_OUT=/tmp/ref.txt supabase/scratch/run.sh
+psql -X -q -U postgres -d avala_scratch -f supabase/scratch/made-up-rows.sql
+PASSPHRASE=… supabase/scratch/made-up-backup.sh /tmp/backups
+PASSPHRASE=… REF_SHAPE=/tmp/ref.txt supabase/scratch/restore.sh /tmp/backups/good.tar.gpg
+```
