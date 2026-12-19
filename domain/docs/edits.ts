@@ -49,6 +49,19 @@ export function sanitizeHtml(html: string): string {
     .trim();
 }
 
+/**
+ * Section text as it may be put into a page (19 December 2026). The screen cleans text before it saves it, but
+ * the database does not, so text read back (another person's edit in the save-conflict box, an approved version's
+ * kept blocks) is cleaned again here, every time it is shown. After `sanitizeHtml` only the allowed tags remain,
+ * bare; a `<` that does not open one of them (an unclosed tag left at the end, say) is shown as text.
+ */
+export const TOO_LONG_TO_SHOW = '<p>This text is too long to show here.</p>';
+export function htmlToShow(html: string): string {
+  let clean: string;
+  try { clean = sanitizeHtml(html); } catch { return TOO_LONG_TO_SHOW; }
+  return clean.replace(/<(?!\/?(?:p|ul|ol|li|strong|em|b|i|br|h3|h4)>)/g, '&lt;');
+}
+
 // ---- Reading the edited HTML back into runs, for Word and Markdown. ---------------------------------
 export interface Run { text: string; bold?: boolean; italic?: boolean }
 export interface RichPara { kind: 'p' | 'li' | 'heading'; ordered?: boolean; runs: Run[] }
