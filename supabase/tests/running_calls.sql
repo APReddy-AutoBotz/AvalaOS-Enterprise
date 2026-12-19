@@ -10,6 +10,8 @@ begin
   execute 'set local role authenticated';
 end $$;
 create function pg_temp.as_owner() returns void language plpgsql as $$ begin execute 'reset role'; end $$;
+-- New functions start closed (app_private_execute, 11 December 2026), so the helpers are granted, as in the newer tests.
+grant execute on function pg_temp.as_user(uuid), pg_temp.as_owner() to authenticated;
 
 do $test$
 declare
