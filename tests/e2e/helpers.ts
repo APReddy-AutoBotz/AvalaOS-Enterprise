@@ -23,19 +23,21 @@ export async function signInAndCreateProcess(page: Page) {
   await expect(page.getByRole('heading', { name: 'Set up your organization' })).toBeVisible();
   await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  // TEMPORARY (other browsers, 20 December 2026): what the page saw if this click comes to nothing.
+  // In Firefox under a full run's load, the press of a click now and then never reaches the page: only the release
+  // does, on the button, where it should be (other browsers run, 20 December 2026), so no click happens. The click is
+  // made again only then; a press that reaches the page and comes to nothing still fails here.
   await page.evaluate(() => {
-    const w = window as unknown as { __ev: string[] }; w.__ev = [];
-    for (const t of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'pointerup', 'mouseup', 'click', 'submit']) document.addEventListener(t, e => {
-      const el = e.target as HTMLElement; const me = e as MouseEvent;
-      w.__ev.push(`${performance.now().toFixed(0)} ${t}:${el.tagName?.toLowerCase()}:${(el.textContent ?? '').trim().slice(0, 14)}${'clientY' in me ? `@${Math.round(me.clientX)},${Math.round(me.clientY)}` : ''}`);
-    }, true);
+    const w = window as unknown as { __pressed?: boolean };
+    w.__pressed = false;
+    document.addEventListener('pointerdown', () => { w.__pressed = true; }, { capture: true, once: true });
   });
-  const t0 = Date.now();
-  await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible().catch(async e => {
-    console.log(`DIAG create organization missed: ${JSON.stringify({ ms: Date.now() - t0, box: await page.getByRole('button', { name: 'Create organization' }).boundingBox().catch(() => null), events: await page.evaluate(() => (window as unknown as { __ev?: string[] }).__ev).catch(() => 'page gone'), url: page.url() })}`);
-    throw e;
+  const create = page.getByRole('button', { name: 'Create organization' });
+  const processes = page.getByRole('heading', { name: 'Processes', exact: true });
+  await create.click();
+  await expect(processes).toBeVisible().catch(async e => {
+    if (await page.evaluate(() => (window as unknown as { __pressed?: boolean }).__pressed).catch(() => true) !== false) throw e;
+    await create.click();
+    await expect(processes).toBeVisible();
   });
   await shot(page, `01-processes-empty`);
   await page.getByLabel('Process name').fill('Vendor invoice processing');
