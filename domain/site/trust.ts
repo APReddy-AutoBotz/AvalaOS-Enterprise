@@ -39,9 +39,12 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * discarded (#446, train C), and with the audit trail's settings ("and settings", true once audit_complete is applied,
  * straight after the release). The security page changes with it: the 14 days an invitation lasts (#567), the access
  * review (#518) and the audit trail's settings (the owner's yes of 18 December, 12:48). The twenty-third release's own
- * commit sets both dates, 18 December 2026. Terms do not change, so its date stands.
+ * commit sets both dates, 18 December 2026. Terms do not change, so its date stands. Two-step sign-in (#421, train O)
+ * adds a line to each: the security page's after the sign-in line, the privacy page's under account details (the
+ * owner's words, approved 19 December 2026); the twenty-fourth release's own commit sets both dates, 19 December 2026.
+ * Terms do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '18 December 2026', terms: '11 December 2026', security: '18 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '19 December 2026', terms: '11 December 2026', security: '19 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -84,6 +87,7 @@ const privacy: TrustPage = {
         {
           list: [
             'Account details: your email address, your display name, your password if you set one (kept by our sign-in provider as a one-way hash, never as text), the workspaces you belong to and your role in each.',
+            'If you turn on two-step sign-in, our sign-in provider keeps the secret your authenticator app uses, so it can check your codes.',
             'If you sign in with Google or Microsoft: your name, your email address and whether that provider has verified it. We never see your Google or Microsoft password, and we ask for nothing else from those accounts.',
             'Invitations: the email address and role an admin enters to invite someone.',
             'Walkthrough requests: the name, work email and company you send us from our homepage, and, if you give them, the process you have in mind and how many people work on it. They are kept in our database only, and read only by us.',
@@ -305,6 +309,7 @@ const security: TrustPage = {
           list: [
             `Sign-up is by invitation only. The database refuses any new account whose email address has not been invited, and an invitation is used only once the account's email address is confirmed, whether by email or by Google or Microsoft. An invitation ends ${INVITE_DAYS} days after it was sent.`,
             'You can sign in with an email and password, or with Google or Microsoft. For Microsoft we ask Microsoft to say whether it has verified the email address, so an address nobody has verified cannot take up someone else\'s invitation.',
+            'You can also turn on two-step sign-in with an authenticator app, in Settings → You; from then on each sign-in asks for a code from the app.',
             'Every table in the database has row-level security: a person can read or change a workspace\'s data only if they are a member of it, and only as far as their role allows.',
             'Roles are Admin, Business analyst, Solution architect, Developer, Approver and Viewer. Viewers can read but not change. Only people with approval rights can approve a version.',
             'Only admins can invite, change or remove members. The last admin of a workspace cannot be removed.',
