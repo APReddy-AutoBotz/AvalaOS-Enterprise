@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FACTS_ORDER, FACTS_PARTS, factsProgress, factsStartFor, isFactsPart, joinFacts, listingKinds, pick, splitAfter, startParts, startsSmallerParts,
 } from './factsParts.ts';
-import { FACTS_TASKS } from './tasks.ts';
+import { FACTS_TASKS, QUESTIONS_LINE } from './tasks.ts';
 import type { MergeFactsOutput } from './assemble.ts';
 
 const usage = { input: 1, output: 1 };
@@ -49,12 +49,21 @@ test('each part\'s task asks only for its own lists, with the schema of the sing
   assert.match(FACTS_TASKS['interfaces-metrics'].instructions, /most cautious access status/);
 });
 
-test('questions: the single answer\'s paragraph, word for word (the "one question per matter" line was taken out, owner, 20 November 2026)', () => {
-  for (const part of ['conflicts-questions', 'questions']) {
-    const line = FACTS_TASKS[part].instructions.split('\n').find(l => l.startsWith('questions: '));
-    assert.equal(line,
-      'questions: what someone would still need to know to assess and automate this process: every "unknowns" candidate, plus missing volumes or handling times for a path, unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).', part);
-  }
+test('questions: each thing once, one question for the paths that lack a figure, no conflict asked again (plan claude/plan-fewer-questions-11-dec.md)', () => {
+  const both = FACTS_TASKS['conflicts-questions'].instructions;
+  assert.match(both, /^You receive numbered candidates extracted from several sources about one business process\. Find disagreements and find what is still unknown, each once\.$/m);
+  assert.equal(both.split('\n').find(l => l.startsWith('questions: ')),
+    'questions: what someone would still need to know to assess and automate this process. Ask each thing once: candidates from different sources that ask about the same thing are one question, with all their ids in "members". Take every "unknowns" candidate, then add what is missing: volumes or handling times (one question naming every path that lacks them), unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. A disagreement listed under conflicts is not also a question. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).');
+  // The questions alone (a cut-off answer split in two): the same paragraph, but for the line about the conflicts,
+  // which that answer does not list.
+  const alone = FACTS_TASKS['questions'].instructions;
+  assert.match(alone, /^You receive .* Find what is still unknown, each once\.$/m);
+  assert.equal(alone.split('\n').find(l => l.startsWith('questions: ')), QUESTIONS_LINE(false));
+  assert.doesNotMatch(alone, /listed under conflicts/);
+  // The conflicts alone are asked as before.
+  assert.match(FACTS_TASKS['conflicts'].instructions, /Find disagreements\.$/m);
+  // No number caps the questions: a process with more real unknowns would lose some (the plan).
+  assert.doesNotMatch(both, /at most|no more than|\b\d+ questions\b/);
   // Runs 9d6899d3 and d714b013 folded the supplier invoice API question into one broad question about SAP with it.
   for (const task of Object.values(FACTS_TASKS)) assert.doesNotMatch(task.instructions, /One question per matter/, task.id);
 });
