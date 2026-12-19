@@ -63,7 +63,7 @@ export const SCREENS: Screen[] = [
     await expect(page.getByRole('dialog')).toBeVisible();
   } },
   ...([['people', 'People'], ['applications', 'Applications'], ['assessment', 'Assessment'], ['ai', 'AI'], ['documents', 'Documents'],
-    ['parts', 'Parts of Avala OS'], ['content', 'Content'], ['you', 'Your name']] as const)
+    ['parts', 'Parts of Avala OS'], ['content', 'Content'], ['you', 'You']] as const)
     .map(([id, label]) => ({ name: `Settings: ${label}`, path: `/demo/settings/${id}` })),
 ];
 

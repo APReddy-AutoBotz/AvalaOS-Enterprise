@@ -13,6 +13,10 @@
           },
           "excerpt": "Every customer is refunded correctly within five working days of the item coming back."
         }
+      ],
+      "matchKeywords": [
+        "refund",
+        "five working days"
       ]
     },
     "owner": {

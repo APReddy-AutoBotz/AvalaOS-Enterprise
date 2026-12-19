@@ -130,8 +130,10 @@ gold = {
     'schemaVersion': 1,
     'meta': {
         'name': 'Employee onboarding (Brightmoor Engineering, made up)',
-        'objective': fact('Every new starter has equipment, accounts, pay and training in place so they can work from their first day.', 'stated',
-                          R('sop', 'every new starter has equipment, accounts, pay and training in place so they can work from their first day')),
+        # matchKeywords: how the scorer's "objective found" knows a reading's objective as this one (19 December 2026).
+        'objective': {**fact('Every new starter has equipment, accounts, pay and training in place so they can work from their first day.', 'stated',
+                             R('sop', 'every new starter has equipment, accounts, pay and training in place so they can work from their first day')),
+                      'matchKeywords': ['starter', 'first day']},
         'owner': {**fact(None, 'unknown', R('call-1', 'Nobody has ever said who owns onboarding as a whole.')), 'note': 'The HR coordinator owns the orientation schedule only.'},
         'scopeIn': [{'id': 'in-1', 'text': 'Permanent employees joining any UK office', 'status': 'stated',
                      'sources': [R('sop', 'Permanent employees joining any Brightmoor Engineering office in the United Kingdom.')]}],

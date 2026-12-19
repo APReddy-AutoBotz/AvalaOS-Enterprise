@@ -2,6 +2,7 @@
 // section 6): the first cards (what is wanted from the process, whether the work is done today) when not
 // answered; the shape of the process (what starts it, the steps, who does each, in which application, what
 // ends it); and one card for each open conflict, with both quotes. Every card names its gap or its quotes.
+import { plainConflictSummary } from '../processModel/conflictSummary.ts';
 import type { ProcessModel, Step } from '../processModel/types.ts';
 import { gaps, orderedSteps } from '../processModel/selectors.ts';
 import { PURPOSE_LABEL } from '../plan/purpose.ts';
@@ -83,7 +84,9 @@ export function conflictCards(m: ProcessModel): Card[] {
   return m.conflicts.filter(c => !c.resolution).map(c => {
     const values = c.values.map(v => ({ value: v.value, quote: v.sources[0]! })).filter(v => v.quote);
     if (values.length !== c.values.length) return null;
-    const summary = c.summary.length > 150 ? `${c.summary.slice(0, 147)}…` : c.summary;
+    // A summary holding the reading's working codes is asked by its values (walk of 18 December 2026).
+    const plain = plainConflictSummary(c);
+    const summary = plain.length > 150 ? `${plain.slice(0, 147)}…` : plain;
     return makeCard({
       key: `conflict:${c.id}`, group: 'conflict', origin: { kind: 'conflict', conflictId: c.id, values },
       question: `Which is right? ${summary}`, why: 'The process cannot say two different things; a person chooses.',

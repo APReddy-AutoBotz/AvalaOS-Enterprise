@@ -141,7 +141,7 @@ export function askFacts(question: string, ctx: AskContext): Fact[] {
     for (const s of [...decided.unknown, ...decided.cannot, ...decided.person]) {
       out.push({ id: `f:decided:${s.stepId}`, text: `Step "${s.name}": ${decided.person.includes(s) ? `set by a person to ${APPROACH_LABEL[s.approach]}.` : s.reason}`, label: `Step ${s.no}: ${s.name}`, target: { kind: 'step', stepId: s.stepId } });
     }
-  } else if (!assessed) out.push({ id: 'f:purpose', text: `${m.meta.name} is documented as it is, not assessed: it has no score, no ranking and no recommendation. To have it assessed, change "What do you want from this process?" in The brief on the Process stage.`, label: 'The process', target: { kind: 'process' } });
+  } else if (!assessed) out.push({ id: 'f:purpose', text: `${whatFollows(m).purpose === 'decided' ? `How ${m.meta.name} will be built is already decided, so it is not assessed` : `${m.meta.name} is documented as it is, not assessed`}: it has no score, no ranking and no recommendation. To have it assessed, change "What do you want from this process?" in The brief on the Process stage.`, label: 'The process', target: { kind: 'process' } });
   for (const q of m.openQuestions.filter(x => x.status === 'open' && asksQuestion(m, x))) {
     out.push({ id: `f:oq:${q.id}`, text: `Open question: ${q.question}${q.whyItMatters ? ` Why it matters: ${q.whyItMatters}` : ''}`, label: 'Open question', target: { kind: 'process' } });
   }

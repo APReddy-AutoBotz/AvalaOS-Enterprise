@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FACTS_ORDER, FACTS_PARTS, factsProgress, factsStartFor, isFactsPart, joinFacts, listingKinds, pick, splitAfter, startParts, startsSmallerParts,
 } from './factsParts.ts';
-import { FACTS_TASKS } from './tasks.ts';
+import { FACTS_TASKS, QUESTIONS_LINE } from './tasks.ts';
 import type { MergeFactsOutput } from './assemble.ts';
 
 const usage = { input: 1, output: 1 };
@@ -15,6 +15,7 @@ const WHOLE: MergeFactsOutput = {
   metrics: [{ label: 'Invoices a month', chosen: 'M1', members: ['M1', 'M2'] }],
   conflicts: [{ summary: 'Tolerance 2% against 5%; volume 8,500 against 9,000.', about: 'rule', members: ['B1', 'B2', 'M1'] }],
   questions: [{ question: 'Who approves above the limit?', whyItMatters: 'Routing.', members: ['U1'] }],
+  objective: [{ text: 'Pay suppliers on time.', members: ['G1'] }],
 } as MergeFactsOutput;
 
 const answer = (part: string) => ({ data: pick(part, WHOLE), usage });
@@ -49,12 +50,21 @@ test('each part\'s task asks only for its own lists, with the schema of the sing
   assert.match(FACTS_TASKS['interfaces-metrics'].instructions, /most cautious access status/);
 });
 
-test('questions: the single answer\'s paragraph, word for word (the "one question per matter" line was taken out, owner, 20 November 2026)', () => {
-  for (const part of ['conflicts-questions', 'questions']) {
-    const line = FACTS_TASKS[part].instructions.split('\n').find(l => l.startsWith('questions: '));
-    assert.equal(line,
-      'questions: what someone would still need to know to assess and automate this process: every "unknowns" candidate, plus missing volumes or handling times for a path, unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).', part);
-  }
+test('questions: each thing once, one question for the paths that lack a figure, no conflict asked again (plan claude/plan-fewer-questions-11-dec.md)', () => {
+  const both = FACTS_TASKS['conflicts-questions'].instructions;
+  assert.match(both, /^You receive numbered candidates extracted from several sources about one business process\. Find disagreements and find what is still unknown, each once\.$/m);
+  assert.equal(both.split('\n').find(l => l.startsWith('questions: ')),
+    'questions: what someone would still need to know to assess and automate this process. Ask each thing once: candidates from different sources that ask about the same thing are one question, with all their ids in "members". Take every "unknowns" candidate, then add what is missing: volumes or handling times (one question naming every path that lacks them), unclear owners or turnaround times, unconfirmed interfaces, and unhandled cases. A disagreement listed under conflicts is not also a question. One question each, with why it matters. "members" are the candidate ids it comes from (may be empty).');
+  // The questions alone (a cut-off answer split in two): the same paragraph, but for the line about the conflicts,
+  // which that answer does not list.
+  const alone = FACTS_TASKS['questions'].instructions;
+  assert.match(alone, /^You receive .* Find what is still unknown, each once\.$/m);
+  assert.equal(alone.split('\n').find(l => l.startsWith('questions: ')), QUESTIONS_LINE(false));
+  assert.doesNotMatch(alone, /listed under conflicts/);
+  // The conflicts alone are asked as before.
+  assert.match(FACTS_TASKS['conflicts'].instructions, /Find disagreements\.$/m);
+  // No number caps the questions: a process with more real unknowns would lose some (the plan).
+  assert.doesNotMatch(both, /at most|no more than|\b\d+ questions\b/);
   // Runs 9d6899d3 and d714b013 folded the supplier invoice API question into one broad question about SAP with it.
   for (const task of Object.values(FACTS_TASKS)) assert.doesNotMatch(task.instructions, /One question per matter/, task.id);
 });
@@ -80,10 +90,10 @@ test('the parts, joined, give back the single answer, in the order assembly give
 });
 
 test('in any order of arrival, the merge is complete exactly once every needed part is in, and the join is always the same', () => {
-  // The first parts, with the first one split into its two kinds: five stored things in all.
+  // The first parts, with the first one split into its two kinds, and the objective's: six stored things in all.
   const events: [string, unknown][] = [
     ['rules-exceptions', split('rules-exceptions')], ['rules', answer('rules')], ['exceptions', answer('exceptions')],
-    ['interfaces-metrics', answer('interfaces-metrics')], ['conflicts-questions', answer('conflicts-questions')],
+    ['interfaces-metrics', answer('interfaces-metrics')], ['conflicts-questions', answer('conflicts-questions')], ['objective', answer('objective')],
   ];
   let checked = 0;
   for (const order of orders(events)) {
@@ -102,18 +112,18 @@ test('in any order of arrival, the merge is complete exactly once every needed p
     assert.equal(completions, 1);
     checked += 1;
   }
-  assert.equal(checked, 120);
+  assert.equal(checked, 720);
 });
 
 test('a split part counts as missing until the parts that replace it are in; its own note never stands for an answer', () => {
   const stored: Record<string, unknown> = {
-    'rules-exceptions': split('rules-exceptions'), 'interfaces-metrics': answer('interfaces-metrics'), 'conflicts-questions': answer('conflicts-questions'),
+    'rules-exceptions': split('rules-exceptions'), 'interfaces-metrics': answer('interfaces-metrics'), 'conflicts-questions': answer('conflicts-questions'), objective: answer('objective'),
   };
-  assert.deepEqual(factsProgress('pairs', stored), { complete: false, leaves: ['rules', 'exceptions', 'interfaces-metrics', 'conflicts-questions'], missing: ['rules', 'exceptions'] });
+  assert.deepEqual(factsProgress('pairs', stored), { complete: false, leaves: ['rules', 'exceptions', 'interfaces-metrics', 'conflicts-questions', 'objective'], missing: ['rules', 'exceptions'] });
   stored.rules = answer('rules');
   assert.deepEqual(factsProgress('pairs', stored).missing, ['exceptions']);
   // A note that names no known part is not followed.
-  assert.deepEqual(factsProgress('pairs', { 'rules-exceptions': { splitInto: ['nonsense'], reason: 'TRUNCATED', usage } }).missing, ['interfaces-metrics', 'conflicts-questions']);
+  assert.deepEqual(factsProgress('pairs', { 'rules-exceptions': { splitInto: ['nonsense'], reason: 'TRUNCATED', usage } }).missing, ['interfaces-metrics', 'conflicts-questions', 'objective']);
 });
 
 test('a cut-off answer is split into its kinds; a time-out only on its second try; a single kind never', () => {

@@ -45,7 +45,7 @@ export const PUT_BACK_WORDS = {
   nothing: 'The process is already as it was before this change: nothing to put back.',
   cannot: 'This change cannot be put back: an earlier edit of this revision is not kept in full.',
   done: (n: number) => `Put back: ${n} change${n === 1 ? '' : 's'} saved to the working draft.`,
-  others: (n: number) => `${n} other detail${n === 1 ? '' : 's'} of the process (descriptions, facts and figures) go back too.`,
+  others: (n: number) => `${n} other detail${n === 1 ? '' : 's'} of the process (descriptions, facts and figures) ${n === 1 ? 'goes' : 'go'} back too.`,
 } as const;
 
 type Named = { id: string; name: string };
