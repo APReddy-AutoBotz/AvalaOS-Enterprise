@@ -10,7 +10,7 @@ export default async function cspTeardown(): Promise<void> {
   const left = unexpected(all);
   console.log(`Content security policy: ${all.length} report${all.length === 1 ? '' : 's'} collected, ${left.length} not made on purpose.`);
   if (left.length) {
-    for (const r of left.slice(0, 40)) console.log(`  ${r.directive} would block ${r.blocked} on ${r.page} (${r.source || 'no file'})`);
+    for (const r of left.slice(0, 40)) console.log(`  ${r.directive} breached by ${r.blocked} on ${r.page} (${r.source || 'no file'})`);
     throw new Error(`The content security policy reported ${left.length} breach${left.length === 1 ? '' : 'es'} the tests did not make on purpose.`);
   }
 }

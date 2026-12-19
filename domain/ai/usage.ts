@@ -32,6 +32,7 @@ export const WORK_OF_TASK: Record<string, string> = {
   merge_facts_rules_exceptions: 'Reading sources', merge_facts_interfaces_metrics: 'Reading sources', merge_facts_conflicts_questions: 'Reading sources',
   merge_facts_rules: 'Reading sources', merge_facts_exceptions: 'Reading sources', merge_facts_interfaces: 'Reading sources',
   merge_facts_metrics: 'Reading sources', merge_facts_conflicts: 'Reading sources', merge_facts_questions: 'Reading sources',
+  merge_facts_objective: 'Reading sources',
   record_cutoff: 'Reading sources',
   review_flow: 'Reading sources', participants: 'Reading sources',
   readFlowchart: 'Reading flowchart pictures',

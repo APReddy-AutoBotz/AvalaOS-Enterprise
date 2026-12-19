@@ -21,7 +21,15 @@ export interface StandIn {
   allowance?(): { source: 'workspace' | 'platform'; budget: number | null; used: number | null } | null;
   /** "Test this key" as the server would answer it, when a test set window.__avalaKeyTest: whether the key works. */
   keyTest?(): { ok: boolean } | null;
+  /**
+   * Supabase's authenticator-app factors, when a test set window.__avalaTwoStep (overnight plan of 11 December 2026,
+   * block 1): the one code the made-up app shows now, and a code that has run out. The in-browser store keeps the
+   * factors; nothing here is a real key.
+   */
+  twoStep?(): { code: string; expiredCode: string | null; qrCode: string; secret: string } | null;
 }
+/** The page's global for the two-step stand-in, apart from the others' line so pull requests that change it merge. */
+interface PageGlobals { __avalaTwoStep?: { code?: string; expiredCode?: string } }
 
 
 /**
@@ -61,6 +69,13 @@ export function standInFromPage(): StandIn | undefined {
       if (!a || typeof a !== 'object') return null;
       const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
       return { source: a.source === 'workspace' ? 'workspace' : 'platform', budget: n(a.budget), used: n(a.used) };
+    },
+    twoStep() {
+      const t = page.__avalaTwoStep;
+      // A made-up picture and key: there is no real app to scan with here.
+      return t && typeof t.code === 'string'
+        ? { code: t.code, expiredCode: typeof t.expiredCode === 'string' ? t.expiredCode : null, qrCode: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'MADE-UP KEY FOR BROWSER TESTS' }
+        : null;
     },
     keyTest() {
       const t = page.__avalaKeyTest;

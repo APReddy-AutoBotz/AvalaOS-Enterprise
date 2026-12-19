@@ -77,19 +77,19 @@ export const CORPUS_SHA256: Record<string, Record<string, string>> = {
     'sources/04-SOP-FIN-AP-004-vendor-invoice-processing.docx': '0606aceb5a7fe00c041284868837b895e1cd2965d5f61ca932a12c434fa26628',
     'sources/05-AP-Invoice-AsIs.drawio': '5eb5f06cfb36b8429ba71abd914ddf67b118a59ab6424749df7112f05dfc7818',
     'sources/06-AP-Invoice-AsIs.png': '2e1d306572579e89f49af99a7bfb382e5c30852ea2e85675105b1ee37647d918',
-    'expected.model.json': 'ced5d2953859a8296ca234a7b68a24df51d0eb5717d14538a29c7a3393df1bc7',
+    'expected.model.json': 'b65288935c0663d1c2cbde4da0a942d3cf35e4513a3fb4104505b36e2712a75a',
   },
   onboarding: {
     'sources/01-onboarding-workshop-2026-11-18.vtt': 'f84ec32f16301cee94b41e8b6c8121dccbcedc052a795c744ac943bde18cdbc7',
     'sources/02-SOP-HR-ON-002-new-starter-onboarding.docx': '9bd77353b0a73e1d4651ba20628b86082d2a005026610c9b537e279081dd1bf3',
     'sources/03-equipment-and-access-policy.md': '9771a0d27204c23ff46298b08119afa2ef9c3b351ca075dde4b26b653fd34c98',
-    'expected.model.json': 'c662d30220c4e3e97e283b9775959c99a2dcdf7fe9ab12156470da77fe8faaa6',
+    'expected.model.json': 'a4cafaf06ccb941dfa0f0fc5ec0abadf749ddaaf60538b0bcc096d380d4d39a3',
   },
   refunds: {
     'sources/01-SOP-CS-RF-003-customer-refunds.docx': '4cd4fc3b4e4177463a4064c869d0907ed8eceb3d4d11508d34d7283db687c899',
     'sources/02-Refunds-AsIs.drawio': '4caa081ceb7c7cfac75fbf5fe6ee8b666f51467b713f4df7756143f903dfedb7',
     'sources/03-refunds-review-call-2026-11-24.txt': '5ea6fc523e75fae9e1704f89be44340114253b6f2733d1d16a203a162acc7b86',
-    'expected.model.json': '5f39d9ed1d7e4806a61ed53fd6bf61046b43b21d7365785a6c4dfa1fa1e5df50',
+    'expected.model.json': '1c644d3804b93ef8eef8d14e7bbee204563c264d4b66c3bd3ea0c84f1b5789c6',
   },
   'badge-tool': {
     'sources/01-visitor-badge-tool-requirements-note.docx': 'c0bca0a6ac66606136eaed26d2b499acdecfa62e3679f21db6c77bf4544ba123',

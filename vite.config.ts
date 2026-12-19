@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { CSP_HEADER, cspHeadersFile, cspPolicy } from './domain/site/csp.ts';
 import { CSP_REPORT_PATH } from './tests/e2e/cspReports.ts';
 import { pageWeightReport, type BuiltAsset, type BuiltChunk } from './domain/site/pageWeight.ts';
+import { assetsCacheBlock } from './domain/site/caching.ts';
 
 // The site's content security policy (domain/site/csp.ts), built from the build's own settings: written into
 // the built site as Netlify's `_headers` file, so the live site and every preview are sent it.
@@ -13,7 +14,8 @@ function policyHeaders(policy: string): Plugin {
   return {
     name: 'avala-csp-headers',
     apply: 'build',
-    generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: cspHeadersFile(policy) }); },
+    // With it, the year's caching for the fingerprinted files under /assets/ (domain/site/caching.ts).
+    generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: `${cspHeadersFile(policy)}\n${assetsCacheBlock}` }); },
   };
 }
 
@@ -57,6 +59,34 @@ function editorReport(): Plugin {
           console.log(`Section editor's script ${chunk.fileName}: ${chunk.code.length} bytes, ${zlib.gzipSync(chunk.code).length} gzipped; packages: ${packages.join(', ')}`);
         }
         if (watched.length) console.log(`Unused editor packages built into ${chunk.fileName}: ${watched.join(', ')}`);
+      }
+    },
+  };
+}
+
+// Scanned pages are read on the person's device (journey/process/scanReader.ts; plan-scanned-pages-13-dec.md, choice B,
+// kept open for the owner). Tesseract's worker, its engine (WebAssembly) and the English data are written into the built
+// site under /ocr, so nothing is fetched from another site (the content security policy allows the site's own files
+// only). Only the engine's LSTM builds are written, since the reader asks for the LSTM engine alone (OEM 1); the browser
+// takes the one its processor suits. The build fails if a file is missing, and prints each file's size: what a browser
+// downloads the first time it reads a scan.
+function ocrFiles(): Plugin {
+  const find = (...candidates: string[]) => candidates.map(c => path.resolve(__dirname, 'node_modules', c)).find(c => fs.existsSync(c));
+  return {
+    name: 'avala-ocr-files',
+    apply: 'build',
+    generateBundle() {
+      const tess = find('tesseract.js');
+      const core = find('tesseract.js-core', 'tesseract.js/node_modules/tesseract.js-core');
+      const lang = find('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz');
+      const worker = tess && path.join(tess, 'dist', 'worker.min.js');
+      if (!worker || !fs.existsSync(worker) || !core || !lang) throw new Error(`The files for reading scans are missing: worker ${worker ?? 'not found'}, engine ${core ?? 'not found'}, English data ${lang ?? 'not found'}. Run npm ci.`);
+      const files: [string, string][] = [['ocr/worker.min.js', worker], ['ocr/lang/eng.traineddata.gz', lang],
+        ...fs.readdirSync(core).filter(f => /^tesseract-core.*-lstm\.(js|wasm|wasm\.js)$/.test(f)).map((f): [string, string] => [`ocr/core/${f}`, path.join(core, f)])];
+      for (const [to, from] of files) {
+        const source = fs.readFileSync(from);
+        this.emitFile({ type: 'asset', fileName: to, source });
+        console.log(`Scan reading file ${to}: ${source.length} bytes`);
       }
     },
   };
@@ -112,7 +142,7 @@ export default defineConfig(({ mode }) => {
       allowedHosts: ['avalaos.com'],
       headers: { [CSP_HEADER]: cspReports ? `${policy}; report-uri ${CSP_REPORT_PATH}` : policy },
     },
-    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), pageWeight()],
+    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), ocrFiles(), pageWeight()],
     // The build of Avala OS a kept version records beside its inputs (package 14): Netlify's commit, else "local".
     // Not a secret. It lets the Documents page say a release changed the text only when the inputs prove it.
     // The browser tests' stand-in for AI tasks (journey/store/standIns.ts) is built in only for the test build,

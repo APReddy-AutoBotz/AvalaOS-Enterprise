@@ -6,6 +6,7 @@
 import { attr, openZip, xmlUnescape } from '../zip.ts';
 import { SegmentBuilder, type IngestSegment } from '../segment.ts';
 import { READER_WORDS } from './words.ts';
+import type { Picture } from '../pictures.ts';
 
 // Each pattern stops at its own closing tag and never matches a self-closing one (`(?<!\/)>`): the parts are whole XML
 // by then (`checkXml`), so each search ends at the next closing tag of its kind.
@@ -13,6 +14,8 @@ const SHAPES = /<p:sp(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/p:sp>|<p:graphicFrame(?:\s
 const PARAS = /<a:p(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/a:p>/g;
 const RUNS = /<a:t(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/a:t>|<a:br(?:\s[^>]*)?\/>/g;
 const ROWS = /<a:tr(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/a:tr>/g;
+// A picture on a slide (alone or in a group): its file by relationship, its shown size in EMU.
+const PICS = /<p:pic(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/p:pic>/g;
 const CELLS = /<a:tc(?:\s[^>]*)?(?<!\/)>([\s\S]*?)<\/a:tc>|<a:tc(?:\s[^>]*)?\/>/g;
 
 /** A paragraph's words, line breaks kept. */
@@ -37,7 +40,7 @@ function resolve(from: string, target: string): string {
 const relsOf = (xml: string | null) => [...(xml ?? '').matchAll(/<Relationship\b[^>]*>/g)].map(m => ({ id: attr(m[0], 'Id') ?? '', type: attr(m[0], 'Type') ?? '', target: attr(m[0], 'Target') ?? '' }));
 const relsPath = (part: string) => { const i = part.lastIndexOf('/'); return `${part.slice(0, i)}/_rels/${part.slice(i + 1)}.rels`; };
 
-export async function parsePptx(bytes: Uint8Array, sourceId: string): Promise<{ segments: IngestSegment[]; warnings: string[] }> {
+export async function parsePptx(bytes: Uint8Array, sourceId: string, opts: { pictures?: boolean } = {}): Promise<{ segments: IngestSegment[]; warnings: string[]; /** With `pictures: true`: each picture with its bytes and its place. */ found?: Picture[] }> {
   const zip = openZip(bytes);
   const presentation = await zip.readText('ppt/presentation.xml');
   if (presentation === null) throw new Error('This file has no PowerPoint presentation.');
@@ -54,6 +57,7 @@ export async function parsePptx(bytes: Uint8Array, sourceId: string): Promise<{ 
   const warnings: string[] = [];
   const hidden: number[] = [];
   const unread: number[] = [];
+  const found: Picture[] = [];
   for (const [i, part] of slideParts.entries()) {
     const n = i + 1;
     const xml = await zip.readText(part);
@@ -82,8 +86,23 @@ export async function parsePptx(bytes: Uint8Array, sourceId: string): Promise<{ 
         } else if (/drawingml\/2006\/(chart|diagram)/.test(s.frame)) unread.push(n);
       }
     }
-    // Speaker notes: the notes page's body, after the slide's own words.
     const slideRels = relsOf(await zip.readText(relsPath(part)));
+    // The slide's pictures, after its own words and before its notes (domain/ingest/pictures.ts). A layout's or a
+    // master's picture (a logo on every slide) is not the slide's and is not read.
+    if (opts.pictures) {
+      for (const m of xml.matchAll(PICS)) {
+        const rel = attr(/<a:blip\b[^>]*>/.exec(m[0])?.[0] ?? '', 'r:embed');
+        const target = rel ? slideRels.find(r => r.id === rel)?.target : undefined;
+        if (!target || /^https?:/i.test(target)) continue;
+        const media = resolve(part, target);
+        const bytesOf = await zip.read(media);
+        if (!bytesOf) continue;
+        const ext = /<a:ext\b[^>]*>/.exec(m[0])?.[0];
+        const cx = ext ? Number(attr(ext, 'cx')) : NaN, cy = ext ? Number(attr(ext, 'cy')) : NaN;
+        found.push({ part: media, after: b.segments.length, at: { heading: where }, bytes: bytesOf, ...(Number.isFinite(cx) && Number.isFinite(cy) ? { cx, cy } : {}) });
+      }
+    }
+    // Speaker notes: the notes page's body, after the slide's own words.
     const notesRel = slideRels.find(r => r.type.endsWith('/notesSlide'));
     if (notesRel) {
       const notes = await zip.readText(resolve(part, notesRel.target));
@@ -98,5 +117,5 @@ export async function parsePptx(bytes: Uint8Array, sourceId: string): Promise<{ 
   if (hidden.length) warnings.push(READER_WORDS.hiddenSlides(hidden));
   if (unread.length) warnings.push(READER_WORDS.slideCharts([...new Set(unread)]));
   if (!slideParts.length) warnings.push(READER_WORDS.noSlides);
-  return { segments: b.segments, warnings };
+  return { segments: b.segments, warnings, ...(opts.pictures ? { found } : {}) };
 }

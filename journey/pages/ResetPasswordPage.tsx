@@ -4,6 +4,7 @@ import React from 'react';
 import type { JourneyStore } from '../store/types.ts';
 import type { Nav } from '../JourneyApp.tsx';
 import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
+import { PASSWORD_HINT, PASSWORD_MIN } from '../../domain/auth/password.ts';
 
 export function ResetPasswordPage({ store, nav }: { store: JourneyStore; nav: Nav }) {
   const [password, setPassword] = React.useState('');
@@ -37,8 +38,8 @@ export function ResetPasswordPage({ store, nav }: { store: JourneyStore; nav: Na
         </div>
       ) : (
         <form onSubmit={submit} className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
-          <Field label="New password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} hint="At least 8 characters." />
-          <Field label="New password again" type="password" autoComplete="new-password" required minLength={8} value={again} onChange={e => setAgain(e.target.value)} />
+          <Field label="New password" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} value={password} onChange={e => setPassword(e.target.value)} hint={PASSWORD_HINT} />
+          <Field label="New password again" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} value={again} onChange={e => setAgain(e.target.value)} />
           <ErrorNote message={error} />
           <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Please wait…' : 'Save the new password'}</Button>
         </form>

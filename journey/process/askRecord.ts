@@ -8,7 +8,7 @@ import { assessProcess } from '../../domain/assess/process.ts';
 import { whatFollows } from '../../domain/plan/purpose.ts';
 import type { Override } from '../../domain/assess/decisions.ts';
 import type { AskContext, Passage } from '../../domain/assistant/ask.ts';
-import { STATUS_LABEL } from '../../domain/workitems/board.ts';
+import { columnsOf, labelOf } from '../../domain/workitems/columns.ts';
 import { sourcesToRead } from './keptSources.ts';
 
 export async function loadAskRecord(store: JourneyStore, p: { processId: string; workspaceId: string; model: ProcessModel; sources: SourceRow[] }): Promise<Omit<AskContext, 'model'>> {
@@ -30,7 +30,7 @@ export async function loadAskRecord(store: JourneyStore, p: { processId: string;
     // Decided (package 9): worked out for what the approach can do step by step; askFacts sends no score from it.
     assessment: whatFollows(model).assessed || whatFollows(model).purpose === 'decided' ? assessProcess(model, { rate: decisions?.rate ?? null, decisions, ...(settings ? { settings: settings.settings } : {}) }) : null,
     requirements: requirements.filter(r => r.state === 'active').map(r => ({ code: r.code, statement: r.statement })),
-    items: items.map(i => ({ id: i.id, projectId: i.projectId, title: i.title, type: i.type, status: STATUS_LABEL[i.status], owner: name(i.ownerId) })),
+    items: items.map(i => ({ id: i.id, projectId: i.projectId, title: i.title, type: i.type, status: labelOf(columnsOf(projects.find(x => x.id === i.projectId)?.boardColumns ?? null), i.status), owner: name(i.ownerId) })),
     passages,
     overrides: (decisions ? Object.values(decisions.overrides) as Override[] : []).map(o => ({ stepId: o.stepId, approach: o.approach, rationale: o.rationale })),
   };
