@@ -23,9 +23,22 @@ export async function signInAndCreateProcess(page: Page) {
   await expect(page.getByRole('heading', { name: 'Set up your organization' })).toBeVisible();
   await page.getByLabel('Organization').fill('Kaveri Industrial Components');
   await page.getByLabel('First workspace').fill('Finance Operations');
-  await page.getByRole('button', { name: 'Create organization' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Processes', exact: true })).toBeVisible();
+  // In Firefox under a full run's load, the press of a click now and then never reaches the page: only the release
+  // does, on the button, where it should be (other browsers run, 20 December 2026), so no click happens. The click is
+  // made again only then; a press that reaches the page and comes to nothing still fails here.
+  await page.evaluate(() => {
+    const w = window as unknown as { __pressed?: boolean };
+    w.__pressed = false;
+    document.addEventListener('pointerdown', () => { w.__pressed = true; }, { capture: true, once: true });
+  });
+  const create = page.getByRole('button', { name: 'Create organization' });
+  const processes = page.getByRole('heading', { name: 'Processes', exact: true });
+  await create.click();
+  await expect(processes).toBeVisible().catch(async e => {
+    if (await page.evaluate(() => (window as unknown as { __pressed?: boolean }).__pressed).catch(() => true) !== false) throw e;
+    await create.click();
+    await expect(processes).toBeVisible();
+  });
   await shot(page, `01-processes-empty`);
   await page.getByLabel('Process name').fill('Vendor invoice processing');
   await page.getByRole('button', { name: 'Add process' }).click();

@@ -28,8 +28,11 @@ test('a process has one workspace with one assessment stage, and internal labels
   await expect(status).toHaveText('Approved version 1');
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 
-  // The route and the data survive a reload; Back returns to the previous stage.
-  await page.reload();
+  // The route and the data survive a reload; Back returns to the previous stage. Reloaded as a person does: in Firefox,
+  // Playwright's own reload adds an entry to the history, so Back would stay on this page.
+  const reloaded = page.waitForEvent('load');
+  await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+  await reloaded;
   await expect(status).toHaveText('Approved version 1');
   await expect(page).toHaveURL(/\/process$/);
   await page.goBack();
