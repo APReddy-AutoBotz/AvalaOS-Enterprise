@@ -88,8 +88,20 @@ test('two-step sign-in: the security page\'s line after the sign-in line, the pr
   assert.match(privacy[account], /your password if you set one/);
   assert.equal(privacy[account + 1], 'If you turn on two-step sign-in, our sign-in provider keeps the secret your authenticator app uses, so it can check your codes.');
   assert.equal(UPDATED.security, '19 December 2026');
-  assert.equal(UPDATED.privacy, '19 December 2026');
+  assert.ok(Date.parse(UPDATED.privacy!) >= Date.parse('19 December 2026'), 'the privacy page is dated the twenty-fourth release or later');
   assert.equal(UPDATED.terms, '11 December 2026');
+});
+
+// The twenty-sixth release's line (the owner's words, approved 20 December 2026): page-load measures on the public
+// pages (#618), said once, on the privacy page's Sentry line; the privacy page dated that day.
+test('the privacy page says the page-load measures once, on Sentry\'s line (owner, 20 December 2026)', async () => {
+  const { TRACE_SAMPLE } = await import('./tracing.ts');
+  assert.equal(TRACE_SAMPLE, 0.05, 'one visit in twenty');
+  const privacy = TRUST.privacy.sections.flatMap(s => s.body.flatMap(b => (typeof b === 'object' && b !== null && 'list' in b ? b.list : []) as string[]));
+  const sentry = privacy.find(l => l.startsWith('Sentry:'))!;
+  assert.ok(sentry.endsWith('On the public pages (the homepage, the demo and these pages), for about one visit in twenty, Sentry also receives how long the page took to load and the page\'s address, without anything after "?". Never while you are signed in, and never when your browser asks not to be tracked.'), sentry);
+  assert.equal(pageText(TRUST.privacy).split('for about one visit in twenty').length - 1, 1);
+  assert.equal(UPDATED.privacy, '20 December 2026');
 });
 
 test('the security page says the enforced content security policy once, after the cleaning line (owner, 19 December 2026)', () => {

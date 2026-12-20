@@ -6,7 +6,7 @@ import ReactDOM from 'react-dom/client';
 import { parseJourneyPath } from './domain/workspace/route';
 import { canonicalUrl, publicPage } from './domain/site/pages';
 import { teardownCanonical } from './domain/site/teardownPath';
-import { startMonitoring, watchPolicy } from './journey/monitoring';
+import { startMonitoring, traceIfDrawn, watchPolicy } from './journey/monitoring';
 import { ErrorBoundary } from './journey/ErrorBoundary';
 import { startCounting } from './journey/home/visits';
 
@@ -54,6 +54,8 @@ startMonitoring();
 
 // Visits to the public pages are counted on avalaos.com only, signed out (package 12, journey/home/visits.ts).
 if (pub) startCounting(pub);
+// One visit in twenty to a public page, signed out, has its page load measured (domain/site/tracing.ts).
+if (pub) traceIfDrawn(pub);
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
