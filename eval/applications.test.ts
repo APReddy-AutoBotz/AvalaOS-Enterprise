@@ -105,7 +105,7 @@ test('the means: before the release 88.6% over seven checks since 23 November, a
 });
 
 test('the flow merge: a member that says the work is done by email states the mailbox group', () => {
-  assert.match(mergeFlow.instructions, /"systems" are all the system groups used in it\. Use only what members state, in their "systems" or in their words: a member that says the work is done by email \(an email sent to someone, or an approval given by reply\) states the mailbox group\./);
+  assert.match(mergeFlow.instructions, /"systems" are all the system groups used in it\. Use only what members state, in their "systems" or in their words: a member that says the work is done by email \(an email sent to someone, or an approval given by reply\), or that it starts by opening the email that brings the case \(an invoice received by email\), states the mailbox group\./);
   // The systems paragraph's rule for a generic "email" stays.
   assert.match(mergeFlow.instructions, /A generic "email" belongs to the mailbox the process uses\./);
 });
