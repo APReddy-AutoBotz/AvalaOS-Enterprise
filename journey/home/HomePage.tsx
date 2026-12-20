@@ -275,7 +275,8 @@ function WorthIt() {
     <section id="worth" aria-labelledby="worth-h" className="scroll-mt-6">
       <div className="mx-auto grid max-w-7xl items-start gap-10 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-16">
         <div>
-          <h2 id="worth-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Is it worth the investment?</h2>
+          {/* "the investment?" kept together: Firefox at 1024 wide and WebKit at 390 left "investment?" alone on its line (#622's run). */}
+          <h2 id="worth-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Is it worth the{'\u00A0'}investment?</h2>
           <p className="mt-4 text-lg leading-8 text-slate-700">Which process should you fund first? Compare readiness, hours and ease of implementation across your processes. Add your labor rate, build cost and annual running cost to estimate payback and three-year value.</p>
         </div>
         <div className="rounded-2xl bg-slate-50 p-6 ring-1 ring-inset ring-slate-200" data-testid="worth-example">
