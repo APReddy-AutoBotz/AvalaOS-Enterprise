@@ -62,4 +62,4 @@ export function paybackShown(pb: Computed<Payback>): PaybackShown {
 }
 
 /** The line under a provisional payback: what is missing, and that a 0 makes it firm. */
-export const PROVISIONAL_LINE = 'Provisional: without the running cost a year, which counts as nothing. Enter it, or 0 if there is none.';
+export const PROVISIONAL_LINE = 'Provisional: no running cost is entered, so it counts as zero. Enter it, or 0 if there is none.';
