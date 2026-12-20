@@ -170,6 +170,7 @@ const tagApproach = (purpose: string | null) => purpose?.match(/^Approach decide
 
 test('every count, stage and badge on My work, Processes and the Portfolio says what the process\'s own page says', async ({ page }) => {
   test.setTimeout(600_000);
+  test.slow(test.info().project.name !== 'chromium', 'Firefox and WebKit run these steps several times slower than Chrome');
   await signInAndCreateProcess(page);
   const urls = new Map<string, string>([[EMPTY, page.url().replace(/\/sources$/, '')]]);
   for (const made of PROCESSES) urls.set(made.name, await addProcess(page, made));

@@ -23,6 +23,7 @@ import type { StoredRequirement } from '../../domain/requirements/register.ts';
 import type { SectionEdit } from '../../domain/docs/edits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { WorkItem } from '../../domain/workitems/board.ts';
+import { columnsOf } from '../../domain/workitems/columns.ts';
 import { asCard, CARD_PAGE } from '../../domain/workitems/cards.ts';
 
 const ITEM_COLUMNS = 'id, project_id, parent_id, item_type, title, description, acceptance_criteria, status, priority, owner_id, estimate_hours, start_date, due_date, process_id, step_ids, details, updated_at, sort_order, labels, sprint_id';
@@ -107,6 +108,9 @@ async function refusedOrGone(still: PromiseLike<{ data: unknown }>, refused: str
 const changedMeanwhile = () => new StoreError(409, 'Someone else changed this first.', CHANGED_MEANWHILE);
 /** A unique key taken meanwhile: someone else created the row first. */
 const takenMeanwhile = (e: { code?: string } | null) => e?.code === '23505';
+
+/** A column the database does not have yet: a migration not applied (Postgres 42703, or PostgREST's own word for it). */
+const noColumn = (error: { code?: string; message?: string }) => error.code === '42703' || /column .* does not exist/i.test(error.message ?? '');
 
 function fail(error: { message: string; code?: string; status?: number } | null, fallback = 500): never {
   const code = error?.code ?? '';
@@ -682,9 +686,22 @@ export function createSupabaseStore(url: string, publishableKey: string, options
       return new Map(whole.flatMap((w): [string, ProcessListRead][] => (w.row ? [[w.id, processListFrom(w.row)]] : [])));
     },
     async listProjects(workspaceId) {
-      const { data, error } = await db.from('delivery_projects').select('id, name, description').eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
+      // A board's own columns since migration board_columns; before it is applied, the boards are read as before,
+      // without them, and the board offers no Columns setting (journey/pages/BoardColumns.tsx).
+      const read = (cols: string) => db.from('delivery_projects').select(cols).eq('workspace_id', workspaceId).is('archived_at', null).order('created_at');
+      let { data, error } = await read('id, name, description, board_columns');
+      if (error && noColumn(error)) ({ data, error } = await read('id, name, description'));
       if (error) fail(error);
-      return (data ?? []) as any;
+      return ((data ?? []) as any[]).map(p => ({ id: p.id, name: p.name, description: p.description, ...('board_columns' in p ? { boardColumns: p.board_columns ? columnsOf(p.board_columns) : null } : {}) }));
+    },
+    async saveBoardColumns(projectId, columns) {
+      const { data, error } = await db.from('delivery_projects').update({ board_columns: columns }).eq('id', projectId).select('board_columns');
+      if (error && noColumn(error)) throw new StoreError(501, 'This database cannot keep a board\'s own columns yet.');
+      // The shape is checked on the page first (checkColumns); a refusal here is the database's CHECK, in words.
+      if (error?.code === '23514') throw new StoreError(400, 'These columns could not be saved: they are not a shape the board takes.');
+      if (error) fail(error);
+      if (!data?.length) throw new StoreError(403, 'Changing the columns needs the editor or admin role.');
+      return columnsOf(data[0]!.board_columns);
     },
     async createProject(workspaceId, name) {
       const { data, error } = await db.from('delivery_projects').insert({ workspace_id: workspaceId, name }).select('id, name, description').single();

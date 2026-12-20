@@ -44,7 +44,7 @@ export const CONTACT_EMAIL = 'hello@avalaos.com';
  * owner's words, approved 19 December 2026); the twenty-fourth release's own commit sets both dates, 19 December 2026.
  * Terms do not change.
  */
-export const UPDATED: Record<TrustPageId, string | null> = { privacy: '19 December 2026', terms: '11 December 2026', security: '19 December 2026' };
+export const UPDATED: Record<TrustPageId, string | null> = { privacy: '20 December 2026', terms: '11 December 2026', security: '19 December 2026' };
 export const updatedText = (id: TrustPageId): string => UPDATED[id] ?? '[release date]';
 /** Days from a confirmed deletion request (or the end of the agreement) to removal from live systems. */
 export const DELETE_DAYS = 30;
@@ -144,7 +144,7 @@ const privacy: TrustPage = {
             'Resend: sending emails from avalaos.com (sign-up confirmations, password resets, invitations and the "Needs you" emails). It receives the address each email goes to and the email itself, and sends from its Tokyo, Japan region.',
             'OpenAI: the AI requests described above, on our key.',
             'Netlify: hosting of the website.',
-            'Sentry: reports of errors in the website and in our server functions, so we can fix them. A report says what failed and where: a page, or a server function and the place in our code. It does not include what you typed, your workspace or your account. Before a report leaves your browser we remove email addresses and the tokens in links, and our server functions send only the kind of error and where it happened. It is used only to fix the product. Reports are stored in the European Union, and IP addresses are not stored.',
+            'Sentry: reports of errors in the website and in our server functions, so we can fix them. A report says what failed and where: a page, or a server function and the place in our code. It does not include what you typed, your workspace or your account. Before a report leaves your browser we remove email addresses and the tokens in links, and our server functions send only the kind of error and where it happened. It is used only to fix the product. Reports are stored in the European Union, and IP addresses are not stored. On the public pages (the homepage, the demo and these pages), for about one visit in twenty, Sentry also receives how long the page took to load and the page\'s address, without anything after "?". Never while you are signed in, and never when your browser asks not to be tracked.',
             'Google and Microsoft: only when you choose to sign in with them, to confirm who you are.',
             'Umami: counting visits to our public pages, as described above. The counts are kept in Umami\'s EU region. Umami uses the network address of each visit to work out an approximate location and an anonymous count of visitors, and says it does not store the address in its analytics records.',
           ],

@@ -100,7 +100,7 @@ function AskHost({ store, nav, workspace, stages, boards, onClose }: {
   const whole = scope.kind === 'workspace';
   const subject = React.useMemo(() => {
     if (whole) return { workspaceId: workspace.id, subject: workspaceSubject(store, { workspace: { id: workspace.id, name: workspace.name }, processesInUse: stages.length > 0, boardsInUse: boards }) };
-    if (project) return { workspaceId: workspace.id, subject: boardSubject(store, { workspaceId: workspace.id, project: { id: project.id, name: project.name } }) };
+    if (project) return { workspaceId: workspace.id, subject: boardSubject(store, { workspaceId: workspace.id, project: { id: project.id, name: project.name, boardColumns: project.boardColumns ?? null } }) };
     if (processId && loaded && loaded !== 'missing' && askable(loaded.model)) {
       const workspaceId = loaded.process.workspaceId;
       return { workspaceId, subject: processSubject(store, { processId, workspaceId, model: loaded.model!, sources: loaded.sources }) };

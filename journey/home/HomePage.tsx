@@ -16,13 +16,13 @@ import { PLANS } from '../../domain/workspace/modules.ts';
 import { AI_PROVIDERS, type AiProvider } from '../../domain/ai/providers.ts';
 import { CONTACT_EMAIL } from '../../domain/site/trust.ts';
 import { TRUST_PAGES } from '../../domain/site/pages.ts';
+import { picture, pictureFile, type PictureName } from '../../domain/site/pictures.ts';
 
 const NAVY = '#002C4B';
 const AMBER = '#E69F00';
 const SECONDS = 6;
-const shot = (name: string) => `/marketing/tour/${name}.webp`;
 
-interface Shot { src: string; alt: string; origin: string }
+interface Shot { src: PictureName; alt: string; origin: string }
 const TOUR: { id: string; name: string; line: string; caption: string; shots: [Shot, Shot] }[] = [
   {
     id: 'assess', name: 'Assess', line: 'Read the sources, score the options',
@@ -141,7 +141,8 @@ function Tour() {
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(entries => {
       if (!entries.some(e => e.isIntersecting)) return;
-      TOUR.forEach(t => t.shots.forEach(s => { new Image().src = shot(s.src); }));
+      // The same choice of size as the pictures themselves make: sizes and srcset before src.
+      TOUR.forEach(t => t.shots.forEach(s => { const p = picture(s.src, 'tour'); const i = new Image(); i.sizes = p.sizes; i.srcset = p.srcSet; i.src = p.src; }));
       io.disconnect();
     }, { rootMargin: '600px' });
     io.observe(el);
@@ -174,8 +175,8 @@ function Tour() {
         <div role="region" aria-label={`${cur.name}: the product on the sample case`}>
           <div className="shot-frame">
             <div key={stage} className="tour-stack relative" style={{ aspectRatio: '16 / 10' }}>
-              <img className="tour-shot tour-a" src={shot(cur.shots[0].src)} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
-              <img className="tour-shot tour-b" src={shot(cur.shots[1].src)} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
+              <img className="tour-shot tour-a" {...picture(cur.shots[0].src, 'tour')} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
+              <img className="tour-shot tour-b" {...picture(cur.shots[1].src, 'tour')} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
             </div>
           </div>
           <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
@@ -195,21 +196,21 @@ const REASONS = [
     title: 'The score is arithmetic, not an opinion',
     text: 'Every step is scored out of 100 for each approach, from fixed tables you can read. Your people can overrule any step, with a reason.',
     more: 'The same facts always give the same ranking. AI helps read your sources, but it does not decide, and where rules are enough the answer is “AI unnecessary”. A person’s choice is recorded beside the scoring’s own recommendation, never in place of it.',
-    id: 'why-score', img: 'reason-score', w: 1700, h: 907, tint: 'bg-sky-100',
+    id: 'why-score', img: 'reason-score' as PictureName, tint: 'bg-sky-100',
     alt: 'The step-by-step table: one step marked AI needed, the others AI unnecessary, each with its score and reasons',
   },
   {
     title: 'Every line traces to a source',
     text: 'A fact your sources did not give is never filled in. It becomes an open question with a likely owner.',
     more: 'It shows as “Not provided” in the documents. What is reported but not confirmed is marked so, and every gap is listed again at the end of each document, so it cannot hide in a confident paragraph. Start from a typical process if you like: it stays labelled Typical until your people confirm it.',
-    id: 'why-facts', img: 'reason-facts', w: 1700, h: 1172, tint: 'bg-amber-100',
+    id: 'why-facts', img: 'reason-facts' as PictureName, tint: 'bg-amber-100',
     alt: 'Part of a generated document: one access marked Not provided, one reported but not confirmed, and a figure marked Inferred',
   },
   {
     title: 'A named person signs off',
     text: 'Each process names its analyst, architect and approver. An approved version is never changed.',
     more: 'Only an approver can approve a revision. Who invited, changed and approved what is kept in the audit trail.',
-    id: 'why-people', img: 'reason-people', w: 1700, h: 963, tint: 'bg-emerald-100',
+    id: 'why-people', img: 'reason-people' as PictureName, tint: 'bg-emerald-100',
     alt: 'The list of what each of the six roles can do, above the audit trail',
   },
 ];
@@ -309,9 +310,9 @@ function More({ children, dark, which }: { children: React.ReactNode; dark?: boo
 function Reasons() {
   const [open, setOpen] = React.useState(0);
   const cur = REASONS[open];
-  const picture = (r: typeof REASONS[number]) => (
+  const shown = (r: typeof REASONS[number]) => (
     <div className={`rounded-3xl p-4 sm:p-8 ${r.tint}`}>
-      <div className="shot-frame"><img key={r.img} src={shot(r.img)} width={r.w} height={r.h} loading="lazy" className="block h-auto w-[160%] max-w-none sm:w-full" alt={r.alt} /></div>
+      <div className="shot-frame"><img key={r.img} {...picture(r.img, 'reason')} loading="lazy" className="block h-auto w-[160%] max-w-none sm:w-full" alt={r.alt} /></div>
     </div>
   );
   return (
@@ -324,11 +325,11 @@ function Reasons() {
             </h3>
             <p className="mt-1.5 text-base leading-7 text-slate-700">{r.text}</p>
             <More which={r.id}>{r.more}</More>
-            <div className="mt-4 lg:hidden">{picture(r)}</div>
+            <div className="mt-4 lg:hidden">{shown(r)}</div>
           </li>
         ))}
       </ul>
-      <div className="hidden lg:block">{picture(cur)}</div>
+      <div className="hidden lg:block">{shown(cur)}</div>
     </div>
   );
 }
@@ -389,7 +390,7 @@ export default function HomePage() {
       <div className="overflow-hidden bg-[#001B2F] text-white">
         {/* On a phone the logo is a little smaller and the bar's buttons a little narrower, so "Open my work" stays on one line at 360 wide. */}
         <header className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
-          <a href="/" className={`shrink-0 rounded ${focus} focus-visible:outline-white`}><img src="/brand/avala-os-logo-light.svg" alt="Avala OS, home" className="h-7 w-auto sm:h-10" /></a>
+          <a href="/" className={`shrink-0 rounded ${focus} focus-visible:outline-white`}><img src="/brand/avala-os-logo-light.svg" width={269} height={64} alt="Avala OS, home" className="h-7 w-auto sm:h-10" /></a>
           <SiteNav go={go} onWalk={onWalk} />
         </header>
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 pb-14 pt-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:pb-16 lg:pt-10 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
@@ -416,8 +417,8 @@ export default function HomePage() {
           <div className="hero-shot">
             <div className="shot-frame">
               <picture>
-                <source media="(max-width: 639px)" srcSet={shot('assessment-phone')} width={780} height={1688} />
-                <img src={shot('assessment')} width={2000} height={1250} className="block h-auto w-full" alt="The Avala OS assessment of a vendor invoice process: RPA-led automation recommended, 80% of steps fit automation, 1 step of 20 needs AI" />
+                <source media="(max-width: 639px)" srcSet={pictureFile('assessment-phone')} width={780} height={1688} />
+                <img {...picture('assessment', 'hero')} className="block h-auto w-full" alt="The Avala OS assessment of a vendor invoice process: RPA-led automation recommended, 80% of steps fit automation, 1 step of 20 needs AI" />
               </picture>
             </div>
           </div>
@@ -441,7 +442,7 @@ export default function HomePage() {
               </div>
             </div>
             <div className="mt-8 rounded-3xl bg-amber-100 p-4 sm:p-6">
-              <div className="shot-frame"><img src={shot('motto-split')} width={1800} height={563} loading="lazy" className="block h-auto w-[170%] max-w-none sm:w-full" alt="How the 20 steps of the sample split: 15 rule-based RPA, 1 AI-assisted, 4 stay with people, with the reasons for each" /></div>
+              <div className="shot-frame"><img {...picture('motto-split', 'wide')} loading="lazy" className="block h-auto w-[170%] max-w-none sm:w-full" alt="How the 20 steps of the sample split: 15 rule-based RPA, 1 AI-assisted, 4 stay with people, with the reasons for each" /></div>
             </div>
             <dl className="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
               {CASE.map(([t, x]) => (
@@ -515,7 +516,7 @@ export default function HomePage() {
               <p className="mt-6"><a href="/demo" className={`rounded font-semibold text-[#002C4B] underline decoration-[#E69F00] decoration-2 underline-offset-4 ${focus} focus-visible:outline-[#002C4B]`}>Try it in the demo</a></p>
             </div>
             <div className="rounded-3xl bg-amber-100 p-4 sm:p-8">
-              <div className="shot-frame"><img src={shot('ask')} width={1600} height={1173} loading="lazy" className="block h-auto w-full" alt="Ask Avala open on the sample case: the question “Why is this the recommended approach?” answered in sentences, each with a numbered source" /></div>
+              <div className="shot-frame"><img {...picture('ask', 'ask')} loading="lazy" className="block h-auto w-full" alt="Ask Avala open on the sample case: the question “Why is this the recommended approach?” answered in sentences, each with a numbered source" /></div>
             </div>
           </div>
         </section>

@@ -8,6 +8,7 @@ import type { WorkItem } from '../../domain/workitems/board.ts';
 import type { Sprint } from '../../domain/workitems/sprints.ts';
 import { BURNDOWN_MAX_DAYS, burndown, cycleLines, sprintCycleTime, type Burndown, type BurndownPoint, type ItemFlow } from '../../domain/workitems/flow.ts';
 import { Button } from '../ui.tsx';
+import { KINDS_TODAY_LINE, ownColumns, useBoardColumns } from './BoardColumns.tsx';
 
 const AT_ONCE = 6;
 const INK = '#002C4B';
@@ -40,6 +41,7 @@ async function readFlows(store: JourneyStore, items: WorkItem[], onRead: (n: num
 }
 
 export function SprintFlow({ store, sprint, items }: { store: JourneyStore; sprint: Sprint; items: WorkItem[] }) {
+  const cols = useBoardColumns();
   const [flows, setFlows] = React.useState<ItemFlow[] | null>(null);
   const [reading, setReading] = React.useState<number | null>(null);
   const titleId = `sprint-flow-${sprint.id}`;
@@ -62,8 +64,8 @@ export function SprintFlow({ store, sprint, items }: { store: JourneyStore; spri
     );
   }
 
-  const b = burndown(sprint, flows, new Date().toISOString());
-  const cycle = sprintCycleTime(sprint, flows);
+  const b = burndown(sprint, flows, new Date().toISOString(), cols);
+  const cycle = sprintCycleTime(sprint, flows, cols);
   return (
     <section className="space-y-4 rounded-xl bg-white px-4 py-4 ring-1 ring-slate-200" aria-labelledby={titleId} data-testid="sprint-flow">
       <h2 id={titleId} className="font-display text-base font-semibold text-slate-900">Burndown and cycle time</h2>
@@ -73,6 +75,7 @@ export function SprintFlow({ store, sprint, items }: { store: JourneyStore; spri
       <div className="space-y-1 text-sm leading-6 text-slate-700" data-testid="cycle-time">
         {cycleLines(cycle).map(line => <p key={line}>{line}</p>)}
       </div>
+      {ownColumns(cols) && <p className="text-xs leading-5 text-slate-500" data-testid="kinds-today">{KINDS_TODAY_LINE}</p>}
     </section>
   );
 }

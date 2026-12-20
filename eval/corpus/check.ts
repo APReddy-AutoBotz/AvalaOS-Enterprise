@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { CASES, filesOf } from './cases.ts';
+import { applicationsBreakdown, applicationsLines } from '../applications.ts';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter(a => a.startsWith('--')));
@@ -87,10 +88,23 @@ function printJoined(list: { summary: string; keptAs: string }[] | null | undefi
   console.log(`Conflicts stored: ${Array.isArray(stored) ? stored.length : '—'}; joined as the same disagreement: ${Array.isArray(list) ? rows.length : '—'}`);
 }
 
+/** Where the applications measure loses its points, step by step (eval/applications.ts), against this case's gold. */
+function printApplications(steps: unknown, systems: unknown) {
+  if (!Array.isArray(steps) || !Array.isArray(systems)) return;
+  const gold = JSON.parse(fs.readFileSync(new URL(`./${c.dir}/expected.model.json`, import.meta.url), 'utf8'));
+  for (const line of applicationsLines(applicationsBreakdown(gold, { steps, systems }))) console.log(line);
+}
+
+/** Conflicts left out as different ways in of one application, and questions left out as a listed conflict (conflictWords.ts). */
+function printConflictWords(waysIn: string[] | null | undefined, asked: { question: string; conflict: string }[] | null | undefined) {
+  console.log(`Conflicts left out as different ways in: ${Array.isArray(waysIn) ? waysIn.length : '—'}; questions left out as a listed conflict: ${Array.isArray(asked) ? asked.length : '—'}`);
+  for (const q of Array.isArray(asked) ? asked : []) console.log(`  - ${q.question} (conflict: ${q.conflict})`);
+}
+
 const until = Date.now() + 12 * 60_000;
 for (;;) {
   await new Promise(r => setTimeout(r, 15_000));
-  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,repeated:result->report->repeated,stored:result->model->openQuestions,joined:result->report->joined,storedConflicts:result->model->conflicts,input_tokens,output_tokens,updated_at`, { headers });
+  const r = await fetch(`${url}/rest/v1/extraction_runs?id=eq.${run.id}&select=status,error,result->score,recorded:result->recorded,failure:result->failure,corrected:result->report->corrected,repeated:result->report->repeated,stored:result->model->openQuestions,joined:result->report->joined,waysIn:result->report->waysIn,askedAsConflict:result->report->askedAsConflict,storedConflicts:result->model->conflicts,steps:result->model->steps,systems:result->model->systems,input_tokens,output_tokens,updated_at`, { headers });
   const [row] = r.ok ? await r.json() : [{}];
   if (row?.status === 'done' && flags.has('--record-cutoff')) {
     console.log(`Recorded. Tokens: ${row.input_tokens} in, ${row.output_tokens} out. Read as: ${row.recorded?.read}.`);
@@ -106,6 +120,8 @@ for (;;) {
     printCorrected(row.corrected);
     printRepeated(row.repeated, row.stored);
     printJoined(row.joined, row.storedConflicts);
+    printConflictWords(row.waysIn, row.askedAsConflict);
+    printApplications(row.steps, row.systems);
     console.log(JSON.stringify(row.score, null, 2));
     break;
   }

@@ -1,0 +1,11 @@
+Customer refunds: review call notes (made up for Avala OS: not a real company, person or meeting)
+Thursday 17 December 2026, 11:00-11:30 CET
+Attendees: Priya Nair (Customer Service Manager), Tomas Berg (Finance lead), Lena Vogt (Customer service agent)
+
+Priya: The SOP is from last year; I want to check what still holds.
+Tomas: Approval is needed above 300 EUR now, not 500. Finance lowered it in the autumn.
+Lena: We see about 400 refunds a month at the moment, more than the SOP says.
+Lena: Sometimes we give store credit instead of money, but that is not written down anywhere.
+Tomas: NetSuite has a REST API for credit memos, but it is not switched on for us.
+Tomas: So the credit memo is still typed into NetSuite's screens by the finance assistant.
+Priya: What matters is that customers get their money back fast, inside five working days.

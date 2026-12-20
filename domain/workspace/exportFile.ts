@@ -10,6 +10,7 @@ import type { DocTree } from '../docs/tree.ts';
 import { docShort } from '../docs/tree.ts';
 import { toMarkdown } from '../docs/markdown.ts';
 import type { WorkItem } from '../workitems/board.ts';
+import type { BoardColumn } from '../workitems/columns.ts';
 
 /** What the file says it is, so a reader can tell it apart and know which shape to expect. */
 export const EXPORT_FORMAT = 'avala-os.workspace-content';
@@ -75,6 +76,8 @@ export interface ProcessInput {
 
 export interface BoardInput {
   id: string; name: string; description: string;
+  /** The board's own columns, when it has them: its items' statuses are their keys. Left out for the eight. */
+  columns?: BoardColumn[] | null;
   sprints: unknown[] | null;
   items: WorkItem[] | null;
   comments: Record<string, { authorId: string | null; body: string; createdAt: string; editedAt: string | null }[] | null>;
@@ -193,7 +196,7 @@ export function buildExportFile(input: ExportInput) {
       history: p.history,
     })),
     boards: input.boards.map(b => ({
-      id: b.id, name: b.name, description: b.description, sprints: b.sprints,
+      id: b.id, name: b.name, description: b.description, ...(b.columns ? { columns: b.columns } : {}), sprints: b.sprints,
       items: b.items?.map(({ ownerId, ...item }) => ({
         ...item, owner: nameOf(ownerId),
         comments: b.comments[item.id]?.map(c => ({ author: nameOf(c.authorId), body: c.body, createdAt: c.createdAt, editedAt: c.editedAt })) ?? null,

@@ -19,6 +19,7 @@ import type { SectionComment } from '../../domain/docs/review.ts';
 import type { TestCaseEdit } from '../../domain/docs/testEdits.ts';
 import type { Proposal } from '../../domain/workitems/register.ts';
 import type { Project, validateNewItem, WorkItem, WorkItemEdit } from '../../domain/workitems/board.ts';
+import type { BoardColumn } from '../../domain/workitems/columns.ts';
 import type { ItemComment, ItemEvent } from '../../domain/workitems/collab.ts';
 import type { Sprint, validateSprint } from '../../domain/workitems/sprints.ts';
 import type { PlannedItem } from '../../domain/workitems/jiraImport.ts';
@@ -480,9 +481,17 @@ export interface JourneyStore {
   /** `readAt`, for a person's save: each named row's stamp as read (null: not stored); nothing is saved when one moved on (`CHANGED_MEANWHILE`). Returns the new stamps. */
   saveProposals(processId: string, rows: Proposal[], readAt?: Record<string, string | null>): Promise<Record<string, string> | void>;
 
-  /** Delivery board projects of the workspace. */
+  /**
+   * Delivery board projects of the workspace, each with its own columns (`boardColumns`: null for the eight). Where the
+   * database cannot keep a board's own columns yet (migration board_columns not applied), `boardColumns` is left out.
+   */
   listProjects(workspaceId: string): Promise<Project[]>;
   createProject(workspaceId: string, name: string): Promise<Project>;
+  /**
+   * Sets a board's own columns (domain/workitems/columns.ts, as `checkColumns` checks them with the board's columns
+   * before and its items' statuses): none removed, none retired while it holds work. Editors and admins. Returns them as saved.
+   */
+  saveBoardColumns(projectId: string, columns: BoardColumn[]): Promise<BoardColumn[]>;
   /** Puts the selected proposals on the board once: a repeat creates nothing. */
   confirmProposals(processId: string, projectId: string, keys: string[]): Promise<{ created: number; skipped: number }>;
   listWorkItems(projectId: string): Promise<WorkItem[]>;

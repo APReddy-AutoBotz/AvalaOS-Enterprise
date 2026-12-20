@@ -2,6 +2,7 @@
 // board items, shown to a person before anything is saved. Nothing is invented: what Jira has and the
 // board has a field for is kept; what does not fit is said in the preview, never guessed.
 import { allowedParents, BOARD_LIMITS, LABEL_LIMITS, type ItemType, type WorkItem, type WorkStatus } from './board.ts';
+import { DEFAULT_COLUMNS, firstColumn, importColumn, labelOf, type BoardColumn } from './columns.ts';
 
 /** Reads CSV (RFC 4180): quoted cells, doubled quotes, line breaks inside quotes, CRLF or LF, a UTF-8 mark. */
 export function parseCsv(text: string): string[][] {
@@ -35,7 +36,9 @@ export const IMPORT_LIMIT = 2000;
 export interface PlannedItem {
   /** Jira's key (ABC-12) or id, to show which row it was. */
   ref: string;
-  type: ItemType; title: string; description: string; status: WorkStatus; priority: WorkItem['priority'];
+  type: ItemType; title: string; description: string;
+  /** A column the board shows (`importColumn`). */
+  status: string; priority: WorkItem['priority'];
   ownerId: string | null; estimateHours: number | null; startDate: string | null; dueDate: string | null; labels: string[];
   /** Index in `items` of its parent (always earlier in the list), or null. */
   parent: number | null;
@@ -54,7 +57,6 @@ const STATUSES: Record<string, WorkStatus> = {
   done: 'done', closed: 'done', resolved: 'done', complete: 'done', completed: 'done', released: 'done',
   blocked: 'blocked', 'on hold': 'on_hold', paused: 'on_hold',
 };
-const CATEGORY: Record<string, WorkStatus> = { 'to do': 'todo', 'in progress': 'in_progress', done: 'done' };
 const PRIORITY: Record<string, WorkItem['priority']> = { highest: 'high', high: 'high', critical: 'high', blocker: 'high', medium: 'medium', low: 'low', lowest: 'low', minor: 'low', trivial: 'low' };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -76,9 +78,10 @@ export function jiraDate(v: string): string | null | undefined {
 
 /**
  * Turns a Jira CSV export into board items, parents first. `members` are the workspace's people: an
- * assignee is kept only when exactly one member has that name.
+ * assignee is kept only when exactly one member has that name. `board` is the board's columns (the eight when not
+ * given): a status goes to the team's column of that name, else by what Jira's status means (`importColumn`).
  */
-export function planJiraImport(text: string, members: { userId: string; name: string }[]): ImportPlan {
+export function planJiraImport(text: string, members: { userId: string; name: string }[], board: readonly BoardColumn[] = DEFAULT_COLUMNS): ImportPlan {
   const rows = parseCsv(text);
   if (rows.length < 2) throw new ImportError('The file has no rows to import.');
   const head = rows[0]!.map(norm);
@@ -109,8 +112,8 @@ export function planJiraImport(text: string, members: { userId: string; name: st
     let type = TYPES[norm(jiraType)];
     if (!type) { type = 'task'; note(`"${jiraType || 'no type'}" items came in as tasks`); }
     const statusText = at(r, cStatus);
-    let status = STATUSES[norm(statusText)] ?? CATEGORY[norm(at(r, cCategory))];
-    if (!status) { status = 'todo'; if (statusText) note(`Status "${statusText}" came in as To do`); }
+    let status = importColumn(board, statusText, at(r, cCategory), STATUSES[norm(statusText)]);
+    if (!status) { status = firstColumn(board); if (statusText) note(`Status "${statusText}" came in as ${labelOf(board, status)}`); }
     const prioText = at(r, cPriority);
     const priority = prioText ? (PRIORITY[norm(prioText)] ?? null) : null;
     if (prioText && !priority) note(`Priority "${prioText}" was left unset`);

@@ -5,10 +5,87 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# The site's page answers only at its own addresses (domain/site/appPaths.ts, which a test keeps equal to these).
+# Anything else, a file aside, answers 404 with a small page of its own, not the application.
 [[redirects]]
-  from = "/*"
+  from = "/signin"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/reset-password"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/work"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/processes"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/board"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/board/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/process/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/demo"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/demo/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/privacy"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/terms"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/security"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/unsubscribe"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/404.html"
+  status = 404
 
 [[headers]]
   for = "/sitemap.xml"

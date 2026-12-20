@@ -67,6 +67,8 @@ export function factsFrom(p: ProcessRow, read: FactsRead, settings?: AssessmentS
     id: p.id, name: p.name, analystId: p.analystId ?? null, architectId: p.architectId ?? null, approverId: p.approverId ?? null,
     status: revisions.length === 0 ? 'none' : status.tone === 'approved' ? 'approved' : status.tone === 'changed' ? 'changed' : 'draft',
     openQuestions: model ? model.openQuestions.filter(q => q.status === 'open').length : 0,
+    // A working draft with no steps yet is a process still to be started (domain/work/home.ts, `needsFor`).
+    ...(model ? { noSteps: model.steps.length === 0 } : {}),
     // The first list (part D): what only people can answer now, what the sources answer, what can wait.
     questions: firstListCounts(model, shared.look, shared.dismissed),
     proposalsWaiting: read.proposalStates.filter(x => x === 'proposed' || x === 'selected').length,

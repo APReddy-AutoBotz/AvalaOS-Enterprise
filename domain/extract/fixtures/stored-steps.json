@@ -1,0 +1,914 @@
+{
+ "about": "The stored extraction checks of the three made-up cases (eval/corpus: ap-invoice, refunds, onboarding), every finished one: the steps each check missed and added against the gold (its own scorecard), and the events its flow merge returned. AI-written about made-up companies. Read once, read only, from extraction_runs and extraction_run_parts, night of 19 to 20 December 2026 (second chat), for the walk's findings 4 and 7 (claude/second-chat-20-dec.md).; and, for each check since 20 November, its steps whose name says \"return\", with their descriptions. The checks of 11 November 2026 were made while the reading was being split, before 20 November.",
+ "runs": [
+  {
+   "run": "c41bcf9e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.362,
+   "missedSteps": [],
+   "extraSteps": [
+    "Send invoice",
+    "Open invoice email",
+    "Save invoice PDF",
+    "Check bank details",
+    "Verify vendor change",
+    "Warn duplicate reference",
+    "Handle duplicate invoice",
+    "Apply matching rules",
+    "Remind about goods receipt",
+    "Escalate missing goods receipt",
+    "Confirm receipt status",
+    "Hold unreceived invoice",
+    "Send variance to Buyer",
+    "Wait and retry PO",
+    "Post partial invoice",
+    "Email non-PO approvers",
+    "Remind non-PO approvers",
+    "Verify approver authority",
+    "Return or forward rejected invoice",
+    "Save approval email",
+    "Determine GL account",
+    "Ask GL guidance",
+    "Attach invoice PDF",
+    "Release for payment run",
+    "Run payment program",
+    "Call for PDF password",
+    "Reply to vendor payment query",
+    "Assess supplier invoice API",
+    "Expose API through management",
+    "Read goods receipts",
+    "Read vendor master",
+    "Assess attachment API",
+    "Assess SAP GUI scripting",
+    "Read invoice mailbox",
+    "Access AP invoice library",
+    "Assess invoice extraction service",
+    "Send integration summary"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice held",
+    "Invoice marked duplicate",
+    "Invoice rejected or rerouted",
+    "Invoice released for payment run",
+    "Integration review completed"
+   ]
+  },
+  {
+   "run": "d2b129e4",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.548,
+   "missedSteps": [
+    "Park invoice and refer variance",
+    "Amend purchase order",
+    "Request credit note or revised invoice",
+    "Update tracker to Posted"
+   ],
+   "extraSteps": [
+    "Receive invoice",
+    "Check bank details",
+    "Verify vendor master change",
+    "Reject duplicate invoice",
+    "Hold invoice for goods not received",
+    "Correct PO variance",
+    "Post partial PO invoice",
+    "Verify approval authority",
+    "Return rejected non-PO invoice",
+    "Save approval evidence",
+    "Determine GL account",
+    "Get GL guidance",
+    "Attach invoice PDF",
+    "Close record"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice rejected as duplicate",
+    "Invoice on hold"
+   ]
+  },
+  {
+   "run": "366dc0cf",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.655,
+   "missedSteps": [
+    "Three-way match",
+    "Request credit note or revised invoice"
+   ],
+   "extraSteps": [
+    "Receive invoice",
+    "Verify vendor master change",
+    "Reject duplicate invoice",
+    "Hold invoice for missing receipt",
+    "Request corrected vendor document",
+    "Post partial invoice",
+    "Verify approval authority",
+    "Reject or reroute non-PO invoice",
+    "Save approval evidence",
+    "Determine GL account"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice rejected as duplicate",
+    "Invoice on hold"
+   ]
+  },
+  {
+   "run": "9ec58ea6",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.724,
+   "missedSteps": [],
+   "extraSteps": [
+    "Verify vendor master change",
+    "Reject duplicate invoice",
+    "Check price tolerance",
+    "Confirm goods not received",
+    "Hold invoice",
+    "Return rejected invoice",
+    "Save approval evidence",
+    "Attach invoice PDF"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Duplicate invoice rejected",
+    "Invoice on hold"
+   ]
+  },
+  {
+   "run": "0ca860ba",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Update tracker to Posted"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Duplicate invoice closed",
+    "Invoice posted"
+   ]
+  },
+  {
+   "run": "cf28ca3e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.783,
+   "missedSteps": [
+    "Three-way match",
+    "Request credit note or revised invoice",
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Route vendor master change",
+    "Reject duplicate invoice",
+    "Hold unreceived-goods invoice",
+    "Return or forward rejection",
+    "Determine GL account"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice duplicate rejected",
+    "Invoice on hold pending vendor master change",
+    "Invoice on hold for unreceived goods",
+    "Invoice awaiting credit note or revised invoice"
+   ]
+  },
+  {
+   "run": "61d87b97",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request non-PO approval",
+    "Update tracker to Posted"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice rejected as duplicate",
+    "Invoice on hold - goods not received",
+    "Invoice returned or forwarded after approval rejection",
+    "Invoice posted"
+   ]
+  },
+  {
+   "run": "615b0479",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.9,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request credit note or revised invoice",
+    "Update tracker to Posted"
+   ],
+   "extraSteps": [
+    "Request vendor correction",
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master",
+    "Duplicate invoice stopped",
+    "Unreceived-goods invoice on hold",
+    "Corrected invoice or credit note requested",
+    "Invalid non-PO invoice returned or forwarded",
+    "Invoice posted"
+   ]
+  },
+  {
+   "run": "b9b97ce8",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Confirm goods not received"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice duplicate not posted",
+    "Invoice on hold",
+    "Invoice rejected or forwarded"
+   ]
+  },
+  {
+   "run": "0efd4b99",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.905,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request credit note or revised invoice"
+   ],
+   "extraSteps": [
+    "Request vendor correction",
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master change",
+    "Duplicate invoice rejected",
+    "Unreceived-goods invoice on hold",
+    "Vendor correction requested",
+    "Non-PO invoice rejected"
+   ]
+  },
+  {
+   "run": "e202bbd9",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Confirm goods not received"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master",
+    "Duplicate invoice rejected",
+    "Invoice on hold for goods not received",
+    "Invoice rejected or forwarded"
+   ]
+  },
+  {
+   "run": "dac75e1a",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Verify approval authority"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Duplicate invoice rejected",
+    "Credit note or revised invoice requested",
+    "Invoice rejected or rerouted",
+    "Invoice posted"
+   ]
+  },
+  {
+   "run": "a356c63e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.947,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Three-way match",
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Determine GL coding"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice duplicate rejected",
+    "Invoice on hold",
+    "Credit note or revised invoice requested",
+    "Vendor master change pending"
+   ]
+  },
+  {
+   "run": "8175bc59",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.905,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Email invoice to approvers",
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master change",
+    "Invoice not posted as duplicate",
+    "Invoice rejected",
+    "Invoice waiting for credit note or revised invoice"
+   ]
+  },
+  {
+   "run": "85799b5d",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Duplicate invoice not posted",
+    "Invoice on hold for vendor master change",
+    "Invoice on hold: goods not received",
+    "Invoice rejected",
+    "Credit note or revised invoice requested",
+    "Invoice posted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "a6bd1a84",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.87,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Warn duplicate reference",
+    "Save approval evidence",
+    "Determine GL coding"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold awaiting vendor master change",
+    "Invoice not posted as duplicate",
+    "Invoice on hold: goods not received",
+    "Invoice awaiting credit note or revised invoice"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "b0a505af",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Investigate variance"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold pending vendor master change",
+    "Invoice not posted as duplicate",
+    "Invoice on hold: goods not received",
+    "Invoice rejected"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "3304ce6c",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold - vendor master",
+    "Duplicate not posted",
+    "Invoice on hold - goods not received",
+    "Approval rejected",
+    "Corrected invoice or credit note requested"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "ba4c3b6a",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Invoice not posted as duplicate",
+    "Invoice rejected"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "9d6899d3",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.905,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Email invoice to approvers",
+    "Determine GL account"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master change",
+    "Duplicate not posted",
+    "Invoice on hold for unreceived goods",
+    "Invoice rejected",
+    "Credit note or revised invoice requested"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "d714b013",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.955,
+   "missedSteps": [],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Duplicate invoice not posted",
+    "Invoice on hold",
+    "Invoice rejected",
+    "Corrected invoice or credit note requested"
+   ],
+   "returnSteps": [
+    {
+     "name": "Return or reroute invoice",
+     "description": "If the approval owner says the invoice is not theirs or not valid, return it to the vendor or forward it to the right person; mark rejected non-PO approvals in the tracker where applicable."
+    }
+   ]
+  },
+  {
+   "run": "f35d6983",
+   "case": "ap-invoice",
+   "date": "2026-11-21",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold - vendor master",
+    "Invoice not posted: duplicate",
+    "Invoice on hold - goods not received",
+    "Invoice awaiting credit note or revised invoice",
+    "Invoice rejected",
+    "Invoice posted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "8090a286",
+   "case": "ap-invoice",
+   "date": "2026-11-23",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold for vendor master",
+    "Duplicate invoice not posted",
+    "Invoice on hold awaiting goods receipt",
+    "Invoice rejected",
+    "Invoice posted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "1c2655a7",
+   "case": "ap-invoice",
+   "date": "2026-11-24",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.955,
+   "missedSteps": [],
+   "extraSteps": [
+    "Confirm receipt status"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold pending vendor master change",
+    "Duplicate invoice not posted",
+    "Invoice on hold because goods not received",
+    "Invoice rejected"
+   ],
+   "returnSteps": [
+    {
+     "name": "Return or forward rejected invoice",
+     "description": "If non-PO approval is rejected because the invoice is not theirs or not valid, AP returns it to the vendor or forwards it to the right person, and marks the tracker as rejected when applicable."
+    }
+   ]
+  },
+  {
+   "run": "c2f1fb99",
+   "case": "ap-invoice",
+   "date": "2026-11-27",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.95,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Approve non-PO invoice"
+   ],
+   "extraSteps": [
+    "Email invoice to approvers"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice held",
+    "Invoice marked duplicate",
+    "Invoice posted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "46a08733",
+   "case": "ap-invoice",
+   "date": "2026-11-28",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 1,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold - vendor master",
+    "Duplicate invoice rejected",
+    "Invoice on hold - goods not received",
+    "Invoice rejected or redirected",
+    "Invoice posted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "b0038c30",
+   "case": "ap-invoice",
+   "date": "2026-12-06",
+   "key": "workspace (Anthropic)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Email non-PO invoice to approvers"
+   ],
+   "endEvents": [
+    "Vendor invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold - vendor master",
+    "Duplicate invoice not posted",
+    "Non-PO invoice rejected",
+    "Credit note or revised invoice requested from vendor"
+   ],
+   "returnSteps": [
+    {
+     "name": "Return invoice to vendor",
+     "description": "Send the standard email (AP-T01) returning the incomplete or incorrect invoice to the vendor for correction."
+    }
+   ]
+  },
+  {
+   "run": "55c05876",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Duplicate invoice not posted",
+    "Invoice rejected"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "eb8286a4",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.952,
+   "missedSteps": [
+    "Return invoice to vendor"
+   ],
+   "extraSteps": [
+    "Check approval authority"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Duplicate not posted",
+    "Rejected",
+    "Credit note or revised invoice requested"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "a1ced6ea",
+   "case": "ap-invoice",
+   "date": "2026-12-18",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.955,
+   "missedSteps": [],
+   "extraSteps": [
+    "Save approval evidence"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice returned to vendor",
+    "Invoice on hold pending vendor master change",
+    "Duplicate invoice not posted",
+    "Invoice on hold pending goods receipt",
+    "Invoice rejected",
+    "Corrected vendor document requested",
+    "Invoice posted"
+   ],
+   "returnSteps": [
+    {
+     "name": "Return or forward invoice",
+     "description": "If the owner says the non-PO invoice is not theirs or not valid, AP returns it to the vendor or forwards it to the right person, and records rejection where stated."
+    }
+   ]
+  },
+  {
+   "run": "cbcdb25f",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.905,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request non-PO approval"
+   ],
+   "extraSteps": [
+    "Email invoice to approvers",
+    "Review invoice before posting"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold",
+    "Invoice not posted as duplicate",
+    "Invoice rejected",
+    "Credit note or revised invoice requested"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "0b6c4dbc",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.905,
+   "missedSteps": [
+    "Return invoice to vendor",
+    "Request credit note or revised invoice"
+   ],
+   "extraSteps": [
+    "Confirm goods not received",
+    "Request vendor correction"
+   ],
+   "endEvents": [
+    "Invoice received",
+    "Invoice posted",
+    "Invoice returned to vendor",
+    "Invoice on hold pending vendor master change",
+    "Duplicate invoice not posted",
+    "Invoice on hold pending goods receipt",
+    "Non-PO invoice rejected",
+    "Corrected invoice or credit note requested"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "83c84c71",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.75,
+   "missedSteps": [],
+   "extraSteps": [
+    "Move start date",
+    "Contact new starter",
+    "Disable accounts"
+   ],
+   "endEvents": [
+    "Signed offer received",
+    "New starter welcomed",
+    "Start date moved",
+    "Accounts disabled",
+    "New starter contacted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "bb2dd8ee",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.692,
+   "missedSteps": [],
+   "extraSteps": [
+    "Move start date",
+    "Notify background check complete",
+    "Contact new starter",
+    "Disable accounts"
+   ],
+   "endEvents": [
+    "Signed offer received",
+    "New starter welcomed",
+    "Start date moved",
+    "Accounts disabled",
+    "New starter contacted"
+   ],
+   "returnSteps": []
+  },
+  {
+   "run": "eeb4b6c1",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.818,
+   "missedSteps": [],
+   "extraSteps": [
+    "Pass request to seller",
+    "Ask store manager"
+   ],
+   "endEvents": [
+    "Refund request received",
+    "Request passed to marketplace seller",
+    "Customer told about refund"
+   ],
+   "returnSteps": [
+    {
+     "name": "Check order and return window",
+     "description": "Customer service agent checks the order and the return window."
+    },
+    {
+     "name": "Receive returned item",
+     "description": "Returns warehouse team receives the returned item and logs it."
+    }
+   ]
+  },
+  {
+   "run": "5d0c103c",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "key": "platform (OpenAI)",
+   "stepPrecision": 0.75,
+   "missedSteps": [],
+   "extraSteps": [
+    "Pass request to seller",
+    "Ask store manager",
+    "Review refunds report"
+   ],
+   "endEvents": [
+    "Refund request received",
+    "Request passed to marketplace seller",
+    "Customer told refund outcome"
+   ],
+   "returnSteps": [
+    {
+     "name": "Check order and return window",
+     "description": "The customer service agent checks the order and whether it is within the return window in Salesforce Service Cloud."
+    },
+    {
+     "name": "Receive returned item",
+     "description": "The returns warehouse team receives the returned item and logs it in the Returns portal."
+    }
+   ]
+  }
+ ]
+}

@@ -24,7 +24,18 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Chromium is the browser CI runs on every change (.github/workflows/ci.yml names it). Firefox and WebKit (Safari's
+  // engine) run in their own workflow (.github/workflows/other-browsers.yml), not required, so what fails in them is
+  // known before it is fixed (the 50-item check's item 48, 19 December 2026). Locally, name the browser:
+  // `npx playwright test --project=chromium`.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Their test browsers run the same steps several times slower than Chrome (WebKit's also at twice the pixels, as
+    // Safari on a Retina screen), so a test gets 90 seconds there; the run of 20 December 2026 timed out on tests that
+    // were still moving.
+    { name: 'firefox', timeout: 90_000, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', timeout: 90_000, use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     command: 'npm run build:e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port 4173 --strictPort',
     env: { VITE_JOURNEY_STORE: 'memory', CSP_REPORTS_FILE },

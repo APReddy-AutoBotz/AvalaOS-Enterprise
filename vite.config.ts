@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { CSP_HEADER, cspHeadersFile, cspPolicy } from './domain/site/csp.ts';
 import { CSP_REPORT_PATH } from './tests/e2e/cspReports.ts';
 import { pageWeightReport, type BuiltAsset, type BuiltChunk } from './domain/site/pageWeight.ts';
+import { assetsCacheBlock } from './domain/site/caching.ts';
 
 // The site's content security policy (domain/site/csp.ts), built from the build's own settings: written into
 // the built site as Netlify's `_headers` file, so the live site and every preview are sent it.
@@ -13,7 +14,8 @@ function policyHeaders(policy: string): Plugin {
   return {
     name: 'avala-csp-headers',
     apply: 'build',
-    generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: cspHeadersFile(policy) }); },
+    // With it, the year's caching for the fingerprinted files under /assets/ (domain/site/caching.ts).
+    generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: `${cspHeadersFile(policy)}\n${assetsCacheBlock}` }); },
   };
 }
 
