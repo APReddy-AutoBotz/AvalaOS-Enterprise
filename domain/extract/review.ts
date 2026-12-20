@@ -32,8 +32,26 @@ export function reviewListing(flow: MergeFlowOutput, set: CandidateSet): string 
 }
 
 /**
+ * True when a flowchart draws the step as a task of its own right before the case ends: one of its members is a
+ * flowchart's step, and every way out of the step goes to an end event. The flow merge keeps such a task as a step
+ * (#616, "Return invoice to vendor"); the review must not take it out again as an outcome. Both ap-invoice checks
+ * after the twenty-sixth release lost the step here (20 December 2026); in 33 stored checks this is true of that
+ * step and of no step the review removed besides.
+ */
+export function drawnBeforeEnd(key: string, flow: Pick<MergeFlowOutput, 'steps' | 'events' | 'flows'>, set: CandidateSet): boolean {
+  const step = flow.steps.find(s => s.key === key);
+  if (!step) return false;
+  const ends = new Set(flow.events.filter(e => e.kind === 'end').map(e => e.key));
+  const outs = flow.flows.filter(f => f.from === key);
+  if (!outs.length || !outs.every(f => ends.has(f.to))) return false;
+  const flowchart = new Set(set.sources.filter(s => /^flowchart/i.test(s.kind)).map(s => s.sourceId));
+  return memberReader(set).readAll(step.members, ['step']).some(c => flowchart.has(c.sourceId));
+}
+
+/**
  * Applies the review. With the candidate set, a correction is refused when it would make a numbered
- * procedure section disappear: the step is the only one built from that section.
+ * procedure section disappear: the step is the only one built from that section, and a removal is refused
+ * for a task a flowchart draws right before the end of the case (`drawnBeforeEnd`) unless it is outside the scope.
  */
 export function applyReview(flow: MergeFlowOutput, review: ReviewOutput, set?: CandidateSet): { flow: MergeFlowOutput; applied: string[]; skipped: string[] } {
   const out: MergeFlowOutput = structuredClone(flow);
@@ -73,6 +91,7 @@ export function applyReview(flow: MergeFlowOutput, review: ReviewOutput, set?: C
     if (!s || budget <= 0) { skipped.push(`remove ${r.step}`); continue; }
     const sec = ownsSection(s.key);
     if (sec) { skipped.push(`remove ${r.step}: it is the only step for procedure section ${sec}`); continue; }
+    if (set && r.kind !== 'outside_scope' && drawnBeforeEnd(s.key, out, set)) { skipped.push(`remove ${r.step}: a flowchart draws it as a task before the case ends`); continue; }
     const ins = out.flows.filter(f => f.to === s.key);
     const outs = out.flows.filter(f => f.from === s.key);
     out.flows = out.flows.filter(f => f.to !== s.key && f.from !== s.key);
