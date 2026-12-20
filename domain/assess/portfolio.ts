@@ -3,7 +3,7 @@
 import { apiHeldText, type ProcessAssessment } from './process.ts';
 import { PRIORITY, type Quadrant, type ReadinessState } from './priority.ts';
 import type { Approach } from './scoring.ts';
-import { paybackOf, type Costs } from './payback.ts';
+import { paybackOf, paybackShown, type Costs, type PaybackShown } from './payback.ts';
 
 export interface PortfolioRow {
   id: string;
@@ -24,8 +24,11 @@ export interface PortfolioRow {
   possible: Quadrant[];
   readiness: ReadinessState;
   inputsKnown: number;
-  /** Months to pay back the build, at best and at worst, when the costs are entered. */
-  payback: { best: number; worst: number | 'never' | null } | null;
+  /**
+   * Months to pay back the build, at best and at worst, provisional while the running cost is blank; 'never' when the
+   * costs entered leave no savings; null when the build cost or the money is not known (`paybackShown`).
+   */
+  payback: PaybackShown;
 }
 
 export interface Portfolio {
@@ -45,12 +48,11 @@ export function buildPortfolio(items: { id: string; name: string; assessment: Pr
   const rows = items.filter(i => i.assessment.assessed > 0).map(({ id, name, assessment: a, rate, costs }) => {
     const p = a.priority;
     const pb = paybackOf(p.value, rate ?? null, costs ?? null);
-    const months = pb.computable && pb.value!.months.best !== null ? { best: pb.value!.months.best, worst: pb.value!.months.worst } : null;
     return {
       id, name, rank: 0, lead: a.lead, verdict: a.verdict, fit: a.automationFit, ease: p.ease?.score ?? null,
       hours: p.value.computable ? p.value.value!.hours[1] : null, low: p.value.computable ? p.value.value!.hours[0] : null, exact: p.value.computable ? p.value.value!.exact : false,
       quadrant: p.placement.placed ? p.placement.quadrant! : null, possible: p.placement.possible,
-      readiness: p.readiness.state, inputsKnown: p.inputs.share, payback: months,
+      readiness: p.readiness.state, inputsKnown: p.inputs.share, payback: paybackShown(pb),
     } as PortfolioRow;
   });
   const place = (r: PortfolioRow) => (r.quadrant ? QUADRANT_ORDER.indexOf(r.quadrant) : QUADRANT_ORDER.length);

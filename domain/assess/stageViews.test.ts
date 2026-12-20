@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import { assessProcess, type ProcessAssessment } from './process.ts';
 import { stagePart, stageViews, STAGE_PARTS } from './stageViews.ts';
 import { buildPortfolio, processCard } from './portfolio.ts';
-import { paybackOf } from './payback.ts';
+import { paybackOf, paybackShown } from './payback.ts';
 import { QUADRANT } from './priority.ts';
 import { emptyDecisions, withOverride, type Decisions } from './decisions.ts';
 import { DEFAULT_SETTINGS, type AssessmentSettings } from './settings.ts';
@@ -142,7 +142,7 @@ function disagreements(s: State): string[] {
     say('the readiness, in the Portfolio', pr.readiness.state, row!.readiness);
     say('the inputs known, in the Portfolio', inputs.share, row!.inputsKnown);
     const pb = paybackOf(benefit.priority.value, s.decisions.rate, s.decisions.costs);
-    say('the payback, in the Portfolio', pb.computable && pb.value!.months.best !== null ? { best: pb.value!.months.best, worst: pb.value!.months.worst } : null, row!.payback);
+    say('the payback, in the Portfolio', paybackShown(pb), row!.payback);
     say('the approach, fit and hours, on the process cards', [head.lead, head.automationFit, pr.value.computable ? pr.value.value!.hours[1] : null], [card!.lead, card!.fit, card!.hours]);
   }
   // The evidence pack lists every person's choice with the approach chosen, and an approach decided.
