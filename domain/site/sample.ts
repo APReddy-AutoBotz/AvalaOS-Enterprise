@@ -5,16 +5,21 @@
 // - sources: the source files on the sample process;
 // - plannedDocuments: the documents the sample's delivery plan plans (the others are one click away and
 //   are not named in the line);
+// - stepsAssessed: the steps its assessment scores (the steps people do today);
 // - testCases: the cases in its test pack;
 // - boardItems: the items on its Delivery board.
-export const SAMPLE_FIGURES = { sources: 5, plannedDocuments: ['pdd', 'sdd'], testCases: 32, boardItems: 50 } as const;
+export const SAMPLE_FIGURES = { sources: 5, stepsAssessed: 20, plannedDocuments: ['pdd', 'sdd'], testCases: 32, boardItems: 50 } as const;
 
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const say = (n: number) => WORDS[n] ?? String(n);
-const DOC_NAME: Record<string, string> = { brd: 'a BRD', pdd: 'a PDD', frd: 'an FRD', sdd: 'an SDD', agent: 'an agent document' };
-const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** The small line beside the strip: the screens are the product, the case is made up. */
+export const SAMPLE_NOTE = 'Real product screens. A made-up sample case.';
 
-/** The line under the homepage's screenshots. */
-export function sampleLine(f: { sources: number; plannedDocuments: readonly string[]; testCases: number; boardItems: number } = SAMPLE_FIGURES): string {
-  return `Real product screens. A made-up sample case: ${say(f.sources)} source files in; ${listWords(f.plannedDocuments.map(d => DOC_NAME[d] ?? d))}, ${f.testCases} test cases and a ${f.boardItems}-item Delivery board out.`;
+/** The strip of the sample's numbers under the homepage's opening (design review, 20 December 2026). */
+export function sampleStrip(f: { sources: number; stepsAssessed: number; plannedDocuments: readonly string[]; testCases: number; boardItems: number } = SAMPLE_FIGURES): [number, string][] {
+  return [
+    [f.sources, f.sources === 1 ? 'source file' : 'source files'],
+    [f.stepsAssessed, f.stepsAssessed === 1 ? 'step assessed' : 'steps assessed'],
+    [f.plannedDocuments.length, f.plannedDocuments.length === 1 ? 'document planned' : 'documents planned'],
+    [f.testCases, f.testCases === 1 ? 'test case' : 'test cases'],
+    [f.boardItems, f.boardItems === 1 ? 'board item' : 'board items'],
+  ];
 }
