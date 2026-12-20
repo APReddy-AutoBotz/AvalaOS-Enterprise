@@ -1,0 +1,695 @@
+{
+ "about": "The four stored extraction checks of the made-up refunds and onboarding cases (eval/corpus), all on 19 December 2026: each run's roles, applications and steps (with the roles and applications assembly gave them), as stored. AI-written about made-up companies. Read once, read only, from extraction_runs, night of 19 to 20 December 2026 (second chat). storedStepPrecision is the check's own scorecard, against the golds before the handling of an exception counted as a step (owner, 20 December 2026).",
+ "runs": [
+  {
+   "run": "83c84c71",
+   "case": "onboarding",
+   "storedStepPrecision": 0.75,
+   "roles": [
+    {
+     "id": "r-1",
+     "name": "HR coordinator"
+    },
+    {
+     "id": "r-2",
+     "name": "Hiring manager"
+    },
+    {
+     "id": "r-3",
+     "name": "IT service desk"
+    },
+    {
+     "id": "r-4",
+     "name": "Facilities"
+    },
+    {
+     "id": "r-5",
+     "name": "Payroll administrator"
+    }
+   ],
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Workday HCM",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-3",
+     "name": "Microsoft Entra ID",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Payroll system",
+     "kind": "other"
+    },
+    {
+     "id": "sys-5",
+     "name": "Learning portal",
+     "kind": "portal"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive signed offer",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Create employee record",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Request laptop and accounts",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Move start date",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Create accounts",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Order access badge",
+     "roleIds": [
+      "r-4"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Schedule orientation meetings",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Set up pay",
+     "roleIds": [
+      "r-5"
+     ],
+     "systemIds": [
+      "sys-1",
+      "sys-4"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Assign mandatory training",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Welcome new starter",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-11",
+     "name": "Contact new starter",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-12",
+     "name": "Disable accounts",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": []
+    }
+   ]
+  },
+  {
+   "run": "bb2dd8ee",
+   "case": "onboarding",
+   "storedStepPrecision": 0.692,
+   "roles": [
+    {
+     "id": "r-1",
+     "name": "HR coordinator"
+    },
+    {
+     "id": "r-2",
+     "name": "IT service desk"
+    },
+    {
+     "id": "r-3",
+     "name": "Hiring manager"
+    },
+    {
+     "id": "r-4",
+     "name": "Facilities"
+    },
+    {
+     "id": "r-5",
+     "name": "Payroll administrator"
+    }
+   ],
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Workday HCM",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "ServiceNow",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-3",
+     "name": "Microsoft Entra ID",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Payroll system",
+     "kind": "other"
+    },
+    {
+     "id": "sys-5",
+     "name": "Learning portal",
+     "kind": "portal"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Check signed offer",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Create employee record",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Request laptop and accounts",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Move start date",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Notify background check complete",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-6",
+     "name": "Create accounts",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Order access badge",
+     "roleIds": [
+      "r-4"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Schedule orientation",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Set up pay",
+     "roleIds": [
+      "r-5"
+     ],
+     "systemIds": [
+      "sys-4",
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Assign mandatory training",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-5"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Welcome new starter",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-12",
+     "name": "Contact new starter",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-13",
+     "name": "Disable accounts",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": []
+    }
+   ]
+  },
+  {
+   "run": "eeb4b6c1",
+   "case": "refunds",
+   "storedStepPrecision": 0.818,
+   "roles": [
+    {
+     "id": "r-1",
+     "name": "Customer Service Agent"
+    },
+    {
+     "id": "r-2",
+     "name": "Returns Warehouse Team"
+    },
+    {
+     "id": "r-3",
+     "name": "Store Manager"
+    },
+    {
+     "id": "r-4",
+     "name": "Payments Team"
+    },
+    {
+     "id": "r-5",
+     "name": "Finance Refunds Clerk"
+    }
+   ],
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Salesforce Service Cloud",
+     "kind": "workflow"
+    },
+    {
+     "id": "sys-2",
+     "name": "Returns portal",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-3",
+     "name": "Adyen",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-4",
+     "name": "Oracle NetSuite",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-5",
+     "name": "Refunds tracker",
+     "kind": "spreadsheet"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive refund request",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Pass request to seller",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Check order and return window",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Ask store manager",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Receive returned item",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Inspect item",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Approve refund",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Refund payment card",
+     "roleIds": [
+      "r-4"
+     ],
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Issue store credit",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Record refund in ledger",
+     "roleIds": [
+      "r-5"
+     ],
+     "systemIds": [
+      "sys-4",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Tell customer",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    }
+   ]
+  },
+  {
+   "run": "5d0c103c",
+   "case": "refunds",
+   "storedStepPrecision": 0.75,
+   "roles": [
+    {
+     "id": "r-1",
+     "name": "Customer service agent"
+    },
+    {
+     "id": "r-2",
+     "name": "Returns warehouse team"
+    },
+    {
+     "id": "r-3",
+     "name": "Store manager"
+    },
+    {
+     "id": "r-4",
+     "name": "Payments team"
+    },
+    {
+     "id": "r-5",
+     "name": "Finance refunds clerk"
+    },
+    {
+     "id": "r-6",
+     "name": "Marketplace sellers"
+    }
+   ],
+   "systems": [
+    {
+     "id": "sys-1",
+     "name": "Salesforce Service Cloud",
+     "kind": "other"
+    },
+    {
+     "id": "sys-2",
+     "name": "Returns portal",
+     "kind": "portal"
+    },
+    {
+     "id": "sys-3",
+     "name": "Adyen",
+     "kind": "other"
+    },
+    {
+     "id": "sys-4",
+     "name": "Oracle NetSuite",
+     "kind": "erp"
+    },
+    {
+     "id": "sys-5",
+     "name": "Refunds tracker",
+     "kind": "spreadsheet"
+    }
+   ],
+   "steps": [
+    {
+     "id": "s-1",
+     "name": "Receive refund request",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-2",
+     "name": "Check order and return window",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-3",
+     "name": "Pass request to seller",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-4",
+     "name": "Ask store manager",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": []
+    },
+    {
+     "id": "s-5",
+     "name": "Receive returned item",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-6",
+     "name": "Inspect item",
+     "roleIds": [
+      "r-2"
+     ],
+     "systemIds": [
+      "sys-2"
+     ]
+    },
+    {
+     "id": "s-7",
+     "name": "Approve refund",
+     "roleIds": [
+      "r-3"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-8",
+     "name": "Refund payment card",
+     "roleIds": [
+      "r-4"
+     ],
+     "systemIds": [
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-9",
+     "name": "Issue store credit",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-10",
+     "name": "Record refund in ledger",
+     "roleIds": [
+      "r-5"
+     ],
+     "systemIds": [
+      "sys-4",
+      "sys-3"
+     ]
+    },
+    {
+     "id": "s-11",
+     "name": "Tell customer",
+     "roleIds": [
+      "r-1"
+     ],
+     "systemIds": [
+      "sys-1"
+     ]
+    },
+    {
+     "id": "s-12",
+     "name": "Review refunds report",
+     "roleIds": [
+      "r-5"
+     ],
+     "systemIds": [
+      "sys-5"
+     ]
+    }
+   ]
+  }
+ ]
+}
