@@ -46,6 +46,9 @@ function warmPages() {
 // A provider (Google, Microsoft) that could not sign the person in sends them back with the reason in
 // the address. Read it before the store's client starts, then take it out of the address.
 const signInRedirectError = redirectError(location.search, location.hash);
+// The demo opened from the homepage's "Follow one requirement" (?from=example): its banner offers the way back. Read once,
+// at load, as the demo moves the address on.
+const FROM_EXAMPLE = new URLSearchParams(location.search).get('from') === 'example';
 if (signInRedirectError) history.replaceState(null, '', withoutRedirectError(location.pathname, location.search, location.hash));
 
 // Created on first use, so the demo (which brings its own store) never starts a database client.
@@ -229,6 +232,8 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
       {demo && !teardown && (
         <div data-testid="demo-banner" role="note" className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-center text-sm text-amber-950">
           Demo on a sample case: Kaveri Industrial Components is a made-up company. Try anything; nothing is saved, and reloading starts again.
+          {/* Opened from one of the homepage's five steps ("Follow one requirement"): the way back to them. */}
+          {FROM_EXAMPLE && <a href="/#trace" data-testid="back-to-example" className="ml-2 font-semibold text-[#002C4B] underline decoration-[#E69F00] decoration-2 underline-offset-4">Back to the example</a>}
           {/* On a phone the top bar has no room for it. */}
           <a href="/" className="ml-1 font-semibold underline sm:hidden">Leave the demo</a>
           <DemoLinks />

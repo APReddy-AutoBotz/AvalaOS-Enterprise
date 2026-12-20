@@ -319,3 +319,12 @@ body.app-bg {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A row a link named (?mark=, domain/docs/mark.ts): a gold mark that fades, its left edge kept. With reduced motion it does
+   not fade: the row keeps a light gold, its text as readable as before. */
+tr.doc-marked > td, tr.doc-marked > th, :not(tr).doc-marked { animation: doc-marked 4s ease-out forwards; }
+tr.doc-marked > :first-child, :not(tr).doc-marked { box-shadow: inset 4px 0 0 #E69F00; }
+@keyframes doc-marked { 0%, 45% { background-color: #FDE7B0; } 100% { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  tr.doc-marked > td, tr.doc-marked > th, :not(tr).doc-marked { animation: none; background-color: #FFF3D1; }
+}

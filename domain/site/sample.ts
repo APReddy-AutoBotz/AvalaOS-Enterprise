@@ -11,7 +11,7 @@
 export const SAMPLE_FIGURES = { sources: 5, stepsAssessed: 20, plannedDocuments: ['pdd', 'sdd'], testCases: 32, boardItems: 50 } as const;
 
 /** The small line beside the strip: the screens are the product, the case is made up. */
-export const SAMPLE_NOTE = 'Real product screens. A made-up sample case.';
+export const SAMPLE_NOTE = 'Real product screens. A sample case written for this demo.';
 
 /** The strip of the sample's numbers under the homepage's opening (design review, 20 December 2026). */
 export function sampleStrip(f: { sources: number; stepsAssessed: number; plannedDocuments: readonly string[]; testCases: number; boardItems: number } = SAMPLE_FIGURES): [number, string][] {

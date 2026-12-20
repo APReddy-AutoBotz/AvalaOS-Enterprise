@@ -34,3 +34,16 @@ test('what fills it in is the sample\'s: the exception, the procedure\'s row tha
   // As a found answer names its source: the title, then the heading of the passage (domain/assistant/suggest.ts, `where`).
   assert.equal(FOUND.source, `${source.title}, ${passage.locator.heading}`);
 });
+
+test('the second card asks something else: one of the sample\'s own open questions, which its documents leave open', async () => {
+  const demo = JSON.parse(read('public/demo-data/sample.json'));
+  const model = demo.revisions.find((r: { state: string }) => r.state === 'approved').model;
+  assert.notEqual(FOUND.asked, FOUND.question);
+  const q = model.openQuestions.find((x: { question: string }) => x.question === FOUND.asked);
+  assert.ok(q, 'it is the sample\'s own open question, word for word');
+  assert.equal(q.status, 'open');
+  // And Closing the gaps lists it, so the product asks it in these words.
+  const { triage } = await import('../questions/triage.ts');
+  const { assessProcess } = await import('../assess/process.ts');
+  assert.ok(triage(model, assessProcess(model)).items.some(i => i.question === FOUND.asked));
+});
