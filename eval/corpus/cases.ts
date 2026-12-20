@@ -83,13 +83,13 @@ export const CORPUS_SHA256: Record<string, Record<string, string>> = {
     'sources/01-onboarding-workshop-2026-11-18.vtt': 'f84ec32f16301cee94b41e8b6c8121dccbcedc052a795c744ac943bde18cdbc7',
     'sources/02-SOP-HR-ON-002-new-starter-onboarding.docx': '9bd77353b0a73e1d4651ba20628b86082d2a005026610c9b537e279081dd1bf3',
     'sources/03-equipment-and-access-policy.md': '9771a0d27204c23ff46298b08119afa2ef9c3b351ca075dde4b26b653fd34c98',
-    'expected.model.json': 'a4cafaf06ccb941dfa0f0fc5ec0abadf749ddaaf60538b0bcc096d380d4d39a3',
+    'expected.model.json': '6b5a68894c27d785526cd9df168289562b122f1d4334372cd5a0d181d3ee2b2c',
   },
   refunds: {
     'sources/01-SOP-CS-RF-003-customer-refunds.docx': '4cd4fc3b4e4177463a4064c869d0907ed8eceb3d4d11508d34d7283db687c899',
     'sources/02-Refunds-AsIs.drawio': '4caa081ceb7c7cfac75fbf5fe6ee8b666f51467b713f4df7756143f903dfedb7',
     'sources/03-refunds-review-call-2026-11-24.txt': '5ea6fc523e75fae9e1704f89be44340114253b6f2733d1d16a203a162acc7b86',
-    'expected.model.json': '1c644d3804b93ef8eef8d14e7bbee204563c264d4b66c3bd3ea0c84f1b5789c6',
+    'expected.model.json': '0d6c63713192dc0274fb64ad92d3e2ec3e95e87271a53c43fdcc9db3c688e38d',
   },
   'badge-tool': {
     'sources/01-visitor-badge-tool-requirements-note.docx': 'c0bca0a6ac66606136eaed26d2b499acdecfa62e3679f21db6c77bf4544ba123',
