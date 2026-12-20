@@ -42,6 +42,9 @@ import { readingFailedLine } from '../../domain/questions/several.ts';
 import { StoreError } from '../store/types.ts';
 import { restEstimate, roomForRest } from '../../domain/meeting/panel.ts';
 import { endReadOf, type EndRead } from '../../domain/meeting/readFailures.ts';
+import { readRecording, recordingFits, RECORDING_MARK, RECORDING_WORDS, SAMPLE_CALL_URL, type Recording } from '../../domain/meeting/recorded.ts';
+import { inDemo } from './openCall.ts';
+import { RecordedCall } from './RecordedCall.tsx';
 
 const ZONE = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
 const nowIso = () => new Date().toISOString();
@@ -108,17 +111,52 @@ function AfterSaveTranscript({ busy, onAdd }: { busy: boolean; onAdd: (f: File) 
   </>;
 }
 
+/** Opens an address in the main window, when it opened this one, so the call's window stays where it is. */
+const openThere = (href: string) => {
+  const main = window.opener && !window.opener.closed ? window.opener as Window : null;
+  if (main) { main.location.href = href; main.focus(); } else window.location.href = href;
+};
+
 export function CallPage({ store, processId, me, stageHref }: { store: JourneyStore; processId: string; me: Me; stageHref: (stage: StageId) => string }) {
   const [loaded, setLoaded] = React.useState<Loaded | string | null>(null);
   const reload = React.useCallback(() => { load(store, processId, me).then(setLoaded).catch(e => setLoaded(messageOf(e))); }, [store, processId, me]);
   React.useEffect(reload, [reload]);
   useProcessChanged(processId, reload);
-  if (loaded === null) return <Spinner />;
+  // The demo's recorded sample call (domain/meeting/recorded.ts): read in the demo only, offered only on the process
+  // it was written for. The address's mark opens the page on it.
+  const demo = store.kind === 'demo' && inDemo();
+  const [rec, setRec] = React.useState<Recording | null | 'loading'>(demo ? 'loading' : null);
+  const [playing, setPlaying] = React.useState(() => typeof location !== 'undefined' && new URLSearchParams(location.search).get(RECORDING_MARK.name) === RECORDING_MARK.value);
+  React.useEffect(() => {
+    if (!demo) return;
+    let live = true;
+    fetch(SAMPLE_CALL_URL).then(r => (r.ok ? r.json() : null)).then(raw => { if (live) setRec(readRecording(raw)); }).catch(() => { if (live) setRec(null); });
+    return () => { live = false; };
+  }, [demo]);
+  if (loaded === null || (playing && rec === 'loading')) return <Spinner />;
   if (typeof loaded === 'string') return <main className="mx-auto max-w-3xl px-6 py-10"><p className="text-sm text-slate-700">{loaded}</p></main>;
-  return <Call store={store} processId={processId} me={me} data={loaded} onReload={reload} stageHref={stageHref} />;
+  const fits = rec && rec !== 'loading' && recordingFits(rec, { id: processId, name: loaded.name }) ? rec : null;
+  const landing = questionsLanding(stagesForProcess(loaded.workspace.modules, loaded.model));
+  const toQuestions = () => openThere(`${stageHref(landing.stage)}${landing.gaps ? `?${GAPS_MARK.name}=${GAPS_MARK.value}` : ''}`);
+  if (playing && fits) return (
+    <main className="mx-auto max-w-3xl px-6 py-8" data-testid="recorded-call">
+      <RecordedCall rec={fits} processId={processId} name={loaded.name} model={loaded.model} sources={loaded.sources.length}
+        asksPurpose={offersPurpose(loaded.workspace.modules)} onBack={toQuestions} onOpenFiles={toQuestions} />
+    </main>
+  );
+  const card = fits ? (
+    <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4" data-testid="recording-card">
+      <div className="max-w-xl">
+        <h2 className="font-display text-base font-semibold text-slate-900">{RECORDING_WORDS.cardHeading}</h2>
+        <p className="mt-0.5 text-sm text-slate-700">{RECORDING_WORDS.cardLine}</p>
+      </div>
+      <Button variant="accent" onClick={() => setPlaying(true)} data-testid="play-recording">{RECORDING_WORDS.play}</Button>
+    </section>
+  ) : null;
+  return <Call store={store} processId={processId} me={me} data={loaded} onReload={reload} stageHref={stageHref} recordingCard={card} />;
 }
 
-function Call({ store, processId, me, data, onReload, stageHref }: { store: JourneyStore; processId: string; me: Me; data: Loaded; onReload: () => void; stageHref: (stage: StageId) => string }) {
+function Call({ store, processId, me, data, onReload, stageHref, recordingCard = null }: { store: JourneyStore; processId: string; me: Me; data: Loaded; onReload: () => void; stageHref: (stage: StageId) => string; recordingCard?: React.ReactNode }) {
   const editor = useModelEditor(store, processId, { model: data.model, working: data.working }, onReload);
   const model = editor.model;
   const canEdit = data.workspace.role !== 'viewer';
@@ -456,8 +494,8 @@ function Call({ store, processId, me, data, onReload, stageHref }: { store: Jour
       </div>
     </section>);
 
-  if (view === 'briefing') return shell(
-    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} />);
+  if (view === 'briefing') return shell(<>{recordingCard}
+    <CallBriefing process={data.name} briefing={briefing} choices={choices} onChoices={setChoices} canRun={canEdit} noReadingLine={readings === 'ok' ? null : readings === 'kept' ? W.keptBriefing : readings === 'noAi' ? W.noAiDemo : W.allowanceUsed(nextMonthName(nowIso()))} notMeasured={notMeasuredFor(provider)} onStart={start} onOpenFiles={onOpenFiles} /></>);
 
   if (view === 'panel' && call?.askOnly) return shell(<>
     <AskOnlyPanel process={data.name} s={call} list={list} triage={triage} now={now} zone={ZONE}
