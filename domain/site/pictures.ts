@@ -30,12 +30,13 @@ export const PICTURES = {
 export type PictureName = keyof typeof PICTURES;
 
 /** How wide each kind of picture shows, for the browser's choice (`sizes`). The tour zooms its pictures as they play
- * (to 1.1 on a wide screen, to 1.9 on a phone), so it asks for that much more. */
+ * on a wide screen (to 1.1), so it asks for that much more; on a phone the pictures are shown whole (design review,
+ * 20 December 2026). */
 export const SHOWN = {
   hero: '(min-width: 1024px) 55vw, 100vw',
-  tour: '(max-width: 640px) 190vw, (min-width: 1024px) 70vw, 100vw',
+  tour: '(min-width: 1024px) 72vw, 100vw',
   reason: '(min-width: 640px) 55vw, 160vw',
-  wide: '(min-width: 640px) 92vw, 170vw',
+  wide: '92vw',
   ask: '(min-width: 1024px) 46vw, 100vw',
 } as const;
 

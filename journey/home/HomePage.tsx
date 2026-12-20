@@ -7,7 +7,7 @@
 // The tour starts when it comes into view, and a stage a visitor picks plays its two screens and stays.
 // The page is kept short on purpose (owner, 16 November 2026: about seven screens on a laptop): each
 // section says its point in a sentence or two, and the longer explanation sits behind "Read more".
-import { sampleLine } from '../../domain/site/sample.ts';
+import { SAMPLE_NOTE, sampleStrip } from '../../domain/site/sample.ts';
 import { countEvent } from './visits.ts';
 import React from 'react';
 import { InquiryDialog } from './InquiryDialog.tsx';
@@ -17,6 +17,7 @@ import { CONTACT_EMAIL } from '../../domain/site/trust.ts';
 import { TRUST_PAGES } from '../../domain/site/pages.ts';
 import { picture, pictureFile, type PictureName } from '../../domain/site/pictures.ts';
 import { worthExample } from '../../domain/site/worthExample.ts';
+import { FOUND } from '../../domain/site/illustration.ts';
 
 const NAVY = '#002C4B';
 const AMBER = '#E69F00';
@@ -81,8 +82,8 @@ const CSS = `
   .hero-shot{margin-right:calc(-1 * clamp(0px, (100vw - 80rem) / 2 - 1rem, 10rem))}
 }
 @media (max-width: 640px){
-  .tour-shot{transform:scale(1.7)}
-  @keyframes tour-zoom{from{transform:scale(1.7)}to{transform:scale(1.9)}}
+  .tour-a{animation:tour-a ${SECONDS}s linear forwards}
+  .tour-b{animation:tour-b ${SECONDS}s linear forwards}
 }
 @media (prefers-reduced-motion: reduce){
   .tour-a,.tour-b,.tour-fill{animation:none;opacity:1;transform:none}
@@ -116,24 +117,19 @@ function Mark({ lit, size, dark }: { lit: number; size: number; dark?: boolean }
   );
 }
 
+// The tour (design review, 20 December 2026): on a light background, the five stages across the top on a laptop, joined
+// by a line; the explanation beside the picture; one stage at a time with Previous and Next on a phone. It never moves
+// by itself: a stage plays its two screens when a visitor picks it, and the stages follow one another only after "Play
+// the tour". On a phone the pictures are shown whole, never zoomed past their edges.
 function Tour() {
   const [stage, setStage] = React.useState(0);
-  // auto: the stages follow one another. held: a visitor picked a stage; it plays its two screens and stays.
-  // paused: nothing moves.
-  const [mode, setMode] = React.useState<'auto' | 'held' | 'paused'>('auto');
-  // Nothing plays until the tour is on screen, so a visitor sees it from the first stage.
-  const [seen, setSeen] = React.useState(typeof IntersectionObserver === 'undefined');
+  // still: nothing moves (how the tour opens). held: a visitor picked a stage; it plays its two screens and stays.
+  // auto: after "Play the tour", the stages follow one another.
+  const [mode, setMode] = React.useState<'still' | 'held' | 'auto'>('still');
   const ref = React.useRef<HTMLDivElement>(null);
   const cur = TOUR[stage];
-  const play = () => { if (mode === 'held') setStage(n => (n + 1) % TOUR.length); setMode(mode === 'auto' ? 'paused' : 'auto'); };
-
-  React.useEffect(() => {
-    const el = ref.current;
-    if (seen || !el) return;
-    const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { threshold: 0.25 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [seen]);
+  const pick = (i: number) => { setStage(i); setMode('held'); countEvent('Tour stage picked', TOUR[i].name); };
+  const play = () => { if (mode === 'held') setStage(n => (n + 1) % TOUR.length); setMode(mode === 'auto' ? 'still' : 'auto'); };
 
   // Fetch the other stages' screens once the tour is near the screen, so a change of stage never shows a blank frame.
   React.useEffect(() => {
@@ -149,42 +145,53 @@ function Tour() {
     return () => io.disconnect();
   }, []);
 
+  const step = `rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-[#002C4B] hover:bg-slate-50 disabled:opacity-40 ${focus} focus-visible:outline-[#002C4B]`;
   return (
-    <div ref={ref} data-paused={!seen || mode === 'paused'} className="mt-8 grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
-      <div>
-        <div className="mb-6 hidden lg:block"><Mark lit={stage} size={112} dark /></div>
-        <ol aria-label="The five stages" className="grid grid-cols-5 gap-1 lg:block lg:space-y-1">
-          {TOUR.map((s, i) => {
-            const here = i === stage;
-            return (
-              <li key={s.id}>
-                <button type="button" aria-label={`${s.name}. ${s.line}`} aria-current={here ? 'step' : undefined} onClick={() => { setStage(i); setMode('held'); countEvent('Tour stage picked', s.name); }}
-                  className={`w-full rounded-lg px-2 py-2 text-center transition-colors lg:px-3 lg:py-2.5 lg:text-left ${focus} focus-visible:outline-white ${here ? 'bg-white/10 ring-1 ring-white/25' : 'hover:bg-white/5'}`}>
-                  <span className={`block font-display text-xs font-semibold sm:text-sm lg:text-lg ${here ? 'text-white' : 'text-slate-300'}`}><span data-initial className="text-[#F2B21E]">{s.name[0]}</span>{s.name.slice(1)}</span>
-                  <span className="hidden text-sm text-slate-300 lg:block">{s.line}</span>
-                  <span className={`mt-2 block h-1 overflow-hidden rounded-full ${here ? 'bg-white/20' : 'bg-transparent'}`} aria-hidden="true">
-                    {here && <span key={stage} className="tour-fill block h-full rounded-full" style={{ background: AMBER }} onAnimationEnd={() => { if (mode === 'auto') setStage(n => (n + 1) % TOUR.length); }} />}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+    <div ref={ref} data-paused={mode === 'still'} className="mt-8">
+      <ol aria-label="The five stages" className="relative hidden grid-cols-5 gap-2 sm:grid">
+        {/* The line that joins the stages, behind their numbers. */}
+        <span aria-hidden className="absolute left-[10%] right-[10%] top-4 h-0.5 bg-[#002C4B]/20" />
+        {TOUR.map((s, i) => {
+          const here = i === stage;
+          return (
+            <li key={s.id} className="relative">
+              <button type="button" aria-label={`${s.name}. ${s.line}`} aria-current={here ? 'step' : undefined} onClick={() => pick(i)}
+                className={`flex w-full flex-col items-center rounded-xl px-2 pb-3 pt-0 text-center transition-colors ${focus} focus-visible:outline-[#002C4B] ${here ? '' : 'hover:bg-white/70'}`}>
+                <span aria-hidden className={`relative grid h-8 w-8 place-items-center rounded-full font-display text-sm font-semibold ring-2 ${here ? 'bg-[#002C4B] text-white ring-[#E69F00]' : 'bg-white text-[#002C4B] ring-[#002C4B]/25'}`}>{i + 1}</span>
+                <span className={`mt-2 block font-display text-base font-semibold lg:text-lg ${here ? 'text-[#002C4B]' : 'text-slate-700'}`}><span data-initial className="text-[#8A5A00]">{s.name[0]}</span>{s.name.slice(1)}</span>
+                <span className="hidden text-sm leading-5 text-slate-700 lg:block">{s.line}</span>
+                <span className={`mt-2 block h-1 w-16 overflow-hidden rounded-full ${here ? 'bg-[#002C4B]/15' : 'bg-transparent'}`} aria-hidden="true">
+                  {here && <span key={`${stage}-${mode}`} className="tour-fill block h-full rounded-full" style={{ background: AMBER }} onAnimationEnd={() => { if (mode === 'auto') setStage(n => (n + 1) % TOUR.length); }} />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {/* On a phone: one stage at a time, its name readable, with Previous and Next. */}
+      <div className="flex items-center justify-between gap-3 sm:hidden" data-testid="tour-phone">
+        <button type="button" className={step} disabled={stage === 0} onClick={() => pick(stage - 1)}>Previous</button>
+        <p className="text-center" aria-live="polite">
+          <span className="block text-xs font-semibold text-slate-600">{stage + 1} of {TOUR.length}</span>
+          <span className="block font-display text-xl font-semibold text-[#002C4B]">{cur.name}</span>
+          <span className="block text-sm leading-5 text-slate-700">{cur.line}</span>
+        </p>
+        <button type="button" className={step} disabled={stage === TOUR.length - 1} onClick={() => pick(stage + 1)}>Next</button>
       </div>
-      <div className="min-w-0">
-        <div role="region" aria-label={`${cur.name}: the product on the sample case`}>
-          <div className="shot-frame">
-            <div key={stage} className="tour-stack relative" style={{ aspectRatio: '16 / 10' }}>
-              <img className="tour-shot tour-a" {...picture(cur.shots[0].src, 'tour')} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
-              <img className="tour-shot tour-b" {...picture(cur.shots[1].src, 'tour')} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
-            </div>
+      <div role="region" aria-label={`${cur.name}: the product on the sample case`} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-10">
+        <div className="shot-frame min-w-0">
+          <div key={stage} className="tour-stack relative" style={{ aspectRatio: '16 / 10' }}>
+            <img className="tour-shot tour-a" {...picture(cur.shots[0].src, 'tour')} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
+            <img className="tour-shot tour-b" {...picture(cur.shots[1].src, 'tour')} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
           </div>
-          <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
-            <p className="max-w-2xl text-lg leading-7 text-slate-100">{cur.caption}</p>
-            <button type="button" onClick={play} className={`shrink-0 rounded-lg border border-white/30 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10 motion-reduce:hidden ${focus} focus-visible:outline-white`}>
-              {mode === 'auto' ? 'Pause the tour' : 'Play the tour'}
-            </button>
-          </div>
+        </div>
+        <div>
+          <p className="hidden font-display text-2xl font-semibold text-[#002C4B] lg:block">{cur.name}</p>
+          <p className="text-lg leading-7 text-slate-800 lg:mt-2">{cur.caption}</p>
+          <button type="button" onClick={play} className={`mt-5 inline-flex items-center gap-2 rounded-lg bg-[#002C4B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#073B60] motion-reduce:hidden ${focus} focus-visible:outline-[#002C4B]`}>
+            <span aria-hidden>{mode === 'auto' ? '❚❚' : '▶'}</span>{mode === 'auto' ? 'Pause the tour' : 'Play the tour'}
+          </button>
+          <More which="formats">{READS}</More>
         </div>
       </div>
     </div>
@@ -224,13 +231,14 @@ const MOMENTS: [string, string][] = [
 // step opens the demo's document at the section that holds it (Documents reads ?doc= and the section's id).
 const SAMPLE = 'd56f924f-c123-47db-9375-b25564fb0d1f';
 const at = (doc: string, section: string) => `/demo/process/${SAMPLE}/documents?doc=${doc}#${section}`;
-const TRACE: { title: string; text: string; href: string }[] = [
-  { title: 'The procedure’s words', text: 'Section 5.3: “the same vendor, the same invoice number and the same gross amount”.', href: at('evidence', 's-3') },
-  { title: 'BR-004 Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', href: at('brd', 's-7') },
-  { title: 'FR-006 Check for duplicates', text: 'In SAP S/4HANA and the AP tracker.', href: at('frd', 's-3-6') },
-  { title: 'Rule-based automation', text: 'The step is scored for rules, not AI, and planned as rule-based RPA.', href: at('sdd', 's-2-3') },
-  { title: 'Acceptance criterion and test', text: 'Given a duplicate, the invoice is not posted. Test FR-006.1 checks it.', href: at('tests', 's-2-1') },
+const TRACE: { code: string; title: string; text: string; opens: string; href: string }[] = [
+  { code: 'Section 5.3', title: 'The procedure’s words', text: '“the same vendor, the same invoice number and the same gross amount”.', opens: 'Evidence pack, section 3', href: at('evidence', 's-3') },
+  { code: 'BR-004', title: 'Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', opens: 'BRD, section 7', href: at('brd', 's-7') },
+  { code: 'FR-006', title: 'Check for duplicates', text: 'In SAP S/4HANA and the AP tracker.', opens: 'FRD, section 3.6', href: at('frd', 's-3-6') },
+  { code: 'AU-03', title: 'Rule-based automation', text: 'The step is scored for rules, not AI, and planned as rule-based RPA.', opens: 'SDD, section 2.3', href: at('sdd', 's-2-3') },
+  { code: 'FR-006.1', title: 'Acceptance criterion and test', text: 'Given a duplicate, the invoice is not posted. Test FR-006.1 checks it.', opens: 'Test pack, section 2.1', href: at('tests', 's-2-1') },
 ];
+
 
 // What a buyer's security and procurement reviewers ask. The AI key comes first, beside these (Settings → AI).
 const REVIEW_POINTS: { id?: string; title: string; text: string }[] = [
@@ -265,6 +273,30 @@ function More({ children, dark, which }: { children: React.ReactNode; dark?: boo
       <summary className={`w-fit cursor-pointer rounded text-sm font-semibold underline decoration-[#E69F00] decoration-2 underline-offset-4 ${dark ? 'text-white' : 'text-[#002C4B]'} ${focus} ${dark ? 'focus-visible:outline-white' : 'focus-visible:outline-[#002C4B]'}`}>Read more</summary>
       <div className={`mt-2 text-base leading-7 ${dark ? 'text-slate-200' : 'text-slate-700'}`}>{children}</div>
     </details>
+  );
+}
+
+/** The requirements assistant as an illustration: the product's own card and buttons, filled in from the sample (FOUND). */
+function Illustration() {
+  const btn = 'inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold';
+  return (
+    <figure className="rounded-3xl bg-[#EEF3F8] p-4 sm:p-6" data-testid="assistant-illustration">
+      <div className="rounded-2xl bg-white p-4 shadow-[0_20px_40px_-24px_rgba(0,27,47,.45)] ring-1 ring-slate-200 sm:p-5">
+        <p className="text-xs font-semibold text-slate-600">{FOUND.tile}</p>
+        <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm font-semibold leading-6 text-slate-900">{FOUND.question}</p>
+          <blockquote className="mt-2 border-l-2 border-[#E69F00] pl-3 text-sm leading-6 text-slate-700">“{FOUND.quote}” <span className="text-slate-600">({FOUND.source})</span></blockquote>
+          <p className="mt-2 text-sm text-slate-700">Confirming records: <span className="font-medium text-slate-900">{FOUND.records}</span></p>
+          <p className="mt-3 flex flex-wrap gap-2"><span className={`${btn} bg-[#E69F00] text-[#002C4B] shadow-sm`}>Confirm</span><span className={`${btn} text-slate-700`}>Not right</span></p>
+        </div>
+        <div className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+          <p className="text-sm font-semibold leading-6 text-slate-900">{FOUND.question}</p>
+          <p className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">{FOUND.placeholder}</p>
+          <p className="mt-3 flex flex-wrap gap-2"><span className={`${btn} bg-[#002C4B] text-white`}>Save answer</span><span className={`${btn} text-slate-700`}>Skip</span><span className={`${btn} text-slate-700`}>Ask someone later</span></p>
+        </div>
+      </div>
+      <figcaption className="mt-3 text-sm text-slate-700">Illustration: the product’s own card and buttons, filled in from the sample’s duplicate invoice rule.</figcaption>
+    </figure>
   );
 }
 
@@ -387,19 +419,30 @@ export default function HomePage() {
         </section>
       </div>
 
-      <p className="border-b border-slate-200 bg-slate-50 px-6 py-3 text-center text-sm text-slate-700">
-        {sampleLine()}
-      </p>
+      {/* The sample's numbers (domain/site/sample.ts, tested against the demo), with one small line on what they are. */}
+      <section aria-label="The sample case in numbers" className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-4 sm:grid-cols-5 lg:flex-1 lg:gap-x-8">
+            {sampleStrip().map(([n, w]) => (
+              <div key={w} className="border-l-2 border-[#E69F00] pl-3">
+                <dt className="sr-only">{w}</dt>
+                <dd className="font-display text-3xl font-semibold leading-none text-[#002C4B]">{n}</dd>
+                <dd aria-hidden className="mt-1 text-sm leading-5 text-slate-700">{w}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm text-slate-600 lg:max-w-[16rem] lg:text-right">{SAMPLE_NOTE}</p>
+        </div>
+      </section>
 
       <main>
         {/* The eight sections (homepage review, 20 December 2026): the promise above; everything before the build; your
             documents answer first; where AI is needed; is it worth the investment; one requirement followed; built for
             enterprise review; start with one process. */}
-        <section id="tour" aria-labelledby="tour-h" className="scroll-mt-6 bg-[#002C4B] text-white">
+        <section id="tour" aria-labelledby="tour-h" className="scroll-mt-6 bg-[#EEF3F8]">
           <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="tour-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything before the build, in one record.</h2>
-            <p className="mt-4 max-w-3xl text-lg text-slate-200">Requirements, assessment, documents and the delivery plan, each following from the one before, in five stages: Assess, Validate, Assemble, Launch, Audit. Your team builds and runs the automation.</p>
-            <p className="mt-2 max-w-2xl text-base text-slate-300">{READS}</p>
+            <h2 id="tour-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Everything before the build, in one record.</h2>
+            <p className="mt-4 max-w-3xl text-lg text-slate-700">Requirements, assessment, documents and the delivery plan, each following from the one before, in five stages: Assess, Validate, Assemble, Launch, Audit. Your team builds and runs the automation.</p>
             <Tour />
           </div>
         </section>
@@ -410,15 +453,20 @@ export default function HomePage() {
               <h2 id="assistant-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Your documents answer first</h2>
               <p className="self-end text-lg leading-8 text-slate-700">Avala OS looks for each answer in your own sources and shows the passage. What only people can answer, the requirements assistant takes to them.</p>
             </div>
-            <dl aria-label="The requirements assistant" className="mt-8 grid gap-4 lg:grid-cols-3">
-              {MOMENTS.map(([t, x]) => (
-                <div key={t} className="rounded-2xl bg-slate-50 p-6 ring-1 ring-inset ring-slate-200">
-                  <dt className="font-display text-xl font-semibold tracking-tight text-[#002C4B]">{t}</dt>
-                  <dd className="mt-2 text-base leading-7 text-slate-700">{x}</dd>
-                </div>
-              ))}
-            </dl>
-            <More which="assistant">Ask Avala answers questions about a process, the Delivery board or the whole workspace from your own record, with a source on every sentence; a sentence it cannot support is left out. It reads only what the signed-in person can see, and never changes a score or an approved version.</More>
+            <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12">
+              <div>
+                <dl aria-label="The requirements assistant" className="space-y-5">
+                  {MOMENTS.map(([t, x]) => (
+                    <div key={t} className="border-l-4 border-[#E69F00] pl-4">
+                      <dt className="font-display text-xl font-semibold tracking-tight text-[#002C4B]">{t}</dt>
+                      <dd className="mt-1 text-base leading-7 text-slate-700">{x}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <More which="assistant">Ask Avala answers questions about a process, the Delivery board or the whole workspace from your own record, with a source on every sentence; a sentence it cannot support is left out. It reads only what the signed-in person can see, and never changes a score or an approved version.</More>
+              </div>
+              <Illustration />
+            </div>
           </div>
         </section>
 
@@ -434,7 +482,7 @@ export default function HomePage() {
               </div>
             </div>
             <div className="mt-8 rounded-3xl bg-amber-100 p-4 sm:p-6">
-              <div className="shot-frame"><img {...picture('motto-split', 'wide')} loading="lazy" className="block h-auto w-[170%] max-w-none sm:w-full" alt="How the 20 steps of the sample split: 15 rule-based RPA, 1 AI-assisted, 4 stay with people, with the reasons for each" /></div>
+              <div className="shot-frame"><img {...picture('motto-split', 'wide')} loading="lazy" className="block h-auto w-full" alt="How the 20 steps of the sample split: 15 rule-based RPA, 1 AI-assisted, 4 stay with people, with the reasons for each" /></div>
             </div>
             <dl className="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
               {CASE.map(([t, x]) => (
@@ -454,13 +502,17 @@ export default function HomePage() {
           <div className="mx-auto max-w-7xl px-6 py-12">
             <h2 id="trace-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Follow one requirement from source to delivery</h2>
             <p className="mt-4 max-w-3xl text-lg leading-8 text-slate-800">See what the documents say, what your team confirmed and what still needs an answer. In the sample, the duplicate invoice rule runs from the procedure to its test; each step opens the sample there.</p>
-            <ol aria-label="The duplicate invoice rule, step by step" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <ol aria-label="The duplicate invoice rule, step by step" className="relative mt-8 grid gap-4 lg:grid-cols-5 lg:gap-4">
+              {/* The line that joins the five steps: across their numbers on a laptop, down their left side on a phone. */}
+              <span aria-hidden className="absolute bottom-6 left-[15px] top-6 w-0.5 bg-[#002C4B]/25 lg:bottom-auto lg:left-[10%] lg:right-[10%] lg:top-[15px] lg:h-0.5 lg:w-auto" />
               {TRACE.map((t, i) => (
-                <li key={t.title}>
-                  <a href={t.href} className={`group block h-full rounded-2xl bg-white p-5 ring-1 ring-inset ring-[#002C4B]/15 hover:ring-2 hover:ring-[#002C4B] ${focus} focus-visible:outline-[#002C4B]`}>
-                    <span aria-hidden className="font-display text-sm font-semibold text-[#B37A00]">{i + 1}</span>
-                    <span className="mt-1 block font-display text-lg font-semibold leading-6 text-[#002C4B] group-hover:underline">{t.title}</span>
-                    <span className="mt-2 block text-base leading-6 text-slate-700">{t.text}</span>
+                <li key={t.code} className="relative pl-11 lg:pl-0 lg:pt-12">
+                  <span aria-hidden className="absolute left-0 top-4 grid h-8 w-8 place-items-center rounded-full bg-[#002C4B] font-display text-sm font-semibold text-white ring-4 ring-[#FFF3D1] lg:left-1/2 lg:top-0 lg:-translate-x-1/2">{i + 1}</span>
+                  <a href={t.href} className={`group flex h-full flex-col rounded-2xl bg-white p-5 ring-1 ring-inset ring-[#002C4B]/15 hover:ring-2 hover:ring-[#002C4B] ${focus} focus-visible:outline-[#002C4B]`}>
+                    <span className="w-fit rounded-md bg-[#002C4B]/[.07] px-2 py-0.5 font-mono text-sm font-semibold text-[#002C4B]">{t.code}</span>
+                    <span className="mt-2 block font-display text-lg font-semibold leading-6 text-[#002C4B] group-hover:underline">{t.title}</span>
+                    <span className="mt-2 block flex-1 text-base leading-6 text-slate-700">{t.text}</span>
+                    <span className="mt-4 flex items-center gap-1.5 border-t border-slate-200 pt-3 text-sm font-semibold text-[#002C4B]">Opens {t.opens}<span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span></span>
                   </a>
                 </li>
               ))}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SAMPLE_FIGURES, sampleLine } from './sample.ts';
+import { SAMPLE_FIGURES, sampleStrip } from './sample.ts';
 import { createMemoryStore } from '../../journey/store/memoryStore.ts';
 import { assessProcess } from '../assess/process.ts';
 import { deliveryPlan } from '../plan/delivery.ts';
@@ -30,6 +30,7 @@ async function demoFigures() {
   const items = (await Promise.all(projects.map(pr => store.listWorkItems(pr.id)))).flat();
   return {
     sources: (await store.listSources(p.id)).filter(s => !s.archived).length,
+    stepsAssessed: assessment.assessed,
     plannedDocuments: planned,
     testCases: pack.cases.length,
     boardItems: items.length,
@@ -42,7 +43,7 @@ test('the homepage\'s figures for the sample case are what the demo shows', asyn
   assert.deepEqual({ ...SAMPLE_FIGURES, plannedDocuments: [...SAMPLE_FIGURES.plannedDocuments] }, { ...demo, plannedDocuments: [...demo.plannedDocuments] });
 });
 
-test('the line names the planned documents and says the counts in words up to ten, digits above', () => {
-  assert.equal(sampleLine(), 'Real product screens. A made-up sample case: five source files in; a PDD and an SDD, 32 test cases and a 50-item Delivery board out.');
-  assert.match(sampleLine({ sources: 12, plannedDocuments: ['pdd', 'agent', 'sdd'], testCases: 3, boardItems: 7 }), /12 source files in; a PDD, an agent document and an SDD, 3 test cases and a 7-item/);
+test('the strip under the opening: five numbers, each with its own word, one or many', () => {
+  assert.deepEqual(sampleStrip(), [[5, 'source files'], [20, 'steps assessed'], [2, 'documents planned'], [32, 'test cases'], [50, 'board items']]);
+  assert.deepEqual(sampleStrip({ sources: 1, stepsAssessed: 1, plannedDocuments: ['pdd'], testCases: 1, boardItems: 1 }).map(([, w]) => w), ['source file', 'step assessed', 'document planned', 'test case', 'board item']);
 });

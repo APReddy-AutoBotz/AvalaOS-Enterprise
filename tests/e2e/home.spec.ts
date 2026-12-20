@@ -32,6 +32,17 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   await expect(hero).toBeVisible();
   expect(await hero.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
+  // Under the opening, the sample's numbers from domain/site/sample.ts (tested against the demo), and one small line.
+  const strip = page.getByRole('region', { name: 'The sample case in numbers' });
+  await expect(strip.locator('dd.font-display')).toHaveText(['5', '20', '2', '32', '50']);
+  await expect(strip.locator('dt')).toHaveText(['source files', 'steps assessed', 'documents planned', 'test cases', 'board items']);
+  await expect(strip).toContainText('Real product screens. A made-up sample case.');
+  // The requirements assistant, beside an illustration labelled so, in the product's own words (illustration.test.ts).
+  const illo = page.getByTestId('assistant-illustration');
+  await expect(illo.locator('figcaption')).toHaveText(/^Illustration: /);
+  await expect(illo).toContainText('Who handles the exception "Suspected duplicate"?');
+  await expect(illo).toContainText('Confirming records: AP Clerk');
+
   // Eight sections, in the order of the review of 20 December 2026: the opening above, then these seven.
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
     'Everything before the build, in one record.', 'Your documents answer first', 'Where do you actually need AI?', 'Is it worth the investment?',
@@ -63,16 +74,24 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   const trace = page.getByRole('list', { name: 'The duplicate invoice rule, step by step' }).getByRole('link');
   await expect(trace).toHaveCount(5);
   for (const [i, doc] of ['evidence', 'brd', 'frd', 'sdd', 'tests'].entries()) await expect(trace.nth(i)).toHaveAttribute('href', new RegExp(`^/demo/process/[0-9a-f-]{36}/documents\\?doc=${doc}#s-[0-9-]+$`));
+  // Each step shows its code and what it opens (design review, 20 December 2026).
+  await expect(trace.locator('span.font-mono')).toHaveText(['Section 5.3', 'BR-004', 'FR-006', 'AU-03', 'FR-006.1']);
+  await expect(trace).toContainText(['Opens Evidence pack, section 3', 'Opens BRD, section 7', 'Opens FRD, section 3.6', 'Opens SDD, section 2.3', 'Opens Test pack, section 2.1']);
   await expect(page.locator('#trace')).toContainText('See what the documents say, what your team confirmed and what still needs an answer.');
   await expect(page.getByText('Every line traces to a source')).toHaveCount(0);
 
   // The tour names requirements first, says what each stage does, and what the documents and maps download as.
   await expect(page.locator('#tour')).toContainText('in five stages: Assess, Validate, Assemble, Launch, Audit.');
-  await expect(page.locator('#tour')).toContainText('Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
+  // Which files it reads is behind "Read more", beside the picture (design review, 20 December 2026).
+  const formats = page.locator('#tour').getByText('Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
+  await expect(formats).toBeHidden();
+  await page.locator('#tour').getByText('Read more').click();
+  await expect(formats).toBeVisible();
   await expect(page.locator('#tour')).toContainText('Requirements discovery starts from your documents and calls');
   const initials = page.getByRole('list', { name: 'The five stages' }).locator('[data-initial]');
   await expect(initials).toHaveText(['A', 'V', 'A', 'L', 'A']);
-  for (let i = 0; i < 5; i++) await expect(initials.nth(i)).toHaveCSS('color', 'rgb(242, 178, 30)');
+  // A darker amber on the tour's light background, so the letters pass the contrast check (design review, 20 December 2026).
+  for (let i = 0; i < 5; i++) await expect(initials.nth(i)).toHaveCSS('color', 'rgb(138, 90, 0)');
   await expect(page.locator('#tour [data-initial]')).toHaveCount(5);
   // A stage's name is said whole to a screen reader, though its first letter is coloured on its own.
   await expect(page.getByRole('list', { name: 'The five stages' }).getByRole('button').nth(2)).toHaveAccessibleName(/^Assemble\. \S/);
@@ -81,6 +100,14 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   await expect(stages).toHaveCount(5);
   await expect(stages.first()).toHaveAttribute('aria-current', 'step');
 
+  // The tour never moves by itself: a stage lasts six seconds when played, and after seven the first is still the one shown.
+  await expect(page.getByRole('button', { name: 'Play the tour' })).toBeVisible();
+  await page.locator('#tour').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(7000);
+  await expect(stages.first()).toHaveAttribute('aria-current', 'step');
+  // Played, it moves on; paused, it stays.
+  await page.getByRole('button', { name: 'Play the tour' }).click();
+  await expect(stages.nth(1)).toHaveAttribute('aria-current', 'step', { timeout: 9000 });
   await page.getByRole('button', { name: 'Pause the tour' }).click();
   await expect(page.getByRole('button', { name: 'Play the tour' })).toBeVisible();
   await stages.nth(3).click();
@@ -103,7 +130,7 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
 test('homepage: with reduced motion nothing moves on its own, and every stage is accessible', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Pause the tour' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Play the tour' })).toBeHidden();
   await page.waitForTimeout(1500);
   const stages = page.getByRole('list', { name: 'The five stages' }).getByRole('button');
   await expect(stages.first()).toHaveAttribute('aria-current', 'step');
@@ -150,6 +177,45 @@ test('homepage on a phone: nothing spills off the side', async ({ page }) => {
   await shot(page, '71-homepage-phone');
 });
 
+for (const width of [380, 390]) {
+  test(`homepage on a phone ${width} wide: one stage at a time with Previous and Next, and no picture cut off`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    // The five labels across the top are for wider screens; a phone shows one stage, its name readable.
+    await expect(page.getByRole('list', { name: 'The five stages' })).toBeHidden();
+    const bar = page.getByTestId('tour-phone');
+    await expect(bar).toContainText('1 of 5');
+    await expect(bar).toContainText('Assess');
+    const fontSize = await bar.getByText('Assess', { exact: true }).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(fontSize).toBeGreaterThanOrEqual(18);
+    await expect(bar.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    await bar.getByRole('button', { name: 'Next' }).click();
+    await expect(bar).toContainText('2 of 5');
+    await expect(page.getByRole('region', { name: region('Validate') })).toBeVisible();
+    for (let i = 0; i < 3; i++) await bar.getByRole('button', { name: 'Next' }).click();
+    await expect(bar).toContainText('5 of 5');
+    await expect(bar.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await bar.getByRole('button', { name: 'Previous' }).click();
+    await expect(bar).toContainText('4 of 5');
+    // Every picture on the page is shown whole: none is drawn wider than the frame around it, or zoomed past its edges.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const cut = await page.evaluate(() => [...document.querySelectorAll('main img, .hero-shot img')].filter(img => {
+      const r = img.getBoundingClientRect();
+      if (!r.width) return false;
+      for (let p = img.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflow === 'hidden' || getComputedStyle(p).overflowX === 'hidden') {
+          const f = p.getBoundingClientRect();
+          return r.left < f.left - 1 || r.right > f.right + 1 || r.top < f.top - 1 || r.bottom > f.bottom + 1;
+        }
+      }
+      return false;
+    }).map(img => img.getAttribute('alt')?.slice(0, 50)));
+    expect(cut).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await shot(page, `73-homepage-phone-${width}`);
+  });
+}
+
 test('homepage: built for enterprise review, the AI providers from the product\'s own list, and the close', async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('navigation', { name: 'Main' });
@@ -175,7 +241,7 @@ test('homepage: built for enterprise review, the AI providers from the product\'
   // The five words read as five words, not one.
   await expect(page.getByText('Assess. Validate. Assemble. Launch. Audit.')).toBeVisible();
   await expect(page.getByText('Built by a practitioner.')).toBeVisible();
-  const result = await new AxeBuilder({ page }).include('#tour').include('#assistant').include('#why').include('#worth').include('#trace').include('#trust').withTags(['wcag2a', 'wcag2aa']).analyze();
+  const result = await new AxeBuilder({ page }).include('[aria-label="The sample case in numbers"]').include('#tour').include('#assistant').include('#why').include('#worth').include('#trace').include('#trust').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
   await shot(page, '72-homepage-parts-ai');
 });
