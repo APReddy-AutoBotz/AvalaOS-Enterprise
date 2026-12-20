@@ -201,7 +201,10 @@ export function SidePanel({ title, onClose, children, wide, brand }: { title: st
             <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden><path d="m2.5 2.5 7 7m0-7-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
           </button>
         </div>
-        <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/60 p-5">{children}</div>
+        {/* The scrollbar is always there, so nothing moves when the panel starts or stops scrolling: in WebKit the scrollbar
+            left as Skip was pressed, a line rewrapped and Skip moved from under the pointer (20 December 2026).
+            "scrollbar-gutter: stable" was tried first; WebKit gives its room back once the panel scrolls. */}
+        <div className="flex-1 space-y-4 overflow-y-scroll bg-slate-50/60 p-5">{children}</div>
       </aside>
     </div>
   );

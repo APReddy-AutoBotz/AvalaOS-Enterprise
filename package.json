@@ -14,6 +14,7 @@
     "test:new": "node --test \"domain/**/*.test.ts\" \"eval/**/*.test.ts\"",
     "eval": "node eval/run.ts",
     "test:secret-hygiene": "node scripts/check-secret-hygiene.mjs",
+    "pictures": "python3 scripts/picture-sizes.py",
     "in-use": "node scripts/in-use.mjs",
     "notices": "node scripts/third-party-notices.ts",
     "test": "npm run typecheck && npm run typecheck:edge && npm run test:new"
