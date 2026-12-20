@@ -25,10 +25,13 @@ test('the breakdown gives every stored check its own measure, the same as the sc
   for (const r of RUNS) {
     const model = { meta: { metrics: [], objective: { value: null, status: 'unknown' }, owner: { value: null, status: 'unknown' } }, roles: [], rules: [], exceptions: [], openQuestions: [], conflicts: [], systems: r.systems.map(s => ({ ...s, access: [], sources: [] })), steps: r.steps.map(s => ({ ...s, roleIds: [], sources: [] })) } as unknown as ProcessModel;
     const b = applicationsBreakdown(GOLD[r.case]!, r);
-    assert.equal(round(b.value), r.storedScore, r.run);
+    // Refunds' and onboarding's golds count the handling of an exception as a step since 20 December 2026 (owner),
+    // after these checks were stored: their measure against today's gold is a little higher than the stored one.
+    assert.equal(round(b.value), NOW[r.run] ?? r.storedScore, r.run);
     assert.equal(round(b.value), round(score(GOLD[r.case]!, model).systemAccuracy), r.run);
   }
 });
+const NOW: Record<string, number> = { '83c84c71': 0.9583, bb2dd8ee: 0.9583, eeb4b6c1: 0.9545, '5d0c103c': 0.9545 };
 
 // What the two checks after the twenty-fourth release lost, against the check before it (a1ced6ea, 18 December).
 test('the checks before and after the release, step by step', () => {
@@ -102,7 +105,7 @@ test('the means: before the release 88.6% over seven checks since 23 November, a
 });
 
 test('the flow merge: a member that says the work is done by email states the mailbox group', () => {
-  assert.match(mergeFlow.instructions, /"systems" are all the system groups used in it\. Use only what members state, in their "systems" or in their words: a member that says the work is done by email \(an email sent to someone, or an approval given by reply\) states the mailbox group\./);
+  assert.match(mergeFlow.instructions, /"systems" are all the system groups used in it\. Use only what members state, in their "systems" or in their words: a member that says the work is done by email \(an email sent to someone, or an approval given by reply\), or that it starts by opening the email that brings the case \(an invoice received by email\), states the mailbox group\./);
   // The systems paragraph's rule for a generic "email" stays.
   assert.match(mergeFlow.instructions, /A generic "email" belongs to the mailbox the process uses\./);
 });

@@ -41,7 +41,7 @@ function Item({ item, n, onUp, onDown, onOut, onIn }: { item: BriefItem; n?: num
   );
 }
 
-export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, onStart, onOpenFiles }: {
+export function CallBriefing({ process, briefing, choices, onChoices, canRun, noReadingLine, notMeasured = null, onStart, onOpenFiles, recording = null }: {
   process: string; briefing: Briefing; choices: BriefingChoices; onChoices: (c: BriefingChoices) => void;
   /** An editor: the panel can be started. */
   canRun: boolean;
@@ -50,6 +50,11 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
   /** The workspace's AI provider, when calls have not been measured on it (`notMeasuredFor`). */
   notMeasured?: string | null;
   onStart: () => void; onOpenFiles: () => void;
+  /**
+   * A recorded call (the demo's, domain/meeting/recorded.ts): the choices are the recording's and cannot be changed,
+   * no question of your own is added, and Start plays the recording under its own label.
+   */
+  recording?: { start: string } | null;
 }) {
   const [own, setOwn] = React.useState('');
   const [copied, setCopied] = React.useState<string | null>(null);
@@ -68,7 +73,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
   };
   const list = (items: BriefItem[], from: number) => (
     <ol className="space-y-2">
-      {items.map((it, i) => <Item key={it.card.key} item={it} n={from + i} onUp={() => move(it.card.key, -1)} onDown={() => move(it.card.key, 1)} onOut={() => out(it.card.key)} />)}
+      {items.map((it, i) => recording ? <Item key={it.card.key} item={it} n={from + i} /> : <Item key={it.card.key} item={it} n={from + i} onUp={() => move(it.card.key, -1)} onDown={() => move(it.card.key, 1)} onOut={() => out(it.card.key)} />)}
     </ol>
   );
 
@@ -80,7 +85,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
       </header>
 
       <section className={cx(CARD, 'space-y-4 p-5 print:hidden')}>
-        <fieldset>
+        <fieldset disabled={Boolean(recording)} className="disabled:opacity-80">
           <legend className="text-sm font-semibold text-slate-900">{W.who}</legend>
           <div className="mt-2 space-y-2">
             {KINDS.map(k => (
@@ -92,7 +97,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
           </div>
           <p className="mt-2 text-xs text-slate-500">{W.namesStay}</p>
         </fieldset>
-        <fieldset>
+        <fieldset disabled={Boolean(recording)} className="disabled:opacity-80">
           <legend className="text-sm font-semibold text-slate-900">{W.howLong}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {CALL_LENGTHS.map(m => (
@@ -101,7 +106,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
             ))}
           </div>
         </fieldset>
-        <fieldset data-testid="call-mode">
+        <fieldset data-testid="call-mode" disabled={Boolean(recording)} className="disabled:opacity-80">
           <legend className="text-sm font-semibold text-slate-900">{W.modeHeading}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {([[false, W.modeNotes], [true, W.modeAskOnly]] as const).map(([ask, label]) => (
@@ -135,14 +140,14 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
             <ol className="mt-2 space-y-2">{briefing.leftOut.map(it => <Item key={it.card.key} item={it} onIn={() => back(it.card.key)} />)}</ol>
           </section>
         )}
-        <section className="print:hidden">
+        {!recording && <section className="print:hidden">
           <label className="text-sm font-semibold text-slate-900" htmlFor="own-question">{W.addOwn}</label>
           <div className="mt-2 flex gap-2">
             <input id="own-question" value={own} onChange={e => setOwn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addOwn(); }} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             <Button variant="secondary" onClick={addOwn} disabled={!own.trim()}>Add</Button>
           </div>
           <p className="mt-1 text-xs text-slate-500">{W.ownLine}</p>
-        </section>
+        </section>}
       </>}
 
       {briefing.elsewhere.length > 0 && (
@@ -159,7 +164,7 @@ export function CallBriefing({ process, briefing, choices, onChoices, canRun, no
       )}
 
       <footer className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5 print:hidden">
-        {canRun ? <Button variant="accent" onClick={onStart} disabled={choices.attendees.length === 0} data-testid="start-panel">{W.start}</Button>
+        {canRun ? <Button variant="accent" onClick={onStart} disabled={choices.attendees.length === 0} data-testid="start-panel">{recording?.start ?? W.start}</Button>
           : <p className="text-sm text-slate-600" data-testid="viewer-line">{W.viewerLine}</p>}
         <Button variant="secondary" onClick={copy} disabled={choices.attendees.length === 0}>{W.copyAgenda}</Button>
         <Button variant="ghost" onClick={() => window.print()}>{W.print}</Button>

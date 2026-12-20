@@ -15,7 +15,7 @@ import { FieldInput } from './InputField.tsx';
 const PERIODS: [string, string][] = [['day', 'a day'], ['week', 'a week'], ['month', 'a month'], ['quarter', 'a quarter'], ['year', 'a year']];
 const UNITS: [TimeUnit, string][] = [['minutes', 'minutes'], ['hours', 'hours']];
 
-export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, endRead = 'read', endDown = null, kept = false, askedOnly = [], askedHelp = W.askedHelp, opening: openingLine = null, transcript = null, rest = null, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure }: {
+export function CallReview({ review, model, notesTitle, limited, noticeFailed = false, endRead = 'read', endDown = null, kept = false, askedOnly = [], askedHelp = W.askedHelp, opening: openingLine = null, transcript = null, rest = null, noAi = false, busy, error, onSave, onDiscard, onDownload, onMeasure, recording = null }: {
   review: Review;
   /** The record, for the names of the steps an input's field lists. */
   model: ProcessModel;
@@ -47,6 +47,11 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
   onSave: (choice: SaveChoice) => void; onDiscard: () => void; onDownload?: () => void;
   /** The "Call measure" download, with the entries ticked as they stand (numbers only, domain/meeting/measure.ts). */
   onMeasure?: (ticked: ReadonlySet<string>) => void;
+  /**
+   * A recorded call (the demo's, domain/meeting/recorded.ts): the answers can be ticked, but Save is not offered and
+   * nothing is saved; the footer says so, with "Play it again" and "Back to the sample".
+   */
+  recording?: { line: string; again: string; onAgain: () => void; back: string; onBack: () => void } | null;
 }) {
   const initial = () => new Set([...review.answers, ...review.keepOpen, ...review.own, ...review.leftWith].filter(x => x.ticked).map(x => x.id));
   const [ticked, setTicked] = React.useState<Set<string>>(initial);
@@ -208,13 +213,19 @@ export function CallReview({ review, model, notesTitle, limited, noticeFailed = 
 
       {notesTitle && <p className="text-sm text-slate-600" data-testid="notes-kept">{W.notesKept(notesTitle)}</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
-      <footer className="flex flex-wrap gap-2">
+      {recording ? <footer className="space-y-3" data-testid="recording-footer">
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status" data-testid="nothing-saved">{recording.line}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="accent" onClick={recording.onAgain} className="pointer-coarse:min-h-11" data-testid="recording-again">{recording.again}</Button>
+          <Button variant="secondary" onClick={recording.onBack} className="pointer-coarse:min-h-11" data-testid="recording-back">{recording.back}</Button>
+        </div>
+      </footer> : <footer className="flex flex-wrap gap-2">
         <Button variant="accent" onClick={save} disabled={busy} className="pointer-coarse:min-h-11" data-testid="save-call">{W.save}</Button>
         {onDownload && <Button variant="secondary" onClick={onDownload} disabled={busy}>{W.download}</Button>}
         {onMeasure && <Button variant="secondary" onClick={() => onMeasure(ticked)} disabled={busy} aria-describedby="call-measure-help" data-testid="download-measure">{MEASURE_WORDS.button}</Button>}
         <Button variant="ghost" onClick={onDiscard} disabled={busy}>{W.discardCall}</Button>
-      </footer>
-      {onMeasure && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
+      </footer>}
+      {onMeasure && !recording && <p id="call-measure-help" className="text-xs text-slate-500">{MEASURE_WORDS.help}</p>}
     </div>
   );
 }

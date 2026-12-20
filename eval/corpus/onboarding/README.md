@@ -21,7 +21,7 @@ There is no flowchart: the reading must build the order of the steps from the ca
 - **What nobody knows.** Contractors, and how long a badge takes: open questions.
 
 ## Targets and damaged copies
-The published targets are those of `eval/scorer.ts`. The gold has 9 steps on purpose, so one step missed takes step recall under 90%. `eval/corpus/madeUpCases.test.ts` checks that the gold scores 100% against itself and that three damaged copies (a step removed, two roles swapped, the Workday API claimed as confirmed) each fail their own target.
+The published targets are those of `eval/scorer.ts`. The gold has 12 steps: the handling of an exception counts as a step, as in ap-invoice's gold (moving the start date, contacting a new starter who does not arrive, and disabling the accounts; owner, 20 December 2026). So one step missed still meets the 90% step recall target, and two do not. `eval/corpus/madeUpCases.test.ts` checks that the gold scores 100% against itself and that three damaged copies (two steps removed, two roles swapped, the Workday API claimed as confirmed) each fail their own target.
 
 ## Changing it
 Edit `build/make_case.py` and run it (`python3 eval/corpus/onboarding/build/make_case.py`; it needs `python-docx`, and gives the same bytes each time). Then run `node eval/corpus/hashes.ts` and paste its output into `CORPUS_SHA256` in `eval/corpus/cases.ts`. `journey-extract` loads `cases.ts`, so a change here changes that function at the next release.

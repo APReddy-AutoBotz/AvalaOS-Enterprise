@@ -530,6 +530,21 @@
           "excerpt": "the HR coordinator moves the start date and tells the hiring manager"
         }
       ]
+    },
+    {
+      "id": "e-disabled",
+      "kind": "end",
+      "name": "Accounts disabled",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If they cannot be reached, the IT service desk disables the accounts after five working days."
+        }
+      ]
     }
   ],
   "steps": [
@@ -823,6 +838,100 @@
           "excerpt": "On day one I welcome the new starter in person."
         }
       ]
+    },
+    {
+      "id": "s-move",
+      "name": "Move the start date",
+      "description": "Move the start date when the background check is not complete five working days before it, and tell the hiring manager.",
+      "roleIds": [
+        "r-hr"
+      ],
+      "systemIds": [],
+      "taskType": "manual",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [
+        "x-check-late"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If the background check is not complete five working days before the start date, the HR coordinator moves the start date and tells the hiring manager."
+        }
+      ]
+    },
+    {
+      "id": "s-contact",
+      "name": "Contact the new starter",
+      "description": "Contact a new starter who does not arrive on the first day.",
+      "roleIds": [
+        "r-manager"
+      ],
+      "systemIds": [],
+      "taskType": "manual",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [
+        "x-no-show"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If a new starter does not arrive on the first day, the hiring manager contacts them."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:05:31",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "If someone doesn't turn up on day one I call them."
+        }
+      ]
+    },
+    {
+      "id": "s-disable",
+      "name": "Disable the accounts",
+      "description": "Disable the accounts of a new starter who cannot be reached, after five working days.",
+      "roleIds": [
+        "r-it"
+      ],
+      "systemIds": [],
+      "taskType": "user",
+      "inputs": [],
+      "outputs": [],
+      "ruleIds": [],
+      "exceptionIds": [
+        "x-no-show"
+      ],
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If they cannot be reached, the IT service desk disables the accounts after five working days."
+        },
+        {
+          "sourceId": "call-1",
+          "locator": {
+            "timestamp": "00:05:31",
+            "speaker": "Grace Okafor"
+          },
+          "excerpt": "If we can't reach them, IT disables the accounts after five working days."
+        }
+      ]
     }
   ],
   "gateways": [
@@ -838,6 +947,36 @@
             "section": "5"
           },
           "excerpt": "If the background check is not complete five working days before the start date"
+        }
+      ]
+    },
+    {
+      "id": "g-arrived",
+      "type": "exclusive",
+      "question": "New starter arrived on the first day?",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If a new starter does not arrive on the first day"
+        }
+      ]
+    },
+    {
+      "id": "g-reached",
+      "type": "exclusive",
+      "question": "New starter reached?",
+      "status": "stated",
+      "sources": [
+        {
+          "sourceId": "sop",
+          "locator": {
+            "section": "5"
+          },
+          "excerpt": "If they cannot be reached"
         }
       ]
     }
@@ -872,9 +1011,14 @@
     {
       "id": "f-06",
       "from": "g-check",
-      "to": "e-moved",
+      "to": "s-move",
       "label": "No",
       "isException": true
+    },
+    {
+      "id": "f-13",
+      "from": "s-move",
+      "to": "e-moved"
     },
     {
       "id": "f-07",
@@ -899,7 +1043,43 @@
     {
       "id": "f-11",
       "from": "s-training",
-      "to": "s-welcome"
+      "to": "g-arrived"
+    },
+    {
+      "id": "f-14",
+      "from": "g-arrived",
+      "to": "s-welcome",
+      "label": "Yes"
+    },
+    {
+      "id": "f-15",
+      "from": "g-arrived",
+      "to": "s-contact",
+      "label": "No",
+      "isException": true
+    },
+    {
+      "id": "f-16",
+      "from": "s-contact",
+      "to": "g-reached"
+    },
+    {
+      "id": "f-17",
+      "from": "g-reached",
+      "to": "s-welcome",
+      "label": "Yes"
+    },
+    {
+      "id": "f-18",
+      "from": "g-reached",
+      "to": "s-disable",
+      "label": "No",
+      "isException": true
+    },
+    {
+      "id": "f-19",
+      "from": "s-disable",
+      "to": "e-disabled"
     },
     {
       "id": "f-12",
