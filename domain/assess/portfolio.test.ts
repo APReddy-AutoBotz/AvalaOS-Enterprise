@@ -37,13 +37,21 @@ test('80/20 across the portfolio: the fewest processes that carry 80% of the hou
   assert.deepEqual(buildPortfolio([item('Only', 5000, 6)]).pareto.ids, []);
 });
 
-test('payback shows in the portfolio only where the costs are entered', () => {
+test('payback in the portfolio: firm with a running cost entered (0 too), provisional without one, "never" when the costs exceed the benefit', () => {
   const rate = { amount: 10, currency: 'XYZ' };
   const p = buildPortfolio([
     { ...item('Costed', 1000, 6), rate, costs: { build: 6000, running: 0, enteredBy: 'x' } },
+    { ...item('No running cost', 1000, 6), rate, costs: { build: 6000, running: null, enteredBy: 'x' } },
+    { ...item('Costs more', 1000, 6), rate, costs: { build: 6000, running: 15000, enteredBy: 'x' } },
     { ...item('No costs', 1000, 6), rate },
   ]);
-  assert.deepEqual(p.rows.map(r => [r.name, r.payback]), [['Costed', { best: 6, worst: 6 }], ['No costs', null]]);
+  const by = Object.fromEntries(p.rows.map(r => [r.name, r.payback]));
+  assert.deepEqual(by, {
+    'Costed': { best: 6, worst: 6, provisional: false },
+    'No running cost': { best: 6, worst: 6, provisional: true },
+    'Costs more': 'never',
+    'No costs': null,
+  });
 });
 
 test('a process card: the lead approach, the hours, and the steps by how they would be done', () => {

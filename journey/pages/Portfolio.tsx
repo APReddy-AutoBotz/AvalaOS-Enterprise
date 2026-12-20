@@ -20,7 +20,7 @@ import { cx, EmptyState, ErrorNote, troubleOf, Spinner } from '../ui.tsx';
 
 const hrs = (n: number) => Math.round(n).toLocaleString('en');
 const mo = (n: number) => `${n.toLocaleString('en', { maximumFractionDigits: 1 })} mo`;
-const months = (p: NonNullable<PortfolioRow['payback']>) => (p.worst === null ? `From ${mo(p.best)}` : p.worst === 'never' ? `${mo(p.best)} at best` : p.worst === p.best ? mo(p.best) : `${mo(p.best)} – ${mo(p.worst)}`);
+const months = (p: Exclude<PortfolioRow['payback'], 'never' | null>) => (p.worst === null ? `From ${mo(p.best)}` : p.worst === 'never' ? `${mo(p.best)} at best` : p.worst === p.best ? mo(p.best) : `${mo(p.best)} – ${mo(p.worst)}`);
 const READY = { ready: ['Ready', 'bg-emerald-100 text-emerald-900'], fix_first: ['Fix first', 'bg-amber-100 text-amber-900'], wait: ['Wait', 'bg-rose-100 text-rose-900'] } as const;
 const QUAD_TONE: Record<Quadrant, string> = { quick_win: 'bg-[#002C4B] text-white', major_project: 'bg-sky-100 text-sky-900', fill_in: 'bg-slate-100 text-slate-700', not_now: 'bg-slate-100 text-slate-500' };
 
@@ -204,7 +204,7 @@ export function Portfolio({ store, nav, processes, workspaceId }: { store: Journ
                 <td className="px-4 py-3 tabular-nums text-slate-700">{Math.round(r.fit * 100)}%</td>
                 <td className="px-4 py-3 tabular-nums text-slate-700">{r.ease ?? '–'}</td>
                 <td className="px-4 py-3 tabular-nums text-slate-700">{r.hours === null ? <span className="text-slate-500">Not known</span> : hoursFigure(r)}</td>
-                <td className="px-4 py-3 tabular-nums text-slate-700" data-testid="portfolio-payback">{r.payback ? months(r.payback) : <span className="text-slate-500">No costs</span>}</td>
+                <td className="px-4 py-3 tabular-nums text-slate-700" data-testid="portfolio-payback">{r.payback === 'never' ? 'No payback' : r.payback ? <>{months(r.payback)}{r.payback.provisional && <span className="block text-xs text-slate-500" title="The running cost a year is not entered; it counts as nothing.">Provisional</span>}</> : <span className="text-slate-500">No costs</span>}</td>
                 <td className="px-4 py-3">{r.quadrant ? <span className={cx('whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', QUAD_TONE[r.quadrant])}>{QUADRANT[r.quadrant].label}</span> : <span className="text-xs text-slate-500">{r.possible.length > 0 && r.possible.length < 4 ? r.possible.map(q => QUADRANT[q].label).join(' or ') : 'Not placed yet'}</span>}</td>
                 <td className="px-4 py-3"><span className={cx('whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', READY[r.readiness][1])}>{READY[r.readiness][0]}</span></td>
                 <td className="px-4 py-3 tabular-nums text-slate-700">{Math.round(r.inputsKnown * 100)}%</td>
