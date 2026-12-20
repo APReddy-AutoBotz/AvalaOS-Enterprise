@@ -23,7 +23,7 @@ import { assessmentResult } from '../../domain/assess/record.ts';
 import { followChoices } from './requirementsFollow.ts';
 import { DecisionError, whoChose, effectiveApproach, emptyDecisions, withCosts, withOverride, withoutOverride, withRate, type Decisions } from '../../domain/assess/decisions.ts';
 import { enteredByName, enteredByShown } from '../../domain/assess/enteredBy.ts';
-import { PAYBACK_YEARS, paybackOf } from '../../domain/assess/payback.ts';
+import { PAYBACK_YEARS, PROVISIONAL_LINE, paybackOf } from '../../domain/assess/payback.ts';
 import { applyTraitFindings, batches, stepTraits, traitSegments, type TraitFinding } from '../../domain/assess/traits.ts';
 import { applyProfileFindings, profileFacts, profileSegments, type ProfileFinding } from '../../domain/assess/profileFacts.ts';
 import type { JourneyStore, SourceRow } from '../store/types.ts';
@@ -393,8 +393,8 @@ function Benefit({ result, decisions, canEdit, onSave }: { result: ProcessAssess
   const money = (n: number) => `${cur} ${Math.round(n).toLocaleString('en')}`;
   const span = (r: [number, number], exact: boolean) => (exact ? (Math.round(r[0]) === Math.round(r[1]) ? money(r[0]) : `${money(r[0])} – ${Math.round(r[1]).toLocaleString('en')}`) : `Up to ${money(r[1])}`);
   const months = (m: number) => (m < 1 ? 'under a month' : `${m.toLocaleString('en', { maximumFractionDigits: 1 })} months`);
-  const tile = (label: string, body: React.ReactNode, note?: React.ReactNode, testid?: string) => (
-    <div className="bg-white p-4" data-testid={testid}>
+  const tile = (label: string, body: React.ReactNode, note?: React.ReactNode, testid?: string, provisional = false) => (
+    <div className="bg-white p-4" data-testid={testid} data-provisional={provisional ? 'yes' : undefined}>
       <dt className="text-xs font-semibold text-slate-500">{label}</dt>
       {/* The note is part of the value: a list's group holds only its term and its value (axe, night 2, item 2). */}
       <dd className="mt-1.5 text-sm leading-6 text-slate-900">{body}{note && <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>}</dd>
@@ -414,6 +414,12 @@ function Benefit({ result, decisions, canEdit, onSave }: { result: ProcessAssess
   };
   const input = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm tabular-nums focus:border-[#002C4B] focus:outline-none focus:ring-2 focus:ring-[#002C4B]/20';
   const p = pb.computable ? pb.value! : null;
+  // A payback made without the running cost counts it as nothing: provisional, named, as the three-year tile does.
+  const paybackNote = (q: typeof p) => {
+    if (!q || q.months.best === null) return undefined;
+    const range = q.months.worst === 'never' ? 'At the low end of the hours the savings do not cover the running cost.' : q.months.worst === null ? 'The soonest it could be. The latest needs a calculated range of hours.' : null;
+    return [q.provisional ? PROVISIONAL_LINE : null, range].filter(Boolean).join(' ') || undefined;
+  };
   return (
     <section aria-label="Benefit" className="rounded-xl border border-slate-200 bg-white p-6">
       <h3 className="font-display text-base font-semibold text-slate-900">Benefit and payback</h3>
@@ -422,8 +428,8 @@ function Benefit({ result, decisions, canEdit, onSave }: { result: ProcessAssess
         {tile('Hours a year', v.computable ? big(v.value!.exact ? range(v.value!.hours) : `Up to ${Math.round(v.value!.hours[1]).toLocaleString('en')}`) : missing(v.reason ?? ''), v.computable && !v.value!.exact ? 'An upper bound. Step times and shares would make it a calculated range.' : undefined)}
         {tile('Value a year', p ? big(span(p.value, p.exact)) : missing(pb.reason ?? ''), p ? `At ${cur} ${decisions.rate!.amount.toLocaleString('en')} an hour${enteredByShown(decisions.rate!.enteredBy) ? `, entered by ${enteredByShown(decisions.rate!.enteredBy)}` : ''}.` : undefined, 'benefit-value')}
         {tile('Payback', p ? (p.months.best === null ? missing(p.missing.includes('the build cost') ? 'Enter the build cost.' : 'The savings do not cover the running cost.') : big(p.months.worst === null ? `From ${months(p.months.best)}` : p.months.worst === 'never' ? `${months(p.months.best)} at best` : p.months.best === p.months.worst ? months(p.months.best) : `${months(p.months.best)} – ${months(p.months.worst)}`)) : missing('Needs the value a year and the build cost.'),
-          p && p.months.worst === 'never' ? 'At the low end of the hours the savings do not cover the running cost.' : p && p.months.best !== null && p.months.worst === null ? 'The soonest it could be. The latest needs a calculated range of hours.' : undefined, 'benefit-payback')}
-        {tile(`Net over ${PAYBACK_YEARS} years`, p ? big(p.exact ? span(p.net3y, true) : `Up to ${money(p.net3y[1])}`) : missing('Needs the value a year.'), p && p.missing.length ? `Without ${p.missing.join(' and ')}.` : undefined)}
+          paybackNote(p), 'benefit-payback', p !== null && p.months.best !== null && p.provisional)}
+        {tile(`Net over ${PAYBACK_YEARS} years`, p ? big(p.exact ? span(p.net3y, true) : `Up to ${money(p.net3y[1])}`) : missing('Needs the value a year.'), p && p.missing.length ? `${p.provisional ? 'Provisional: without' : 'Without'} ${p.missing.join(' and ')}.` : undefined, 'benefit-net', p !== null && p.provisional)}
       </dl>
       {canEdit && (
         <form className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-[6rem_repeat(3,minmax(0,1fr))_auto] lg:items-end" onSubmit={submit}>
