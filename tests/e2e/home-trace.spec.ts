@@ -22,8 +22,12 @@ for (const [width, height] of [[1024, 768], [375, 812]]) {
     await page.setViewportSize({ width, height });
     for (const [code, row] of STEPS) {
       await page.goto('/');
+      // As a visitor who has been reading: the page's fonts are in, so nothing moves under the place taken.
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
       const link = page.locator('#trace a').filter({ hasText: code }).first();
       await link.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
       const left = await page.evaluate(() => Math.round(scrollY));
       expect(left).toBeGreaterThan(1000);
       await link.click();
