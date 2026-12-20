@@ -61,7 +61,6 @@ for (const id of NEW) {
     const v = validateModel(gold);
     assert.deepEqual(v.issues.filter(i => i.severity === 'error'), []);
     assert.match(gold.meta.name, /made up/);
-    assert.ok(gold.steps.length <= 9, 'one step removed must take step recall under 90%');
     const listed = filesOf(CASES[id]).sort();
     const onDisk = ['expected.model.json', ...fs.readdirSync(new URL(`./${id}/sources/`, import.meta.url)).map(f => `sources/${f}`)].sort();
     assert.deepEqual(onDisk, listed);
@@ -85,9 +84,12 @@ for (const id of NEW) {
   });
 
   test(`${id}: three damaged copies each fail the target they break, and only that one`, () => {
-    // A step removed: 8 of 9 found is under the 90% target.
+    // Steps removed until fewer than 90% are found: one of badge-tool's 9; two of refunds' 11 and onboarding's 12, since
+    // their golds count the handling of an exception as a step (owner, 20 December 2026).
+    const removed = Math.floor(gold.steps.length / 10) + 1;
+    assert.deepEqual([id, removed], [id, { 'badge-tool': 1, refunds: 2, onboarding: 2 }[id]]);
     const noStep = clone();
-    noStep.steps = noStep.steps.slice(1);
+    noStep.steps = noStep.steps.slice(removed);
     assert.deepEqual(failing(score(gold, noStep, texts)), ['stepRecall']);
 
     // Two roles swapped on every step that holds either.

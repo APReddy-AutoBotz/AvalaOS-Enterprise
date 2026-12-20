@@ -7,6 +7,9 @@ real company. Run from anywhere:
 
 then `node eval/corpus/hashes.ts` and paste its output into eval/corpus/cases.ts. Every excerpt in the gold is looked
 up in its source; the build stops if one is not there verbatim.
+
+The handling of an exception is a step, as in ap-invoice's gold (owner, 20 December 2026): moving the start date when
+the background check is late, and contacting a new starter who does not arrive, then disabling the accounts.
 """
 import sys
 from pathlib import Path
@@ -194,6 +197,8 @@ gold = {
         {'id': 'e-end', 'kind': 'end', 'name': 'New starter welcomed', 'status': 'inferred', 'sources': [R('sop', 'The hiring manager welcomes the new starter on their first day.')]},
         {'id': 'e-moved', 'kind': 'end', 'name': 'Start date moved', 'status': 'stated',
          'sources': [R('sop', 'the HR coordinator moves the start date and tells the hiring manager')]},
+        {'id': 'e-disabled', 'kind': 'end', 'name': 'Accounts disabled', 'status': 'stated',
+         'sources': [R('sop', 'If they cannot be reached, the IT service desk disables the accounts after five working days.')]},
     ],
     'steps': [
         step('s-offer', 'Receive the signed offer', 'Receive the signed offer and check it in Workday HCM.', ['r-hr'], ['sys-workday'],
@@ -220,10 +225,28 @@ gold = {
         step('s-welcome', 'Welcome the new starter on day one', 'Welcome the new starter in person on their first day; nothing is recorded.', ['r-manager'], [],
              [R('sop', 'The hiring manager welcomes the new starter on their first day.'), R('call-1', 'On day one I welcome the new starter in person.')],
              task='manual', exceptions=['x-no-show']),
+        # Exception handling, as in ap-invoice's gold (owner, 20 December 2026). No source names an application for these
+        # three.
+        step('s-move', 'Move the start date', 'Move the start date when the background check is not complete five working days before it, and tell the hiring manager.',
+             ['r-hr'], [],
+             [R('sop', 'If the background check is not complete five working days before the start date, the HR coordinator moves the start date and tells the hiring manager.')],
+             task='manual', exceptions=['x-check-late']),
+        step('s-contact', 'Contact the new starter', 'Contact a new starter who does not arrive on the first day.', ['r-manager'], [],
+             [R('sop', 'If a new starter does not arrive on the first day, the hiring manager contacts them.'),
+              R('call-1', "If someone doesn't turn up on day one I call them.")],
+             task='manual', exceptions=['x-no-show']),
+        step('s-disable', 'Disable the accounts', 'Disable the accounts of a new starter who cannot be reached, after five working days.', ['r-it'], [],
+             [R('sop', 'If they cannot be reached, the IT service desk disables the accounts after five working days.'),
+              R('call-1', "If we can't reach them, IT disables the accounts after five working days.")],
+             exceptions=['x-no-show']),
     ],
     'gateways': [
         {'id': 'g-check', 'type': 'exclusive', 'question': 'Background check complete five working days before the start?', 'status': 'stated',
          'sources': [R('sop', 'If the background check is not complete five working days before the start date')]},
+        {'id': 'g-arrived', 'type': 'exclusive', 'question': 'New starter arrived on the first day?', 'status': 'stated',
+         'sources': [R('sop', 'If a new starter does not arrive on the first day')]},
+        {'id': 'g-reached', 'type': 'exclusive', 'question': 'New starter reached?', 'status': 'stated',
+         'sources': [R('sop', 'If they cannot be reached')]},
     ],
     'flows': [
         {'id': 'f-01', 'from': 'e-start', 'to': 's-offer'},
@@ -231,12 +254,19 @@ gold = {
         {'id': 'f-03', 'from': 's-record', 'to': 's-request'},
         {'id': 'f-04', 'from': 's-request', 'to': 'g-check'},
         {'id': 'f-05', 'from': 'g-check', 'to': 's-accounts', 'label': 'Yes'},
-        {'id': 'f-06', 'from': 'g-check', 'to': 'e-moved', 'label': 'No', 'isException': True},
+        {'id': 'f-06', 'from': 'g-check', 'to': 's-move', 'label': 'No', 'isException': True},
+        {'id': 'f-13', 'from': 's-move', 'to': 'e-moved'},
         {'id': 'f-07', 'from': 's-accounts', 'to': 's-badge'},
         {'id': 'f-08', 'from': 's-badge', 'to': 's-orientation'},
         {'id': 'f-09', 'from': 's-orientation', 'to': 's-payroll'},
         {'id': 'f-10', 'from': 's-payroll', 'to': 's-training'},
-        {'id': 'f-11', 'from': 's-training', 'to': 's-welcome'},
+        {'id': 'f-11', 'from': 's-training', 'to': 'g-arrived'},
+        {'id': 'f-14', 'from': 'g-arrived', 'to': 's-welcome', 'label': 'Yes'},
+        {'id': 'f-15', 'from': 'g-arrived', 'to': 's-contact', 'label': 'No', 'isException': True},
+        {'id': 'f-16', 'from': 's-contact', 'to': 'g-reached'},
+        {'id': 'f-17', 'from': 'g-reached', 'to': 's-welcome', 'label': 'Yes'},
+        {'id': 'f-18', 'from': 'g-reached', 'to': 's-disable', 'label': 'No', 'isException': True},
+        {'id': 'f-19', 'from': 's-disable', 'to': 'e-disabled'},
         {'id': 'f-12', 'from': 's-welcome', 'to': 'e-end'},
     ],
     'rules': [
