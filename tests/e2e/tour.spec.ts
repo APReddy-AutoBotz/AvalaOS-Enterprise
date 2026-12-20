@@ -274,4 +274,13 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(panel.getByTestId('ask-lead')).toBeVisible();
   await settle(page);
   await snap(page, 'ask');
+
+  // The Audit stage's second picture (homepage, 20 December 2026): who approved what, by name, from the demo's evidence
+  // pack, with no note of the test build in it. `audit` is this screen resized to 2000 by 1250.
+  await page.keyboard.press('Escape');
+  await page.goto(`${page.url().replace(/\/assessment.*$/, '/documents')}?doc=evidence#s-1`);
+  await expect(page.locator('#s-1')).toContainText('Approved by');
+  await page.locator('#s-1').evaluate(el => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -24); });
+  await settle(page);
+  await snap(page, 'evidence-approval');
 });

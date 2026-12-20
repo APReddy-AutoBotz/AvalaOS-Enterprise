@@ -12,11 +12,11 @@ import { countEvent } from './visits.ts';
 import React from 'react';
 import { InquiryDialog } from './InquiryDialog.tsx';
 import { SiteFooter, focus, useGo } from './site.tsx';
-import { PLANS } from '../../domain/workspace/modules.ts';
 import { AI_PROVIDERS, type AiProvider } from '../../domain/ai/providers.ts';
 import { CONTACT_EMAIL } from '../../domain/site/trust.ts';
 import { TRUST_PAGES } from '../../domain/site/pages.ts';
 import { picture, pictureFile, type PictureName } from '../../domain/site/pictures.ts';
+import { worthExample } from '../../domain/site/worthExample.ts';
 
 const NAVY = '#002C4B';
 const AMBER = '#E69F00';
@@ -25,8 +25,8 @@ const SECONDS = 6;
 interface Shot { src: PictureName; alt: string; origin: string }
 const TOUR: { id: string; name: string; line: string; caption: string; shots: [Shot, Shot] }[] = [
   {
-    id: 'assess', name: 'Assess', line: 'Read the sources, score the options',
-    caption: 'Five source files go in. Every approach is scored step by step from fixed tables, and the best fit is named with its reasons.',
+    id: 'assess', name: 'Assess', line: 'Discover the requirements, score each step',
+    caption: 'Requirements discovery starts from your documents and calls; what they do not say becomes a question with an owner. Each step is then scored for rules, an API, AI or a person, with its reasons.',
     shots: [
       { src: 'sources', origin: '30% 75%', alt: 'The Sources screen: three meeting transcripts, a procedure and a flowchart uploaded, with the passages read from each' },
       { src: 'assessment', origin: '30% 55%', alt: 'The Assessment screen: RPA-led automation recommended, 1 step of 20 needs AI, with the approaches ranked by score' },
@@ -34,34 +34,34 @@ const TOUR: { id: string; name: string; line: string; caption: string; shots: [S
   },
   {
     id: 'validate', name: 'Validate', line: 'People confirm what is true',
-    caption: 'Each step shows the sources it came from. What the sources did not say stays “Not provided” and becomes a question for a person.',
+    caption: 'Each step shows the sources it came from. What the sources did not say stays “Not provided” until a person answers it.',
     shots: [
       { src: 'process', origin: '85% 35%', alt: 'The Process screen: 21 steps with who does them, the systems used and how many sources support each, and the questions still open' },
       { src: 'document-2', origin: '50% 12%', alt: 'A generated document where access nobody has confirmed is marked Not provided or reported, not confirmed' },
     ],
   },
   {
-    id: 'assemble', name: 'Assemble', line: 'Documents and flows from one model',
-    caption: 'Requirements, process, functional and solution documents and the flow maps are built from the same confirmed model, and download as Word.',
+    id: 'assemble', name: 'Assemble', line: 'Documents and flows from one record',
+    caption: 'Requirements, process, functional and solution documents and the flow maps are built from the same confirmed record. Download documents in Word and maps as BPMN, draw.io or an image.',
     shots: [
       { src: 'document', origin: '55% 60%', alt: 'The Documents screen: the process definition document with its contents list and Word download' },
       { src: 'flows', origin: '30% 70%', alt: 'The Flows screen: the To-Be map, each step coloured by how it will be done, one column per role' },
     ],
   },
   {
-    id: 'launch', name: 'Launch', line: 'Work items onto the Delivery board',
-    caption: 'Epics, stories and tasks are proposed with acceptance criteria and requirement links. A person chooses what goes to the board.',
+    id: 'launch', name: 'Launch', line: 'Work items for your delivery team',
+    caption: 'Epics, stories and tasks are proposed with acceptance criteria and requirement links. A person chooses what goes to the board, or to Jira or Azure DevOps as CSV.',
     shots: [
       { src: 'work-items', origin: '35% 60%', alt: 'The Work items screen: 7 epics, 18 stories and 21 tasks proposed, each linked to its requirements' },
       { src: 'board', origin: '25% 40%', alt: 'The Delivery board part-way through delivery: work items in six status columns, grouped by epic' },
     ],
   },
   {
-    id: 'audit', name: 'Audit', line: 'Every change on record',
-    caption: 'Each item keeps the requirement it came from, word for word. Approvals, invitations and role changes are kept in an audit trail.',
+    id: 'audit', name: 'Audit', line: 'Who approved what',
+    caption: 'Each work item keeps the requirement it came from, word for word. The evidence pack names who approved each version, and the audit trail keeps invitations and role changes.',
     shots: [
       { src: 'board-item', origin: '80% 75%', alt: 'A board item open: its story, acceptance criteria and the linked requirement it was derived from' },
-      { src: 'audit', origin: '35% 80%', alt: 'The People screen: what each role can do, and the audit trail of who invited whom' },
+      { src: 'audit', origin: '45% 40%', alt: 'The evidence pack of the sample: approved version 1, who approved it and when, by name, and the sources it rests on' },
     ],
   },
 ];
@@ -191,30 +191,6 @@ function Tour() {
   );
 }
 
-const REASONS = [
-  {
-    title: 'The score is arithmetic, not an opinion',
-    text: 'Every step is scored out of 100 for each approach, from fixed tables you can read. Your people can overrule any step, with a reason.',
-    more: 'The same facts always give the same ranking. AI helps read your sources, but it does not decide, and where rules are enough the answer is “AI unnecessary”. A person’s choice is recorded beside the scoring’s own recommendation, never in place of it.',
-    id: 'why-score', img: 'reason-score' as PictureName, tint: 'bg-sky-100',
-    alt: 'The step-by-step table: one step marked AI needed, the others AI unnecessary, each with its score and reasons',
-  },
-  {
-    title: 'Every line traces to a source',
-    text: 'A fact your sources did not give is never filled in. It becomes an open question with a likely owner.',
-    more: 'It shows as “Not provided” in the documents. What is reported but not confirmed is marked so, and every gap is listed again at the end of each document, so it cannot hide in a confident paragraph. Start from a typical process if you like: it stays labelled Typical until your people confirm it.',
-    id: 'why-facts', img: 'reason-facts' as PictureName, tint: 'bg-amber-100',
-    alt: 'Part of a generated document: one access marked Not provided, one reported but not confirmed, and a figure marked Inferred',
-  },
-  {
-    title: 'A named person signs off',
-    text: 'Each process names its analyst, architect and approver. An approved version is never changed.',
-    more: 'Only an approver can approve a revision. Who invited, changed and approved what is kept in the audit trail.',
-    id: 'why-people', img: 'reason-people' as PictureName, tint: 'bg-emerald-100',
-    alt: 'The list of what each of the six roles can do, above the audit trail',
-  },
-];
-
 const APPROACHES: [string, string][] = [
   ['Rule-based RPA', 'bg-sky-50 text-sky-900 ring-sky-200'],
   ['API integration', 'bg-emerald-50 text-emerald-900 ring-emerald-200'],
@@ -236,59 +212,45 @@ const CASE: [string, string][] = [
 // release; PowerPoint and .eml approved on 18 December 2026). Keep it to what the Sources page accepts (domain/sources).
 const READS = 'Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.';
 
-// What comes out, one line each. The evidence pack and the simple flow are in the product since the
-// release of 16 November 2026.
-const OUTPUTS: [string, string][] = [
-  ['The documents this process needs', 'PDD and SDD, BRD and FRD, or an agent definition, chosen by rule. In Word, in your company’s template.'],
-  ['Test cases', 'One for each acceptance criterion. Testers edit and add their own; the pack downloads for Excel.'],
-  ['As-Is and To-Be flows', 'Drawn from the process, as swimlanes or a simple flow. Both download as BPMN, draw.io or a picture.'],
-  ['A backlog and a Delivery board', 'Epics, stories and tasks with acceptance criteria. Run delivery here, with sprints, burndown and cycle time, or move it to Jira or Azure DevOps as CSV.'],
-  ['A portfolio view', 'Every assessed process side by side, by value against ease of implementation.'],
-  ['An evidence pack', 'Each requirement traced to its source, its approval, its work and its tests, in one document.'],
+// The requirements assistant, at the three moments of a call (homepage review, 20 December 2026). It is called an
+// assistant: it never acts on its own, and nothing is saved until the analyst presses Save.
+const MOMENTS: [string, string][] = [
+  ['Before the call', 'The open questions in order, for the people who will be there.'],
+  ['During the call', 'Type or speak short notes. It suggests the next question and shows the words behind it.'],
+  ['After the call', 'Your notes answer the open questions. You tick what to keep, and nothing is saved until you press Save.'],
 ];
 
-// What the page says about the parts and the AI comes from the product's own lists, so it cannot claim
-// more than the product does: the four set-ups (domain/workspace/modules.ts) and the providers, with only
-// those the extraction check has been run with called available (domain/ai/providers.ts, `checked`).
+// One requirement of the sample followed from its source to its test (the second review of 20 December 2026). Each
+// step opens the demo's document at the section that holds it (Documents reads ?doc= and the section's id).
+const SAMPLE = 'd56f924f-c123-47db-9375-b25564fb0d1f';
+const at = (doc: string, section: string) => `/demo/process/${SAMPLE}/documents?doc=${doc}#${section}`;
+const TRACE: { title: string; text: string; href: string }[] = [
+  { title: 'The procedure’s words', text: 'Section 5.3: “the same vendor, the same invoice number and the same gross amount”.', href: at('evidence', 's-3') },
+  { title: 'BR-004 Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', href: at('brd', 's-7') },
+  { title: 'FR-006 Check for duplicates', text: 'In SAP S/4HANA and the AP tracker.', href: at('frd', 's-3-6') },
+  { title: 'Rule-based automation', text: 'The step is scored for rules, not AI, and planned as rule-based RPA.', href: at('sdd', 's-2-3') },
+  { title: 'Acceptance criterion and test', text: 'Given a duplicate, the invoice is not posted. Test FR-006.1 checks it.', href: at('tests', 's-2-1') },
+];
+
+// What a buyer's security and procurement reviewers ask. The AI key comes first, beside these (Settings → AI).
+const REVIEW_POINTS: { id?: string; title: string; text: string }[] = [
+  { id: 'why-people', title: 'A named person signs off', text: 'Each process names its analyst, architect and approver. An approved version is kept as it read.' },
+  { title: 'An evidence pack', text: 'Each requirement traced to its source, its approval, its work and its tests, in one document.' },
+  { title: 'Numbers held back', text: 'Card, bank account and identity numbers it recognizes are held back before any text goes to the AI.' },
+  { title: 'AI use you can see', text: 'An estimate before each reading of your sources, and AI use by process as a report.' },
+];
+
+// What the page says about the AI comes from the product's own list, with only the providers the extraction
+// check has been run with called available (domain/ai/providers.ts, `checked`).
 const providers = (Object.keys(AI_PROVIDERS) as AiProvider[]).map(p => ({ id: p, label: AI_PROVIDERS[p].label, ready: AI_PROVIDERS[p].checked }));
-// What a security reviewer asks, beside "Your AI, your key". A client's own workspace and an install in a
-// company's own cloud are offered, not described (no such install has been done yet).
-const TRUST_POINTS: [string, string][] = [
-  ['Your key stays on the server', 'Stored encrypted, never sent back to the browser, and never swapped for our key without you.'],
-  ['AI only where it reads or drafts', 'The scores and the recommendation come from fixed tables; a person checks what AI drafts.'],
-  ['Numbers held back, words kept back if you choose', 'Card, bank account and identity numbers that it recognizes are held back before any text goes to the AI. A workspace can also stop the AI reading what its people type, say or note.'],
-  ['Your content, in one file', 'An admin can download the workspace’s content, at any time.'],
-  ['A workspace for each client', 'With its own people, document set-up and AI key, seen only by its members.'],
-  ['Inside your own cloud, on request', 'Avala OS can be installed in your company’s own cloud. We plan it with your security team.'],
-];
-// The effort promise (docs/effort-first-plan.md: "Avala OS does the work; people confirm it") as three
-// outcomes a buyer recognises, with the product's own detail behind "Read more". Each point names
-// something built: the scoring on one scale, the first list's cap of seven (domain/questions/firstList.ts),
-// the delivery plan by rule (domain/plan/delivery.ts), the test pack and the effort card. The typical
-// process is named as the one that exists, and the page never says Avala OS picks it: a person does.
-const OUTCOMES: [string, string][] = [
-  ['Choose the right approach', 'Every step is compared for RPA, an API, AI or a person on one scale you can inspect. AI is never the default.'],
-  ['Less preparation for your people', 'Your documents answer first. Of everything a process raises, at most seven questions go to your people at the start; the rest waits until sign-off.'],
-  ['Delivery tied to the decision', 'Requirements, test cases and work items carry their reasons, and only the documents this process needs are planned.'],
-];
-const EFFORT_POINTS: [string, string][] = [
-  ['Your documents answer first', 'Avala OS looks in your own sources for the answer before anyone is asked. What it finds is shown with its passage, for a person to confirm.'],
-  ['Start from what you have', 'Transcripts, procedures, trackers and flowcharts. No documents? Describe the work in a few sentences, or pick a typical process from the list (supplier invoice processing today) and confirm it step by step. It stays marked Typical until your people confirm it.'],
-  ['Effort you can show', 'Each process shows what it took: the time from the first source to a first draft, the questions your people answered and the ones your documents answered. Counted from the record, never estimated.'],
-];
-// Ask Avala, as it works: answers with a source on every sentence, the open questions asked one at a
-// time, suggestions a person confirms. It never writes on its own, so the page never says it does.
-const ASK_POINTS: [string, string][] = [
-  ['Every sentence shows its source', 'Ask about one process, the Delivery board or the whole workspace. A sentence it cannot support is left out.'],
-  ['It runs the requirements conversation', 'Describe a process in your own words and it asks what is missing, one question at a time. Before a call it puts the open questions in order for the people who will be there; afterwards your notes answer them. Nothing is written until you press Save.'],
-  ['It suggests, a person confirms', 'It reads only what the signed-in person can see, and never changes a score or an approved revision.'],
-];
 // The first step a buyer is asked for is a walkthrough, not a pilot (owner, 16 November 2026). The button opens
 // the request window (InquiryDialog, package 11); with JavaScript off it is still this email link, and the
 // close shows the address as text.
 const WALK = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('A walkthrough of Avala OS')}&body=${encodeURIComponent('Company:\nA process you would like to see assessed (optional):\n')}`;
 const WALK_LABEL = 'Book a walkthrough';
-const NAV: [string, string][] = [['#tour', 'Product tour'], ['#why', 'Why Avala OS'], ['#trust', 'Trust'], ['/demo', 'Live demo']];
+// The demo is a sample with its files already read and recorded Ask Avala answers, so it is called that (review, 20 December 2026).
+const SAMPLE_LABEL = 'Explore the invoice sample';
+const NAV: [string, string][] = [['#tour', 'Product tour'], ['#why', 'Why Avala OS'], ['#trust', 'Trust'], ['/demo', 'Invoice sample']];
 // What a buyer asks first, on the first screen: each line leads to the part of the page that shows it.
 const HERO_FACTS: [string, string][] = [
   ['#ai', 'Bring your own AI key (BYOK)'],
@@ -306,31 +268,30 @@ function More({ children, dark, which }: { children: React.ReactNode; dark?: boo
   );
 }
 
-/** Why the answer can be defended: three short points; the one picked shows its product screen beside them. */
-function Reasons() {
-  const [open, setOpen] = React.useState(0);
-  const cur = REASONS[open];
-  const shown = (r: typeof REASONS[number]) => (
-    <div className={`rounded-3xl p-4 sm:p-8 ${r.tint}`}>
-      <div className="shot-frame"><img key={r.img} {...picture(r.img, 'reason')} loading="lazy" className="block h-auto w-[160%] max-w-none sm:w-full" alt={r.alt} /></div>
-    </div>
-  );
+/** Is it worth the investment? The budget owner's question, on example figures labelled as an example. */
+function WorthIt() {
+  const e = worthExample();
   return (
-    <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-12">
-      <ul aria-label="Why the answer can be defended" className="space-y-2.5">
-        {REASONS.map((r, i) => (
-          <li key={r.id} id={r.id} onMouseEnter={() => setOpen(i)} className={`scroll-mt-10 rounded-2xl bg-white px-5 py-4 ring-1 ring-inset ${i === open ? 'ring-2 ring-[#002C4B]' : 'ring-slate-200'}`}>
-            <h3 className="font-display text-xl font-semibold tracking-tight text-[#002C4B]">
-              <button type="button" aria-pressed={i === open} onClick={() => setOpen(i)} className={`rounded text-left ${focus} focus-visible:outline-[#002C4B]`}>{r.title}</button>
-            </h3>
-            <p className="mt-1.5 text-base leading-7 text-slate-700">{r.text}</p>
-            <More which={r.id}>{r.more}</More>
-            <div className="mt-4 lg:hidden">{shown(r)}</div>
-          </li>
-        ))}
-      </ul>
-      <div className="hidden lg:block">{shown(cur)}</div>
-    </div>
+    <section id="worth" aria-labelledby="worth-h" className="scroll-mt-6">
+      <div className="mx-auto grid max-w-7xl items-start gap-10 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-16">
+        <div>
+          <h2 id="worth-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Is it worth the investment?</h2>
+          <p className="mt-4 text-lg leading-8 text-slate-700">Which process should you fund first? Compare readiness, hours and ease of implementation across your processes. Add your labor rate, build cost and annual running cost to estimate payback and three-year value.</p>
+        </div>
+        <div className="rounded-2xl bg-slate-50 p-6 ring-1 ring-inset ring-slate-200" data-testid="worth-example">
+          <p className="text-sm font-semibold text-slate-700">An example, with figures typed in to show the arithmetic</p>
+          <dl className="mt-3 divide-y divide-slate-200 text-base">
+            {e.inputs.map(([t, x]) => (
+              <div key={t} className="flex justify-between gap-4 py-2"><dt className="text-slate-700">{t}</dt><dd className="font-semibold text-slate-900">{x}</dd></div>
+            ))}
+          </dl>
+          <dl className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-[#002C4B] p-4 text-white"><dt className="text-sm text-slate-200">Payback</dt><dd className="mt-1 font-display text-2xl font-semibold">{e.payback}</dd></div>
+            <div className="rounded-xl bg-[#002C4B] p-4 text-white"><dt className="text-sm text-slate-200">Value over {e.years} years, after costs</dt><dd className="mt-1 font-display text-2xl font-semibold">{e.value}</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -397,11 +358,11 @@ export default function HomePage() {
           <div>
             <p data-balanced className="text-balance text-sm font-semibold text-[#F2B21E]">For automation, analysis and delivery teams, and their consulting partners</p>
             <h1 className="text-wrap mt-3 font-display text-5xl font-semibold leading-[1.03] tracking-tight sm:text-6xl xl:text-7xl"><span className="text-[#F2B21E]">Evaluate</span> before you automate.</h1>
-            <p className="text-balance mt-6 border-l-4 border-[#E69F00] pl-4 font-display text-2xl font-semibold leading-8 tracking-tight text-white sm:text-3xl">Not every process needs AI.</p>
-            <p className="mt-4 text-lg leading-8 text-slate-300">Decide where RPA, an API, AI or a person fits each step, from the documents you already have. You get a recommendation with its reasons, documents your reviewers can check, and a plan your team can deliver.</p>
+            <p data-balanced className="text-balance mt-6 border-l-4 border-[#E69F00] pl-4 font-display text-2xl font-semibold leading-8 tracking-tight text-white sm:text-3xl">Not every process needs AI.</p>
+            <p className="mt-4 text-lg leading-8 text-slate-300">From the documents your team already has, get validated requirements, a recommendation for each step, an estimate of hours and payback, and a plan your team can deliver, with no desktop recorder or data integration needed to start.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               {signedIn ? <a href={go.href} className={cta}>{go.label}</a> : <a href={WALK} onClick={onWalk} data-walk className={cta}>{WALK_LABEL}</a>}
-              <a href="/demo" className={second}>Try the live demo</a>
+              <a href="/demo" className={second}>{SAMPLE_LABEL}</a>
             </div>
             <ul aria-label="In short" className="mt-6 space-y-2 text-sm font-semibold text-slate-100">
               {HERO_FACTS.map(([href, label]) => (
@@ -430,12 +391,42 @@ export default function HomePage() {
       </p>
 
       <main>
-        <section aria-labelledby="motto-h">
+        {/* The eight sections (homepage review, 20 December 2026): the promise above; everything before the build; your
+            documents answer first; where AI is needed; is it worth the investment; one requirement followed; built for
+            enterprise review; start with one process. */}
+        <section id="tour" aria-labelledby="tour-h" className="scroll-mt-6 bg-[#002C4B] text-white">
+          <div className="mx-auto max-w-7xl px-6 py-12">
+            <h2 id="tour-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything before the build, in one record.</h2>
+            <p className="mt-4 max-w-3xl text-lg text-slate-200">Requirements, assessment, documents and the delivery plan, each following from the one before, in five stages: Assess, Validate, Assemble, Launch, Audit. Your team builds and runs the automation.</p>
+            <p className="mt-2 max-w-2xl text-base text-slate-300">{READS}</p>
+            <Tour />
+          </div>
+        </section>
+
+        <section id="assistant" aria-labelledby="assistant-h" className="scroll-mt-6">
           <div className="mx-auto max-w-7xl px-6 py-12">
             <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
-              <h2 id="motto-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">AI is not the answer to every step</h2>
+              <h2 id="assistant-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Your documents answer first</h2>
+              <p className="self-end text-lg leading-8 text-slate-700">Avala OS looks for each answer in your own sources and shows the passage. What only people can answer, the requirements assistant takes to them.</p>
+            </div>
+            <dl aria-label="The requirements assistant" className="mt-8 grid gap-4 lg:grid-cols-3">
+              {MOMENTS.map(([t, x]) => (
+                <div key={t} className="rounded-2xl bg-slate-50 p-6 ring-1 ring-inset ring-slate-200">
+                  <dt className="font-display text-xl font-semibold tracking-tight text-[#002C4B]">{t}</dt>
+                  <dd className="mt-2 text-base leading-7 text-slate-700">{x}</dd>
+                </div>
+              ))}
+            </dl>
+            <More which="assistant">Ask Avala answers questions about a process, the Delivery board or the whole workspace from your own record, with a source on every sentence; a sentence it cannot support is left out. It reads only what the signed-in person can see, and never changes a score or an approved version.</More>
+          </div>
+        </section>
+
+        <section id="why" aria-labelledby="why-h" className="scroll-mt-6 bg-slate-50">
+          <div className="mx-auto max-w-7xl px-6 py-12">
+            <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
+              <h2 id="why-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Where do you actually need AI?</h2>
               <div>
-                <p className="text-lg leading-8 text-slate-700">Most of a process is rules, screens and hand-offs. Avala OS puts every approach on one scale and recommends AI or an agent only where the work needs it.</p>
+                <p id="why-score" className="scroll-mt-10 text-lg leading-8 text-slate-700">Most of a process is rules, screens and hand-offs. Every step is scored for each approach from fixed tables you can read, and AI is recommended only where the work needs it.</p>
                 <ul aria-label="The approaches every step is scored for" className="mt-5 flex flex-wrap gap-2 text-sm font-semibold">
                   {APPROACHES.map(([name, cls]) => <li key={name} className={`rounded-full px-3 py-1.5 ring-1 ring-inset ${cls}`}>{name}</li>)}
                 </ul>
@@ -452,137 +443,61 @@ export default function HomePage() {
                 </div>
               ))}
             </dl>
+            <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-800">Five steps could switch to a direct system connection if the system owners confirm access. The sample shows exactly what to check before you build.</p>
           </div>
         </section>
 
-        <section id="tour" aria-labelledby="tour-h" className="scroll-mt-6 bg-[#002C4B] text-white">
-          <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="tour-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">From your documents to a Delivery board</h2>
-            <p className="mt-4 max-w-2xl text-lg text-slate-200">Five stages take a process from its source files to the board: Assess, Validate, Assemble, Launch, Audit.</p>
-            <p className="mt-2 max-w-2xl text-base text-slate-300">{READS}</p>
-            <Tour />
-          </div>
-        </section>
+        <WorthIt />
 
-        <section id="effort" aria-labelledby="effort-h" className="scroll-mt-6">
+        <section id="trace" aria-labelledby="trace-h" className="scroll-mt-6 bg-[#FFF3D1]">
           <div className="mx-auto max-w-7xl px-6 py-12">
-            <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
-              <div>
-                <h2 id="effort-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Avala OS does the work. Your people confirm it.</h2>
-              </div>
-              <p className="self-end text-lg leading-8 text-slate-700">Avala OS reads what you already have, asks only what it cannot find, and shows what it took.</p>
-            </div>
-            <ul aria-label="What you get" className="mt-10 grid gap-4 lg:grid-cols-3">
-              {OUTCOMES.map(([t, x]) => (
-                <li key={t} className="rounded-2xl bg-slate-50 p-6 ring-1 ring-inset ring-slate-200">
-                  <h3 className="font-display text-xl font-semibold tracking-tight text-[#002C4B]">{t}</h3>
-                  <p className="mt-2 text-base leading-7 text-slate-700">{x}</p>
+            <h2 id="trace-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Follow one requirement from source to delivery</h2>
+            <p className="mt-4 max-w-3xl text-lg leading-8 text-slate-800">See what the documents say, what your team confirmed and what still needs an answer. In the sample, the duplicate invoice rule runs from the procedure to its test; each step opens the sample there.</p>
+            <ol aria-label="The duplicate invoice rule, step by step" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              {TRACE.map((t, i) => (
+                <li key={t.title}>
+                  <a href={t.href} className={`group block h-full rounded-2xl bg-white p-5 ring-1 ring-inset ring-[#002C4B]/15 hover:ring-2 hover:ring-[#002C4B] ${focus} focus-visible:outline-[#002C4B]`}>
+                    <span aria-hidden className="font-display text-sm font-semibold text-[#B37A00]">{i + 1}</span>
+                    <span className="mt-1 block font-display text-lg font-semibold leading-6 text-[#002C4B] group-hover:underline">{t.title}</span>
+                    <span className="mt-2 block text-base leading-6 text-slate-700">{t.text}</span>
+                  </a>
                 </li>
               ))}
-            </ul>
-            <More which="effort">
-              <dl className="grid gap-x-10 gap-y-4 lg:grid-cols-3">
-                {EFFORT_POINTS.map(([t, x]) => (
-                  <div key={t}>
-                    <dt className="font-semibold text-slate-900">{t}</dt>
-                    <dd className="mt-1">{x}</dd>
-                  </div>
-                ))}
-              </dl>
-            </More>
-          </div>
-        </section>
-
-        <section id="why" aria-labelledby="why-h" className="scroll-mt-6 bg-slate-50">
-          <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="why-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Built so you can defend the answer</h2>
-            <Reasons />
-          </div>
-        </section>
-
-        <section id="ask" aria-labelledby="ask-h" className="scroll-mt-6">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:gap-16">
-            <div>
-              <h2 id="ask-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Ask Avala, and check its answer</h2>
-              <p className="mt-4 text-lg leading-8 text-slate-700">One assistant on every page, answering only from your own record.</p>
-              <dl className="mt-6 space-y-4">
-                {ASK_POINTS.map(([t, x]) => (
-                  <div key={t} className="border-l-4 border-[#E69F00] pl-4">
-                    <dt className="font-display text-lg font-semibold text-[#002C4B]">{t}</dt>
-                    <dd className="mt-1 text-base leading-7 text-slate-700">{x}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-6"><a href="/demo" className={`rounded font-semibold text-[#002C4B] underline decoration-[#E69F00] decoration-2 underline-offset-4 ${focus} focus-visible:outline-[#002C4B]`}>Try it in the demo</a></p>
-            </div>
-            <div className="rounded-3xl bg-amber-100 p-4 sm:p-8">
-              <div className="shot-frame"><img {...picture('ask', 'ask')} loading="lazy" className="block h-auto w-full" alt="Ask Avala open on the sample case: the question “Why is this the recommended approach?” answered in sentences, each with a numbered source" /></div>
-            </div>
-          </div>
-        </section>
-
-        <section aria-labelledby="out-h" className="bg-[#FFF3D1]">
-          <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="out-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">What comes out</h2>
-            <dl className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-              {OUTPUTS.map(([t, x]) => (
-                <div key={t} className="border-t border-[#002C4B]/20 pt-4">
-                  <dt className="font-display text-xl font-semibold text-[#002C4B]">{t}</dt>
-                  <dd className="mt-1 text-base leading-7 text-slate-800">{x}</dd>
-                </div>
-              ))}
-            </dl>
+            </ol>
           </div>
         </section>
 
         <section id="trust" aria-labelledby="trust-h" className="scroll-mt-6">
           <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="trust-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">What your security team will ask</h2>
+            <h2 id="trust-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Built for enterprise review</h2>
             <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-12">
-              <div className="self-start">
-                <div id="ai" className="scroll-mt-10 rounded-2xl bg-[#002C4B] p-6 text-white">
-                  <p className="text-sm font-semibold text-[#F2B21E]">Bring your own AI key (BYOK)</p>
-                  <h3 className="mt-2 font-display text-3xl font-semibold tracking-tight">Your AI, your key</h3>
-                  <p className="mt-4 text-base leading-7 text-slate-200">Connect the AI provider your company already trusts, with your own key. For AI reading, your documents then go to that provider and to no other AI provider.</p>
-                  <p className="mt-6 text-sm font-semibold text-white">Available now</p>
-                  <ul aria-label="AI providers available now" className="mt-2 flex flex-wrap gap-2">
-                    {providers.filter(p => p.ready).map(p => <li key={p.id} className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-200">{p.label}</li>)}
-                  </ul>
-                  <p className="mt-5 text-sm font-semibold text-white">Coming once each passes our extraction check</p>
-                  <ul aria-label="AI providers coming" className="mt-2 flex flex-wrap gap-2">
-                    {providers.filter(p => !p.ready).map(p => <li key={p.id} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/25">{p.label}</li>)}
-                  </ul>
-                </div>
-                <p className="mt-5 text-base text-slate-700">The detail is written down:{' '}
-                  {TRUST_PAGES.map((p, i) => <React.Fragment key={p.id}>{i ? ', ' : ''}<a href={p.path} className={`rounded font-semibold text-[#002C4B] underline decoration-[#E69F00] decoration-2 underline-offset-4 ${focus} focus-visible:outline-[#002C4B]`}>{p.label}</a></React.Fragment>)}.
-                </p>
+              <div id="ai" className="scroll-mt-10 self-start rounded-2xl bg-[#002C4B] p-6 text-white">
+                <p className="text-sm font-semibold text-[#F2B21E]">Bring your own AI key (BYOK)</p>
+                <h3 className="mt-2 font-display text-3xl font-semibold tracking-tight">Your AI, your key</h3>
+                <p className="mt-4 text-base leading-7 text-slate-200">Connect the AI provider your company already trusts, with your own key. For AI reading, your documents then go to that provider and to no other AI provider.</p>
+                <p className="mt-6 text-sm font-semibold text-white">Available now</p>
+                <ul aria-label="AI providers available now" className="mt-2 flex flex-wrap gap-2">
+                  {providers.filter(p => p.ready).map(p => <li key={p.id} className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-200">{p.label}</li>)}
+                </ul>
+                <p className="mt-5 text-sm font-semibold text-white">Coming once each passes our extraction check</p>
+                <ul aria-label="AI providers coming" className="mt-2 flex flex-wrap gap-2">
+                  {providers.filter(p => !p.ready).map(p => <li key={p.id} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-slate-100 ring-1 ring-inset ring-white/25">{p.label}</li>)}
+                </ul>
               </div>
               <div>
                 <dl className="grid gap-px overflow-hidden rounded-2xl bg-slate-200 ring-1 ring-slate-200 sm:grid-cols-2">
-                  {TRUST_POINTS.map(([t, x]) => (
-                    <div key={t} className="bg-white p-6">
-                      <dt className="font-display text-lg font-semibold text-[#002C4B]">{t}</dt>
-                      <dd className="mt-2 text-base leading-7 text-slate-700">{x}</dd>
+                  {REVIEW_POINTS.map(r => (
+                    <div key={r.title} id={r.id} className="scroll-mt-10 bg-white p-6">
+                      <dt className="font-display text-lg font-semibold text-[#002C4B]">{r.title}</dt>
+                      <dd className="mt-2 text-base leading-7 text-slate-700">{r.text}</dd>
                     </div>
                   ))}
                 </dl>
+                <p className="mt-5 text-base leading-7 text-slate-700">Two-step sign-in and an access review for admins. The detail is written down:{' '}
+                  {TRUST_PAGES.map((p, i) => <React.Fragment key={p.id}>{i ? ', ' : ''}<a href={p.path} className={`rounded font-semibold text-[#002C4B] underline decoration-[#E69F00] decoration-2 underline-offset-4 ${focus} focus-visible:outline-[#002C4B]`}>{p.label}</a></React.Fragment>)}.
+                </p>
               </div>
             </div>
-          </div>
-        </section>
-
-        <section id="start" aria-labelledby="start-h" className="scroll-mt-6 bg-slate-50">
-          <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="start-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Start with one part, or use it all</h2>
-            <p className="mt-3 max-w-3xl text-lg leading-8 text-slate-700">Not automating? Document a process as it is, with no assessment. Technology already chosen? The documents follow it.</p>
-            <ul aria-label="Ways to start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {PLANS.map((p, i) => (
-                <li key={p.id} className={`flex flex-col rounded-2xl p-6 ring-1 ring-inset ${i === 0 ? 'bg-[#002C4B] text-white ring-[#002C4B]' : 'bg-white ring-slate-200'}`}>
-                  <h3 className={`font-display text-xl font-semibold ${i === 0 ? 'text-white' : 'text-[#002C4B]'}`}>{p.label}</h3>
-                  <p className={`mt-3 text-sm leading-6 ${i === 0 ? 'text-slate-200' : 'text-slate-600'}`}>{p.what}</p>
-                </li>
-              ))}
-            </ul>
           </div>
         </section>
 
@@ -597,7 +512,7 @@ export default function HomePage() {
               <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-200">In a walkthrough we take one process through Avala OS with you. A pilot on a process of your own follows from there.</p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 {signedIn ? <a href={go.href} className={cta}>{go.label}</a> : <a href={WALK} onClick={onWalk} data-walk className={cta}>{WALK_LABEL}</a>}
-                <a href="/demo" className={second}>Try the live demo</a>
+                <a href="/demo" className={second}>{SAMPLE_LABEL}</a>
               </div>
               {!signedIn && <p className="mt-5 text-base text-slate-300">Or write to <a href={`mailto:${CONTACT_EMAIL}`} className={`rounded font-semibold text-white underline decoration-[#E69F00] decoration-2 underline-offset-4 ${focus} focus-visible:outline-white`}>{CONTACT_EMAIL}</a>.</p>}
               <p className="mt-6 max-w-2xl border-l-4 border-[#E69F00] pl-4 text-base leading-7 text-slate-300"><span className="font-semibold text-white">Built by a practitioner.</span> A business analyst and project manager with 13+ years leading RPA and AI automation delivery across regulated industries. The scoring tables, document sections and sign-off rules follow how that work is done.</p>
