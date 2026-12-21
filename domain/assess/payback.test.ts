@@ -18,7 +18,7 @@ test('a blank running cost: the payback is provisional and names the running cos
   assert.deepEqual(p.missing, [RUNNING_MISSING]);
   assert.deepEqual(p.months, { best: 6, worst: 6 });
   assert.deepEqual(paybackShown(paybackOf(hours, rate, costs(6000, null))), { best: 6, worst: 6, provisional: true });
-  assert.match(PROVISIONAL_LINE, /^Provisional: without the running cost a year/);
+  assert.match(PROVISIONAL_LINE, /^Provisional: no running cost is entered, so it counts as zero\./);
   assert.match(PROVISIONAL_LINE, /or 0 if there is none/);
 });
 
