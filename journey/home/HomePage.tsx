@@ -329,7 +329,7 @@ function Illustration() {
           <p className="mt-3 flex flex-wrap gap-2"><span className={`${btn} bg-[#002C4B] text-white`}>Save answer</span><span className={`${btn} text-slate-700`}>Skip</span><span className={`${btn} text-slate-700`}>Ask someone later</span></p>
         </div>
       </div>
-      <figcaption className="mt-3 text-sm text-slate-700">Illustration: the product’s own card and buttons, filled in from the sample’s duplicate invoice rule.</figcaption>
+      <figcaption className="mt-3 text-sm text-slate-700">Illustration: the product’s own cards and buttons, filled in from the sample.</figcaption>
     </figure>
   );
 }
