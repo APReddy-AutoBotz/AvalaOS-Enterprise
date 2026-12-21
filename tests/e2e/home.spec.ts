@@ -36,7 +36,7 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   const strip = page.getByRole('region', { name: 'The sample case in numbers' });
   await expect(strip.locator('dd.font-display')).toHaveText(['5', '20', '2', '32', '50']);
   await expect(strip.locator('dt')).toHaveText(['source files', 'steps assessed', 'documents planned', 'test cases', 'board items']);
-  await expect(strip).toContainText('Real product screens. A sample case written for this demo.');
+  await expect(strip).toContainText('Real product screens from an illustrative invoice-processing example.');
   // The requirements assistant, beside an illustration labelled so, in the product's own words (illustration.test.ts).
   const illo = page.getByTestId('assistant-illustration');
   await expect(illo.locator('figcaption')).toHaveText(/^Illustration: /);
