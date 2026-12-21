@@ -58,11 +58,11 @@ test('a blank running cost makes the payback provisional and says what is missin
   await figures(page, '');
   await expect(payback).toContainText('From 6 months');
   await expect(payback).toHaveAttribute('data-provisional', 'yes');
-  await expect(payback).toContainText('Provisional: without the running cost a year, which counts as nothing. Enter it, or 0 if there is none.');
+  await expect(payback).toContainText('Provisional: no running cost is entered, so it counts as zero. Enter it, or 0 if there is none.');
   await expect(net).toHaveAttribute('data-provisional', 'yes');
   await expect(net).toContainText('Provisional: without the running cost a year.');
   await page.getByRole('button', { name: 'Open the assessment report' }).click();
-  await expect(page.getByTestId('assessment-report')).toContainText('Provisional: without the running cost a year');
+  await expect(page.getByTestId('assessment-report')).toContainText('Provisional: no running cost is entered, so it counts as zero.');
   await page.keyboard.press('Escape');
   let cell = await portfolioPayback(page);
   await expect(cell).toContainText('From 6 mo');
