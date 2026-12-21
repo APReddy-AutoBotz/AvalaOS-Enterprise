@@ -274,4 +274,23 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(panel.getByTestId('ask-lead')).toBeVisible();
   await settle(page);
   await snap(page, 'ask');
+
+  // The Audit stage's second picture (homepage, 20 December 2026): who approved what, by name, from the demo's evidence
+  // pack, with no note of the test build in it. `audit` is this screen resized to 2000 by 1250.
+  await page.keyboard.press('Escape');
+  await page.goto(`${page.url().replace(/\/assessment.*$/, '/documents')}?doc=evidence#s-1`);
+  await expect(page.locator('#s-1')).toContainText('Approved by');
+  await page.locator('#s-1').evaluate(el => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -24); });
+  await settle(page);
+  await snap(page, 'evidence-approval');
+
+  // The opening picture and the Assess stage's second (design review, 20 December 2026): the demo's assessment, which says
+  // "Approved version 1" as a visitor sees it; the demo's own banner and pointer line are left out, as the local-mode note
+  // is above. `assessment` is this screen resized to 2000 by 1250.
+  await page.goto(page.url().replace(/\/documents.*$/, '/assessment'));
+  await page.addStyleTag({ content: '[data-testid="demo-banner"],[data-testid="demo-pointer"]{display:none!important}' });
+  await expect(page.getByTestId('revision-status')).toHaveText('Approved version 1');
+  await expect(page.getByTestId('verdict')).toBeVisible();
+  await settle(page);
+  await snap(page, 'assessment-approved');
 });

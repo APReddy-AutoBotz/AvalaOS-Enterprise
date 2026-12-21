@@ -1,0 +1,130 @@
+{
+  "kind": "avala-recorded-call",
+  "version": 1,
+  "about": "Made-up: a recorded sample call for the demo's invoice sample. The notes, and what a reading found in them, were written in advance; nothing in it was said by a real person or read by the AI.",
+  "process": "Vendor invoice processing",
+  "processId": "d56f924f-c123-47db-9375-b25564fb0d1f",
+  "startedAt": "2026-12-14T04:30:00.000Z",
+  "attendees": [
+    {
+      "kind": "business",
+      "name": "Meera Iyer"
+    }
+  ],
+  "minutes": 30,
+  "steps": [
+    {
+      "asked": "conflict:k-01",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 120,
+        "text": "The policy is right: 2% or INR 5,000, whichever is lower. The 5% in SAP was set during the migration and nobody changed it back."
+      },
+      "answers": [
+        {
+          "question": "conflict:k-01",
+          "value": "The policy: 2% or INR 5,000, whichever is lower",
+          "certainty": "stated",
+          "excerpt": "The policy is right: 2% or INR 5,000, whichever is lower"
+        }
+      ]
+    },
+    {
+      "asked": "conflict:k-02",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 300,
+        "text": "About 9,500 invoices a month since October. The 8,500 in the SOP is last year's average."
+      },
+      "answers": [
+        {
+          "question": "conflict:k-02",
+          "value": "About 9,500 a month since October",
+          "certainty": "stated",
+          "excerpt": "About 9,500 invoices a month since October"
+        }
+      ]
+    },
+    {
+      "asked": "gap:step_without_system:step:s-check:systemIds",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 480,
+        "text": "Mandatory fields are checked in the AP tracker before anything is keyed into SAP."
+      },
+      "answers": [
+        {
+          "question": "gap:step_without_system:step:s-check:systemIds",
+          "value": "AP tracker (Excel on SharePoint)",
+          "certainty": "stated",
+          "excerpt": "Mandatory fields are checked in the AP tracker"
+        }
+      ]
+    },
+    {
+      "asked": "gap:step_without_role:step:s-match:roleIds",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 660,
+        "text": "The AP Clerk does the three-way match. Variances go to the buyer, but when the buyer is on leave they wait in the parked list."
+      },
+      "answers": [
+        {
+          "question": "gap:step_without_role:step:s-match:roleIds",
+          "value": "AP Clerk",
+          "certainty": "stated",
+          "excerpt": "The AP Clerk does the three-way match"
+        }
+      ],
+      "raised": [
+        {
+          "excerpt": "when the buyer is on leave they wait in the parked list",
+          "pattern": "who_handles",
+          "about": "variance while the buyer is on leave",
+          "question": "Who looks at a variance while the buyer is on leave?",
+          "whyItMatters": "Invoices waiting in the parked list can miss their payment date."
+        }
+      ]
+    },
+    {
+      "asked": "Who looks at a variance while the buyer is on leave?",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 900,
+        "text": "After two days the AP Team Lead sends it to the category manager. We would like that to happen on its own after two days."
+      },
+      "answers": [],
+      "wanted": [
+        {
+          "excerpt": "We would like that to happen on its own after two days"
+        }
+      ]
+    },
+    {
+      "asked": "gap:step_without_system:step:s-review:systemIds",
+      "note": {
+        "speaker": "Meera Iyer",
+        "afterSeconds": 1140,
+        "text": "High-value invoices are reviewed in SAP, in the list of parked documents."
+      },
+      "answers": [
+        {
+          "question": "gap:step_without_system:step:s-review:systemIds",
+          "value": "SAP S/4HANA",
+          "certainty": "stated",
+          "excerpt": "High-value invoices are reviewed in SAP"
+        }
+      ]
+    }
+  ],
+  "end": {
+    "answers": [
+      {
+        "question": "Who looks at a variance while the buyer is on leave?",
+        "value": "After two days, the AP Team Lead sends it to the category manager",
+        "certainty": "stated",
+        "excerpt": "After two days the AP Team Lead sends it to the category manager"
+      }
+    ]
+  }
+}

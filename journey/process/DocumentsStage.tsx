@@ -5,6 +5,7 @@ import { CALLOUT_LEAD, OPEN_LEAD, editsNotShown, editsNotShownLine } from '../..
 import { approvedAnswerNote, approvedNote } from '../../domain/docs/approval.ts';
 import { coverageNotice } from '../../domain/assess/coverage.ts';
 import React from 'react';
+import { markOf, markedRowIndex } from '../../domain/docs/mark.ts';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { assessProcess } from '../../domain/assess/process.ts';
 import { emptyDecisions, type Decisions } from '../../domain/assess/decisions.ts';
@@ -300,7 +301,14 @@ export function DocumentsStage({ store, processId, workspaceId, model: loaded, w
   React.useEffect(() => {
     if (scrolled.current || !doc || typeof location === 'undefined' || !location.hash) return;
     const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (el) { scrolled.current = true; el.scrollIntoView({ block: 'start' }); }
+    if (!el) return;
+    scrolled.current = true;
+    // An address that names a row too (?mark=BR-004, domain/docs/mark.ts) lands on that row and marks it; else the section.
+    const mark = markOf(location.search);
+    const target = mark ? markedIn(el, mark) : null;
+    if (!target) { el.scrollIntoView({ block: 'start' }); return; }
+    target.classList.add('doc-marked');
+    target.scrollIntoView({ block: 'center' });
   }, [doc]);
   const reviewView = React.useMemo(() => (doc ? reviewOf(doc, comments) : null), [doc, comments]);
   const testPackNow = React.useMemo(() => {
@@ -768,4 +776,11 @@ function KeptVersionView({ store, versionId, processName, onBack }: { store: Jou
       </article>
     </div>
   );
+}
+
+/** The row of a section that holds the code (domain/docs/mark.ts), else the section's heading. */
+function markedIn(section: HTMLElement, mark: string): HTMLElement | null {
+  const rows = [...section.querySelectorAll('tr')];
+  const i = markedRowIndex(rows.map(r => [...r.cells].map(c => c.textContent ?? '')), mark);
+  return i >= 0 ? rows[i]! : section.querySelector<HTMLElement>('h2, h3, h4');
 }

@@ -15,7 +15,7 @@ test('the demo opens the sample case at every stage, under /demo, without a serv
   page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1:4173/')) outside.push(r.url()); });
 
   await page.goto('/');
-  await page.getByRole('link', { name: 'Try the live demo' }).first().click();
+  await page.getByRole('link', { name: 'Explore the invoice sample' }).first().click();
   // It opens on the sample's assessment, with one line on what to look at next (marketing review, 18 November 2026).
   await expect(page).toHaveURL(/\/demo\/process\/[0-9a-f-]{36}\/assessment$/);
   await expect(page.getByTestId('verdict')).toContainText('RPA');

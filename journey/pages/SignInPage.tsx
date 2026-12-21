@@ -4,6 +4,7 @@ import { Button, ErrorNote, Field, troubleOf } from '../ui.tsx';
 import { providerLabel, type ProviderId } from '../../domain/auth/providers.ts';
 import { CodeStep } from './TwoStepSignIn.tsx';
 import { PASSWORD_HINT, PASSWORD_MIN } from '../../domain/auth/password.ts';
+import { InquiryDialog } from '../home/InquiryDialog.tsx';
 
 /** The sign-in page; `codeNeeded` shows two-step sign-in's code step in its place (journey/pages/TwoStepSignIn.tsx). */
 export function SignInPage({ store, initialError = null, codeNeeded = false }: { store: JourneyStore; initialError?: string | null; codeNeeded?: boolean }) {
@@ -38,6 +39,10 @@ function PasswordSignIn({ store, initialError = null }: { store: JourneyStore; i
     }
   };
   const [notice, setNotice] = React.useState<string | null>(null);
+  // "Create an account" says first that sign-up is by invitation (review of 20 December 2026), and offers someone
+  // with no invitation the walkthrough and the sample. The walkthrough window is the homepage's own.
+  const [asking, setAsking] = React.useState(false);
+  const walkButton = React.useRef<HTMLButtonElement>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,9 +67,19 @@ function PasswordSignIn({ store, initialError = null }: { store: JourneyStore; i
 
   return (
     <div className="mx-auto mt-10 max-w-sm">
+      {asking && <InquiryDialog onClose={() => { setAsking(false); walkButton.current?.focus(); }} />}
       <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">{mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create an account' : 'Reset your password'}</h1>
       <p className="mt-1 text-sm text-slate-600">Assess a process from its sources through to delivery.</p>
       <div className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+        {mode === 'signup' && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-6 text-slate-800" data-testid="signup-by-invitation">
+            <p><span className="font-semibold">Sign-up is by invitation.</span> Use the email address your invitation was sent to.</p>
+            <p className="mt-1">No invitation?{' '}
+              <button type="button" ref={walkButton} onClick={() => setAsking(true)} className="font-semibold text-[#002C4B] underline underline-offset-2">Book a walkthrough</button>
+              {' '}or{' '}<a href="/demo" className="font-semibold text-[#002C4B] underline underline-offset-2">explore the invoice sample</a>.
+            </p>
+          </div>
+        )}
         {mode === 'reset' && <p className="text-sm leading-6 text-slate-600">Enter the address you sign in with. If you use Google or Microsoft to sign in, you have no password here: use that button instead.</p>}
         {providers.length > 0 && mode !== 'reset' && (
           <>

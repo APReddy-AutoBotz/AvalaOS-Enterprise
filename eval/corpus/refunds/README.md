@@ -19,7 +19,7 @@
 - **What nobody knows:** gift card refunds, and who reviews the approval limit.
 
 ## Targets and damaged copies
-The published targets are those of `eval/scorer.ts`. The gold has 9 steps on purpose, so one step missed takes step recall under 90%. `eval/corpus/madeUpCases.test.ts` checks that the gold scores 100% against itself and that three damaged copies (a step removed, two roles swapped, the NetSuite API claimed as confirmed) each fail their own target.
+The published targets are those of `eval/scorer.ts`. The gold has 11 steps: the handling of an exception counts as a step, as in ap-invoice's gold (passing a marketplace seller's request to the seller, and asking a store manager about a request outside the return window; owner, 20 December 2026). So one step missed still meets the 90% step recall target, and two do not. `eval/corpus/madeUpCases.test.ts` checks that the gold scores 100% against itself and that three damaged copies (two steps removed, two roles swapped, the NetSuite API claimed as confirmed) each fail their own target.
 
 ## Changing it
 Edit `build/make_case.py` and run it (`python3 eval/corpus/refunds/build/make_case.py`; it needs `python-docx`, and gives the same bytes each time). Then run `node eval/corpus/hashes.ts` and paste its output into `CORPUS_SHA256` in `eval/corpus/cases.ts`. `journey-extract` loads `cases.ts`, so a change here changes that function at the next release.
