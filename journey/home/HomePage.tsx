@@ -77,6 +77,8 @@ const CSS = `
 @keyframes tour-zoom{from{transform:scale(1)}to{transform:scale(1.1)}}
 @keyframes tour-fill{to{transform:scaleX(1)}}
 [data-paused="true"] *{animation-play-state:paused !important}
+.pic-large{width:100%}
+@media (max-width: 767px){ .pic-large{width:1100px;max-width:none} }
 .shot-frame{border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(15,23,42,.08),0 30px 60px -20px rgba(0,27,47,.35)}
 @media (min-width: 1280px){
   .hero-shot{margin-right:calc(-1 * clamp(0px, (100vw - 80rem) / 2 - 1rem, 10rem))}
@@ -117,6 +119,28 @@ function Mark({ lit, size, dark }: { lit: number; size: number; dark?: boolean }
   );
 }
 
+/** A stage's two screens, large enough to read (third outside review, 20 December 2026): a native modal dialog, so the
+ * page behind cannot be reached, Escape closes it and focus goes back to the picture. On a phone each screen keeps a
+ * readable width and the dialog scrolls sideways; nothing is loaded from anywhere new. */
+function LargePictures({ stage, onClose }: { stage: (typeof TOUR)[number]; onClose: () => void }) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  React.useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="large-h" data-testid="large-pictures"
+      className="m-auto h-[92vh] w-[96vw] max-w-[1500px] overflow-hidden rounded-2xl p-0 backdrop:bg-[#001B2F]/80">
+      <div className="flex h-full flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+          <h2 id="large-h" className="font-display text-lg font-semibold text-[#002C4B]">{stage.name}: the product on the sample case</h2>
+          <button type="button" autoFocus onClick={() => ref.current?.close()} className={`rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-[#002C4B] hover:bg-slate-50 ${focus} focus-visible:outline-[#002C4B]`}>Close</button>
+        </div>
+        <div tabIndex={0} role="region" aria-label={`The pictures of ${stage.name}, larger`} className={`flex-1 space-y-4 overflow-auto bg-slate-100 p-3 ${focus} focus-visible:outline-[#002C4B]`}>
+          {stage.shots.map(s => <img key={s.src} {...picture(s.src, 'large')} alt={s.alt} className="pic-large block h-auto rounded-lg bg-white shadow" />)}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 // The tour (design review, 20 December 2026): on a light background, the five stages across the top on a laptop, joined
 // by a line; the explanation beside the picture; one stage at a time with Previous and Next on a phone. It never moves
 // by itself: a stage plays its two screens when a visitor picks it, and the stages follow one another only after "Play
@@ -127,6 +151,8 @@ function Tour() {
   // auto: after "Play the tour", the stages follow one another.
   const [mode, setMode] = React.useState<'still' | 'held' | 'auto'>('still');
   const ref = React.useRef<HTMLDivElement>(null);
+  const [large, setLarge] = React.useState(false);
+  const opener = React.useRef<HTMLButtonElement>(null);
   const cur = TOUR[stage];
   const pick = (i: number) => { setStage(i); setMode('held'); countEvent('Tour stage picked', TOUR[i].name); };
   const play = () => { if (mode === 'held') setStage(n => (n + 1) % TOUR.length); setMode(mode === 'auto' ? 'still' : 'auto'); };
@@ -147,7 +173,7 @@ function Tour() {
 
   const step = `rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-[#002C4B] hover:bg-slate-50 disabled:opacity-40 ${focus} focus-visible:outline-[#002C4B]`;
   return (
-    <div ref={ref} data-paused={mode === 'still'} className="mt-8">
+    <div ref={ref} data-paused={mode === 'still'} className="mt-6">
       <ol aria-label="The five stages" className="relative hidden grid-cols-5 gap-2 sm:grid">
         {/* The line that joins the stages, behind their numbers. */}
         <span aria-hidden className="absolute left-[10%] right-[10%] top-4 h-0.5 bg-[#002C4B]/20" />
@@ -179,12 +205,18 @@ function Tour() {
         <button type="button" className={step} disabled={stage === TOUR.length - 1} onClick={() => pick(stage + 1)}>Next</button>
       </div>
       <div role="region" aria-label={`${cur.name}: the product on the sample case`} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-10">
-        <div className="shot-frame min-w-0">
+        <div className="shot-frame relative min-w-0">
           <div key={stage} className="tour-stack relative" style={{ aspectRatio: '16 / 10' }}>
             <img className="tour-shot tour-a" {...picture(cur.shots[0].src, 'tour')} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
             <img className="tour-shot tour-b" {...picture(cur.shots[1].src, 'tour')} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
           </div>
+          {/* Pressing the picture opens both screens of the stage at a size that can be read, a phone included. */}
+          <button type="button" ref={opener} onClick={() => setLarge(true)} aria-label={`Open the pictures of ${cur.name} larger`}
+            className={`group absolute inset-0 flex items-end justify-end p-3 ${focus} focus-visible:outline-[#002C4B]`}>
+            <span aria-hidden className="rounded-lg bg-[#002C4B]/90 px-3 py-1.5 text-sm font-semibold text-white shadow group-hover:bg-[#002C4B]">Open larger</span>
+          </button>
         </div>
+        {large && <LargePictures stage={cur} onClose={() => { setLarge(false); opener.current?.focus(); }} />}
         <div>
           <p className="hidden font-display text-2xl font-semibold text-[#002C4B] lg:block">{cur.name}</p>
           <p className="text-lg leading-7 text-slate-800 lg:mt-2">{cur.caption}</p>
@@ -230,13 +262,15 @@ const MOMENTS: [string, string][] = [
 // One requirement of the sample followed from its source to its test (the second review of 20 December 2026). Each
 // step opens the demo's document at the section that holds it (Documents reads ?doc= and the section's id).
 const SAMPLE = 'd56f924f-c123-47db-9375-b25564fb0d1f';
-const at = (doc: string, section: string) => `/demo/process/${SAMPLE}/documents?doc=${doc}#${section}`;
+// `mark` names the row the step lands on and marks (domain/docs/mark.ts); `from=example` gives the demo its "Back to the
+// example" link.
+const at = (doc: string, section: string, mark: string) => `/demo/process/${SAMPLE}/documents?doc=${doc}&mark=${mark}&from=example#${section}`;
 const TRACE: { code: string; title: string; text: string; opens: string; href: string }[] = [
-  { code: 'Section 5.3', title: 'The procedure’s words', text: '“the same vendor, the same invoice number and the same gross amount”.', opens: 'Evidence pack, section 3', href: at('evidence', 's-3') },
-  { code: 'BR-004', title: 'Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', opens: 'BRD, section 7', href: at('brd', 's-7') },
-  { code: 'FR-006', title: 'Check for duplicates', text: 'In SAP S/4HANA and the AP tracker.', opens: 'FRD, section 3.6', href: at('frd', 's-3-6') },
-  { code: 'AU-03', title: 'Rule-based automation', text: 'The step is scored for rules, not AI, and planned as rule-based RPA.', opens: 'SDD, section 2.3', href: at('sdd', 's-2-3') },
-  { code: 'FR-006.1', title: 'Acceptance criterion and test', text: 'Given a duplicate, the invoice is not posted. Test FR-006.1 checks it.', opens: 'Test pack, section 2.1', href: at('tests', 's-2-1') },
+  { code: 'Section 5.3', title: 'The procedure’s words', text: '“the same vendor, the same invoice number and the same gross amount”.', opens: 'Evidence pack, section 3', href: at('evidence', 's-3', 'BR-004') },
+  { code: 'BR-004', title: 'Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', opens: 'BRD, section 7', href: at('brd', 's-7', 'BR-004') },
+  { code: 'FR-006', title: 'Check for duplicates', text: 'In SAP S/4HANA and the AP tracker.', opens: 'FRD, section 3.6', href: at('frd', 's-3-6', 'FR-006') },
+  { code: 'AU-03', title: 'Rule-based automation', text: 'The step is scored for rules, not AI, and planned as rule-based RPA.', opens: 'SDD, section 2.3', href: at('sdd', 's-2-3', 'FR-006') },
+  { code: 'FR-006.1', title: 'Acceptance criterion and test', text: 'Given a duplicate, the invoice is not posted. Test FR-006.1 checks it.', opens: 'Test pack, section 2.1', href: at('tests', 's-2-1', 'FR-006.1') },
 ];
 
 
@@ -258,7 +292,7 @@ const WALK = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('A walkthroug
 const WALK_LABEL = 'Book a walkthrough';
 // The demo is a sample with its files already read and recorded Ask Avala answers, so it is called that (review, 20 December 2026).
 const SAMPLE_LABEL = 'Explore the invoice sample';
-const NAV: [string, string][] = [['#tour', 'Product tour'], ['#why', 'Why Avala OS'], ['#trust', 'Trust'], ['/demo', 'Invoice sample']];
+const NAV: [string, string][] = [['#tour', 'Product tour'], ['#why', 'Why Avala OS'], ['#worth', 'Payback'], ['#trust', 'Trust'], ['/demo', 'Invoice sample']];
 // What a buyer asks first, on the first screen: each line leads to the part of the page that shows it.
 const HERO_FACTS: [string, string][] = [
   ['#ai', 'Bring your own AI key (BYOK)'],
@@ -290,12 +324,12 @@ function Illustration() {
           <p className="mt-3 flex flex-wrap gap-2"><span className={`${btn} bg-[#E69F00] text-[#002C4B] shadow-sm`}>Confirm</span><span className={`${btn} text-slate-700`}>Not right</span></p>
         </div>
         <div className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-          <p className="text-sm font-semibold leading-6 text-slate-900">{FOUND.question}</p>
+          <p className="text-sm font-semibold leading-6 text-slate-900">{FOUND.asked}</p>
           <p className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">{FOUND.placeholder}</p>
           <p className="mt-3 flex flex-wrap gap-2"><span className={`${btn} bg-[#002C4B] text-white`}>Save answer</span><span className={`${btn} text-slate-700`}>Skip</span><span className={`${btn} text-slate-700`}>Ask someone later</span></p>
         </div>
       </div>
-      <figcaption className="mt-3 text-sm text-slate-700">Illustration: the product’s own card and buttons, filled in from the sample’s duplicate invoice rule.</figcaption>
+      <figcaption className="mt-3 text-sm text-slate-700">Illustration: the product’s own cards and buttons, filled in from the sample.</figcaption>
     </figure>
   );
 }
@@ -355,6 +389,38 @@ function SiteNav({ go, onWalk }: { go: { href: string; label: string }; onWalk: 
   );
 }
 
+/**
+ * Back from the sample puts the visitor where they left the page (third outside review, 20 December 2026: left at 4,106
+ * pixels, Back returned to 0, because the page is drawn after the browser tries to restore the place). The place is
+ * kept in this page's own entry of the browser's history (history.state), never in storage, and used only when the
+ * visitor comes back with Back or Forward.
+ */
+function useReturnPlace() {
+  React.useLayoutEffect(() => {
+    const keep = () => { try { history.replaceState({ ...(history.state ?? {}), homeY: Math.round(window.scrollY) }, ''); } catch { /* the place is a convenience */ } };
+    const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const y = (history.state as { homeY?: unknown } | null)?.homeY;
+    const back = nav?.type === 'back_forward' || nav?.type === 'reload';
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    if (back && typeof y === 'number' && y > 0) {
+      window.scrollTo(0, y);
+      // The page's fonts can arrive after this and change where its lines fall; the place is set again once they have.
+      const t0 = performance.now();
+      document.fonts?.ready.then(() => { if (performance.now() - t0 < 1500) window.scrollTo(0, y); });
+    }
+    // A link to a part of the page (/#trace, "Back to the example" in the demo) lands there once the page is drawn.
+    else if (location.hash.length > 1) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    // The place is taken when a link is pressed: by the time the page is left the window may have moved (on a phone the
+    // page can shift while the next one loads). Leaving any other way (the address bar, Back) takes it then.
+    let pressedAt = -Infinity;
+    const onHide = () => { if (performance.now() - pressedAt > 3000) keep(); };
+    const onClick = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.('a[href^="/"]')) { keep(); pressedAt = performance.now(); } };
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('click', onClick, true);
+    return () => { window.removeEventListener('pagehide', onHide); document.removeEventListener('click', onClick, true); };
+  }, []);
+}
+
 export default function HomePage() {
   const go = useGo();
   // The request window, and the button that opened it, which gets focus back when it closes.
@@ -373,6 +439,7 @@ export default function HomePage() {
     const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('[data-walk]');
     back?.focus();
   };
+  useReturnPlace();
   const signedIn = go.href === '/work';
   const cta = `rounded-lg bg-[#E69F00] px-5 py-3 text-sm font-semibold text-[#001B2F] hover:bg-[#F2B21E] ${focus} focus-visible:outline-white`;
   const second = `rounded-lg border border-white/30 px-4 py-3 text-sm font-semibold text-white hover:bg-white/10 ${focus} focus-visible:outline-white`;
@@ -441,8 +508,10 @@ export default function HomePage() {
             enterprise review; start with one process. */}
         <section id="tour" aria-labelledby="tour-h" className="scroll-mt-6 bg-[#EEF3F8]">
           <div className="mx-auto max-w-7xl px-6 py-12">
-            <h2 id="tour-h" className="max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Everything before the build, in one record.</h2>
-            <p className="mt-4 max-w-3xl text-lg text-slate-700">Requirements, assessment, documents and the delivery plan, each following from the one before, in five stages: Assess, Validate, Assemble, Launch, Audit. Your team builds and runs the automation.</p>
+            <div className="grid gap-4 lg:grid-cols-2 lg:gap-16">
+              <h2 id="tour-h" className="font-display text-4xl font-semibold tracking-tight text-[#002C4B] sm:text-5xl">Everything before the build, in one record.</h2>
+              <p className="self-end text-lg leading-8 text-slate-700">Your documents become confirmed requirements, a scored recommendation for each step and a delivery plan. Your team builds and runs the automation.</p>
+            </div>
             <Tour />
           </div>
         </section>

@@ -36,12 +36,15 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   const strip = page.getByRole('region', { name: 'The sample case in numbers' });
   await expect(strip.locator('dd.font-display')).toHaveText(['5', '20', '2', '32', '50']);
   await expect(strip.locator('dt')).toHaveText(['source files', 'steps assessed', 'documents planned', 'test cases', 'board items']);
-  await expect(strip).toContainText('Real product screens. A made-up sample case.');
+  await expect(strip).toContainText('Real product screens from an illustrative invoice-processing example.');
   // The requirements assistant, beside an illustration labelled so, in the product's own words (illustration.test.ts).
   const illo = page.getByTestId('assistant-illustration');
   await expect(illo.locator('figcaption')).toHaveText(/^Illustration: /);
   await expect(illo).toContainText('Who handles the exception "Suspected duplicate"?');
   await expect(illo).toContainText('Confirming records: AP Clerk');
+  // The second card asks something the documents leave open, one of the sample's own questions (illustration.test.ts).
+  await expect(illo).toContainText('What turnaround should buyers meet when AP refers a variance?');
+  await expect(illo.getByText('Who handles the exception "Suspected duplicate"?')).toHaveCount(1);
 
   // Eight sections, in the order of the review of 20 December 2026: the opening above, then these seven.
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
@@ -73,7 +76,8 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   // One requirement followed: five steps, each opening the sample's document at the section that holds it.
   const trace = page.getByRole('list', { name: 'The duplicate invoice rule, step by step' }).getByRole('link');
   await expect(trace).toHaveCount(5);
-  for (const [i, doc] of ['evidence', 'brd', 'frd', 'sdd', 'tests'].entries()) await expect(trace.nth(i)).toHaveAttribute('href', new RegExp(`^/demo/process/[0-9a-f-]{36}/documents\\?doc=${doc}#s-[0-9-]+$`));
+  // Each lands on the row that holds its code (?mark=, tests/e2e/home-trace.spec.ts) and gives the demo its way back (from=example).
+  for (const [i, [doc, mark]] of [['evidence', 'BR-004'], ['brd', 'BR-004'], ['frd', 'FR-006'], ['sdd', 'FR-006'], ['tests', 'FR-006\\.1']].entries()) await expect(trace.nth(i)).toHaveAttribute('href', new RegExp(`^/demo/process/[0-9a-f-]{36}/documents\\?doc=${doc}&mark=${mark}&from=example#s-[0-9-]+$`));
   // Each step shows its code and what it opens (design review, 20 December 2026).
   await expect(trace.locator('span.font-mono')).toHaveText(['Section 5.3', 'BR-004', 'FR-006', 'AU-03', 'FR-006.1']);
   await expect(trace).toContainText(['Opens Evidence pack, section 3', 'Opens BRD, section 7', 'Opens FRD, section 3.6', 'Opens SDD, section 2.3', 'Opens Test pack, section 2.1']);
@@ -81,7 +85,9 @@ test('homepage: the five stages can be picked and the tour paused', async ({ pag
   await expect(page.getByText('Every line traces to a source')).toHaveCount(0);
 
   // The tour names requirements first, says what each stage does, and what the documents and maps download as.
-  await expect(page.locator('#tour')).toContainText('in five stages: Assess, Validate, Assemble, Launch, Audit.');
+  // Heading left, the shorter paragraph to its right (third outside review): the stages are named just under it, not in it.
+  await expect(page.locator('#tour')).toContainText('Your documents become confirmed requirements, a scored recommendation for each step and a delivery plan. Your team builds and runs the automation.');
+  await expect(page.locator('#tour')).not.toContainText('in five stages');
   // Which files it reads is behind "Read more", beside the picture (design review, 20 December 2026).
   const formats = page.locator('#tour').getByText('Reads Word, Excel, PowerPoint and PDF files, emails saved as .eml, meeting transcripts, and flowcharts from draw.io, BPMN, Visio or a picture.');
   await expect(formats).toBeHidden();
@@ -219,6 +225,10 @@ for (const width of [380, 390]) {
 test('homepage: built for enterprise review, the AI providers from the product\'s own list, and the close', async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('navigation', { name: 'Main' });
+  // A menu link to the payback section (third outside review, 20 December 2026).
+  await expect(main.getByRole('link', { name: 'Payback' })).toHaveAttribute('href', '#worth');
+  await main.getByRole('link', { name: 'Payback' }).click();
+  await expect(page.getByRole('heading', { name: 'Is it worth the investment?' })).toBeInViewport();
   await main.getByRole('link', { name: 'Trust' }).click();
   await expect(page).toHaveURL(/#trust$/);
   await expect(page.getByRole('heading', { name: 'Built for enterprise review' })).toBeVisible();

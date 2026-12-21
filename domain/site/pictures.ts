@@ -38,6 +38,8 @@ export const SHOWN = {
   reason: '(min-width: 640px) 55vw, 160vw',
   wide: '92vw',
   ask: '(min-width: 1024px) 46vw, 100vw',
+  /** A tour picture opened larger: the dialog's width, and never under 1,100 pixels, so a phone gets a readable copy. */
+  large: '(min-width: 1200px) 94vw, 1100px',
 } as const;
 
 // Written out in full so scripts/in-use.mjs sees the folder beside the names above.
