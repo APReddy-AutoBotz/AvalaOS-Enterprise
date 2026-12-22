@@ -74,3 +74,5 @@
 20261216004000 digest_status_as_lists
 20261217100000 invite_waits_for_confirmation
 20261217101000 invite_ends
+20261219004000 board_columns
+20261219004100 digest_reads_column_kinds

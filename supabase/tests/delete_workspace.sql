@@ -120,6 +120,7 @@ begin
   before2 := pg_temp.counts(w2); before3 := pg_temp.counts(w3);
   -- The weekday email's progress row, where digest_resume is applied, names the workspace in each of its places.
   if to_regclass('app_private.needs_digest_run') is not null then
+    delete from app_private.needs_digest_run; -- the single row a live database keeps (21 December 2026); undone with the test
     execute 'insert into app_private.needs_digest_run (day, last_finished, finished, partial_workspace, partial_people) values (current_date, $1, array[$1, $2], $1, array[$3])' using w1, w3, ann;
   end if;
 

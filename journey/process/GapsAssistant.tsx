@@ -2,7 +2,8 @@
 // for each. Every answer is written to the process model, so the assessment and the documents
 // update at once. Nothing is written without the person pressing save.
 import { CALL_WORDS } from '../../domain/meeting/words.ts';
-import { openCall } from './openCall.ts';
+import { inDemo, openCall, openRecordedCall } from './openCall.ts';
+import { RECORDING_WORDS } from '../../domain/meeting/recorded.ts';
 import React from 'react';
 import { whatFollows } from '../../domain/plan/purpose.ts';
 import type { AccessStatus, ProcessModel } from '../../domain/processModel/types.ts';
@@ -421,7 +422,11 @@ function PrepareCall({ processId }: { processId: string }) {
         <h4 className="font-display text-base font-semibold text-slate-900">{CALL_WORDS.prepare}</h4>
         <p className="mt-0.5 text-sm text-slate-600">{CALL_WORDS.prepareLine}</p>
       </div>
-      <Button variant="secondary" onClick={open}>{CALL_WORDS.prepare}</Button>
+      <span className="flex flex-wrap gap-2">
+        {/* The demo's recorded sample call (domain/meeting/recorded.ts): the call page itself offers it only on the process it was written for. */}
+        {inDemo() && <Button variant="ghost" onClick={() => openRecordedCall(processId)} data-testid="play-recorded-call">{RECORDING_WORDS.playShort}</Button>}
+        <Button variant="secondary" onClick={open}>{CALL_WORDS.prepare}</Button>
+      </span>
     </section>
   );
 }

@@ -59,6 +59,7 @@ const editorHtml = (page: Page, content?: string) => page.evaluate((c) => {
 
 test('opening and saving without a change gives back the same text, for every section of the sample and every case', async ({ page }) => {
   test.setTimeout(300_000);
+  test.slow(test.info().project.name !== 'chromium', 'Firefox and WebKit run these steps several times slower than Chrome');
   await page.goto('/demo');
   await stage(page, 'Documents');
   const doc = page.getByTestId('document');

@@ -10,6 +10,9 @@ up in its source; the build stops if one is not there verbatim.
 
 Planted on purpose (README.md): the SOP and the call disagree on the approval limit (250 pounds against 200), and
 Oracle NetSuite's refund API exists but is not switched on.
+
+The handling of an exception is a step, as in ap-invoice's gold (owner, 20 December 2026): passing a marketplace
+seller's request to the seller, and asking a store manager about a request outside the return window.
 """
 import sys
 from pathlib import Path
@@ -198,6 +201,8 @@ gold = {
     'events': [
         {'id': 'e-start', 'kind': 'start', 'name': 'Refund requested', 'status': 'stated', 'sources': [R('flow', 'Refund requested')]},
         {'id': 'e-end', 'kind': 'end', 'name': 'Customer refunded', 'status': 'stated', 'sources': [R('flow', 'Customer refunded')]},
+        {'id': 'e-seller', 'kind': 'end', 'name': 'Request passed to the seller', 'status': 'inferred',
+         'sources': [R('sop', 'refunds by marketplace sellers, who refund their own customers')]},
     ],
     'steps': [
         step('s-request', 'Receive the refund request', 'Receive the refund request in Salesforce Service Cloud.', ['r-agent'], ['sys-salesforce'],
@@ -205,6 +210,16 @@ gold = {
         step('s-check', 'Check the order and the return window', 'Check the order and the return window in Salesforce Service Cloud.', ['r-agent'], ['sys-salesforce'],
              [R('sop', 'The customer service agent checks the order and the return window in Salesforce Service Cloud.'), R('flow', 'Check order and return window')],
              rules=['br-window', 'br-window-exception'], exceptions=['x-outside-window', 'x-marketplace']),
+        # Exception handling, as in ap-invoice's gold (owner, 20 December 2026). The SOP names no application for asking
+        # a store manager.
+        step('s-seller', 'Pass the request to the seller', 'Pass the request for an item sold by a marketplace seller to the seller through the Returns portal.',
+             ['r-agent'], ['sys-returns'],
+             [R('sop', 'For an item sold by a marketplace seller, the customer service agent passes the request to the seller through the Returns portal.')],
+             task='send', exceptions=['x-marketplace']),
+        step('s-ask-manager', 'Ask a store manager', 'Ask a store manager about a request outside the return window; only a store manager may make an exception.',
+             ['r-agent'], [],
+             [R('sop', 'For a request outside the return window, the customer service agent asks a store manager, who may make an exception.')],
+             task='manual', rules=['br-window-exception'], exceptions=['x-outside-window']),
         step('s-receive', 'Receive the returned item', 'Receive the returned item and log it in the Returns portal.', ['r-warehouse'], ['sys-returns'],
              [R('sop', 'The returns warehouse team receives the returned item and logs it in the Returns portal.'), R('flow', 'Receive returned item')], task='manual'),
         step('s-inspect', 'Inspect the item', 'Inspect the item and record the result in the Returns portal; photograph a damaged item.', ['r-warehouse'], ['sys-returns'],
@@ -221,13 +236,23 @@ gold = {
              [R('sop', 'The customer service agent tells the customer by email from Salesforce Service Cloud on the same day.'), R('flow', 'Tell the customer')], task='send'),
     ],
     'gateways': [
+        {'id': 'g-seller', 'type': 'exclusive', 'question': 'Sold by a marketplace seller?', 'status': 'stated',
+         'sources': [R('sop', 'For an item sold by a marketplace seller')]},
+        {'id': 'g-window', 'type': 'exclusive', 'question': 'Within the return window?', 'status': 'stated',
+         'sources': [R('sop', 'For a request outside the return window')]},
         {'id': 'g-limit', 'type': 'exclusive', 'question': 'Above the approval limit?', 'status': 'stated', 'sources': [R('flow', 'Above the approval limit?')]},
         {'id': 'g-receipt', 'type': 'exclusive', 'question': 'Receipt?', 'status': 'stated', 'sources': [R('flow', 'Receipt?')]},
     ],
     'flows': [
         {'id': 'f-01', 'from': 'e-start', 'to': 's-request'},
         {'id': 'f-02', 'from': 's-request', 'to': 's-check'},
-        {'id': 'f-03', 'from': 's-check', 'to': 's-receive'},
+        {'id': 'f-03', 'from': 's-check', 'to': 'g-seller'},
+        {'id': 'f-15', 'from': 'g-seller', 'to': 's-seller', 'label': 'Yes', 'isException': True},
+        {'id': 'f-16', 'from': 's-seller', 'to': 'e-seller'},
+        {'id': 'f-17', 'from': 'g-seller', 'to': 'g-window', 'label': 'No'},
+        {'id': 'f-18', 'from': 'g-window', 'to': 's-receive', 'label': 'Yes'},
+        {'id': 'f-19', 'from': 'g-window', 'to': 's-ask-manager', 'label': 'No', 'isException': True},
+        {'id': 'f-20', 'from': 's-ask-manager', 'to': 's-receive', 'label': 'Exception made'},
         {'id': 'f-04', 'from': 's-receive', 'to': 's-inspect'},
         {'id': 'f-05', 'from': 's-inspect', 'to': 'g-limit'},
         {'id': 'f-06', 'from': 'g-limit', 'to': 's-approve', 'label': 'Yes'},

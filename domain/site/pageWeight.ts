@@ -38,7 +38,7 @@ export const HEAVY: { name: string; packages: string[]; usedWhen: string }[] = [
   { name: 'The Word export (docx)', packages: ['docx'], usedWhen: 'a Word file is downloaded' },
   { name: 'The map editor (bpmn-js)', packages: ['bpmn-js', 'diagram-js', 'bpmn-moddle'], usedWhen: 'a flow is edited on Flows' },
   { name: 'The section editor (Tiptap)', packages: ['@tiptap/core', 'prosemirror-view'], usedWhen: 'a document section is edited' },
-  { name: 'Error reporting (Sentry)', packages: ['@sentry/core'], usedWhen: 'the build has a Sentry address, when the page starts' },
+  { name: 'Error reporting (Sentry)', packages: ['@sentry/core'], usedWhen: 'the build has a Sentry address, and the page has an error or a policy breach to send' },
   { name: 'The scan reader (tesseract.js, #517, if taken)', packages: ['tesseract.js'], usedWhen: 'a scanned page is read' },
 ];
 

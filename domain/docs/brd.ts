@@ -3,7 +3,7 @@
 // comes from the model, the assessment or a person's entry.
 import { orderedSteps } from '../processModel/selectors.ts';
 import { openGapsOf } from '../questions/closedGaps.ts';
-import { paybackOf } from '../assess/payback.ts';
+import { paybackOf, paybackShown } from '../assess/payback.ts';
 import { QUADRANT } from '../assess/priority.ts';
 import { DocBuilder, missing, type DocTree } from './tree.ts';
 import { buildingSystem, existingSystems, processWords } from '../plan/intended.ts';
@@ -97,7 +97,7 @@ export function buildBrd(input: DocInput): DocTree {
     [p.value.computable && p.value.value!.basis === 'by_hand' ? 'Hours a year this work would take by hand (nothing of it is done today)' : 'Hands-on hours a year automation could take', p.value.computable ? `${p.value.value!.exact ? '' : 'Up to '}${hrs(p.value.value!.hours[1])}` : missing()],
     ['Value a year', pb.computable ? `${pb.value!.exact ? '' : 'Up to '}${pb.value!.currency} ${hrs(pb.value!.value[1])}` : missing('Not provided (no hourly cost entered)')],
     ['Build cost', input.decisions.costs?.build != null ? `${input.decisions.rate?.currency ?? ''} ${hrs(input.decisions.costs.build)}`.trim() : missing('Not estimated')],
-    ['Payback', pb.computable && pb.value!.months.best !== null ? (pb.value!.months.worst === null ? `From ${pb.value!.months.best} months` : pb.value!.months.worst === 'never' ? `${pb.value!.months.best} months at best` : `${pb.value!.months.best}${pb.value!.months.worst !== pb.value!.months.best ? ` to ${pb.value!.months.worst}` : ''} months`) : missing()],
+    ['Payback', pb.computable && pb.value!.months.best !== null ? (pb.value!.months.worst === null ? `From ${pb.value!.months.best} months` : pb.value!.months.worst === 'never' ? `${pb.value!.months.best} months at best` : `${pb.value!.months.best}${pb.value!.months.worst !== pb.value!.months.best ? ` to ${pb.value!.months.worst}` : ''} months`) + (pb.value!.provisional ? ' (provisional: no running cost entered)' : '') : paybackShown(pb) === 'never' ? 'No payback: the savings do not cover the running cost' : missing()],
   ]);
 
   b.section('12', 'Open questions', 1);

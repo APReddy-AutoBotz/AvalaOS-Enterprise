@@ -31,6 +31,7 @@ import { KEY_TEST_ADMINS_ONLY, KEY_TEST_REFUSED, mayTestKey } from '../../../dom
 import { ProviderRequestError } from '../../../domain/ai/anthropic.ts';
 import { EndpointError, assertPublicHost } from '../../../domain/ai/compatible.ts';
 import { TASKS } from '../../../domain/ai/tasks.ts';
+import { admitThenRead } from '../../../domain/ai/admit.ts';
 import { KEY_CODE, KEY_CODES, PROVIDER_ERROR_PLAIN, alertDayStart, alertDue, keyTroubleOf, keyTroubleWords, ownerAlert, troubleStillOpen, type KeyTrouble } from '../../../domain/ai/refused.ts';
 import { CONTACT_EMAIL } from '../../../domain/site/trust.ts';
 import { keepSettingPath, keptRefusal } from '../../../domain/ai/keepFromAi.ts';
@@ -292,21 +293,24 @@ Deno.serve(withCors(watchServer('journey-ai', { dsn: env('SENTRY_DSN'), environm
   if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
   if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return fail(500, 'NOT_CONFIGURED', 'Supabase environment is incomplete.');
 
-  const body = await req.json().catch(() => null);
-  const v = validateRequest(body, TASKS);
+  // Who is calling first: a person's sign-in is checked before the body is read, so a caller who has not signed in
+  // learns nothing of what the function takes (item 7, domain/ai/admit.ts).
+  const authHeader = req.headers.get('Authorization') ?? '';
+  const serverCaller = isServerCaller(req);
+  const admitted = await admitThenRead({ serverCaller, currentUser: () => currentUser(authHeader), readBody: () => req.json().catch(() => null) });
+  if (!('caller' in admitted)) return fail(admitted.status, admitted.code, admitted.message);
+
+  const v = validateRequest(admitted.body, TASKS);
   if (!v.ok) return fail(400, v.code, v.message);
   const request = v.value;
 
-  const authHeader = req.headers.get('Authorization') ?? '';
   let userId: string | null = null;
-  const serverCaller = isServerCaller(req);
-  if (serverCaller) {
+  if (admitted.caller.kind === 'server') {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/workspaces?id=eq.${request.workspaceId}&select=id`, { headers: serviceHeaders() });
     const rows = res.ok ? await res.json() : [];
     if (!Array.isArray(rows) || rows.length !== 1) return fail(404, 'WORKSPACE_NOT_FOUND', 'No such workspace.');
   } else {
-    const user = await currentUser(authHeader);
-    if (!user) return fail(401, 'UNAUTHENTICATED', 'Sign in again.');
+    const user = { id: admitted.caller.id };
     if (!(await isMember(authHeader, request.workspaceId))) return fail(403, 'FORBIDDEN', 'You are not a member of this workspace.');
     // "Test this key" is for admins only (S5): refused before the key is read or any provider is called.
     if (request.action === 'health' && !mayTestKey(await memberRole(authHeader, request.workspaceId, user.id))) {

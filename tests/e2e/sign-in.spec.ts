@@ -39,3 +39,30 @@ test('a cancelled provider sign-in in the fragment is reported plainly', async (
   await expect(page.getByRole('alert')).toHaveText('Sign-in was cancelled.');
   await expect(page).toHaveURL(/\/signin$/);
 });
+
+test('"Create an account" says first that sign-up is by invitation, and offers the walkthrough and the sample', async ({ page }) => {
+  await page.goto('/signin');
+  await expect(page.getByTestId('signup-by-invitation')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create an account');
+  const note = page.getByTestId('signup-by-invitation');
+  await expect(note).toContainText('Sign-up is by invitation. Use the email address your invitation was sent to.');
+  // It comes before anything to fill in or press.
+  const first = await page.evaluate(() => {
+    const n = document.querySelector('[data-testid="signup-by-invitation"]')!;
+    const field = document.querySelector('input, [role="group"]')!;
+    return Boolean(n.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(first).toBe(true);
+  await expect(note.getByRole('link', { name: 'explore the invoice sample' })).toHaveAttribute('href', '/demo');
+  // The walkthrough window is the homepage's own; closing it puts focus back on the button.
+  await note.getByRole('button', { name: 'Book a walkthrough' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Book a walkthrough' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(note.getByRole('button', { name: 'Book a walkthrough' })).toBeFocused();
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
+  await shot(page, '81-create-an-account');
+});

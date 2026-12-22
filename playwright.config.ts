@@ -30,8 +30,11 @@ export default defineConfig({
   // `npx playwright test --project=chromium`.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // Their test browsers run the same steps several times slower than Chrome (WebKit's also at twice the pixels, as
+    // Safari on a Retina screen), so a test gets 90 seconds there; the run of 20 December 2026 timed out on tests that
+    // were still moving.
+    { name: 'firefox', timeout: 90_000, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', timeout: 90_000, use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
     command: 'npm run build:e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port 4173 --strictPort',
