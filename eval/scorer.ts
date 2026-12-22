@@ -89,16 +89,22 @@ export function ownerFound(candidate: Pick<ProcessModel, 'meta' | 'conflicts'>, 
 }
 
 const containsAll = (text: string, kws: string[]) => kws.every(k => text.toLowerCase().includes(k.toLowerCase()));
+/** A hyphen read as a space ("department-head" is "department head"), for the expected questions' keywords only. */
+const unhyphenated = (s: string) => s.replace(/[-\u2010\u2011]/g, ' ');
 
 /**
  * Which expected open questions a list of questions finds: an expected question is found when one question, with why
- * it matters, holds all its keywords (`matchKeywords`, else the first two words of the question). The scorer's open
- * question recall, and the facts replay's (eval/facts-replay), use this one rule.
+ * it matters, holds all its keywords (`matchKeywords`, else the first two words of the question). A hyphen counts as a
+ * space on both sides (22 December 2026: "department-head mapping" was not counted as the "department head" question).
+ * The scorer's open question recall, and the facts replay's (eval/facts-replay), use this one rule.
  */
 export function questionsFound(questions: readonly { question: string; whyItMatters?: string | null }[], gold: readonly { id: string; question: string; matchKeywords?: string[] }[]): { found: string[]; missed: string[] } {
-  const texts = questions.map(q => `${q.question} ${q.whyItMatters ?? ''}`);
+  const texts = questions.map(q => unhyphenated(`${q.question} ${q.whyItMatters ?? ''}`));
   const found: string[] = [], missed: string[] = [];
-  for (const q of gold) (texts.some(t => containsAll(t, q.matchKeywords ?? tokens(q.question).slice(0, 2))) ? found : missed).push(q.id);
+  for (const q of gold) {
+    const keywords = (q.matchKeywords ?? tokens(q.question).slice(0, 2)).map(unhyphenated);
+    (texts.some(t => containsAll(t, keywords)) ? found : missed).push(q.id);
+  }
   return { found, missed };
 }
 
