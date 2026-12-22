@@ -193,11 +193,12 @@ test('the Supabase store against a recording stand-in: the same cards in one rea
   assert.equal(JSON.stringify(after.r), JSON.stringify(before.r), 'the same cards, byte for byte');
   assert.ok(before.r.filter(f => f.card).length >= 20, 'cards with an assessment were compared');
   t.diagnostic(`requests before and after: ${JSON.stringify([before.requests, after.requests])}`);
-  // Before: six reads a process (five for one with no revision, whose model is not read). After: one page of up to 50
-  // processes, then the empty page that ends the read.
+  // Before: six reads a process (for one with no revision its model is not read, but its sources are: My work says
+  // whether they are there, 22 December 2026). After: one page of up to 50 processes, then the empty page that ends
+  // the read; none of the six has sources, so none is asked which are archived.
   const noRevision = processes.filter(p => !data.process_model_revisions!.some(r => r.process_id === p.id)).length;
   assert.equal(noRevision, 6);
-  assert.deepEqual([before.requests, after.requests], [30 * 6 - noRevision, 2]);
+  assert.deepEqual([before.requests, after.requests], [30 * 6 - noRevision + noRevision, 2]);
   // Paged in the order of the process's id, so a page never misses or repeats one.
   assert.ok(net.urls.filter(u => u.pathname.endsWith('/rpc/process_list_facts')).every(u => u.searchParams.get('order') === 'id.asc' && u.searchParams.get('limit') === '50'));
 
