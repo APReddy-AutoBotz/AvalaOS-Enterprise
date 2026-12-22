@@ -21,3 +21,17 @@ test('at a phone\'s width it fits without scrolling sideways', async ({ page }) 
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(wide).toBe(false);
 });
+
+// Netlify sends /Privacy on to /privacy (the built _redirects file, domain/site/appPaths.test.ts); what follows the
+// first word, as in /demo/settings/People, is put right by the page itself (index.tsx).
+test('an address typed with capitals opens its page, at the address in small letters', async ({ page }) => {
+  await page.goto('/Privacy?from=mail#contact');
+  await expect(page).toHaveURL(/\/privacy\?from=mail#contact$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Privacy');
+  await page.goto('/demo/settings/Applications');
+  await expect(page).toHaveURL(/\/demo\/settings\/applications$/);
+  await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Applications', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/SignIn');
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByLabel('Password')).toBeVisible();
+});
