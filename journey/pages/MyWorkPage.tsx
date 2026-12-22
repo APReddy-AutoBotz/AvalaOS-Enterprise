@@ -14,7 +14,7 @@ import type { Nav } from '../JourneyApp.tsx';
 import type { WorkItem, WorkStatus } from '../../domain/workitems/board.ts';
 import { columnsOf, isDone, kindOf, labelOf, type BoardColumn, type ColumnKind } from '../../domain/workitems/columns.ts';
 import { roleOf } from '../../domain/people/roles.ts';
-import { asksQuestions, commentNeeds, homeSummary, itemsFor, needsByProcess, needsFor, openOn, processesFor, questionsLanding, type Need, type Person } from '../../domain/work/home.ts';
+import { asksQuestions, commentNeeds, homeSummary, itemsFor, needsByProcess, needsFor, openOn, processesFor, questionsLanding, START_FROM_SOURCES, type Need, type Person } from '../../domain/work/home.ts';
 import { cardTotals } from '../../domain/assess/portfolio.ts';
 import type { StageId } from '../../domain/workspace/route.ts';
 import { Button, CARD, cx, EmptyState, ErrorNote, troubleOf, PageHead, Spinner, Tag, TypeGlyph } from '../ui.tsx';
@@ -33,6 +33,7 @@ const PROCESSES_SHOWN = 6;
 
 /** What the button of a single need says: the thing to do at the stage it opens. */
 const ACTION: Partial<Record<StageId, string>> = { sources: 'Add sources', documents: 'Answer them', 'work-items': 'Review them', process: 'Review it' };
+const actionOf = (n: Pick<Need, 'stage' | 'text'>) => (n.text === START_FROM_SOURCES ? 'Open its sources' : ACTION[n.stage]);
 const DOT: Record<WorkStatus, string> = {
   todo: 'bg-slate-400', in_progress: 'bg-sky-600', in_review: 'bg-violet-600', testing: 'bg-amber-600',
   ready_for_release: 'bg-teal-600', done: 'bg-emerald-600', blocked: 'bg-red-600', on_hold: 'bg-slate-500',
@@ -271,7 +272,7 @@ function NeedsYou({ needs, groups, nav, stages }: { needs: Need[]; groups: Retur
 
   if (needs.length === 1) {
     const n = needs[0]!;
-    const action = n.kind === 'comments' ? 'Read them' : ACTION[n.stage] ?? 'Open';
+    const action = n.kind === 'comments' ? 'Read them' : actionOf(n) ?? 'Open';
     return (
       <section aria-labelledby="needs-you" className={cx(frame, 'flex flex-wrap items-center gap-x-6 gap-y-4 px-6 py-6')} data-testid="needs-you">
         <NeedMark />

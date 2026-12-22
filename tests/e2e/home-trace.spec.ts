@@ -97,3 +97,60 @@ for (const [width, height] of [[1280, 800], [375, 812]]) {
     await expect(open).toBeFocused();
   });
 }
+
+// "Your documents answer first" leads to the demo's recorded sample call (22 December 2026): a click-through recording,
+// so it is never called a video; it calls nothing outside the page, and Back returns to the same place.
+for (const [width, height] of [[1024, 768], [375, 812]]) {
+  test(`the recorded sample call opens from "Your documents answer first", ${width} wide; Back returns to the same place`, async ({ page }) => {
+    const outside: string[] = [];
+    page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1:4173/') && !r.url().startsWith('data:')) outside.push(r.url()); });
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState('networkidle');
+    const link = page.locator('#assistant').getByRole('link', { name: 'Play a recorded sample call', exact: true });
+    await expect(page.locator('#assistant')).not.toContainText(/video/i);
+    await link.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const left = await page.evaluate(() => Math.round(scrollY));
+    expect(left).toBeGreaterThan(500);
+    await page.screenshot({ path: `test-results/screens/sample-call-link-${width}.png` });
+    await link.click();
+    await expect(page).toHaveURL(/\/demo\/process\/d56f924f-c123-47db-9375-b25564fb0d1f\/call\?recording=sample$/);
+    await expect(page.getByTestId('recording-banner')).toContainText('A recorded sample call.');
+    await page.getByTestId('start-panel').click();
+    await expect(page.getByTestId('recording-step')).toHaveText('Note 1 of 6');
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(left);
+    expect(outside).toEqual([]);
+  });
+}
+
+// The tour's pictures on a phone are cut from the product's own phone screens (domain/site/pictures.ts, NARROW), so their
+// words are close to the size the product shows them at; a laptop keeps the desktop screens, and so does "Open larger".
+test('the tour on a phone shows each screen\'s main content at a readable size; larger pictures stay the desktop screens', async ({ page }) => {
+  const shown = () => page.locator('.tour-shot').evaluateAll(imgs => (imgs as HTMLImageElement[]).map(i => ({ src: i.currentSrc.split('/').pop()!, wide: i.getBoundingClientRect().width, tall: i.getBoundingClientRect().height, loaded: i.complete && i.naturalWidth > 0 })));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const bar = page.getByTestId('tour-phone');
+  await bar.scrollIntoViewIfNeeded();
+  for (let i = 0; i < 5; i++) {
+    if (i) await bar.getByRole('button', { name: 'Next' }).click();
+    await expect.poll(async () => (await shown()).every(s => s.loaded)).toBe(true);
+    for (const s of await shown()) {
+      expect(s.src).toMatch(/-narrow\.webp$/);
+      // The screens are taken at 390 wide: the product's 14-pixel words are at least 11 on the page (4 before).
+      expect(14 * s.wide / 390, s.src).toBeGreaterThanOrEqual(11);
+      expect(Math.abs(s.tall / s.wide - 1.25), `${s.src} is whole`).toBeLessThan(0.01);
+    }
+  }
+  const violations = (await new AxeBuilder({ page }).include('#tour').include('#assistant').withTags(['wcag2a', 'wcag2aa']).analyze()).violations;
+  expect(violations.map(v => v.id)).toEqual([]);
+  await page.getByRole('button', { name: 'Open the pictures of Audit larger' }).click();
+  for (const src of await page.getByTestId('large-pictures').locator('img').evaluateAll(imgs => (imgs as HTMLImageElement[]).map(i => i.currentSrc))) expect(src).not.toContain('narrow');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/');
+  for (const s of await shown()) expect(s.src).not.toContain('narrow');
+});

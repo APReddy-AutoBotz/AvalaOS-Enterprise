@@ -38,7 +38,8 @@ export async function loadProcessFacts(store: JourneyStore, p: ProcessRow, setti
   const current = revisions.find(r => r.state === 'working') ?? revisions.find(r => r.state === 'approved');
   // The look in the sources as the server shares it, so every page and the weekday email count the same.
   const [model, proposals, decisions, shared, comments] = await Promise.all([current ? store.getModel(current.id) : Promise.resolve(null), store.listProposals(p.id), store.getAssessmentDecisions(p.id).catch(() => null), sharedLookOf(store, p.id), store.listSectionComments(p.id).catch(() => [])]);
-  return factsFrom(p, { revisions, model, proposalStates: proposals.map(x => x.state), decisions, shared, comments }, settings, version);
+  const sources = model?.steps.length ? undefined : await sourceCount(store, p.id);
+  return factsFrom(p, { revisions, model, proposalStates: proposals.map(x => x.state), decisions, shared, comments, sources }, settings, version);
 }
 
 /** What one process's facts are made of: its reads, one at a time (`loadProcessFacts`) or in one (`loadWorkspaceFacts`). */
@@ -50,7 +51,13 @@ export interface FactsRead {
   decisions: Decisions | null;
   shared: SharedLook;
   comments: SectionComment[];
+  /** How many sources it has, archived ones aside; only while it has no steps, and absent when they could not be read. */
+  sources?: number;
 }
+
+/** How many sources a process has, archived ones aside; undefined when they cannot be read. */
+const sourceCount = (store: JourneyStore, processId: string): Promise<number | undefined> =>
+  store.listSources(processId).then(l => l.filter(s => !s.archived).length, () => undefined);
 
 /** One process's facts for a list, from its reads. */
 export function factsFrom(p: ProcessRow, read: FactsRead, settings?: AssessmentSettings, version?: VersionStateRow | null): LoadedFacts {
@@ -69,6 +76,7 @@ export function factsFrom(p: ProcessRow, read: FactsRead, settings?: AssessmentS
     openQuestions: model ? model.openQuestions.filter(q => q.status === 'open').length : 0,
     // A working draft with no steps yet is a process still to be started (domain/work/home.ts, `needsFor`).
     ...(model ? { noSteps: model.steps.length === 0 } : {}),
+    ...(read.sources !== undefined ? { sources: read.sources } : {}),
     // The first list (part D): what only people can answer now, what the sources answer, what can wait.
     questions: firstListCounts(model, shared.look, shared.dismissed),
     proposalsWaiting: read.proposalStates.filter(x => x === 'proposed' || x === 'selected').length,
@@ -97,10 +105,12 @@ export async function loadWorkspaceFacts(store: JourneyStore, workspaceId: strin
   let all: Map<string, ProcessListRead> | null;
   try { all = await store.listProcessFacts(workspaceId); } catch { return null; }
   if (!all) return null;
-  return Promise.all(processes.map(p => {
+  return Promise.all(processes.map(async p => {
     const r = all!.get(p.id);
     if (!r) return loadProcessFacts(store, p, settings, versions?.get(p.id));
-    return factsFrom(p, { revisions: r.revisions, model: r.model, proposalStates: r.proposalStates, decisions: r.decisions, shared: sharedFrom(p.id, r.look), comments: r.comments }, settings, versions?.get(p.id));
+    // The one read does not say which sources are archived, so a process with sources and no steps has them read.
+    const sources = r.model?.steps.length ? undefined : r.sources.length ? await sourceCount(store, p.id) : 0;
+    return factsFrom(p, { revisions: r.revisions, model: r.model, proposalStates: r.proposalStates, decisions: r.decisions, shared: sharedFrom(p.id, r.look), comments: r.comments, sources }, settings, versions?.get(p.id));
   }));
 }
 

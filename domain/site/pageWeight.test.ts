@@ -13,7 +13,7 @@ const build = (journeyImportsPdf = false) => [
   chunk('index.js', { isEntry: true, facade: 'index.tsx', imports: ['vendor-react.js'], dynamicImports: ['Home.js', 'Journey.js', 'Demo.js'], css: ['index.css'], bytes: 10240, gzip: 4096 }),
   chunk('vendor-react.js', { bytes: 190 * 1024, gzip: 60 * 1024, modules: { '/x/node_modules/react-dom/index.js': 190 * 1024 } }),
   chunk('Home.js', { facade: 'journey/home/HomePage.tsx', bytes: 30 * 1024, gzip: 10 * 1024, modules: { '/x/journey/home/HomePage.tsx': 30 * 1024 } }),
-  chunk('Journey.js', { facade: 'journey/JourneyApp.tsx', imports: journeyImportsPdf ? ['pdf.js'] : [], dynamicImports: ['pdf.js', 'Bpmn.js'], bytes: 900 * 1024, gzip: 250 * 1024,
+  chunk('Journey.js', { facade: 'journey/ProductApp.tsx', imports: journeyImportsPdf ? ['pdf.js'] : [], dynamicImports: ['pdf.js', 'Bpmn.js'], bytes: 900 * 1024, gzip: 250 * 1024,
     modules: { '/x/node_modules/pdfjs-dist/build/pdf.worker.min.mjs?url': 80, '/x/journey/process/DocumentsStage.tsx': 300 * 1024, '/x/domain/docs/pdd.ts': 200 * 1024, '/x/domain/docs/brd.ts': 100 * 1024, '/x/node_modules/@supabase/auth-js/x.js': 50 * 1024 } }),
   chunk('Demo.js', { facade: 'journey/demo/DemoApp.tsx', imports: ['Journey.js'], bytes: 2048, gzip: 1024 }),
   chunk('pdf.js', { facade: 'node_modules/pdfjs-dist/build/pdf.mjs', bytes: 427 * 1024, gzip: 127 * 1024, modules: { '/x/node_modules/pdfjs-dist/build/pdf.mjs': 427 * 1024 } }),

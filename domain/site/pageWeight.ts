@@ -29,7 +29,7 @@ export const PAGES: { name: string; module: string }[] = [
   { name: 'Trust pages (privacy, terms, security)', module: 'journey/home/TrustPage.tsx' },
   { name: 'Unsubscribe', module: 'journey/home/UnsubscribePage.tsx' },
   { name: 'The demo', module: 'journey/demo/DemoApp.tsx' },
-  { name: 'The product (sign-in and every screen after it)', module: 'journey/JourneyApp.tsx' },
+  { name: 'The product (sign-in and every screen after it)', module: 'journey/ProductApp.tsx' },
 ];
 
 /** The heavy readers and editors: each must be loaded only when a person uses it, never with a page. */

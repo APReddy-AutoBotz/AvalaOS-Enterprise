@@ -5,7 +5,7 @@
 // How each picture is made from these screens (sizes and crops): AGENTS.md, "Homepage".
 import fs from 'node:fs';
 import { approveFirst } from './helpers.ts';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 
@@ -13,6 +13,18 @@ const corpus = (name: string) => `eval/corpus/ap-invoice/sources/${name}`;
 const snap = (page: Page, name: string) => page.screenshot({ path: `test-results/screens/tour-${name}.jpg`, type: 'jpeg', quality: 80 });
 const stage = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name }).click();
 const settle = (page: Page) => page.waitForTimeout(700);
+/** The same screen at a phone's width, from `top` down: what `npm run pictures` cuts the tour's phone pictures from. */
+const snapPhone = async (page: Page, name: string, top: Locator, above = 80) => {
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle(page);
+  await top.evaluate((el, above) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -above); }, above);
+  await settle(page);
+  await page.screenshot({ path: `test-results/screens/phone-${name}.png` });
+  await page.setViewportSize(wide);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle(page);
+};
 
 test('tour: the sample case through every stage', async ({ page }) => {
   test.setTimeout(240_000);
@@ -39,6 +51,7 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(page.getByTestId('source-row')).toHaveCount(files.length, { timeout: 40_000 });
   await settle(page);
   await snap(page, 'sources');
+  await snapPhone(page, 'sources', page.getByTestId('source-row').first());
 
   // The model the sources lead to. Extraction needs the server, so the hand-checked model for this
   // case stands in for it; everything after this is the product working on that model.
@@ -134,6 +147,7 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await page.getByRole('tab', { name: /^Steps/ }).click();
   await settle(page);
   await snap(page, 'process');
+  await snapPhone(page, 'process', page.getByRole('tab', { name: /^Steps/ }));
 
   await stage(page, 'Assessment');
   await expect(page.getByTestId('verdict')).toBeVisible();
@@ -167,6 +181,8 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(page.getByTestId('document')).toContainText('Process Definition Document');
   await settle(page);
   await snap(page, 'document');
+  await snapPhone(page, 'document', page.getByRole('button', { name: 'Download Word' }));
+  await snapPhone(page, 'document-2', page.locator('#s-1-4'));
   await page.mouse.wheel(0, 1500);
   await settle(page);
   await snap(page, 'document-2');
@@ -184,6 +200,10 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await page.getByRole('tab', { name: 'To-Be map' }).click();
   await settle(page);
   await snap(page, 'flows');
+  // At full size, as a person reads the map on a phone.
+  await page.getByRole('button', { name: 'Full size' }).click();
+  await snapPhone(page, 'flows', page.getByTestId('flow-map').locator('div.overflow-auto'), 12);
+  await page.getByRole('button', { name: 'Fit to width' }).click();
   await page.mouse.wheel(0, 520);
   await settle(page);
   await snap(page, 'flows-2');
@@ -197,6 +217,7 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(items.getByTestId('proposal').first()).toBeVisible();
   await settle(page);
   await snap(page, 'work-items');
+  await snapPhone(page, 'work-items', items.getByTestId('proposal').first());
   await items.getByRole('button', { name: 'Select all' }).click();
   const confirm = page.getByTestId('confirm-panel');
   await confirm.getByLabel('New project name').fill('Invoice automation');
@@ -225,9 +246,14 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(page.getByTestId('board-card').first()).toBeVisible();
   await settle(page);
   await snap(page, 'board');
+  // On a phone, with the first two lanes folded: the columns' names stay above a lane that has cards in both.
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Hide the items in this lane' }).first().click();
+  await snapPhone(page, 'board', page.getByTestId('board-card').first(), 200);
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Show the items in this lane' }).first().click();
   await page.getByTestId('board-card').filter({ hasText: 'Story' }).first().click();
   await settle(page);
   await snap(page, 'board-item');
+  await snapPhone(page, 'board-item', page.getByText('Acceptance criteria', { exact: true }).last());
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -283,6 +309,7 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await page.locator('#s-1').evaluate(el => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -24); });
   await settle(page);
   await snap(page, 'evidence-approval');
+  await snapPhone(page, 'audit', page.locator('#s-1'));
 
   // The opening picture and the Assess stage's second (design review, 20 December 2026): the demo's assessment, which says
   // "Approved version 1" as a visitor sees it; the demo's own banner and pointer line are left out, as the local-mode note
@@ -293,4 +320,5 @@ test('tour: the sample case through every stage', async ({ page }) => {
   await expect(page.getByTestId('verdict')).toBeVisible();
   await settle(page);
   await snap(page, 'assessment-approved');
+  await snapPhone(page, 'assessment', page.locator('section[aria-label="Recommended approach"]'));
 });

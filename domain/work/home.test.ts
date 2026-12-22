@@ -120,6 +120,21 @@ test('questions open Closing the gaps on Documents, else on the Assessment stage
   assert.equal(asksQuestions({ duty: 'analyst', stage: 'documents', kind: 'comments' }), false, 'review comments are read on Documents, not answered');
 });
 
+// The review chat's walk, 22 December 2026: a process with sources was still told to add sources.
+test('a process with sources and no steps is told to start the model from them, not to add sources', () => {
+  const texts = (p: ProcessFacts) => needsFor(ba, [p]).map(n => [n.text, n.stage]);
+  const none = { openQuestions: 0, proposalsWaiting: 0 };
+  const fromSources = [['Start the process model from its sources', 'sources']], add = [['Add sources and start the process model', 'sources']];
+  assert.deepEqual(texts(proc({ status: 'none', sources: 2, ...none })), fromSources);
+  assert.deepEqual(texts(proc({ status: 'draft', noSteps: true, sources: 1, ...none })), fromSources);
+  assert.deepEqual(texts(proc({ status: 'none', sources: 0, ...none })), add);
+  assert.deepEqual(texts(proc({ status: 'none', ...none })), add, 'not read (the weekday email): as before');
+  assert.deepEqual(texts(proc({ status: 'draft', noSteps: false, sources: 1, ...none })), [], 'with steps it is started');
+  // The process's own row says the same.
+  assert.deepEqual(openOn(proc({ status: 'none', sources: 2, ...none })), ['No steps yet']);
+  assert.deepEqual(openOn(proc({ status: 'none', sources: 0, ...none })), ['No sources yet']);
+});
+
 // The release walk of 19 December 2026, finding 6: "Made-up scans try" had sources only and no reading, yet My work
 // told its approver "A revision is waiting for approval". A working draft with no steps has nothing to approve.
 test('a working draft with no steps is a process to start, not a revision waiting for approval', () => {

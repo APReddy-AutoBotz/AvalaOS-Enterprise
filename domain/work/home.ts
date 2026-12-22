@@ -30,6 +30,8 @@ export interface ProcessFacts {
    * is nothing to approve, and the process is still to be started. Absent where the model was not read.
    */
   noSteps?: boolean;
+  /** How many sources a process with no steps has, archived ones aside. Absent where they were not read (the weekday email). */
+  sources?: number;
 }
 
 /** An open review comment on a document section: who wrote it by id and name, never an email address. */
@@ -39,6 +41,9 @@ export interface Person extends MemberFacts { userId: string }
 
 export type Duty = 'analyst' | 'architect' | 'approver';
 export interface Need { processId: string; processName: string; duty: Duty; text: string; stage: StageId; /** Nobody is named for this duty; shown to everyone who holds the role. */ unassigned: boolean; /** Open review comments, rather than work of the duty. */ kind?: 'comments' }
+
+/** The analyst's need on a process with sources and no steps yet. */
+export const START_FROM_SOURCES = 'Start the process model from its sources';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -63,7 +68,9 @@ export function needsFor(me: Person, processes: ProcessFacts[]): Need[] {
     // A draft with no steps is a process still to be started, not a revision waiting for approval (the release walk
     // of 19 December 2026, finding 6: "Made-up scans try", sources only and no reading, showed it to the approver).
     const unstarted = p.status === 'none' || (p.status === 'draft' && p.noSteps === true);
-    if (unstarted) add('analyst', 'Add sources and start the process model', 'sources');
+    // With sources there already, adding them is not what is next: the model is started from them, whether they are
+    // still to be read or a reading waits to be brought in (review chat's walk, 22 December 2026).
+    if (unstarted) add('analyst', p.sources ? START_FROM_SOURCES : 'Add sources and start the process model', 'sources');
     // What can wait until sign-off is not a need: only the first list and answers to confirm are.
     if (p.questions) {
       if (p.questions.now > 0) add('analyst', `${plural(p.questions.now, 'question', 'questions')} only your people can answer`, 'documents');
@@ -173,9 +180,9 @@ export function homeSummary(needs: Need[], items: { overdue: boolean }[]): strin
 }
 
 /** What is open on a process, for its row in the list: counted facts only, in the order the work is done. */
-export function openOn(p: Pick<ProcessFacts, 'status' | 'openQuestions' | 'proposalsWaiting' | 'questions' | 'purpose'>): string[] {
+export function openOn(p: Pick<ProcessFacts, 'status' | 'sources' | 'openQuestions' | 'proposalsWaiting' | 'questions' | 'purpose'>): string[] {
   const out: string[] = [];
-  if (p.status === 'none') out.push('No sources yet');
+  if (p.status === 'none') out.push(p.sources ? 'No steps yet' : 'No sources yet');
   if (p.questions) {
     const q = p.questions;
     if (q.now > 0) out.push(`${plural(q.now, 'question', 'questions')} to answer now`);

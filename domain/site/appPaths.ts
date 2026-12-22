@@ -26,13 +26,44 @@ export const APP_PATHS = [
 /** The page an unknown address gets, with status 404. */
 export const NOT_FOUND_PAGE = '/404.html';
 
-/** Whether a Netlify rule path matches a path, as Netlify does: case aside, a trailing slash aside, `/*` below. */
+/**
+ * Whether a Netlify rule path matches a path, as Netlify does: a trailing slash aside, `/*` below, and capitals as
+ * written. Rules are case-sensitive (Netlify's documentation; on avalaos.com /Work answered 404, 22 December 2026);
+ * only files answer in any spelling.
+ */
 export function ruleMatches(rule: string, pathname: string): boolean {
-  const path = (pathname.replace(/\/+$/, '') || '/').toLowerCase();
-  const r = rule.toLowerCase();
-  if (r.endsWith('/*')) { const base = r.slice(0, -2); return path === base || path.startsWith(`${base}/`); }
-  return path === r;
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (rule.endsWith('/*')) { const base = rule.slice(0, -2); return path === base || path.startsWith(`${base}/`); }
+  return path === rule;
 }
 
 /** Whether the site answers this path with its page (the homepage is index.html itself). */
 export const servesApp = (pathname: string): boolean => (pathname.replace(/\/+$/, '') || '/') === '/' || APP_PATHS.some(r => ruleMatches(r, pathname));
+
+/** The usual ways a page's address is typed with capitals: /Work, /WORK, /Reset-Password, /SignIn. */
+function spellings(path: string): string[] {
+  const word = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  const name = path.slice(1).replace(/\/\*$/, ''), below = path.endsWith('/*') ? '/*' : '';
+  const all = [word(name), name.split('-').map(word).join('-'), name.toUpperCase(), ...(name === 'signin' ? ['SignIn'] : [])];
+  return [...new Set(all)].map(n => `/${n}${below}`);
+}
+
+/** Each such spelling and the page's own address, which it is sent on to. */
+export const CAPITAL_REDIRECTS: { from: string; to: string }[] =
+  APP_PATHS.flatMap(path => spellings(path).map(from => ({ from, to: path.replace(/\/\*$/, '/:splat') })));
+
+/**
+ * The built site's _redirects file (written by vite.config.ts), which Netlify reads before netlify.toml's rules. It
+ * holds only addresses netlify.toml answers 404: everything else is as netlify.toml says.
+ */
+export const capitalRedirectsFile = `# A page's address typed with capitals goes to the page (domain/site/appPaths.ts).\n${CAPITAL_REDIRECTS.map(r => `${r.from} ${r.to} 301`).join('\n')}\n`;
+
+/**
+ * A page's address in small letters, when it was opened with capitals; null when it is right as it is or is no page.
+ * Every address of the application is in small letters, so what follows the first word is put right too
+ * (/settings/People, /demo/Work), which no redirect can do.
+ */
+export function smallLetters(pathname: string): string | null {
+  const small = pathname.toLowerCase();
+  return small !== pathname && servesApp(small) ? small : null;
+}

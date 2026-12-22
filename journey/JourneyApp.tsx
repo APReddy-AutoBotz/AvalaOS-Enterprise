@@ -7,13 +7,13 @@ import { teardownBase } from '../domain/site/teardowns.ts';
 import { TeardownLines, useTeardown, useTeardownList } from './teardown.tsx';
 import React from 'react';
 import { journeyPath, parseJourneyPath, type JourneyRoute } from '../domain/workspace/route.ts';
-import { createJourneyStore } from './store/index.ts';
 import { redirectError, withoutRedirectError } from '../domain/auth/providers.ts';
 import type { JourneyStore, Me, Workspace } from './store/types.ts';
 import { SignInPage } from './pages/SignInPage.tsx';
 import { AccountMenu, WorkspaceSwitcher, type Workspaces } from './TopBar.tsx';
 import { AskAvala, warmAsk } from './AskAvala.tsx';
 import { lazyPart } from './lazyPart.ts';
+import { openingFiles } from './openingFiles.ts';
 import { remember, remembered } from './workspaceChoice.ts';
 import { ErrorNote, messageOf, Spinner } from './ui.tsx';
 import { navFor } from '../domain/workspace/modules.ts';
@@ -31,6 +31,9 @@ const BoardPage = lazyPart(() => import('./pages/BoardPage.tsx'), 'BoardPage');
 const ProcessWorkspace = lazyPart(() => import('./pages/ProcessWorkspace.tsx'), 'ProcessWorkspace');
 const CallPage = lazyPart(() => import('./process/CallPage.tsx'), 'CallPage');
 const ResetPasswordPage = lazyPart(() => import('./pages/ResetPasswordPage.tsx'), 'ResetPasswordPage');
+
+/** Once the browser has nothing more pressing to do, or after two seconds; Safari has no such call, so a moment later there. */
+const whenIdle = (f: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(f, { timeout: 2000 }); else setTimeout(f, 300); };
 
 let warmed = false;
 /** Fetches every page's file, the process stages' and Ask Avala's tabs, once; a failure is left for the part
@@ -50,10 +53,6 @@ const signInRedirectError = redirectError(location.search, location.hash);
 // at load, as the demo moves the address on.
 const FROM_EXAMPLE = new URLSearchParams(location.search).get('from') === 'example';
 if (signInRedirectError) history.replaceState(null, '', withoutRedirectError(location.pathname, location.search, location.hash));
-
-// Created on first use, so the demo (which brings its own store) never starts a database client.
-let appStore: JourneyStore | null | undefined;
-const getStore = () => (appStore === undefined ? (appStore = createJourneyStore()) : appStore);
 
 export interface Nav {
   route: JourneyRoute;
@@ -92,19 +91,6 @@ function useRoute(base: string, start?: JourneyRoute): Nav {
   }, [base]);
   const href = React.useCallback((r: JourneyRoute) => base + journeyPath(r), [base]);
   return { route, go, href };
-}
-
-export default function JourneyApp() {
-  const store = getStore();
-  if (!store) {
-    return (
-      <main className="mx-auto max-w-lg p-10 text-center">
-        <h1 className="font-display text-xl font-semibold text-slate-900">Not connected</h1>
-        <p className="mt-2 text-sm text-slate-600">This build has no server configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY and rebuild.</p>
-      </main>
-    );
-  }
-  return <Journey store={store} />;
 }
 
 // The items of the top bar: a mark and a word each. The page a person is on is navy and carries an amber
@@ -173,8 +159,12 @@ export function Journey({ store, base = '', start }: { store: JourneyStore; base
       afterSignIn.current = null;
     }
   }, [me, nav]);
-  // Signed in (or in the demo): once the first page has drawn, the other pages' files are fetched.
-  React.useEffect(() => { if (me) warmPages(); }, [me]);
+  // Signed in (or in the demo): the open screen's files first, then, once the browser is idle, the other pages'.
+  React.useEffect(() => {
+    if (me) void openingFiles(nav.route).then(() => whenIdle(warmPages));
+  // The screen open at that moment; the others are fetched once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
 
   if (me === undefined) return <Spinner />;
   // The call page (package C) is a window of its own, without the top bar: the analyst shares another window.
