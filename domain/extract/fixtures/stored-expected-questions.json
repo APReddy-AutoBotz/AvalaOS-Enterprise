@@ -1,0 +1,2508 @@
+{
+ "about": "The stored extraction checks of the made-up cases (eval/corpus), every finished one with a model, 11 November to 22 December 2026: each check's open question recall as its scorecard stored it, how many questions its model holds (listed), and those of them that hold every keyword of one of the case's expected questions, with a hyphen read as a space or not. The questions left out hold no expected question's keywords either way, so the recall is the same with or without them. AI-written about made-up companies. Read once, read only, from extraction_runs, 22 December 2026 (second chat), for the scorer's hyphen (questionsFound).",
+ "runs": [
+  {
+   "run": "c41bcf9e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 52,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning/OCR effort, exception handling and automation business case."
+    },
+    {
+     "question": "What GL account should be used for a new vendor with no prior history?",
+     "whyItMatters": "Unclear coding prevents straight-through non-PO posting and may require a decision table or owner workflow."
+    },
+    {
+     "question": "What is the agreed turnaround for buyers responding to AP on variances?",
+     "whyItMatters": "Buyer SLA is needed to set escalation timers, expected cycle time and automation reminders for variance handling."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Automation needs an authoritative source for Department Head approvals under the DoA thresholds."
+    },
+    {
+     "question": "How should credit notes be handled in detail?",
+     "whyItMatters": "The rule only says credit notes must match original invoices; detailed posting, approval and exception logic is needed for automation."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt read access is needed to automate PO/GR matching and missing-GR detection."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs can be attached automatically to SAP documents."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Confirmed integration is needed to automate bank-detail mismatch routing and status tracking."
+    },
+    {
+     "question": "How should supplier invoice creation be automated if API_SUPPLIERINVOICE_PROCESS_SRV is reported as available in product but confirmed absent in the current landscape?",
+     "whyItMatters": "Invoice posting automation depends on whether the API can be activated or an alternative UI/Fiori approach is required."
+    },
+    {
+     "question": "Is AP ServiceNow integration (integrate vendor master change tickets) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Which system is used for \"Remind about goods receipt\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    },
+    {
+     "question": "Which system is used for \"Escalate missing goods receipt\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    },
+    {
+     "question": "Who does \"Assess supplier invoice API\"?",
+     "whyItMatters": "Assessment and documents need an owner for each step."
+    },
+    {
+     "question": "Who does \"Assess attachment API\"?",
+     "whyItMatters": "Assessment and documents need an owner for each step."
+    },
+    {
+     "question": "How can Fiori Manage Supplier Invoices app be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Decision \"Supplier invoice API available today?\" has only one outcome.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Decision \"Attachment API active?\" has only one outcome.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Decision \"ServiceNow AP integration exists?\" has only one outcome.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "d2b129e4",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "Has the percentage of paper invoices been counted properly?",
+     "whyItMatters": "Paper volume affects scanning workload, automation scope, and expected digital intake coverage."
+    },
+    {
+     "question": "What rule should determine GL account when there is no previous invoice for a non-PO vendor?",
+     "whyItMatters": "Without a deterministic GL rule, non-PO automation will require manual judgment or approval routing."
+    },
+    {
+     "question": "What turnaround time should buyers meet when responding to AP on price variances?",
+     "whyItMatters": "Price variance resolution can delay posting; a target SLA is needed for workflow escalation and cycle-time design."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained and who owns it?",
+     "whyItMatters": "Automated approval routing for non-PO invoices depends on a trusted, current mapping source."
+    },
+    {
+     "question": "How should credit notes from vendors be handled in detail?",
+     "whyItMatters": "Price variance resolution may require credit notes, but posting, matching, approval, and tracking steps are not defined."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR lookup or automation needs confirmed API access to material documents/goods receipts."
+    },
+    {
+     "question": "Is the SAP attachment API active in this landscape?",
+     "whyItMatters": "Automated posting must be able to attach invoice PDFs/evidence to SAP documents without manual UI steps."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor master change controls may need ticket creation/status integration."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV confirmed usable for creating and posting supplier invoices, or only reported?",
+     "whyItMatters": "The core posting API is only reported, so automation feasibility and access need validation."
+    },
+    {
+     "question": "share: Paper invoices is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "366dc0cf",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 28,
+   "questions": [
+    {
+     "question": "What is the exact percentage of invoices received on paper?",
+     "whyItMatters": "Paper volume affects scanning workload, OCR/extraction design, and benefits estimation."
+    },
+    {
+     "question": "How often do vendor bank detail mismatches occur?",
+     "whyItMatters": "Frequency is needed to estimate exception workload, risk controls, and whether to automate ServiceNow/vendor master routing."
+    },
+    {
+     "question": "What GL account should be used when there is no previous non-PO invoice for a vendor?",
+     "whyItMatters": "GL determination is a manual judgement point and needs decision logic or clear ownership before automation."
+    },
+    {
+     "question": "What turnaround time should buyers meet when responding to AP price variance emails?",
+     "whyItMatters": "Buyer SLA is needed for escalation logic, cycle-time control, and exception ageing."
+    },
+    {
+     "question": "Where is department head mapping maintained properly?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 requires accurate Department Head mapping for automation and compliance."
+    },
+    {
+     "question": "How are credit notes handled in detail?",
+     "whyItMatters": "Price variance resolution may require credit notes, but detailed posting, matching, and closure steps are not defined."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt visibility/posting integration is important for automating missing-GR checks and follow-up."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated invoice PDF attachment depends on an active attachment API; otherwise manual UI attachment remains required."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Automating bank-detail mismatch/vendor master ticketing depends on confirmed ServiceNow API integration."
+    },
+    {
+     "question": "What is the required approver set for non-PO invoices above INR 10,00,000?",
+     "whyItMatters": "Sources differ on whether only Finance Controller or Cost Centre Owner plus Department Head plus Finance Controller are required."
+    },
+    {
+     "question": "What is the confirmed production approach for supplier invoice creation automation given the API is product-available but currently not active in the landscape?",
+     "whyItMatters": "The interface status determines whether automation can use APIs, must wait for a 4–6 week exposure process, or must stay manual."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Share: Paper invoices is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Cycle time: Supplier invoice API exposure if prioritised is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "9ec58ea6",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 1,
+   "listed": 24,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "The current paper share is only estimated and affects scanning workload, automation sizing, and exception handling design."
+    },
+    {
+     "question": "What GL account should be used when there is no prior invoice for a non-PO vendor?",
+     "whyItMatters": "Unclear GL determination prevents reliable automation of non-PO posting and may create accounting errors."
+    },
+    {
+     "question": "What turnaround time should buyers follow when responding to AP on price/quantity variances?",
+     "whyItMatters": "Buyer response is stated only as 0–1 week, which is too vague for SLA design and exception aging controls."
+    },
+    {
+     "question": "Where is department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approvals above INR 2,00,000 require department head approval, so automation needs an authoritative approver source."
+    },
+    {
+     "question": "How are credit notes processed in detail?",
+     "whyItMatters": "Price variance handling may require credit notes, but the downstream process is not defined for automation or controls."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt visibility is needed to automate missing-GR checks and follow-up decisions."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active?",
+     "whyItMatters": "Posting automation needs a supported way to attach invoice PDFs to SAP documents without SAP GUI/manual steps."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor master workflows require ticket creation; unconfirmed integration affects automation feasibility."
+    },
+    {
+     "question": "Who owns and what is the turnaround time for rejected non-PO approvals after an invoice is returned to vendor or forwarded to the right person?",
+     "whyItMatters": "Rejected approval handling is defined, but ownership and SLA after rejection are unclear, creating an unhandled aging path."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Non-PO department head approval threshold is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "0ca860ba",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "What is the exact percentage of invoices received on paper?",
+     "whyItMatters": "Paper share drives scanning workload, OCR suitability, and exception routing design."
+    },
+    {
+     "question": "What rule should determine the GL account for a new vendor or where there is no prior invoice?",
+     "whyItMatters": "Automating non-PO coding needs deterministic GL assignment or an approval/escalation rule."
+    },
+    {
+     "question": "What is the agreed turnaround for buyers to respond to AP variance queries?",
+     "whyItMatters": "Price/quantity variance SLAs are needed for escalations, cycle-time prediction, and workflow timers."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 cannot be automated reliably without an authoritative approver source."
+    },
+    {
+     "question": "How should credit notes from vendors be handled in detail?",
+     "whyItMatters": "Price variance resolution may require credit notes, so posting, matching, approval, and closure rules are needed."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Automated GR lookup or validation depends on confirmed API availability and access."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated attachment of invoice PDFs requires a confirmed supported interface, otherwise manual/UI steps remain."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling needs ticket creation/updates; unconfirmed integration affects automation scope."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "share: Paper invoices is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Decision \"Prior GL account exists?\" has only one outcome.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "cf28ca3e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning/OCR design, capacity, and automation ROI."
+    },
+    {
+     "question": "Which GL account should be used for a new non-PO vendor with no prior invoice?",
+     "whyItMatters": "Unclear GL coding prevents reliable automation of non-PO posting."
+    },
+    {
+     "question": "What agreed turnaround time should buyers meet when responding to AP variance requests?",
+     "whyItMatters": "Buyer SLA is needed to manage price variance cycle time and escalation rules."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Automation of non-PO approvals above INR 2,00,000 needs a reliable approver source."
+    },
+    {
+     "question": "What is the detailed process for credit notes from vendors?",
+     "whyItMatters": "Credit notes are an unmodelled exception path that may affect invoice matching and posting."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside SAP for goods receipt data?",
+     "whyItMatters": "GR API access is needed to automate PO/GR matching and missing-GR checks without UI automation."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs can be attached automatically to SAP documents."
+    },
+    {
+     "question": "Is there a ServiceNow integration/API for AP vendor master change tickets?",
+     "whyItMatters": "Confirmed ServiceNow integration is needed to automate bank-detail mismatch ticket creation and tracking."
+    },
+    {
+     "question": "Can supplier invoice creation be automated despite API_SUPPLIERINVOICE_PROCESS_SRV being currently unavailable, and what interim approach is acceptable?",
+     "whyItMatters": "The core posting API is confirmed absent, so an automation design needs an approved alternative or change plan."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Non-PO approval threshold Cost Centre Owner plus Department Head is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Supplier invoice API exposure lead time if prioritised is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "61d87b97",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 23,
+   "questions": [
+    {
+     "question": "What is the exact percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning effort, OCR feasibility, and automation sizing."
+    },
+    {
+     "question": "What fixed rule should be used for GL account selection when there is no prior invoice for a vendor?",
+     "whyItMatters": "Without deterministic GL coding rules, non-PO automation will require manual review or approval intervention."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP?",
+     "whyItMatters": "Price/quantity variance paths need SLAs for reminders, escalations, cycle-time prediction, and workload tracking."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 cannot be automated reliably without an authoritative approver source."
+    },
+    {
+     "question": "What is the detailed process for credit notes from vendors?",
+     "whyItMatters": "Credit note matching is required, but the operational steps, ownership, and timing are not defined enough for automation."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR read/access capability determines whether automation can verify receipts without UI/manual SAP access."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated posting must attach invoice PDFs; if the attachment API is unavailable, another approved method is needed."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires vendor master tickets; unknown API availability affects end-to-end automation."
+    },
+    {
+     "question": "What is the confirmed access status of API_SUPPLIERINVOICE_PROCESS_SRV in the landscape?",
+     "whyItMatters": "Supplier invoice API access is only reported and another candidate says it is not activated/available, so posting automation feasibility is uncertain."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Which system is used for \"Request credit note\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    }
+   ]
+  },
+  {
+   "run": "615b0479",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 23,
+   "questions": [
+    {
+     "question": "What is the exact share of paper invoices?",
+     "whyItMatters": "The current value is a range, and exact paper volume affects scanning workload, exception handling, and automation design."
+    },
+    {
+     "question": "Which GL account should be used when there is no previous invoice for that vendor?",
+     "whyItMatters": "Unclear GL coding prevents reliable automation of new-vendor/no-precedent non-PO invoices."
+    },
+    {
+     "question": "What agreed turnaround time should buyers have for responding to AP variance requests?",
+     "whyItMatters": "Buyer response SLA is needed to manage price/quantity variance queues and calculate end-to-end cycle time."
+    },
+    {
+     "question": "Where is the mapping of department heads maintained properly?",
+     "whyItMatters": "Department-head approval routing is required for non-PO invoices above INR 2,00,000 and must be reliable for workflow automation."
+    },
+    {
+     "question": "How should credit notes be handled in detail after matching to the original invoice?",
+     "whyItMatters": "The rule only says credit notes must be matched; posting, approval, settlement, and exception handling details are needed for automation."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt visibility may be needed to automate missing-GR checks and status updates without SAP GUI access."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs can be attached automatically to SAP documents."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Integration availability determines whether bank-detail mismatch/vendor master tickets can be created automatically."
+    },
+    {
+     "question": "For non-PO invoices above INR 10,00,000, are Cost Centre Owner and Department Head approvals also required before Finance Controller approval?",
+     "whyItMatters": "Sources disagree, and approval-chain accuracy is critical for compliance and automated routing."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Supplier invoice API exposure lead time if prioritised is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "b9b97ce8",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 23,
+   "questions": [
+    {
+     "question": "What is the exact share or count of paper invoices?",
+     "whyItMatters": "Paper volume determines scanner/OCR capacity, manual intake effort, and automation ROI."
+    },
+    {
+     "question": "What GL account should be used for a new vendor when there is no prior example?",
+     "whyItMatters": "A repeatable GL coding rule or owner is needed before automating non-PO invoice coding."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance?",
+     "whyItMatters": "Without a buyer SLA, parked invoices can age unpredictably and automation cannot set reliable escalation timers."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 depends on accurate department head ownership data."
+    },
+    {
+     "question": "How should vendor credit notes be handled in detail?",
+     "whyItMatters": "Credit notes require defined matching, posting and approval rules before they can be automated or controlled consistently."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR visibility is needed to automate PO invoice matching and missing-GR handling without screen scraping."
+    },
+    {
+     "question": "Is the SAP attachment API active in this landscape?",
+     "whyItMatters": "Attachment API availability determines whether bots/integrations can attach invoice PDFs without SAP GUI interaction."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank detail mismatch processing may require automated ticket creation/status tracking with Vendor Master Data."
+    },
+    {
+     "question": "Can API_SUPPLIERINVOICE_PROCESS_SRV be used for posting, given it is only reported active and not exposed through the API management layer?",
+     "whyItMatters": "Supplier invoice posting automation depends on confirmed, governed API access rather than unverified reported availability."
+    },
+    {
+     "question": "share: Paper invoices is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "0efd4b99",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 24,
+   "questions": [
+    {
+     "question": "Has the percentage of paper invoices been properly counted?",
+     "whyItMatters": "Paper volume affects scanning workload, OCR feasibility, exception risk and automation sizing."
+    },
+    {
+     "question": "What GL account should be used when there is no previous posting for a new vendor?",
+     "whyItMatters": "Unclear GL coding prevents straight-through non-PO posting and requires an approval or AP lead decision rule."
+    },
+    {
+     "question": "What turnaround time should buyers follow when responding to AP?",
+     "whyItMatters": "Buyer response SLA is needed to manage price variance queues, escalations and cycle-time commitments."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approvals above INR 2 lakh need reliable Department Head routing and authority validation."
+    },
+    {
+     "question": "What is the credit note process and volume?",
+     "whyItMatters": "Credit notes need matching to original invoices and may require a distinct exception workflow and automation path."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR access is required to automate PO matching and missing-GR handling without manual SAP UI checks."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs can be attached automatically or need SAP UI/manual handling."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "ServiceNow API availability determines whether bank-detail mismatch/vendor master requests can be automated end to end."
+    },
+    {
+     "question": "Which access route should be used for supplier invoice creation, given the API is reported but also confirmed absent?",
+     "whyItMatters": "This determines whether automation can create/post invoices by API or must rely on manual/Fiori/SAP GUI processes until activation."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "dac75e1a",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 27,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning effort, automation design, exception handling, and capacity assumptions."
+    },
+    {
+     "question": "Which GL account should be used when there is no previous invoice history for a non-PO vendor?",
+     "whyItMatters": "The current fallback is ad hoc, which limits straight-through automation and creates coding/control risk."
+    },
+    {
+     "question": "What turnaround time should buyers meet when responding to AP on price variance and PO amendment cases?",
+     "whyItMatters": "Buyer response currently varies from same day to a week, making SLA design and escalation automation unclear."
+    },
+    {
+     "question": "Where is the Department Head mapping for non-PO approvals properly maintained and accessible?",
+     "whyItMatters": "Approval routing above INR 2,00,000 cannot be automated reliably without a controlled approver hierarchy/source of truth."
+    },
+    {
+     "question": "What is the detailed process for obtaining and applying vendor credit notes?",
+     "whyItMatters": "Price variance resolution may require credit notes, but the workflow, ownership, timing, and SAP treatment are not defined."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside SAP for goods receipt data?",
+     "whyItMatters": "Goods receipt checks and missing-GR automation require reliable API access to GR status."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated posting must also attach invoice PDFs/evidence to SAP documents to meet records and audit requirements."
+    },
+    {
+     "question": "Is there an AP integration with ServiceNow for vendor master change tickets?",
+     "whyItMatters": "Bank detail mismatch automation depends on being able to create or track Vendor Master Data tickets without manual UI work."
+    },
+    {
+     "question": "What is the actual frequency of bank detail mismatches?",
+     "whyItMatters": "The stated frequency is uncertain, and exact volume is needed to estimate risk, control workload, and ServiceNow integration value."
+    },
+    {
+     "question": "What is the turnaround and owner for vendors providing corrected invoices, readable PDFs, passwords, credit notes, or revised invoices?",
+     "whyItMatters": "Several exception paths depend on vendor response but lack response-time expectations for tracking and escalation."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is ServiceNow integration for AP (vendor master change tickets) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "e202bbd9",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper intake affects scanning workload, OCR/automation design, and exception routing capacity."
+    },
+    {
+     "question": "What fixed rule should determine the GL account for a new non-PO vendor?",
+     "whyItMatters": "Unclear GL coding prevents straight-through processing of non-PO invoices and creates approval/rework risk."
+    },
+    {
+     "question": "What agreed turnaround should buyers follow when responding to AP variance queries?",
+     "whyItMatters": "Buyer response time drives parked-invoice ageing and is needed for SLAs, reminders, escalations, and automation timers."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 needs reliable approver data for automation and auditability."
+    },
+    {
+     "question": "How are credit notes processed compared with invoices?",
+     "whyItMatters": "Credit-note handling is needed to automate price variance resolution and vendor overcharge recovery end to end."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR access is needed to automate PO matching, missing-GR detection, and quantity validation."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs and approval evidence can be attached automatically to SAP documents."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Confirmed integration is needed to automate bank-detail mismatch/vendor master ticket creation and status tracking."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoices share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Which system is used for \"Request credit note or revised invoice\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    }
+   ]
+  },
+  {
+   "run": "a356c63e",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 25,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper intake affects scanning effort, exception handling, and automation design for non-digital invoices."
+    },
+    {
+     "question": "What fixed rule should determine GL account when there is no prior invoice for a vendor?",
+     "whyItMatters": "Automating non-PO invoice coding requires a deterministic GL assignment or escalation rule."
+    },
+    {
+     "question": "What agreed turnaround should buyers meet when responding to AP on price variance?",
+     "whyItMatters": "Without a buyer SLA, parked price-variance invoices cannot be reliably scheduled, escalated, or measured."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2,00,000 requires reliable department head data."
+    },
+    {
+     "question": "How should credit notes from vendors be handled in detail?",
+     "whyItMatters": "Price variance resolution may require credit notes, but posting, matching, approval, and tracking steps are not defined."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt status and posting automation require confirmed access to the material document/GR API or an alternative interface."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated invoice posting needs a supported way to attach PDFs to SAP documents without manual UI steps."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ticket creation and tracking; unknown API availability affects automation design."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV genuinely usable for automated posting, and when will API management exposure be available?",
+     "whyItMatters": "The supplier invoice API is only reported active and external exposure is confirmed absent, so end-to-end posting automation may be blocked."
+    },
+    {
+     "question": "share: Paper invoices is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "cycle_time: Supplier invoice API exposure change request is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "8175bc59",
+   "case": "ap-invoice",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper share affects scanning workload, intake automation design, and expected straight-through digital volume."
+    },
+    {
+     "question": "How often do bank detail mismatches happen exactly?",
+     "whyItMatters": "The frequency determines fraud-control workload, exception queue sizing, and whether ServiceNow automation is valuable."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor when there is no prior invoice?",
+     "whyItMatters": "A fixed GL coding rule or decision source is needed to automate FB60 preparation and avoid inconsistent postings."
+    },
+    {
+     "question": "How quickly do buyers usually respond to AP variance referrals?",
+     "whyItMatters": "Buyer turnaround determines cycle-time expectations and escalation rules for price/quantity variance paths."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained and who owns it?",
+     "whyItMatters": "Reliable approval routing for non-PO invoices requires an authoritative, maintained approver source."
+    },
+    {
+     "question": "How are credit notes processed in detail?",
+     "whyItMatters": "The variance path that requests a credit note or revised invoice is not fully specified for posting, matching, and closure."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR visibility or automation depends on confirmed API access for material documents/goods receipts."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automating invoice evidence attachment requires a confirmed API or alternative controlled method."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch automation may require creating and tracking ServiceNow tickets without manual UI work."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Supplier invoice API exposure lead time if prioritised is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "b92ff9f4",
+   "case": "ap-invoice-image",
+   "date": "2026-11-11",
+   "storedRecall": 0.9,
+   "listed": 40,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper invoice volume affects scanning workload, OCR benefits and automation design for intake."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor when there is no prior invoice?",
+     "whyItMatters": "Unclear GL coding creates manual decisions and approval delays that automation cannot resolve without a rule or owner."
+    },
+    {
+     "question": "What agreed turnaround should buyers follow when responding to AP on price variances?",
+     "whyItMatters": "Buyer response time ranges from 0 to 7 days, and an agreed SLA is needed to control cycle time and escalations."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "DoA routing above INR 2,00,000 requires reliable department head data for automated approval routing."
+    },
+    {
+     "question": "How should credit notes from vendors be handled in detail?",
+     "whyItMatters": "The process says to request a credit note or revised invoice, but posting, matching, follow-up and closure steps are not detailed."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt status or posting automation depends on whether this API can be used rather than UI/manual checks."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated posting requires a reliable way to attach invoice PDFs and approval evidence to SAP documents."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank detail mismatch handling depends on creating and tracking vendor master tickets, which may need API integration."
+    },
+    {
+     "question": "How should non-PO approval authority be validated against cost centre owner and department head mappings?",
+     "whyItMatters": "Approver authority uncertainty is an exception, and automation needs a trusted source for approver eligibility by amount."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, pull PO lines, pull goods receipt, post PO invoice, enter invoice against PO) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Services for Object attachment (attach invoice PDF to SAP document, post invoice and attach PDF) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter GL account, enter cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices with PO reference, post supplier invoices with PO reference, create supplier invoices) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master request / ServiceNow request (raise ticket to vendor master team, raise vendor master request, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Paper invoice share is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Supplier invoice API exposure timeline is unknown.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "85799b5d",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 24,
+   "questions": [
+    {
+     "question": "What is the actual percentage of paper invoices?",
+     "whyItMatters": "Paper share affects scanning/OCR workload, mailbox ingestion design and expected automation coverage."
+    },
+    {
+     "question": "What GL account should be used when there is no previous GL reference for a vendor?",
+     "whyItMatters": "A fixed GL determination rule is needed to automate or standardise non-PO coding."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price/quantity variances?",
+     "whyItMatters": "Buyer SLA is required for reminders, escalations, aging metrics and cycle-time commitments."
+    },
+    {
+     "question": "Where is the Department Head mapping properly maintained for DoA approval routing?",
+     "whyItMatters": "Automated approval routing cannot be reliable without an authoritative approver/department-head source."
+    },
+    {
+     "question": "What is the detailed end-to-end process for vendor credit notes, including matching, approval, posting and closure?",
+     "whyItMatters": "Credit notes are an identified but underdefined path that affects variance resolution and posting automation."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for goods receipt information outside SAP?",
+     "whyItMatters": "GR API access affects the ability to automate GR checks and missing-GR exception handling."
+    },
+    {
+     "question": "Is the S/4 attachment API active and authorised in this landscape?",
+     "whyItMatters": "Attachment API availability determines whether bots can attach invoice PDFs without SAP GUI/UI automation."
+    },
+    {
+     "question": "Is there an active ServiceNow integration/API for AP vendor master change tickets?",
+     "whyItMatters": "Unconfirmed ServiceNow API access affects automation of bank mismatch/vendor master ticket creation."
+    },
+    {
+     "question": "What is the exact monthly credit note volume?",
+     "whyItMatters": "Credit note volume is currently only described as smaller and is needed to assess whether this path should be automated."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is ServiceNow integration for AP (vendor master change tickets) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "a6bd1a84",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 33,
+   "questions": [
+    {
+     "question": "What is the proper count or measured percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning workload, OCR/extraction needs, exception handling, and automation ROI; the current 10–15% is not confirmed."
+    },
+    {
+     "question": "What GL account should be used when there is no prior posting history for a vendor, and who owns the rule?",
+     "whyItMatters": "Non-PO automation needs deterministic GL coding or a controlled approval path for new or ambiguous vendors."
+    },
+    {
+     "question": "What can SAP and IT enable for the process, including approved APIs, workflow capabilities, attachments, and automation constraints?",
+     "whyItMatters": "Technical enablement determines whether automation can use APIs, UI, workflow, or must remain manual."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price or quantity variances?",
+     "whyItMatters": "Buyer SLA is needed for workflow reminders, escalations, aging reports, and cycle-time commitments; current buyer response time is 0–7 days without an agreed target."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained, and which source is authoritative?",
+     "whyItMatters": "Non-PO approval routing above INR 2 lakh depends on accurate department head mapping; a spreadsheet may not be controlled enough for automation."
+    },
+    {
+     "question": "What is the detailed process for credit notes from vendors, including requester, follow-up, status tracking, and closure criteria?",
+     "whyItMatters": "Credit-note handling is an exception path that must be specified to avoid stalled variance invoices and to automate tracking."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt visibility or automation depends on whether the GR API is available for integration."
+    },
+    {
+     "question": "Is the S/4 attachment API active and approved for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Automated posting needs a supported way to attach invoice PDFs and approval evidence without manual SAP UI actions."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor master change controls require ticket creation and tracking; lack of integration may leave a manual step."
+    },
+    {
+     "question": "What is the handling time for scanning paper invoices and logging scanned invoices into SharePoint and the AP tracker?",
+     "whyItMatters": "Paper handling is a distinct manual path that may require scanning/OCR effort estimation for automation."
+    },
+    {
+     "question": "What are the rules for invoices for services or non-material POs where GR/service entry may differ from goods receipt posting?",
+     "whyItMatters": "Three-way match and no-GR handling may need different logic for service invoices."
+    },
+    {
+     "question": "What are the retention and retrieval requirements for approvals saved as PDFs versus email threads or SAP attachments?",
+     "whyItMatters": "Automation must preserve evidence in an auditable form for the required retention period."
+    },
+    {
+     "question": "What is the target integration approach if SAP GUI scripting is disabled and supplier invoice posting API is absent?",
+     "whyItMatters": "The automation architecture depends on whether posting can be done through Fiori, approved APIs, or controlled manual steps."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "b0a505af",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 42,
+   "questions": [
+    {
+     "question": "What is the exact share of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning effort, OCR/extraction design, and exception handling for physical documents."
+    },
+    {
+     "question": "How often do bank detail mismatches occur exactly?",
+     "whyItMatters": "A precise exception rate is needed to size ServiceNow/vendor master handling and fraud-control automation."
+    },
+    {
+     "question": "What is the rule for choosing a GL account when there is no prior invoice for the vendor?",
+     "whyItMatters": "Non-PO invoice automation cannot reliably code invoices without a deterministic fallback or approver-driven rule."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance cases?",
+     "whyItMatters": "A defined SLA is needed for escalation, aging controls, and workflow automation of variance resolution."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "DoA routing for non-PO invoices above INR 2 lakh requires a reliable source of approvers."
+    },
+    {
+     "question": "How are vendor credit notes processed in detail?",
+     "whyItMatters": "Automation needs the steps, matching rules, approvals, and SAP transactions for credit-note resolution paths."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR visibility or posting integration affects whether missing-GR checks can be automated via API."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Invoice PDF attachment is a required process step, and automation needs a supported interface if UI attachment is to be avoided."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ticket creation and tracking, so API availability affects automation design."
+    },
+    {
+     "question": "What is the confirmed external/API approach for creating and posting supplier invoices in SAP, given the supplier invoice API is reported but not available/exposed in the landscape?",
+     "whyItMatters": "Posting automation depends on whether supplier invoices can be created through a supported API or must use UI/manual processing."
+    },
+    {
+     "question": "Are the flowchart interfaces marked unknown actually confirmed for SAP, tracker, SharePoint, and ServiceNow use?",
+     "whyItMatters": "Unconfirmed interfaces in the as-is flow need validation before designing integrations or robotic steps against them."
+    },
+    {
+     "question": "Is MIRO (enter invoice date, enter reference, enter amount, enter tax code, enter PO number, pull PO lines, pull goods receipt, post PO invoice, enter invoice, check goods receipt, show PO lock, enter PO invoices with reference to PO, enter invoice against PO) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter GL account, enter cost centre, post non-PO invoice, enter approved non-PO invoice with GL account and cost centre) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt, post goods receipt for purchase order) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master request / ticket (raise ticket for bank detail mismatch, raise vendor master request, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "3304ce6c",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 31,
+   "questions": [
+    {
+     "question": "Has the exact percentage of paper invoices been counted properly?",
+     "whyItMatters": "Paper volume affects scanning/OCR needs, intake automation design, and expected manual handling savings."
+    },
+    {
+     "question": "What fixed rule should be used to choose the GL account when there is no prior invoice for a vendor?",
+     "whyItMatters": "A deterministic GL coding rule is needed to automate non-PO invoice posting safely."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance?",
+     "whyItMatters": "Buyer SLA is needed to manage aging, escalation, and automated work queues for variance cases."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Automation of DoA approvals above INR 2,00,000 depends on a reliable source for department head approvers."
+    },
+    {
+     "question": "What is the separate process for credit notes from vendors?",
+     "whyItMatters": "Credit notes must be matched to original invoices, and automation needs posting, matching, and approval rules for this path."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Confirmed GR API access is needed to automate GR status checks or goods-receipt-related exception handling."
+    },
+    {
+     "question": "Is the S/4 attachment API active?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs and evidence can be attached without UI/manual steps."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Without a confirmed ServiceNow API, bank-detail mismatch and vendor master ticket automation may require manual/UI handling."
+    },
+    {
+     "question": "What is the complete approval chain for non-PO invoices above INR 10,00,000?",
+     "whyItMatters": "Sources differ on whether Finance Controller alone is sufficient or whether Cost Centre Owner and Department Head are also required."
+    },
+    {
+     "question": "Is MIRO PO invoice posting (enter invoice date, enter reference, enter amount, enter tax code, enter PO number, pull PO lines, pull goods receipt, enter invoice against PO, post/process PO invoice, show missing GR, show PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 non-PO invoice posting (enter non-PO invoice, enter GL account, enter cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO goods receipt posting (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices with PO reference, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master ticket / ServiceNow request (raise ticket/request to vendor master team, route Vendor Master Data request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "ba4c3b6a",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 37,
+   "questions": [
+    {
+     "question": "What is the exact percentage of paper invoices?",
+     "whyItMatters": "Paper invoices require scanning and may follow a different capture path, so the exact share affects automation sizing and benefit estimates."
+    },
+    {
+     "question": "How often do bank detail mismatches occur exactly?",
+     "whyItMatters": "This is a fraud-control exception requiring ServiceNow/vendor master handling, and its volume affects exception workload and control design."
+    },
+    {
+     "question": "What fixed rule should be used for GL account selection when there is no previous invoice for the vendor?",
+     "whyItMatters": "Without a deterministic GL selection rule, non-PO invoice coding cannot be reliably automated."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variances?",
+     "whyItMatters": "Buyer response time is needed to set SLAs, reminders, escalations, and expected cycle times for variance cases."
+    },
+    {
+     "question": "Where is the department head approval mapping properly maintained?",
+     "whyItMatters": "Automation needs a reliable source of approver authority for non-PO invoices above INR 2 lakh."
+    },
+    {
+     "question": "How are credit notes from vendors processed in detail?",
+     "whyItMatters": "Credit notes are a stated outcome of variance resolution, but posting, matching, tracking, and closure steps are needed for end-to-end automation."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt visibility or automation may require this API, and unknown exposure affects integration design."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated invoice posting needs a supported way to attach PDFs to SAP documents without manual UI steps."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor master change controls depend on ticket creation and status tracking, so integration status affects automation feasibility."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice against PO, pull PO lines, pull goods receipt, detect missing GR, show PO locked, post PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Services for Object > Create Attachment (attach PDF to SAP document, attach invoice PDF to SAP document) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt, post goods receipt for purchase order) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices with PO reference, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is Vendor master ticket / ServiceNow request (raise vendor master ticket, raise vendor master request, raise request to vendor master team) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "9d6899d3",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.8,
+   "listed": 36,
+   "questions": [
+    {
+     "question": "What is the exact count or measured percentage of paper invoices?",
+     "whyItMatters": "Paper invoice volume determines scanning workload, exception risk, and whether scanner intake should be automated or redesigned."
+    },
+    {
+     "question": "What GL account should be used when there is no prior invoice history for a non-PO vendor?",
+     "whyItMatters": "Automation cannot reliably code non-PO invoices unless the fallback GL decision rule or approver responsibility is defined."
+    },
+    {
+     "question": "What can SAP and the IT landscape support for this process, including available APIs, Fiori functions, attachment handling, and integration governance constraints?",
+     "whyItMatters": "Automation feasibility depends on confirmed system capabilities and approved access patterns."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance or PO correction cases?",
+     "whyItMatters": "A defined SLA is required for exception aging, reminders, escalations, and cycle-time commitments."
+    },
+    {
+     "question": "Where is the authoritative department head mapping maintained?",
+     "whyItMatters": "Approval routing for non-PO invoices above INR 2 lakh depends on a trusted and current approver source."
+    },
+    {
+     "question": "What is the detailed end-to-end flow for vendor credit notes, including receipt, matching, posting, and release of the held invoice?",
+     "whyItMatters": "Price variance cases that require a credit note cannot be fully automated or tracked without the downstream credit-note process."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for goods receipt information?",
+     "whyItMatters": "Automated three-way match and missing-GR checks require reliable access to goods receipt data."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automation must attach invoice PDFs and approval evidence to SAP documents; if the API is unavailable, another approved attachment method is needed."
+    },
+    {
+     "question": "Is there any ServiceNow integration available for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ticket creation and status tracking; lack of integration would force manual or attended steps."
+    },
+    {
+     "question": "What is the intended interface status for flowchart-listed systems marked unknown?",
+     "whyItMatters": "The flowchart identifies key UI systems for SAP, SharePoint, tracker, ServiceNow, and mailbox, but their unknown confirmation status must be resolved before automation design."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice against PO, pull PO lines, pull goods receipt, post PO invoice, detect no GR, indicate PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Services for Object / SAP attachment (attach invoice PDF to SAP document, post invoice and attach PDF) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter approved non-PO invoice with GL account and cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is AP invoices mailbox (receive vendor invoice PDFs, receive scanned paper invoices as PDFs) available for use from AP invoice mailbox, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master request / ServiceNow request (raise vendor master request, raise ticket for bank detail mismatch, put invoice on hold, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is ServiceNow integration for AP (vendor master change tickets) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "d714b013",
+   "case": "ap-invoice",
+   "date": "2026-11-20",
+   "storedRecall": 0.9,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "What is the exact count or measured percentage of paper invoices?",
+     "whyItMatters": "Paper invoices require scanning and may follow a different intake path, so accurate volume is needed to size scanner handling, OCR needs, staffing effort, and automation benefits."
+    },
+    {
+     "question": "What are the handling times for each problem-invoice path, such as missing mandatory fields, bank mismatch, duplicate, missing GR, price variance, quantity variance, non-PO approval issue, password-protected PDF, and credit-note wait?",
+     "whyItMatters": "Exception handling times drive capacity, automation ROI, SLA design, and prioritisation; only a general exception average is known, not path-level effort."
+    },
+    {
+     "question": "What GL account should be used for a non-PO invoice when there is no previous vendor history or last-time reference?",
+     "whyItMatters": "Automation cannot reliably code non-PO invoices without a deterministic GL selection rule or accountable resolver for new/ambiguous vendors."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance and related PO correction cases?",
+     "whyItMatters": "Buyer response time is currently variable, which makes SLA tracking, escalation logic, exception ageing, and cycle-time prediction incomplete."
+    },
+    {
+     "question": "Where is the department head mapping for non-PO approvals properly maintained and how should automation retrieve it?",
+     "whyItMatters": "DoA routing above INR 2 lakh requires department head approval, so automation needs an authoritative approver source to avoid incorrect approvals and audit failures."
+    },
+    {
+     "question": "How are credit notes processed in detail after a variance investigation determines the PO price is not wrong?",
+     "whyItMatters": "The process states that a credit note or revised invoice is requested, but the detailed intake, matching, posting, tracking, and closure rules are needed to automate and control this path."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable outside SAP for reading goods receipts?",
+     "whyItMatters": "Goods receipt status is essential for three-way match and missing-GR handling; if the API is unavailable, automation needs another approved way to read GR data."
+    },
+    {
+     "question": "Is the S/4 attachment API active and approved for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Posting is not complete without attaching supporting documents; if the attachment API is unavailable, automation must use another compliant attachment mechanism or retain a manual step."
+    },
+    {
+     "question": "Is there an approved ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatches and vendor master changes require ServiceNow ticketing; automation needs to know whether tickets can be created and monitored through an API or must remain manual."
+    },
+    {
+     "question": "What is the exact monthly or daily volume of bank-detail mismatch cases?",
+     "whyItMatters": "The frequency is only described as “a few times a month”; quantified volume is needed to size fraud-control handling, ServiceNow workload, and automation value for this high-risk exception."
+    },
+    {
+     "question": "What is the detailed handling path and SLA for quantity differences where the invoice quantity exceeds the goods receipt?",
+     "whyItMatters": "The process says to park and ask stores, but does not define stores’ response turnaround, escalation, or outcomes, which are needed for automated queue management."
+    },
+    {
+     "question": "What is the required process when a non-PO approval reply is unclear, delegated, or from someone whose authority is uncertain?",
+     "whyItMatters": "Approval evidence and DoA compliance are audit-sensitive; automation needs rules to verify authority, handle delegation, and reject ambiguous approvals."
+    },
+    {
+     "question": "Which system is used for \"Request credit note or revised invoice\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    }
+   ]
+  },
+  {
+   "run": "f35d6983",
+   "case": "ap-invoice",
+   "date": "2026-11-21",
+   "storedRecall": 0.8,
+   "listed": 36,
+   "questions": [
+    {
+     "question": "Has the exact share of paper invoices been counted properly?",
+     "whyItMatters": "Paper volume affects scanning workload, OCR/automation sizing, and expected exception rates for unreadable or password-protected documents."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor with no prior history, and who is the definitive owner for that decision?",
+     "whyItMatters": "The current rule relies on prior vendor history; a new-vendor path needs deterministic coding or approval logic for automation."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance cases?",
+     "whyItMatters": "Buyer response SLA is needed to design reminders, escalations, ageing reports and cycle-time commitments for variance exceptions."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO DoA routing above INR 2 lakh requires reliable department head identification for automated approval routing and evidence validation."
+    },
+    {
+     "question": "How should credit notes from vendors be handled in detail?",
+     "whyItMatters": "Credit notes need matching, posting, hold release and closure rules before the variance and revised-document path can be automated."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR visibility is needed to automate missing-GR checks, parking decisions, reminders and release when stores posts receipt."
+    },
+    {
+     "question": "Is the attachment API active in SAP S/4HANA?",
+     "whyItMatters": "Automated invoice posting must attach invoice PDFs and approval evidence to SAP documents to satisfy record and audit requirements."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank mismatch/vendor master change handling requires ticket creation and status tracking; lack of integration may force manual work or UI automation."
+    },
+    {
+     "question": "What is the expected volume and frequency of bank detail mismatch cases?",
+     "whyItMatters": "The frequency is only described as a few times a month; automation and control design need a clearer volume to size ServiceNow/vendor master workflows."
+    },
+    {
+     "question": "What are the missing volumes and handling times for non-PO approval processing, GL determination, duplicate checking, bank mismatch, password-protected PDFs, credit notes and vendor follow-ups by path?",
+     "whyItMatters": "The available metrics cover total volume, clean invoices and broad exceptions, but path-level workload is needed to assess automation ROI and capacity."
+    },
+    {
+     "question": "Are Fiori Manage Supplier Invoices capabilities sufficient for the target posting, parking, attachment and exception process?",
+     "whyItMatters": "The Fiori app is confirmed, but its role in automation versus SAP GUI transactions is not defined."
+    },
+    {
+     "question": "What should happen when the buyer amends the PO or requests a credit note/revised invoice—who notifies AP and how is the parked invoice released?",
+     "whyItMatters": "Variance resolution requires a trigger to continue posting; otherwise parked invoices may remain unresolved."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice data, enter invoice, enter PO invoice with reference to PO, enter invoice against PO, pull PO lines, pull goods receipt, post PO invoice, show no GR, show PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is ap.invoices / AP invoice mailbox (receive vendor invoice PDFs, receive scanned paper invoices) available for use from ap.invoices shared mailbox, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "8090a286",
+   "case": "ap-invoice",
+   "date": "2026-11-23",
+   "storedRecall": 0.9,
+   "listed": 29,
+   "questions": [
+    {
+     "question": "Has the percentage of paper invoices been properly counted?",
+     "whyItMatters": "Paper invoice volume drives scanning workload, mailbox intake design, and automation sizing for physical-to-digital handling."
+    },
+    {
+     "question": "What rule should determine the GL account when there is no last-time vendor reference?",
+     "whyItMatters": "Non-PO invoice posting cannot be automated reliably unless GL account selection is deterministic or routed to a defined owner."
+    },
+    {
+     "question": "What turnaround time should buyers meet when responding to AP on price variances?",
+     "whyItMatters": "Buyer SLA is needed to manage aged parked invoices, escalations, payment timeliness, and automation timers."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained and which source is authoritative?",
+     "whyItMatters": "Non-PO approval routing depends on accurate department head mapping; unclear ownership risks wrong or delayed approvals."
+    },
+    {
+     "question": "How are credit notes processed in detail?",
+     "whyItMatters": "Credit note matching, posting, tracking, and closure rules are required to automate variance resolution and prevent duplicate or unmatched credits."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipt access?",
+     "whyItMatters": "Automation may need to read or monitor GR status; without exposed GR APIs it may require UI-based or manual checks."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active and usable for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Automated posting must attach supporting documents; without an active attachment API, a UI or manual step may remain."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ServiceNow ticket creation; lack of integration would leave a manual control step."
+    },
+    {
+     "question": "What is the turnaround time or SLA for stores/requesters to post missing goods receipts after AP requests GR?",
+     "whyItMatters": "Reminder and escalation timings exist, but the expected owner response time is needed to manage parked invoices and automate follow-up."
+    },
+    {
+     "question": "What are the handling times for non-PO approval routing, high-value four-eyes review, duplicate checks, bank mismatch tickets, scanning paper invoices, and PDF attachment/update steps?",
+     "whyItMatters": "Only clean and exception invoice work times are given; path-level handling times are needed for automation assessment and benefit modelling."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "1c2655a7",
+   "case": "ap-invoice",
+   "date": "2026-11-24",
+   "storedRecall": 0.9,
+   "listed": 35,
+   "questions": [
+    {
+     "question": "Has the proportion of paper invoices been counted properly?",
+     "whyItMatters": "Paper invoice volume affects scanning workload, automation design, mailbox ingestion assumptions and expected benefits."
+    },
+    {
+     "question": "What rule should determine the GL account when there is no previous invoice for a new vendor?",
+     "whyItMatters": "Non-PO automation cannot reliably code invoices without a deterministic GL account rule or approval/coding workflow."
+    },
+    {
+     "question": "What can SAP and IT enable for this process?",
+     "whyItMatters": "The automation architecture depends on whether APIs, SAP configuration changes, attachments, scripting, and integrations can be enabled under governance and security constraints."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance?",
+     "whyItMatters": "Without a buyer SLA, parked price-variance invoices cannot be managed or escalated predictably, and cycle time targets may be missed."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approval routing above INR 2 lakh depends on accurate department head mapping; unclear master data can cause approval delays or invalid approvals."
+    },
+    {
+     "question": "What is the detailed flow for vendor credit notes?",
+     "whyItMatters": "Automation needs to know how credit notes are received, matched, approved, posted, tracked and closed against original invoices."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt status is needed for PO invoice matching and missing-GR handling; if the API is unavailable, another integration or UI approach is required."
+    },
+    {
+     "question": "Is the SAP S/4HANA attachment API active in this landscape?",
+     "whyItMatters": "Invoice PDFs and approval evidence must be attached to SAP documents; if no attachment API is active, automation must use another attachment method."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ticket creation and hold status; without an integration, the automation may need manual ServiceNow steps."
+    },
+    {
+     "question": "What is the turnaround time for Vendor Master Data to resolve ServiceNow tickets for bank-detail mismatches?",
+     "whyItMatters": "Invoices are held until verification is complete, so automation and SLA reporting need a resolution expectation for this control path."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice against PO, pull PO lines, pull goods receipt, check goods receipt, post PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, post non-PO invoice, enter approved non-PO invoice with GL account and cost centre) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is Vendor master team ticket / ServiceNow request (raise ticket for bank detail mismatch, raise request to Vendor Master Data, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    },
+    {
+     "question": "Decision \"Prior GL account exists?\" has only one outcome.",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "c2f1fb99",
+   "case": "ap-invoice",
+   "date": "2026-11-27",
+   "storedRecall": 0.8,
+   "listed": 42,
+   "questions": [
+    {
+     "question": "Has the percentage of paper invoices been properly counted?",
+     "whyItMatters": "Paper volume affects scanning workload, mailbox intake design, automation scope and expected OCR/document-ingestion benefits."
+    },
+    {
+     "question": "What fixed rule should be used to choose a GL account for a new non-PO vendor when there is no prior invoice?",
+     "whyItMatters": "Without a deterministic GL-coding rule, non-PO posting cannot be reliably automated and may require human judgment or approval-team input."
+    },
+    {
+     "question": "Where, if anywhere, should automation be applied across intake, validation, duplicate checking, PO posting, non-PO approval, attachment, tracker update and exception handling?",
+     "whyItMatters": "The target automation scope determines required integrations, controls, ROI, operating model changes and which manual steps remain."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price or quantity variances?",
+     "whyItMatters": "Buyer SLA is needed to manage parked invoices, escalation logic, cycle-time commitments and exception ageing."
+    },
+    {
+     "question": "Where is the department-head mapping properly maintained, who owns it, and how should automation verify it is current?",
+     "whyItMatters": "Department-head approval routing for non-PO invoices depends on an authoritative mapping; stale or unofficial mappings can cause invalid approvals."
+    },
+    {
+     "question": "How are credit notes processed in detail after a buyer asks the vendor for a credit note or revised invoice?",
+     "whyItMatters": "Credit-note handling must be defined to close the variance loop, avoid duplicate or netting errors, and automate follow-up and posting correctly."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "GR visibility is required to automate missing-GR checks, three-way match status and parked-invoice release decisions."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated invoice posting also needs reliable attachment of PDFs and approval evidence to SAP documents; otherwise a manual attachment step remains."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ServiceNow ticket creation and hold tracking; without an integration this step remains manual or needs another design."
+    },
+    {
+     "question": "What is the monthly or daily volume of bank-detail differences?",
+     "whyItMatters": "The current estimate is only 'few times a month maybe', which is insufficient for sizing fraud-control workload and ServiceNow integration value."
+    },
+    {
+     "question": "What is the handling time for paper invoice scanning and indexing before the invoice is logged?",
+     "whyItMatters": "Paper invoice intake is a separate path and needs a time estimate to size manual scanning work and evaluate digitization benefits."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter GL account, enter cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is AP invoices mailbox (receive vendor invoice PDFs, receive scanned paper invoices as PDFs) available for use from AP invoices shared mailbox, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is vendor master request (raise ticket to vendor master team, raise request to Vendor Master Data) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "46a08733",
+   "case": "ap-invoice",
+   "date": "2026-11-28",
+   "storedRecall": 0.9,
+   "listed": 35,
+   "questions": [
+    {
+     "question": "What is the exact share of paper invoices?",
+     "whyItMatters": "Paper invoice volume determines scanning workload, digitisation approach, and automation intake design."
+    },
+    {
+     "question": "How often do bank detail mismatches occur exactly?",
+     "whyItMatters": "The frequency drives expected ServiceNow ticket volume, hold queues, fraud-control workload, and exception automation value."
+    },
+    {
+     "question": "What fixed rule should be used to choose a GL account when a non-PO invoice has no previous vendor history?",
+     "whyItMatters": "Without a deterministic GL-coding rule, non-PO posting cannot be fully automated and will require human judgement."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers responding to AP on price variances?",
+     "whyItMatters": "Price-variance resolution has no firm SLA, making cycle-time commitments and escalation automation unclear."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Automated non-PO approval routing above INR 2 lakh depends on a reliable source of department head approvers."
+    },
+    {
+     "question": "How are vendor credit notes processed in detail?",
+     "whyItMatters": "Credit note handling is part of price-variance resolution, but the process details are needed to automate or track the exception to closure."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipt access?",
+     "whyItMatters": "Goods receipt status is needed for PO invoice matching and missing-GR automation without relying on manual SAP checks."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automated invoice posting needs a supported way to attach PDFs to SAP documents."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ServiceNow ticket creation and tracking; API availability determines whether this can be automated end to end."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice, enter invoice against PO, enter PO invoice with reference to PO, pull PO lines, pull goods receipt, check goods receipt, post PO invoice, show PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter approved non-PO invoice with GL account and cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt, post goods receipt for purchase order) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices with PO reference, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is ap.invoices / invoice mailbox (receive invoice PDFs, receive scanned paper invoices) available for use from ap.invoices shared mailbox, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "b0038c30",
+   "case": "ap-invoice",
+   "date": "2026-12-06",
+   "storedRecall": 0.9,
+   "listed": 32,
+   "questions": [
+    {
+     "question": "What is the actual share of invoices arriving on paper by courier?",
+     "whyItMatters": "Paper invoices need scanning and may need OCR or extraction, which affects automation scope and volume. Only a rough 10 to 15% estimate exists, and it was not properly counted."
+    },
+    {
+     "question": "How should the GL account be determined for non-PO invoices from new vendors?",
+     "whyItMatters": "There is no fixed rule; the team asks the approver or team lead. This blocks automated coding of non-PO invoices."
+    },
+    {
+     "question": "What turnaround should buyers have when AP asks about a price variance?",
+     "whyItMatters": "No SLA exists for buyer response, so price variance invoices can sit parked and risk MSME and discount deadlines."
+    },
+    {
+     "question": "Where is the mapping of department heads to approval authority maintained?",
+     "whyItMatters": "Automated DoA routing and verification of approvers needs an authoritative source. Weak approval evidence has already been raised in an internal audit."
+    },
+    {
+     "question": "How are vendor credit notes matched against original invoices and processed?",
+     "whyItMatters": "Price variances end with a credit note or revised invoice, but the credit note handling is undefined and invoices wait on it."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside the warehouse team for goods receipt reads?",
+     "whyItMatters": "Automated three-way match and missing-GR checks need to read goods receipts, and API access is unconfirmed."
+    },
+    {
+     "question": "Is the S/4 attachment API active so the invoice PDF can be attached to the SAP document?",
+     "whyItMatters": "Without it, attaching the PDF stays a manual UI step."
+    },
+    {
+     "question": "Is there any integration between ServiceNow and AP for vendor master change tickets?",
+     "whyItMatters": "Bank mismatch tickets are raised manually through the UI, and automating them needs an API or integration."
+    },
+    {
+     "question": "Will the request to activate and expose the supplier invoice API be raised, prioritised and approved, and who owns it?",
+     "whyItMatters": "Posting through the API needs a change request, security review and technical user, with a lead time of 4 to 6 weeks if prioritised. SAP GUI scripting needs a CISO exception."
+    },
+    {
+     "question": "Is MIGO (goods receipt) (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is ServiceNow integration for AP (vendor master change tickets) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Which system is used for \"Request credit note or revised invoice\"?",
+     "whyItMatters": "The automation design depends on the systems used."
+    }
+   ]
+  },
+  {
+   "run": "55c05876",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "storedRecall": 0.9,
+   "listed": 32,
+   "questions": [
+    {
+     "question": "What is the exact share of paper invoices?",
+     "whyItMatters": "The paper invoice rate affects scanning workload, mailbox ingestion design, OCR/extraction assumptions and automation benefit sizing."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor when there is no previous posting?",
+     "whyItMatters": "Unclear GL coding prevents straight-through non-PO posting and requires either decision rules, master data, or approval-team input."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers responding to AP on price or quantity variances?",
+     "whyItMatters": "Without an SLA, parked invoice aging, escalation logic and automation follow-up queues cannot be designed reliably."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "Non-PO approvals above INR 2 lakh need department head routing, so automation needs a trusted source for approver determination."
+    },
+    {
+     "question": "How are credit notes handled in detail?",
+     "whyItMatters": "The process needs rules for requesting, tracking, matching, posting or clearing credit notes before automating variance resolution."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt status or posting automation depends on whether the GR API is available, authorized and exposed through the approved integration layer."
+    },
+    {
+     "question": "Is the attachment API active in this SAP S/4HANA landscape?",
+     "whyItMatters": "Automated posting still needs invoice PDFs and approval evidence attached to SAP documents for audit compliance."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor-master exception automation depends on whether tickets can be created and tracked through an API rather than manual UI entry."
+    },
+    {
+     "question": "What is the monthly frequency of bank detail mismatch exceptions?",
+     "whyItMatters": "The volume is only described as 'few times a month', which is insufficient to size fraud-control workload and ServiceNow integration value."
+    },
+    {
+     "question": "Is the supplier invoice API unavailable only because it is not activated/exposed, and what is the activation path and owner?",
+     "whyItMatters": "Automated invoice creation depends on whether API activation is feasible, who approves it and whether the 4–6 week lead time applies."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice against PO, pull PO lines, pull goods receipt, post PO invoice, identify missing GR, show PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter approved non-PO invoice with GL account and cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV / Supplier invoice API availability (create supplier invoices with PO reference, post supplier invoices with PO reference, create supplier invoices, post supplier invoices) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "eb8286a4",
+   "case": "ap-invoice",
+   "date": "2026-12-07",
+   "storedRecall": 1,
+   "listed": 26,
+   "questions": [
+    {
+     "question": "Has the proportion of paper invoices been properly counted?",
+     "whyItMatters": "Paper volume affects scanning workload, mailbox ingestion design, OCR/extraction assumptions, and automation sizing."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor when there is no prior history?",
+     "whyItMatters": "Non-PO posting cannot be automated reliably without a deterministic GL coding rule or escalation path."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance cases?",
+     "whyItMatters": "Buyer response SLAs are needed to calculate cycle time, automate reminders/escalations, and manage parked invoices."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained and which source is authoritative?",
+     "whyItMatters": "Non-PO DoA routing and approval authority checks cannot be automated safely without an authoritative approver mapping."
+    },
+    {
+     "question": "What is the detailed end-to-end process for vendor credit notes, including matching, posting, follow-up, and closure?",
+     "whyItMatters": "Credit note cases are a material variance resolution path but lack enough detail for automation and control design."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside SAP for goods receipt access?",
+     "whyItMatters": "Automated PO invoice matching and missing-GR detection may require API access to material documents or GR status."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Automation needs a supported way to attach invoice PDFs and approval evidence to SAP documents without manual SAP GUI steps."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Automated bank-detail mismatch handling depends on whether tickets can be created and tracked through an API."
+    },
+    {
+     "question": "What is the confirmed volume/frequency of bank detail mismatches?",
+     "whyItMatters": "The available estimate is vague, and volume is needed to size controls, ServiceNow workload, and fraud-review queues."
+    },
+    {
+     "question": "How should rejected non-PO approvals be handled in each scenario: return to vendor, forward to the right person, or close as rejected?",
+     "whyItMatters": "Sources identify multiple outcomes, so automation needs decision rules for ownership, vendor communication, and tracker status."
+    },
+    {
+     "question": "What is the definitive owner for MIGO goods receipt posting and GR correction?",
+     "whyItMatters": "The process refers to requester, stores, and SAP MIGO users; automation needs an accountable owner for GR requests and escalations."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "a1ced6ea",
+   "case": "ap-invoice",
+   "date": "2026-12-18",
+   "storedRecall": 0.9,
+   "listed": 47,
+   "questions": [
+    {
+     "question": "What proportion of invoices are paper, and is the 10–15% estimate current and authoritative?",
+     "whyItMatters": "Paper share affects scanning, OCR, indexing effort, exception risk, and automation channel design."
+    },
+    {
+     "question": "What GL account should be used for a new non-PO vendor when there is no previous posting, and who owns the decision?",
+     "whyItMatters": "Automating non-PO posting requires deterministic GL coding rules or a clear routing/approval workflow for ambiguous cases."
+    },
+    {
+     "question": "What can SAP and IT confirm the system can do for invoice creation, parking, posting, duplicate control, attachment, vendor checks, and integrations?",
+     "whyItMatters": "Automation design depends on confirmed capabilities rather than assumed UI or API availability."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price variance and PO amendment queries?",
+     "whyItMatters": "Without a service level, parked-invoice aging, reminders, escalations, and cycle-time commitments cannot be automated reliably."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained and which source is authoritative?",
+     "whyItMatters": "Non-PO DoA routing depends on accurate approver data; using a stale Excel or unclear mapping can cause invalid approvals."
+    },
+    {
+     "question": "What is the detailed flow for vendor credit notes, including request, receipt, matching, posting, and closure?",
+     "whyItMatters": "Price-variance resolution can require a credit note or revised invoice, but automation needs to know how that document is tracked and matched to the original invoice."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Automated GR checks or GR-status retrieval may require this API rather than manual SAP UI lookup."
+    },
+    {
+     "question": "Is the S/4 attachment API active in this landscape?",
+     "whyItMatters": "Invoice PDFs and approval evidence must be attached to SAP documents; if the API is unavailable, automation may need another approved mechanism."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling requires ticket creation and tracking; lacking integration may leave this as manual or require a new interface."
+    },
+    {
+     "question": "Will the supplier invoice API exposure request be approved and prioritised?",
+     "whyItMatters": "API-based invoice posting depends on activation, API management, security review, and change-request prioritisation."
+    },
+    {
+     "question": "For non-PO invoices above INR 10 lakh, are Cost Centre Owner and Department Head approvals also required before Finance Controller approval?",
+     "whyItMatters": "The approval chain determines whether posting is compliant and what evidence must be collected."
+    },
+    {
+     "question": "What is the authoritative source for cost centre owners, department heads, DoA thresholds, and substitutes/delegates?",
+     "whyItMatters": "Automated approval routing requires reliable master data and rules for absences or delegated authority."
+    },
+    {
+     "question": "Is MIRO (enter PO invoice, enter invoice, enter invoice against PO, enter PO invoice with reference to PO, pull PO lines and goods receipt, detect missing GR, post PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Services for Object attachment (attach PDF to SAP document, attach invoice PDF to SAP document) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, post non-PO invoice, enter approved non-PO invoice with GL account and cost centre) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master request (raise ticket to vendor master team, raise vendor master request, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "eeb4b6c1",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "storedRecall": 1,
+   "listed": 21,
+   "questions": [
+    {
+     "question": "What is done with a refund for something bought with a gift card?",
+     "whyItMatters": "The refund method is needed to define routing, payment/store-credit handling, controls, and automation for gift-card purchase cases."
+    },
+    {
+     "question": "Who reviews the approval limit, if anyone?",
+     "whyItMatters": "Ownership is needed to govern threshold changes and resolve the conflicting 200/250 pound approval limits."
+    },
+    {
+     "question": "What is the turnaround time for store manager approval of refunds above the approval limit and for return-window exceptions?",
+     "whyItMatters": "Manager approval timing affects the five-working-day refund completion target and customer notification timing."
+    }
+   ]
+  },
+  {
+   "run": "83c84c71",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "storedRecall": 1,
+   "listed": 28,
+   "questions": [
+    {
+     "question": "How long does an access badge take to make?",
+     "whyItMatters": "Badge lead time is needed to schedule badge ordering, set SLAs, and determine whether badge readiness can be automated or monitored against the start date."
+    },
+    {
+     "question": "Who owns onboarding end to end?",
+     "whyItMatters": "A clear process owner is needed for accountability, exception handling, approvals, and automation governance across HR, IT, hiring managers, payroll, and facilities/security."
+    },
+    {
+     "question": "Do contractors go through the onboarding process, and should they receive accounts?",
+     "whyItMatters": "Contractor handling affects scope, eligibility rules, account creation, equipment issuance, access controls, and process volumes."
+    },
+    {
+     "question": "Are the SOP-listed interfaces confirmed for automation or operational use: Workday HCM UI, ServiceNow UI, Microsoft Entra ID UI, payroll system UI, and Learning portal UI?",
+     "whyItMatters": "These interfaces are marked unknown, so confirmation is needed before designing reliable integrations, RPA, controls, or operating procedures."
+    },
+    {
+     "question": "What is the handling time and lead time for laptop request, provisioning, and delivery?",
+     "whyItMatters": "Laptop delivery is a known exception path, and timing is needed to prevent late arrivals and assess automation or escalation needs."
+    },
+    {
+     "question": "Who owns and performs access badge ordering, and what happens if the badge is not ready by the start date?",
+     "whyItMatters": "The process identifies badge ordering but does not state the owner or exception handling, which is needed for accountability and automation routing."
+    },
+    {
+     "question": "Who approves and fulfils non-standard laptop requests after hiring manager approval?",
+     "whyItMatters": "The policy requires hiring manager approval for non-standard models, but the fulfilment owner and workflow are unclear, which affects routing and controls."
+    },
+    {
+     "question": "What is the monthly volume of contractors or other non-standard worker types, if they are in scope?",
+     "whyItMatters": "Current monthly volume covers new starters generally, but automation sizing may change if contractors or other worker types follow a different path."
+    },
+    {
+     "question": "Is ServiceNow request interface (raise laptop and accounts request, order access badge) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "cbcdb25f",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "storedRecall": 0.9,
+   "listed": 24,
+   "questions": [
+    {
+     "question": "Has the percentage of paper invoices been counted properly?",
+     "whyItMatters": "Paper volume affects scanning workload, automation feasibility and channel-specific exception handling."
+    },
+    {
+     "question": "What are the handling times for each exception path, including missing mandatory fields, bank-detail mismatch, missing GR, goods received but MIGO not done, goods not received, price variance, quantity variance, duplicate invoice, non-PO approval issues, rejected approvals, GSTIN or legal entity errors, password-protected or unreadable PDFs, PO locked, and credit note or revised-invoice handling?",
+     "whyItMatters": "Reliable handling times are needed to size effort, estimate benefits and prioritise automation across exception types."
+    },
+    {
+     "question": "What GL account should be used when there is no previous posting or last-time reference for a new vendor?",
+     "whyItMatters": "Non-PO invoice posting cannot be automated safely without a rule or owner for GL determination."
+    },
+    {
+     "question": "What SAP and IT system capabilities are actually available for this process?",
+     "whyItMatters": "Automation design depends on whether required SAP transactions, APIs, attachments, mailbox, SharePoint and workflow integrations can be used reliably."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers responding to AP on price variances?",
+     "whyItMatters": "A defined SLA is needed for escalation rules, tracker ageing and end-to-end cycle-time commitments."
+    },
+    {
+     "question": "Where is the department-head mapping properly maintained, and who owns its accuracy?",
+     "whyItMatters": "Approval routing and DoA compliance depend on a trusted, current source for department heads."
+    },
+    {
+     "question": "How are vendor credit notes processed in detail after a price variance or incorrect charge is identified?",
+     "whyItMatters": "The process cannot be fully automated or controlled unless the downstream correction path is specified."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for reading goods receipts outside SAP?",
+     "whyItMatters": "Automated GR checks depend on confirmed access to goods-receipt data."
+    },
+    {
+     "question": "Is the SAP attachment API active and usable for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Automated posting must preserve document attachment and audit evidence requirements."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor-master tickets?",
+     "whyItMatters": "Bank-detail mismatch handling may require ticket creation and status updates without manual UI work."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "bb2dd8ee",
+   "case": "onboarding",
+   "date": "2026-12-19",
+   "storedRecall": 1,
+   "listed": 11,
+   "questions": [
+    {
+     "question": "How long does an access badge take to make, and what turnaround time or SLA should apply to the badge-ordering path?",
+     "whyItMatters": "Badge lead time is needed to schedule onboarding work, avoid day-one access issues, and automate reminders or escalations."
+    },
+    {
+     "question": "Who owns onboarding end to end across HR, the hiring manager, IT service desk, payroll, facilities/badging, and learning/training?",
+     "whyItMatters": "An overall owner is needed for accountability, exception escalation, status tracking, and process automation governance."
+    },
+    {
+     "question": "Do contractors go through onboarding, and should they receive accounts or other starter equipment/access?",
+     "whyItMatters": "Contractor handling is currently not agreed, so automation cannot consistently decide whether to create accounts, issue equipment, or route approvals."
+    },
+    {
+     "question": "What are the volumes, rates, and handling times for exception paths: late laptop arrival, new-starter no-show, background check incomplete, and contractor onboarding?",
+     "whyItMatters": "Exception volumes and effort are needed to size staffing, estimate automation value, define queues, and set escalation thresholds."
+    },
+    {
+     "question": "What are the handling times and turnaround times for the main onboarding steps outside the known HR coordinator total, including laptop request/provisioning, account creation, payroll setup, orientation scheduling, and mandatory training assignment?",
+     "whyItMatters": "Step-level timings are needed to build an automated workflow with due dates, dependencies, and bottleneck reporting."
+    }
+   ]
+  },
+  {
+   "run": "5d0c103c",
+   "case": "refunds",
+   "date": "2026-12-19",
+   "storedRecall": 1,
+   "listed": 10,
+   "questions": [
+    {
+     "question": "What is the handling for refunds for purchases made with a gift card?",
+     "whyItMatters": "The refund method and system steps may differ from card refunds and store credit, so automation needs a defined path."
+    },
+    {
+     "question": "Who reviews the approval limit?",
+     "whyItMatters": "Ownership is needed to maintain the threshold and approve any policy or automation changes."
+    }
+   ]
+  },
+  {
+   "run": "0b6c4dbc",
+   "case": "ap-invoice",
+   "date": "2026-12-19",
+   "storedRecall": 0.9,
+   "listed": 27,
+   "questions": [
+    {
+     "question": "What is the correctly measured percentage of paper invoices?",
+     "whyItMatters": "Paper invoices require scanning and may follow a different intake path, so accurate share is needed to size effort and automation benefits."
+    },
+    {
+     "question": "What are the handling times for each exception/problem path, including missing GR, price variance, quantity difference, GSTIN/legal-entity issues, duplicates, bank-detail mismatches, password-protected or unreadable PDFs, PO locked, non-PO approvals stuck/rejected, unclear GL account, and credit-note/revised-invoice handling?",
+     "whyItMatters": "Automation sizing and ROI need path-level effort, not just average clean and exception handling time."
+    },
+    {
+     "question": "What GL account should be selected for a new vendor when there is no prior invoice, and who owns the final decision?",
+     "whyItMatters": "Non-PO invoice posting cannot be reliably automated without deterministic GL coding rules or a clear approval route."
+    },
+    {
+     "question": "What is the agreed turnaround time/SLA for buyers responding to AP on price or quantity variances?",
+     "whyItMatters": "Variance invoices are routed to buyers, so automation and service-level tracking need an expected response time and escalation rule."
+    },
+    {
+     "question": "Where is department-head mapping maintained, and which system is authoritative for non-PO DoA approver determination?",
+     "whyItMatters": "Automated approval routing requires reliable cost-centre-owner and department-head data for the correct approval chain."
+    },
+    {
+     "question": "How are vendor credit notes handled in detail, including receipt, matching to the original invoice/PO, posting, approvals if any, and tracker updates?",
+     "whyItMatters": "Credit notes are part of price variance resolution and must be handled consistently to close exceptions and avoid incorrect payment."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for reading goods receipts outside SAP?",
+     "whyItMatters": "Goods-receipt availability is a key PO matching input, and automation needs a confirmed integration path if SAP UI automation is not allowed."
+    },
+    {
+     "question": "Is the S/4 attachment API active and usable in this landscape?",
+     "whyItMatters": "Posting automation must attach invoice PDFs and approval evidence to SAP documents; without an API, another approved method is needed."
+    },
+    {
+     "question": "Is there a ServiceNow integration available for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling depends on creating and tracking Vendor Master Data tickets, which affects exception automation design."
+    },
+    {
+     "question": "What are the volumes or rates for major exception and handling paths not quantified, including bank-detail mismatches, duplicates, GSTIN/legal-entity returns, password-protected/unreadable PDFs, PO locked, non-PO approvals stuck/rejected, goods-not-received, and credit-note/revised-invoice requests?",
+     "whyItMatters": "Exception frequency determines automation priorities, staffing impact, and control design."
+    },
+    {
+     "question": "What are the detailed owners and turnaround times for vendor master team verification of bank-detail changes, including ServiceNow SLA and vendor callback completion?",
+     "whyItMatters": "Invoices are held during bank-detail mismatch review, so automation needs status tracking, ageing, and escalation rules."
+    },
+    {
+     "question": "What is the full non-PO approval rejection/invalid-approval workflow, including who identifies the correct approver, when to return to vendor versus reroute internally, and required tracker statuses?",
+     "whyItMatters": "Rejected or unclear approvals are unhandled decision branches that affect cycle time and posting control."
+    },
+    {
+     "question": "Is MIRO (enter invoice, enter invoice date, enter reference, enter amount, enter tax code, enter PO number, pull PO lines, pull goods receipt, enter PO invoice with reference to PO, enter invoice against PO, post PO invoice, post invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter approved non-PO invoice, enter GL account, enter cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is Supplier invoice API availability in landscape (create supplier invoices) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is AP invoices mailbox (receive vendor invoice PDFs, receive scanned paper invoices as PDFs) available for use from AP invoices mailbox, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "1ef218df",
+   "case": "ap-invoice",
+   "date": "2026-12-20",
+   "storedRecall": 0.9,
+   "listed": 29,
+   "questions": [
+    {
+     "question": "What is the accurately measured share and monthly volume of paper invoices?",
+     "whyItMatters": "Paper intake affects scanning, OCR, exception handling, and the automation business case."
+    },
+    {
+     "question": "What are the handling times and volumes for exception/problem paths, including missing mandatory fields, bank detail mismatches, missing GR, goods not received, price variance, quantity variance, duplicate invoices, approval rejections, GSTIN or legal-entity corrections, password-protected PDFs, PO locks, and credit notes?",
+     "whyItMatters": "Automation assessment needs effort and frequency by path to estimate savings, staffing impact, and residual manual workload."
+    },
+    {
+     "question": "What GL account should be used for a non-PO invoice when there is no previous invoice for that vendor, and who owns the decision?",
+     "whyItMatters": "Unclear coding prevents straight-through posting and determines whether automation can suggest or route GL coding reliably."
+    },
+    {
+     "question": "What turnaround time should Buyers meet when responding to AP price variance emails?",
+     "whyItMatters": "Buyer service levels are needed to manage parked invoices, escalation rules, and cycle-time performance."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained, and which source is authoritative?",
+     "whyItMatters": "Approval routing automation needs a reliable source for approver identification and authority checks."
+    },
+    {
+     "question": "How are vendor credit notes processed in detail, including matching, posting, attachment, approval, and closure steps?",
+     "whyItMatters": "Credit notes are an explicit exception path and must be defined before they can be automated or controlled consistently."
+    },
+    {
+     "question": "Can API_MATERIAL_DOCUMENT_SRV be used outside the landscape for goods receipts?",
+     "whyItMatters": "Goods receipt integration feasibility determines whether missing-GR checks or GR posting can be automated through APIs."
+    },
+    {
+     "question": "Is the S/4 attachment API active and usable for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Automated posting must also attach supporting documents to meet evidence and audit requirements."
+    },
+    {
+     "question": "Is there a ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch handling and vendor master change routing require either API integration or a manual ticketing step."
+    },
+    {
+     "question": "Can API_SUPPLIERINVOICE_PROCESS_SRV be activated and exposed for supplier invoice creation and posting, and what controls are required?",
+     "whyItMatters": "This determines whether invoice posting can be automated through a supported API rather than SAP GUI or manual entry."
+    },
+    {
+     "question": "Is MIRO (enter invoice, enter invoice against PO, enter invoice date, enter reference, enter amount, enter tax code, enter PO number, pull PO lines, pull goods receipt, post PO invoice, enter PO invoice with reference to PO, show missing GR, show PO locked) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter approved non-PO invoice with GL account and cost centre, enter GL account, enter cost centre, post non-PO invoice) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt, post goods receipt for purchase order) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is ticket to vendor master team / ServiceNow request (raise vendor master ticket, raise vendor master request, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "d0d72def",
+   "case": "ap-invoice",
+   "date": "2026-12-20",
+   "storedRecall": 0.9,
+   "listed": 22,
+   "questions": [
+    {
+     "question": "What is the properly counted percentage of paper invoices?",
+     "whyItMatters": "Paper invoice share affects scanning workload, exception handling, and the business case for automation."
+    },
+    {
+     "question": "What are the handling times for each exception path, including missing goods receipt, price variance, quantity difference, bank detail mismatch, duplicate invoice, tax or legal-entity rejection, non-PO approval delay, password-protected or unreadable PDFs, PO locked, rejected approvals, credit note handling, and vendor follow-ups?",
+     "whyItMatters": "Automation sizing and benefits depend on the effort spent by exception type, not just clean invoice handling time."
+    },
+    {
+     "question": "What fixed rule should be used for GL account selection when there is no prior invoice for a vendor?",
+     "whyItMatters": "Without a deterministic GL selection rule, non-PO invoice automation will need manual judgment or approval routing."
+    },
+    {
+     "question": "What is the agreed turnaround time for buyers to respond to AP on price or quantity variances and credit note or revised invoice requests?",
+     "whyItMatters": "Buyer response SLA is needed to set reminders, escalations, cycle-time expectations, and queue monitoring."
+    },
+    {
+     "question": "Where is the department head mapping properly maintained?",
+     "whyItMatters": "The DoA approval workflow needs a reliable source for department head approvers, especially for invoices above INR 2,00,000."
+    },
+    {
+     "question": "What is the detailed end-to-end flow for vendor credit notes, including ownership, matching to original invoice, statuses, and closure rules?",
+     "whyItMatters": "Credit note handling is identified but not detailed enough to automate or monitor outstanding items."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed outside for goods receipts?",
+     "whyItMatters": "Goods receipt access affects whether automation can validate GR status or needs to rely on SAP UI/manual checks."
+    },
+    {
+     "question": "Is the SAP S/4 attachment API active here?",
+     "whyItMatters": "Attachment API availability determines whether invoice PDFs and approvals can be attached automatically to SAP documents."
+    },
+    {
+     "question": "Is there any ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Integration availability determines whether bank-detail mismatch and vendor master requests can be created and tracked automatically."
+    },
+    {
+     "question": "Will the supplier invoice API be available after request and review?",
+     "whyItMatters": "The supplier invoice API is a potential posting interface, but it is not currently available, so automation design depends on whether it can be enabled."
+    },
+    {
+     "question": "What are the volumes and handling times for non-PO invoices, paper invoices, early-payment-discount invoices, and clean non-PO invoices?",
+     "whyItMatters": "These paths have business importance but lack enough workload data to assess staffing impact and automation priority."
+    },
+    {
+     "question": "Who owns the tracker as the system of record, and what are the required tracker statuses and update rules across returned, waiting GR, held, duplicate, rejected, posted, and awaiting credit note cases?",
+     "whyItMatters": "Clear tracker ownership and status rules are needed for reliable automation, reporting, and auditability."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "1da18085",
+   "case": "ap-invoice",
+   "date": "2026-12-22",
+   "storedRecall": 0.9,
+   "listed": 35,
+   "questions": [
+    {
+     "question": "What is the exact paper-invoice share?",
+     "whyItMatters": "Paper volume affects scanning workload, OCR feasibility, exception risk and automation sizing."
+    },
+    {
+     "question": "What are the volumes and handling times for exception/problem paths, including bank mismatches, missing GR, price variance, quantity variance, non-PO approval stuck or rejected, duplicates, wrong GSTIN/legal entity, password-protected or unreadable PDFs, PO locked, goods not received, credit-note/revised-invoice cases and high-value reviews?",
+     "whyItMatters": "Automation assessment needs effort and frequency by path to size benefits, queues and exception routing."
+    },
+    {
+     "question": "Which GL account should be used when a new vendor has no prior GL-account example, and who is accountable for deciding it?",
+     "whyItMatters": "Unclear GL determination blocks non-PO posting and is hard to automate without a decision rule or accountable owner."
+    },
+    {
+     "question": "What is the agreed turnaround time for Buyers/Procurement to respond to AP on variance cases?",
+     "whyItMatters": "Without an SLA, parked invoices and variance queues cannot be reliably monitored or automated for escalation."
+    },
+    {
+     "question": "Where is the Department Head approver mapping maintained, and is it complete and reliable for automation?",
+     "whyItMatters": "Non-PO approval routing above INR 2 lakh needs dependable approver data to avoid manual lookup and approval-control failures."
+    },
+    {
+     "question": "How are credit notes processed end to end, including receipt, matching, posting, tracking and closure of the original invoice hold?",
+     "whyItMatters": "Credit-note handling is a recurring variance-resolution path and must be defined before automating exception closure."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for goods-receipt access?",
+     "whyItMatters": "GR availability determines whether automation can check receipt status or must rely on UI/manual steps."
+    },
+    {
+     "question": "Is the SAP attachment API active and usable for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Attachment capability is required to automate the final posting record without SAP GUI/manual upload."
+    },
+    {
+     "question": "Is there a ServiceNow integration available for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch processing depends on ticket creation and status tracking; lack of integration may require manual or UI automation."
+    },
+    {
+     "question": "Is MIRO (enter invoice date, enter reference, enter amount, enter tax code, enter PO number, pull PO lines, pull goods receipt, post PO invoice, enter invoice against PO, enter PO invoice with reference to PO) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is FB60 (enter non-PO invoice, enter GL account, enter cost centre, post non-PO invoice, enter approved non-PO invoice with GL account and cost centre) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is MIGO (post goods receipt, post goods receipt for purchase order) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is invoice mailbox (receive emailed PDF invoices, receive scanned paper invoices as PDF) available for use from AP invoice mailbox, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is Vendor master team ticket / ServiceNow request (raise ticket for bank detail mismatch, raise vendor master change request) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "How can ServiceNow be accessed (API, UI, file)?",
+     "whyItMatters": "The assessment depends on it."
+    }
+   ]
+  },
+  {
+   "run": "f4ed254a",
+   "case": "ap-invoice",
+   "date": "2026-12-22",
+   "storedRecall": 0.7,
+   "listed": 22,
+   "questions": [
+    {
+     "question": "What is the reliable count or percentage of paper invoices?",
+     "whyItMatters": "Paper volume affects scanning effort, OCR needs, exception rates, and the expected return from automation."
+    },
+    {
+     "question": "What GL account should be used when there is no prior history for a new vendor, and who is the authoritative decision owner?",
+     "whyItMatters": "Unclear GL determination can block non-PO posting and may require a rule table, approval workflow, or human review queue."
+    },
+    {
+     "question": "Where is the authoritative department-head mapping maintained, and how should automation validate the correct approver for each non-PO invoice amount?",
+     "whyItMatters": "Approval routing and evidence controls require a reliable source for approver authority and escalation paths."
+    },
+    {
+     "question": "How are vendor credit notes processed after they are requested, including receipt channel, matching to the original invoice, posting steps, ownership, and ageing follow-up?",
+     "whyItMatters": "Credit-note handling is part of the price-variance resolution path and must be automated or tracked to avoid invoices remaining on hold indefinitely."
+    },
+    {
+     "question": "Is API_MATERIAL_DOCUMENT_SRV exposed and usable for goods-receipt data or posting in this landscape?",
+     "whyItMatters": "Goods-receipt access affects whether automation can validate GR status or support missing-GR workflows without manual SAP checks."
+    },
+    {
+     "question": "Is the S/4 attachment API active and approved for attaching invoice PDFs to SAP documents?",
+     "whyItMatters": "Automated posting is incomplete unless invoice PDFs and approval evidence can be attached reliably to the SAP document."
+    },
+    {
+     "question": "Is there an approved ServiceNow integration for AP vendor master change tickets?",
+     "whyItMatters": "Bank-detail mismatch and vendor-master change controls need either API integration or a manual ticketing step."
+    },
+    {
+     "question": "Is API_SUPPLIERINVOICE_PROCESS_SRV (create supplier invoices, post supplier invoices with PO reference) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    },
+    {
+     "question": "Is SAP transactions MIRO, MIR7, MIGO, FB60, ME22N (validate vendor and GSTIN, enter invoice against PO, park invoice, post goods receipt, enter non-PO invoice, post invoice and attach PDF, amend PO, search for duplicates) available for use from SAP S/4HANA, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is ap.invoices at kaveri-ic dot example / Invoice mailbox (receive vendor invoice PDFs, receive scanned paper invoices as PDFs) available for use from ap.invoices shared mailbox, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    },
+    {
+     "question": "Is Vendor master ticket / ServiceNow request (raise ticket to vendor master team, raise vendor master request, raise request) available for use from ServiceNow, and when?",
+     "whyItMatters": "It is said to exist but is not confirmed for use; an API-first design depends on it."
+    }
+   ]
+  },
+  {
+   "run": "2b7beb86",
+   "case": "refunds",
+   "date": "2026-12-22",
+   "storedRecall": 1,
+   "listed": 8,
+   "questions": [
+    {
+     "question": "What is the handling process for a refund on something bought with a gift card?",
+     "whyItMatters": "Gift-card refunds are an unhandled payment path, so automation needs to know whether to refund to gift card, issue store credit, or use another method."
+    },
+    {
+     "question": "Who reviews the approval limit?",
+     "whyItMatters": "Ownership is needed for governance, exception handling, and maintaining the threshold used by the process."
+    }
+   ]
+  },
+  {
+   "run": "0eb1a667",
+   "case": "onboarding",
+   "date": "2026-12-22",
+   "storedRecall": 1,
+   "listed": 20,
+   "questions": [
+    {
+     "question": "How long does it take to make or issue an access badge?",
+     "whyItMatters": "Badge lead time is needed to schedule onboarding work and ensure site access is ready by the start date."
+    },
+    {
+     "question": "Who owns onboarding end to end?",
+     "whyItMatters": "A clear process owner is needed for accountability, exception handling, and automation governance."
+    },
+    {
+     "question": "Do contractors go through the onboarding process, and if so which steps apply?",
+     "whyItMatters": "Contractor handling is currently not agreed, so automation cannot reliably route or complete contractor onboarding."
+    },
+    {
+     "question": "Should contractors receive accounts, and under what conditions?",
+     "whyItMatters": "Account provisioning rules for contractors are needed to avoid inconsistent access decisions and security risk."
+    },
+    {
+     "question": "Can the Workday HCM, ServiceNow, Microsoft Entra ID, payroll system, and Learning portal user interfaces listed in the SOP be used for onboarding automation or operations?",
+     "whyItMatters": "These interfaces are listed with unknown status, so their availability and access method must be confirmed before designing automation around them."
+    },
+    {
+     "question": "What are the monthly volumes and handling times for account creation, laptop requests, badge ordering, payroll setup, orientation scheduling, mandatory training assignment, no-show handling, start-date moves, and contractor onboarding?",
+     "whyItMatters": "Path-level volumes and handling times are needed to size the process, prioritize automation, and estimate benefits."
+    },
+    {
+     "question": "What should happen when a laptop arrives late beyond the starter spending the first morning with nothing to do?",
+     "whyItMatters": "The late-laptop exception lacks a routed owner and recovery handling, so automation would not know who to notify or what corrective action to trigger."
+    },
+    {
+     "question": "Is ServiceNow screens (raise laptop and accounts request, order access badge) available for use from ServiceNow, and when?",
+     "whyItMatters": "Nobody has confirmed it; the integration design depends on it."
+    }
+   ]
+  }
+ ]
+}
