@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import type { ProcessModel } from '../../domain/processModel/types.ts';
 import { validateModel } from '../../domain/processModel/validate.ts';
 import { loadCase } from '../run.ts';
-import { score } from '../scorer.ts';
+import { DEFAULT_TARGETS, score } from '../scorer.ts';
 
 const STEPS: Record<string, { name: string; role: string; systems: string[]; exception: string; quoted: string[] }[]> = {
   refunds: [
@@ -63,9 +63,10 @@ test('the four stored checks: step precision against the new golds', () => {
     ['refunds', 'eeb4b6c1', 81.8, 100, 100, []],
     ['refunds', '5d0c103c', 75, 91.7, 100, ['Review refunds report']],
   ]);
-  // The 85% step precision target: all four failed it; all four pass it now.
-  assert.ok(RUNS.every(r => r.storedStepPrecision < 0.85));
-  assert.ok(RUNS.every(r => score(loadCase(r.case).gold, model(r)).stepPrecision >= 0.85));
+  // The 90% step precision target (DEFAULT_TARGETS): all four failed it; all four pass it now.
+  assert.equal(DEFAULT_TARGETS.stepPrecision, 0.9);
+  assert.ok(RUNS.every(r => r.storedStepPrecision < DEFAULT_TARGETS.stepPrecision));
+  assert.ok(RUNS.every(r => score(loadCase(r.case).gold, model(r)).stepPrecision >= DEFAULT_TARGETS.stepPrecision));
 });
 
 test('the four stored checks: roles unchanged, applications up a little, as the new steps are matched', () => {
