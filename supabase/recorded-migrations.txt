@@ -76,3 +76,4 @@
 20261217101000 invite_ends
 20261219004000 board_columns
 20261219004100 digest_reads_column_kinds
+20261222004000 rules_once_per_statement
