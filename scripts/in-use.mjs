@@ -118,10 +118,10 @@ for (const f of tracked.filter(f => f.startsWith('public/'))) {
   if (reason) { used.add(f); why.set(f, reason); }
 }
 
-// A smaller copy of a picture in use, `name-960.webp` beside `name.webp`, is in use with it: the page offers both and the
+// A smaller copy of a picture in use, `name-960.webp` or the phone's `name-narrow.webp` beside `name.webp`, is in use with it: the page offers both and the
 // browser chooses (domain/site/pictures.ts; scripts/picture-sizes.py makes them).
 for (const f of tracked.filter(f => f.startsWith('public/') && !used.has(f))) {
-  const m = f.match(/^(.*)-\d{3,}(\.[a-z]+)$/);
+  const m = f.match(/^(.*)-(?:\d{3,}|narrow)(\.[a-z]+)$/);
   if (m && used.has(m[1] + m[2])) { used.add(f); why.set(f, `a smaller copy of ${m[1] + m[2]}`); }
 }
 

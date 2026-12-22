@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PICTURES, PICTURE_WIDTHS, SHOWN, picture, pictureFile, type PictureName } from './pictures.ts';
+import { NARROW, narrowFile, PICTURES, PICTURE_WIDTHS, SHOWN, picture, pictureFile, type PictureName } from './pictures.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (f: string) => fs.readFileSync(new URL(f.replace(/^\//, ''), root));
@@ -21,7 +21,7 @@ function webpSize(b: Buffer): { w: number; h: number } {
 test('every picture is listed with its own width and height', () => {
   for (const [name, { w, h }] of Object.entries(PICTURES)) assert.deepEqual(webpSize(file(pictureFile(name as PictureName))), { w, h }, name);
   // And every picture in the folder that is not a copy is listed.
-  const originals = fs.readdirSync(new URL('public/marketing/tour/', root)).filter(f => !/-(960|1280)\.webp$/.test(f)).map(f => f.replace(/\.webp$/, ''));
+  const originals = fs.readdirSync(new URL('public/marketing/tour/', root)).filter(f => !/-(960|1280|narrow)\.webp$/.test(f)).map(f => f.replace(/\.webp$/, ''));
   assert.deepEqual(originals.sort(), Object.keys(PICTURES).sort());
 });
 
@@ -34,6 +34,15 @@ test('each copy is there, at its width, with the picture\'s own shape', () => {
       assert.ok(Math.abs(got.h - h * x / w) <= 1, `${name} at ${x} keeps its shape`);
     }
   }
+});
+
+test('every picture of the tour has its phone crop, at the one size, and no other picture has one', () => {
+  const page = read('journey/home/HomePage.tsx').toString();
+  const tour = [...page.matchAll(/\{ src: '([a-z0-9-]+)', origin:/g)].map(m => m[1] as PictureName);
+  assert.equal(tour.length, 10);
+  for (const name of tour) assert.deepEqual(webpSize(file(narrowFile(name))), { w: NARROW.w, h: NARROW.h }, name);
+  const crops = fs.readdirSync(new URL('public/marketing/tour/', root)).filter(f => f.endsWith('-narrow.webp')).map(f => f.replace('-narrow.webp', ''));
+  assert.deepEqual(crops.sort(), [...tour].sort());
 });
 
 test('what an <img> gets: every size, smallest first, the original last, its own width and height, and how wide it shows', () => {
