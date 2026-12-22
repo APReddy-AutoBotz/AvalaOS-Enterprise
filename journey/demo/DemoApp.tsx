@@ -18,10 +18,7 @@ import type { ProcessModel } from '../../domain/processModel/types.ts';
 import type { RecordedAnswer } from '../../domain/assistant/recorded.ts';
 import { TeardownContext, TeardownListContext, type TeardownView } from '../teardown.tsx';
 import { Spinner } from '../ui.tsx';
-
-export const DEMO_DATA = '/demo-data/sample.json';
-/** Ask Avala's recorded answers to the suggested questions on the sample case (domain/assistant/recorded.ts). */
-export const DEMO_ANSWERS = '/demo-data/ask-answers.json';
+import { DEMO_ANSWERS, DEMO_DATA, demoFile } from './demoFiles.ts';
 
 export default function DemoApp() {
   const slug = React.useMemo(() => teardownSlug(location.pathname), []);
@@ -36,7 +33,7 @@ export default function DemoApp() {
     document.title = 'Demo | Avala OS';
     let live = true;
     // The index is read as text: on the live site a missing file comes back as the homepage's HTML.
-    const index = fetch(TEARDOWN_INDEX_URL).then(r => (r.ok ? r.text() : '')).then(readTeardownIndex).catch(() => null);
+    const index = demoFile(TEARDOWN_INDEX_URL).then(r => (r.ok ? r.text() : '')).then(readTeardownIndex).catch(() => null);
     void index.then(l => { if (live && l) setList(l); });
     const open = (data: Record<string, unknown>, recorded: RecordedAnswer[]) => {
       const first = Array.isArray(data?.processes) ? (data.processes as { id?: unknown }[])[0] : null;
@@ -45,7 +42,7 @@ export default function DemoApp() {
     };
     if (slug) {
       // A teardown: shown only when the demo holds it, whatever the server answers for an address it does not.
-      Promise.all([index, fetch(teardownDataUrl(slug)).then(async r => ({ status: r.status, text: await r.text() }))])
+      Promise.all([index, demoFile(teardownDataUrl(slug)).then(async r => ({ status: r.status, text: await r.text() }))])
         .then(([l, reply]) => {
           if (!live) return;
           const r = readTeardownReply(slug, reply, l);
@@ -60,8 +57,8 @@ export default function DemoApp() {
         .catch(() => { if (live) setFailed('failed'); });
     } else {
       // The recorded answers are a nicety: without them the demo still runs, and Ask Avala says it needs the server.
-      const answers = fetch(DEMO_ANSWERS).then(r => (r.ok ? r.json() : [])).then(a => (Array.isArray(a) ? a : [])).catch(() => []);
-      fetch(DEMO_DATA)
+      const answers = demoFile(DEMO_ANSWERS).then(r => (r.ok ? r.json() : [])).then(a => (Array.isArray(a) ? a : [])).catch(() => []);
+      demoFile(DEMO_DATA)
         .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(async data => { const recorded = await answers; if (live) open(data, recorded); })
         .catch(() => { if (live) setFailed('failed'); });

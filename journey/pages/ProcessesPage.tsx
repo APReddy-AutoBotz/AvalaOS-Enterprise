@@ -273,7 +273,7 @@ function ProcessCardView({ p, f, nameOf, open, href }: { p: ProcessRow; f: Loade
         <p className="mt-5 rounded-xl bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-600" data-testid="not-assessed">{NOT_ASSESSED}: its process document, map and evidence pack describe how the work is done.</p>
       ) : (
         <p className="mt-5 rounded-xl bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-600">
-          {f.status === 'none' ? 'Nothing to assess yet. Add its transcripts, procedures and flowcharts, and the assessment appears here.' : 'Nothing to assess yet. The assessment appears here once the process has steps.'}
+          {f.status === 'none' && !f.sources ? 'Nothing to assess yet. Add its transcripts, procedures and flowcharts, and the assessment appears here.' : 'Nothing to assess yet. The assessment appears here once the process has steps.'}
         </p>
       )}
 

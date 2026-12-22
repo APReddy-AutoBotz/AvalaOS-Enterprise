@@ -7,6 +7,7 @@ import { CSP_HEADER, cspHeadersFile, cspPolicy } from './domain/site/csp.ts';
 import { CSP_REPORT_PATH } from './tests/e2e/cspReports.ts';
 import { pageWeightReport, type BuiltAsset, type BuiltChunk } from './domain/site/pageWeight.ts';
 import { assetsCacheBlock } from './domain/site/caching.ts';
+import { capitalRedirectsFile } from './domain/site/appPaths.ts';
 
 // The site's content security policy (domain/site/csp.ts), built from the build's own settings: written into
 // the built site as Netlify's `_headers` file, so the live site and every preview are sent it.
@@ -16,6 +17,15 @@ function policyHeaders(policy: string): Plugin {
     apply: 'build',
     // With it, the year's caching for the fingerprinted files under /assets/ (domain/site/caching.ts).
     generateBundle() { this.emitFile({ type: 'asset', fileName: '_headers', source: `${cspHeadersFile(policy)}\n${assetsCacheBlock}` }); },
+  };
+}
+
+// A page's address typed with capitals goes to the page (domain/site/appPaths.ts): Netlify's `_redirects` file.
+function capitalRedirects(): Plugin {
+  return {
+    name: 'avala-capital-redirects',
+    apply: 'build',
+    generateBundle() { this.emitFile({ type: 'asset', fileName: '_redirects', source: capitalRedirectsFile }); },
   };
 }
 
@@ -142,7 +152,7 @@ export default defineConfig(({ mode }) => {
       allowedHosts: ['avalaos.com'],
       headers: { [CSP_HEADER]: cspReports ? `${policy}; report-uri ${CSP_REPORT_PATH}` : policy },
     },
-    plugins: [react(), policyHeaders(policy), policyReports(), editorReport(), ocrFiles(), pageWeight()],
+    plugins: [react(), policyHeaders(policy), capitalRedirects(), policyReports(), editorReport(), ocrFiles(), pageWeight()],
     // The build of Avala OS a kept version records beside its inputs (package 14): Netlify's commit, else "local".
     // Not a secret. It lets the Documents page say a release changed the text only when the inputs prove it.
     // The browser tests' stand-in for AI tasks (journey/store/standIns.ts) is built in only for the test build,

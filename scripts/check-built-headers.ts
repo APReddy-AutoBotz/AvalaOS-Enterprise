@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { cachingProblems } from '../domain/site/caching.ts';
+import { capitalRedirectsFile } from '../domain/site/appPaths.ts';
 
 const dir = process.argv[2] ?? 'dist';
 const headers = join(dir, '_headers');
@@ -14,4 +15,8 @@ const walk = (d: string) => { for (const n of readdirSync(d)) { const p = join(d
 if (existsSync(assets)) walk(assets);
 const problems = cachingProblems(readFileSync(headers, 'utf8'), files);
 if (problems.length) { console.error(`The built site's caching is not right:\n${problems.join('\n')}`); process.exit(1); }
+// And its redirects for a page's address typed with capitals (domain/site/appPaths.ts).
+const redirects = join(dir, '_redirects');
+if (!existsSync(redirects) || readFileSync(redirects, 'utf8') !== capitalRedirectsFile) { console.error('The built _redirects file is missing or is not the one domain/site/appPaths.ts gives.'); process.exit(1); }
+console.log('A page\'s address typed with capitals is sent to the page (_redirects).');
 console.log(`The built files under assets/ are cached for a year (${files.length} files, each fingerprinted); the page is not.`);
