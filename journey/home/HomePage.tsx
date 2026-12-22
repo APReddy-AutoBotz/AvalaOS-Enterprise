@@ -15,7 +15,7 @@ import { SiteFooter, focus, useGo } from './site.tsx';
 import { AI_PROVIDERS, type AiProvider } from '../../domain/ai/providers.ts';
 import { CONTACT_EMAIL } from '../../domain/site/trust.ts';
 import { TRUST_PAGES } from '../../domain/site/pages.ts';
-import { picture, pictureFile, type PictureName } from '../../domain/site/pictures.ts';
+import { NARROW, narrowFile, picture, pictureFile, type PictureName } from '../../domain/site/pictures.ts';
 import { worthExample } from '../../domain/site/worthExample.ts';
 import { FOUND } from '../../domain/site/illustration.ts';
 
@@ -144,7 +144,8 @@ function LargePictures({ stage, onClose }: { stage: (typeof TOUR)[number]; onClo
 // The tour (design review, 20 December 2026): on a light background, the five stages across the top on a laptop, joined
 // by a line; the explanation beside the picture; one stage at a time with Previous and Next on a phone. It never moves
 // by itself: a stage plays its two screens when a visitor picks it, and the stages follow one another only after "Play
-// the tour". On a phone the pictures are shown whole, never zoomed past their edges.
+// the tour". On a phone each picture is the main content of the product's own phone screen (NARROW, 22 December 2026),
+// shown whole, never zoomed past its edges; "Open larger" shows the desktop screens.
 function Tour() {
   const [stage, setStage] = React.useState(0);
   // still: nothing moves (how the tour opens). held: a visitor picked a stage; it plays its two screens and stays.
@@ -164,7 +165,8 @@ function Tour() {
     const io = new IntersectionObserver(entries => {
       if (!entries.some(e => e.isIntersecting)) return;
       // The same choice of size as the pictures themselves make: sizes and srcset before src.
-      TOUR.forEach(t => t.shots.forEach(s => { const p = picture(s.src, 'tour'); const i = new Image(); i.sizes = p.sizes; i.srcset = p.srcSet; i.src = p.src; }));
+      const phone = window.matchMedia(NARROW.media).matches;
+      TOUR.forEach(t => t.shots.forEach(s => { if (phone) { new Image().src = narrowFile(s.src); return; } const p = picture(s.src, 'tour'); const i = new Image(); i.sizes = p.sizes; i.srcset = p.srcSet; i.src = p.src; }));
       io.disconnect();
     }, { rootMargin: '600px' });
     io.observe(el);
@@ -206,9 +208,13 @@ function Tour() {
       </div>
       <div role="region" aria-label={`${cur.name}: the product on the sample case`} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-10">
         <div className="shot-frame relative min-w-0">
-          <div key={stage} className="tour-stack relative" style={{ aspectRatio: '16 / 10' }}>
-            <img className="tour-shot tour-a" {...picture(cur.shots[0].src, 'tour')} alt={cur.shots[0].alt} style={{ transformOrigin: cur.shots[0].origin }} />
-            <img className="tour-shot tour-b" {...picture(cur.shots[1].src, 'tour')} alt={cur.shots[1].alt} style={{ transformOrigin: cur.shots[1].origin }} />
+          <div key={stage} className="tour-stack relative aspect-[4/5] sm:aspect-[16/10]">
+            {cur.shots.map((s, i) => (
+              <picture key={s.src}>
+                <source media={NARROW.media} srcSet={narrowFile(s.src)} width={NARROW.w} height={NARROW.h} />
+                <img className={`tour-shot ${i ? 'tour-b' : 'tour-a'}`} {...picture(s.src, 'tour')} alt={s.alt} style={{ transformOrigin: s.origin }} />
+              </picture>
+            ))}
           </div>
           {/* Pressing the picture opens both screens of the stage at a size that can be read, a phone included. */}
           <button type="button" ref={opener} onClick={() => setLarge(true)} aria-label={`Open the pictures of ${cur.name} larger`}
@@ -265,6 +271,8 @@ const SAMPLE = 'd56f924f-c123-47db-9375-b25564fb0d1f';
 // `mark` names the row the step lands on and marks (domain/docs/mark.ts); `from=example` gives the demo its "Back to the
 // example" link.
 const at = (doc: string, section: string, mark: string) => `/demo/process/${SAMPLE}/documents?doc=${doc}&mark=${mark}&from=example#${section}`;
+// The demo's recorded sample call, a click-through recording (domain/meeting/recorded.ts, RECORDING_MARK): never called a video.
+const SAMPLE_CALL = `/demo/process/${SAMPLE}/call?recording=sample`;
 const TRACE: { code: string; title: string; text: string; opens: string; href: string }[] = [
   { code: 'Section 5.3', title: 'The procedure’s words', text: '“the same vendor, the same invoice number and the same gross amount”.', opens: 'Evidence pack, section 3', href: at('evidence', 's-3', 'BR-004') },
   { code: 'BR-004', title: 'Duplicate definition', text: 'Same vendor, invoice number and gross amount in one financial year: do not post.', opens: 'BRD, section 7', href: at('brd', 's-7', 'BR-004') },
@@ -532,6 +540,7 @@ export default function HomePage() {
                     </div>
                   ))}
                 </dl>
+                <a href={SAMPLE_CALL} data-testid="sample-call" className={`mt-6 inline-block rounded-lg bg-[#002C4B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#073B60] ${focus} focus-visible:outline-[#002C4B]`}>Play a recorded sample call</a>
                 <More which="assistant">Ask Avala answers questions about a process, the Delivery board or the whole workspace from your own record, with a source on every sentence; a sentence it cannot support is left out. It reads only what the signed-in person can see, and never changes a score or an approved version.</More>
               </div>
               <Illustration />

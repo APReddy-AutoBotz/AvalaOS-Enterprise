@@ -29,6 +29,12 @@ export const PICTURES = {
 } as const satisfies Record<string, { w: number; h: number }>;
 export type PictureName = keyof typeof PICTURES;
 
+/** The tour's pictures on a phone (22 December 2026): the main content of the same screen, cut from the product's own
+ * phone screen, because a whole desktop screen 327 pixels wide cannot be read. Two pixels to one, as the phone shows it;
+ * scripts/picture-sizes.py makes them all this size. */
+export const NARROW = { w: 780, h: 975, media: '(max-width: 639px)' } as const;
+export const narrowFile = (name: PictureName) => `/marketing/tour/${name}-narrow.webp`;
+
 /** How wide each kind of picture shows, for the browser's choice (`sizes`). The tour zooms its pictures as they play
  * on a wide screen (to 1.1), so it asks for that much more; on a phone the pictures are shown whole (design review,
  * 20 December 2026). */
