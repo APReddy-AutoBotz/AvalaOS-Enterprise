@@ -1,6 +1,7 @@
 -- The row rules ask for the person's workspaces once per statement (long day of 12 to 13 December 2026, first chat,
--- block 5; finding 6 of the load check, #431). NOT APPLIED: advice with proof, for a later rolled-back trial with
--- supabase/tests/rules_once_per_statement.sql and the owner's yes.
+-- block 5; finding 6 of the load check, #431). A FILE ONLY until the owner's yes, after a rolled-back trial with
+-- supabase/tests/rules_once_per_statement.sql. Named 20261222004000, after the last file the live database recorded,
+-- so files and the live record keep one order (was 20261212140000): it rewrites the rules as they are when it runs.
 --
 -- Every rule on a table of workspace content called app_private.is_workspace_member, can_edit_workspace or
 -- is_workspace_admin with the row's workspace, so the database looked the person's membership up once per row it
@@ -13,7 +14,8 @@
 -- Same answers as the helpers, which stay as they are: the functions acting with the owner's rights still call them.
 --
 -- The rules are rewritten from what they are now, not retyped: each rule's condition has every call of the three
--- helpers replaced, and nothing else. A rule that calls none is left as it is.
+-- helpers replaced, and nothing else. A rule that calls none is left as it is. A rule added later compares the row's
+-- workspace with the list in the same way: the test fails for one that calls a helper.
 
 create function app_private.member_workspaces() returns uuid[]
 language sql stable security definer set search_path = '' as $$
