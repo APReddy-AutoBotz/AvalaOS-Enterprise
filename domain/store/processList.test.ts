@@ -198,7 +198,7 @@ test('the Supabase store against a recording stand-in: the same cards in one rea
   // the read; none of the six has sources, so none is asked which are archived.
   const noRevision = processes.filter(p => !data.process_model_revisions!.some(r => r.process_id === p.id)).length;
   assert.equal(noRevision, 6);
-  assert.deepEqual([before.requests, after.requests], [30 * 6 - noRevision + noRevision, 2]);
+  assert.deepEqual([before.requests, after.requests], [30 * 6, 2]);
   // Paged in the order of the process's id, so a page never misses or repeats one.
   assert.ok(net.urls.filter(u => u.pathname.endsWith('/rpc/process_list_facts')).every(u => u.searchParams.get('order') === 'id.asc' && u.searchParams.get('limit') === '50'));
 
